@@ -47,6 +47,7 @@ class PackScreenActions(
     val onRevealFolder: () -> Unit,
     val onOpenSearch: () -> Unit,
     val onOpenSync: () -> Unit,
+    val onOpenUpdates: () -> Unit = {},
     val project: ProjectActions,
     val onNewPack: () -> Unit = {},
     val onImport: () -> Unit = {},
@@ -141,10 +142,11 @@ private fun PackContentMain(
                 SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp), leadingIcon = Icons.Search)
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
-                    Button(modifier = Modifier.hoverScale(1.03f), onClick = { actions.onApplyUpdates(available.keys) }) { IconLabel(Icons.ArrowUp, "Alle aktualisieren (${available.size})") }
-                }
-                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
-                    IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
+                    Button(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, "${available.size} Updates ansehen") }
+                } else {
+                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenUpdates) {
+                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates")
+                    }
                 }
                 OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
             }

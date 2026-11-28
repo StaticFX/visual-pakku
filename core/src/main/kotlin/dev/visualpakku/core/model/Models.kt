@@ -88,6 +88,8 @@ data class ProjectEntry(
     val platformIds: Map<Platform, String> = emptyMap(),
     /** Ids of the currently locked file per platform (Modrinth version id, CurseForge file id). */
     val fileIds: Map<Platform, String> = emptyMap(),
+    /** Update strategy "none": updates skip this project. */
+    val pinned: Boolean = false,
 ) {
     val isLocal: Boolean get() = localFile != null
 
@@ -124,7 +126,18 @@ data class AvailableUpdate(
     val name: String,
     val currentFile: String?,
     val newFile: String?,
-)
+    /** "release", "beta" or "alpha" of the new file. */
+    val releaseType: String? = null,
+    /** ISO-8601 publish date of the new file. */
+    val published: String? = null,
+    /** Platform file ids of the new version (Modrinth version id, CurseForge file id). */
+    val newFileIds: Map<Platform, String> = emptyMap(),
+) {
+    val isStable: Boolean get() = releaseType == null || releaseType == "release"
+}
+
+/** Human-facing info about one Modrinth version. */
+data class VersionInfo(val versionNumber: String, val changelog: String?, val published: String?)
 
 /** What happens when [target] is removed. Computed before anything is written. */
 data class RemovalPlan(

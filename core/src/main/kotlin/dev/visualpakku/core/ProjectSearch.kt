@@ -31,6 +31,9 @@ interface MetadataService {
     /** Raw image bytes, cached on disk. */
     suspend fun icon(url: String): ByteArray?
 
+    /** Version number, changelog and date for Modrinth version ids (changelogs are not cached on disk). */
+    suspend fun versions(ids: List<String>): Map<String, dev.visualpakku.core.model.VersionInfo>
+
     /** Required/optional/incompatible/embedded dependencies of each entry, resolved against the pack. */
     suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph
 }

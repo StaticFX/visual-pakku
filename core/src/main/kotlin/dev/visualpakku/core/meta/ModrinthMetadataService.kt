@@ -48,7 +48,9 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
     )
     @Serializable private data class MrVersion(
         val id: String, @SerialName("version_number") val versionNumber: String, val dependencies: List<Dep> = emptyList(),
+        val changelog: String? = null, @SerialName("date_published") val published: String? = null,
     )
+    private val changelogs = HashMap<String, dev.visualpakku.core.model.VersionInfo>()
     @Serializable private data class CachedProject(val slug: String? = null, val title: String? = null, val icon: String? = null)
     @Serializable private data class Disk(
         val versions: Map<String, String> = emptyMap(),
@@ -110,6 +112,18 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
             }
             e.id to edges.distinctBy { it.platformId to it.type }
         })
+    }
+
+    override suspend fun versions(ids: List<String>): Map<String, dev.visualpakku.core.model.VersionInfo> = mutex.withLock {
+        val missing = ids.distinct().filter { it !in changelogs }
+        quietly {
+            missing.chunked(100).forEach { chunk ->
+                HttpJson.getJson<List<MrVersion>>("https://api.modrinth.com/v2/versions?ids=" + idsParam(chunk)).forEach {
+                    changelogs[it.id] = dev.visualpakku.core.model.VersionInfo(it.versionNumber, it.changelog?.takeIf { c -> c.isNotBlank() }, it.published)
+                }
+            }
+        }
+        ids.mapNotNull { id -> changelogs[id]?.let { id to it } }.toMap()
     }
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))

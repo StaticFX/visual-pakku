@@ -141,6 +141,7 @@ private fun ProjectCard(
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
                 project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
                 if (project.isLocal) Pill("Lokal", extra.muted, filled = true)
+                if (project.pinned) WithTooltip("Version festgehalten: wird bei Updates übersprungen") { AppIcon(Icons.Pin, extra.muted, 13.dp) }
                 project.platforms.sortedBy { it.ordinal }.forEach { PlatformDot(it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

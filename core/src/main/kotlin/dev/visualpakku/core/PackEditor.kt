@@ -15,6 +15,9 @@ interface PackEditor {
 
     suspend fun setSide(pack: PackId, projectId: String, side: Side): Outcome<Unit>
 
+    /** Pinned projects keep their version: Pakku's update strategy "none" in pakku.json. */
+    suspend fun setPinned(pack: PackId, projectId: String, pinned: Boolean): Outcome<Unit>
+
     suspend fun planRemoval(pack: PackId, projectId: String): Outcome<RemovalPlan>
     suspend fun remove(pack: PackId, projectIds: Set<String>): Outcome<Unit>
 

@@ -157,4 +157,15 @@ class PakkuPackEditorTest {
         val id = PackId.of(Fixtures.copyOf("demo"))
         assertIs<CoreError.Stale>((editor.applyUpdates(id, setOf("x")) as Outcome.Failure).error)
     }
+
+    @Test
+    fun `pinning is stored in pakku json and can be undone`() = runTest {
+        val id = PackId.of(Fixtures.copyOf("demo"))
+        val sodium = bySlug(id, "sodium")
+        editor.setPinned(id, sodium.id, true).orFail()
+        assertTrue(bySlug(id, "sodium").pinned)
+        assertTrue("update_strategy" in id.path.resolve("pakku.json").readText())
+        editor.setPinned(id, sodium.id, false).orFail()
+        assertFalse(bySlug(id, "sodium").pinned)
+    }
 }

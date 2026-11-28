@@ -136,4 +136,25 @@ class NetworkIntegrationTest {
         assertTrue(all.any { it.type == dev.visualpakku.core.model.DependencyType.OPTIONAL && it.installedEntryId == null }, "JEI has an optional dep not in the pack")
         assertTrue(graph.missingRequired.isEmpty(), "demo pack is complete")
     }
+
+    @Test
+    fun `pinned projects are skipped by update checks`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val dir = Fixtures.copyOf("demo")
+        val lockPath = dir.resolve("pakku-lock.json")
+        Files.writeString(lockPath, Regex("\"sodium-fabric-[^\"]+\\.jar\"").replace(Files.readString(lockPath), "\"sodium-OLD.jar\""))
+        val id = PackId.of(dir)
+        val repo = PakkuPackRepository()
+        val editor = PakkuPackEditor(repo)
+        val sodium = repo.loadDetails(id).orFail().projects.first { it.name == "Sodium" }
+
+        val before = editor.checkUpdates(id).orFail()
+        val u = before.first { it.projectId == sodium.id }
+        println("sodium update: $u")
+        assertTrue(u.newFileIds.isNotEmpty() && u.published != null)
+
+        editor.setPinned(id, sodium.id, true).orFail()
+        assertTrue(editor.checkUpdates(id).orFail().none { it.projectId == sodium.id }, "pinned sodium is not offered")
+    }
 }

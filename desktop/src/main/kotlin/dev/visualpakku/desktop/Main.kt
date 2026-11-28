@@ -131,10 +131,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
+    var updatesOpen by remember { mutableStateOf(false) }
     val closeSearch: () -> Unit = {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         importVm?.dispose(); importVm = null
+        updatesOpen = false
     }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { Desktop.getDesktop().open(dir.toFile()) }
@@ -158,6 +160,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         // Switching packs closes pack-specific screens, but not the import wizard.
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
+        updatesOpen = false
         pack.show(selected)
     }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
@@ -219,6 +222,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
             }
         },
+        onOpenUpdates = { updatesOpen = true },
         onOpenSync = {
             currentDetails?.let { d ->
                 syncVm?.dispose()
@@ -254,7 +258,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
                 // Each screen carries its own ViewModel so the outgoing screen can keep rendering while it animates out.
-                val screen: Any = importVm ?: syncVm ?: searchVm ?: MainScreen
+                val screen: Any = importVm ?: syncVm ?: searchVm ?: (if (updatesOpen && currentDetails != null) UpdatesKey else MainScreen)
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = { with(Motion) { slide(forward = targetState != MainScreen) } },
@@ -265,6 +269,10 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeSearch, onReveal = reveal)
                         is SearchViewModel -> SearchScreen(s, onClose = closeSearch)
+                        UpdatesKey -> currentDetails?.let { d ->
+                            UpdatesScreen(d, updates, meta, busy, onCheck = pack::checkUpdates, onApply = pack::applyUpdates,
+                                onPin = pack::setPinned, onClose = { updatesOpen = false })
+                        }
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, selectedProject, pack::select, pack::addDependency),
@@ -323,3 +331,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
 
 /** Marker for the default pack screen in the animated screen switch. */
 private object MainScreen
+
+/** Marker for the update manager screen. */
+private object UpdatesKey

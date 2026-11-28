@@ -108,6 +108,22 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             Outcome.Ok(Unit)
         }
 
+    // -- PINNING --
+
+    override suspend fun setPinned(pack: PackId, projectId: String, pinned: Boolean): Outcome<Unit> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val config = ConfigFile.readOrNew().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val key = config.projects.keys.firstOrNull { it in project } ?: project.slug.values.firstOrNull()
+            ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        config.setProjectConfig(key, lock) {
+            updateStrategy = if (pinned) teksturepako.pakku.api.projects.UpdateStrategy.NONE else null
+        }?.let { return@guarded fail(it.rawMessage) }
+        config.write()?.let { return@guarded fail(it.rawMessage) }
+        pendingUpdates[pack] = pendingUpdates[pack].orEmpty() - projectId
+        Outcome.Ok(Unit)
+    }
+
     // -- REMOVAL --
 
     override suspend fun planRemoval(pack: PackId, projectId: String): Outcome<RemovalPlan> =
@@ -158,11 +174,18 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
 
             Outcome.Ok(byId.map { (id, newProject) ->
                 val old = current.firstOrNull { it.pakkuId == id }
+                val newFile = newProject.getLatestFile(platforms)
                 AvailableUpdate(
                     projectId = id,
                     name = PakkuMapper.preferredName(newProject),
                     currentFile = old?.getLatestFile(platforms)?.fileName,
-                    newFile = newProject.getLatestFile(platforms)?.fileName,
+                    newFile = newFile?.fileName,
+                    releaseType = newFile?.releaseType?.takeIf { it.isNotBlank() },
+                    published = newFile?.datePublished?.toString(),
+                    newFileIds = newProject.files.groupBy { it.type }.mapNotNull { (type, files) ->
+                        val latest = files.maxByOrNull { it.datePublished } ?: return@mapNotNull null
+                        PakkuMapper.platformOf(type)?.let { it to latest.id }
+                    }.toMap(),
                 )
             }.filter { it.currentFile != it.newFile }.sortedBy { it.name })
         }

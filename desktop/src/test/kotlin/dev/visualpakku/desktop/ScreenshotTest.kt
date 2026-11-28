@@ -54,7 +54,7 @@ import kotlin.test.assertTrue
 /** Renders screens offscreen with real pack data, so the UI can be reviewed without a display. */
 class ScreenshotTest {
     private val repo = PakkuPackRepository()
-    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
+    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
     private val network = System.getenv("NETWORK_TESTS") == "1"
     private val metadata = if (network) dev.visualpakku.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")) else null
 
@@ -172,7 +172,7 @@ class ScreenshotTest {
         vm.dispose()
 
         val exportVm = dev.visualpakku.desktop.state.ExportViewModel(details.summary, dev.visualpakku.core.export.PackExporter(), settings, Operations())
-        val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+        val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
             exportTab = { ExportPanel(exportVm, null) {} })
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.dispose()
@@ -243,7 +243,7 @@ class ScreenshotTest {
         val account = dev.visualpakku.desktop.state.GitHubAccount(settings, dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
         val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
         runBlocking { withTimeout(5_000) { while (vm.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
-        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
             gitTab = { GitPanel(vm, account.session.value) {} })
         render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
         vm.dispose(); account.dispose()
@@ -262,6 +262,27 @@ class ScreenshotTest {
         val create = details.projects.firstOrNull { it.name.equals("Create", true) } ?: details.projects.maxBy { graph.of(it.id).size }
         render("big-focus.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, create.id))
+        }
+    }
+
+    @Test
+    fun `update manager`() {
+        if (!network) return
+        dev.visualpakku.core.pakku.PakkuBootstrap.configure(dev.visualpakku.core.config.AppConfig(null, Files.createTempDirectory("d")))
+        val dir = Files.createTempDirectory("pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(dir.toFile())
+        val lock = dir.resolve("pakku-lock.json").toFile()
+        lock.writeText(lock.readText().replace(Regex("\"sodium-fabric-[^\"]+\\.jar\""), "\"sodium-OLD.jar\"")
+            .replace(Regex("\"lithium-fabric-[^\"]+\\.jar\""), "\"lithium-OLD.jar\"").replace(Regex("\"spark-[^\"]+\\.jar\""), "\"spark-OLD.jar\""))
+        val id = PackId.of(dir)
+        val editor = PakkuPackEditor(repo)
+        val spark = load(dir).projects.first { it.name == "spark" }
+        runBlocking { editor.setPinned(id, spark.id, true) }
+        val details = load(dir)
+        val updates = runBlocking { (editor.checkUpdates(id) as Outcome.Ok).value }
+        val meta = runBlocking { metadata!!.metadata(details.projects) }
+        render("updates.png", details) {
+            UpdatesScreen(details, UpdatesState.Checked(updates.associateBy { it.projectId }), meta, emptySet(), {}, {}, { _, _ -> }, {})
         }
     }
 

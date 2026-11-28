@@ -119,6 +119,11 @@ class PackViewModel(
     fun setSide(entry: ProjectEntry, side: Side) =
         mutate("${entry.name}: Seite ändern", setOf(entry.id)) { editor.setSide(it, entry.id, side) }
 
+    fun setPinned(projectId: String, pinned: Boolean) =
+        mutate(if (pinned) "Halte Version fest" else "Gebe Version frei", setOf(projectId), onOk = {
+            if (pinned) _updates.update { s -> if (s is UpdatesState.Checked) s.copy(available = s.available - projectId) else s }
+        }) { editor.setPinned(it, projectId, pinned) }
+
     fun requestRemoval(entry: ProjectEntry) {
         val id = currentId ?: return
         scope.launch {

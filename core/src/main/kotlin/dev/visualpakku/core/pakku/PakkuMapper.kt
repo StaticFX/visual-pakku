@@ -108,6 +108,7 @@ internal object PakkuMapper {
                     val latest = files.maxByOrNull { it.datePublished } ?: return@mapNotNull null
                     platformOf(type)?.let { it to latest.id }
                 }.toMap(),
+            pinned = project.updateStrategy == teksturepako.pakku.api.projects.UpdateStrategy.NONE,
         )
     }
 
