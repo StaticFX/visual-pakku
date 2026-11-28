@@ -39,21 +39,27 @@ git submodule update --init
 ./gradlew :desktop:run          # App starten
 ./gradlew :core:test            # Tests der core-Schicht
 ./gradlew :desktop:test         # rendert die UI offscreen nach desktop/build/screenshots/
+NETWORK_TESTS=1 ./gradlew :core:test   # zusätzlich Tests gegen echte APIs (Modrinth, Loader-Metadaten)
 ./gradlew :desktop:packageDmg   # macOS-Installer (nur auf macOS)
 ./gradlew :desktop:packageMsi   # Windows-Installer (nur auf Windows, braucht WiX – lädt das Compose-Plugin selbst)
 ```
 
 Installer landen unter `desktop/build/compose/binaries/main/`.
 
-## CurseForge-API-Key
+## CurseForge-API-Key (optional)
 
-Wird **nie** ins Repo committet. Die App liest ihn aus
+Die App ist **Modrinth-first** und funktioniert ohne Key vollständig für Modrinth-Packs.
+Mods, die es nur auf CurseForge gibt, kommen als „Lokale Datei“ ins Pack (`.pakku/*-overrides/`).
+Mit Key werden CurseForge- und Multiplatform-Packs freigeschaltet.
 
-1. der Umgebungsvariable `CURSEFORGE_API_KEY`, oder
-2. `modmanager.local.properties` im Projektroot (steht in `.gitignore`):
+Der Key wird **nie** ins Repo committet. Reihenfolge:
+
+1. Umgebungsvariable `CURSEFORGE_API_KEY`
+2. `modmanager.local.properties` im Projektroot oder App-Datenordner (steht in `.gitignore`):
    ```properties
    curseforge.apiKey=...
    ```
+3. In der App unter *Einstellungen* (gespeichert in `settings.json` im App-Datenordner)
 
 ## Beispiel-Pack
 

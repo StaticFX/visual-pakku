@@ -73,7 +73,7 @@ private val DarkExtras = ExtraColors(
     github = Color(0xFFB8C0CC),
     sideClient = Color(0xFF7DB4FF),
     sideServer = Color(0xFFF2C46D),
-    sideBoth = Color(0xFF9AA1AF),
+    sideBoth = Color(0xFFB9A8FF),
     warning = Color(0xFFF2C46D),
 )
 

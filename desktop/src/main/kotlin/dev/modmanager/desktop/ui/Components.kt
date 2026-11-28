@@ -129,13 +129,18 @@ fun CenteredMessage(title: String, body: String? = null, action: @Composable (()
 
 /** Compact single-line search field (Material's OutlinedTextField is too tall for toolbars). */
 @Composable
-fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None) {
     val extra = AppTheme.extra
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        enabled = enabled,
+        visualTransformation = visualTransformation,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else extra.subtle,
+        ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier,
         decorationBox = { inner ->

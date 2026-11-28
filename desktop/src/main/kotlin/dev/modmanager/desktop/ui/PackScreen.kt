@@ -3,7 +3,9 @@ package dev.modmanager.desktop.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,70 +13,99 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.modmanager.core.model.AvailableUpdate
 import dev.modmanager.core.model.PackDetails
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.model.ProjectKind
 import dev.modmanager.core.model.Side
 import dev.modmanager.desktop.state.PackState
+import dev.modmanager.desktop.state.UpdatesState
 import dev.modmanager.desktop.theme.AppTheme
 
 private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), EXPORT("Export"), SETTINGS("Einstellungen") }
 
+/** Pack-level callbacks wired to the PackViewModel. */
+class PackScreenActions(
+    val onRetry: () -> Unit,
+    val onOpenFolder: () -> Unit,
+    val onCheckUpdates: () -> Unit,
+    val onApplyUpdates: (Set<String>) -> Unit,
+    val onAddLocalFile: () -> Unit,
+    val onSaveInfo: (name: String, version: String, author: String) -> Unit,
+    val onRevealFolder: () -> Unit,
+    val project: ProjectActions,
+)
+
 @Composable
-fun PackScreen(state: PackState, onRetry: () -> Unit, onOpenFolder: () -> Unit) {
+fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
             PackState.NoSelection -> CenteredMessage(
                 "Kein Pack ausgewählt",
-                "Öffne einen bestehenden Pakku-Pack-Ordner, um loszulegen.",
-            ) { Button(onClick = onOpenFolder) { Text("Pack öffnen …") } }
+                "Öffne einen bestehenden Pakku-Pack-Ordner oder lege ein neues Pack an.",
+            ) { Button(onClick = actions.onOpenFolder) { Text("Pack öffnen …") } }
 
             is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
             is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message) {
-                OutlinedButton(onClick = onRetry) { Text("Erneut versuchen") }
+                OutlinedButton(onClick = actions.onRetry) { Text("Erneut versuchen") }
             }
 
-            is PackState.Success -> PackContent(state.details, onRetry)
+            is PackState.Success -> PackContent(state.details, updates, busy, actions)
         }
     }
 }
 
 @Composable
-private fun PackContent(details: PackDetails, onRefresh: () -> Unit) {
+private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions) {
     var tab by remember(details.summary.id) { mutableStateOf(PackTab.MODS) }
     var filter by remember(details.summary.id) { mutableStateOf("") }
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
+    val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, onRefresh)
+        PackHeader(details, updates, available, actions)
         Spacer(Modifier.height(20.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
             Spacer(Modifier.weight(1f))
             if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
-                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(240.dp))
+                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(220.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
 
         fun List<ProjectEntry>.filtered() =
-            if (filter.isBlank()) this else filter { p -> p.name.contains(filter, ignoreCase = true) || p.slugs.values.any { it.contains(filter, true) } }
+            if (filter.isBlank()) this
+            else filter { p -> p.name.contains(filter, ignoreCase = true) || p.slugs.values.any { it.contains(filter, true) } }
 
         when (tab) {
-            PackTab.MODS -> ProjectList(details, mods.filtered(), if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.")
-            PackTab.RESOURCES -> ProjectList(details, resources.filtered(), if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.")
+            PackTab.MODS -> ProjectList(
+                details, mods.filtered(),
+                if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
+                available, busy, actions.project,
+            )
+            PackTab.RESOURCES -> ProjectList(
+                details, resources.filtered(),
+                if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
+                available, busy, actions.project,
+            )
             PackTab.EXPORT -> CenteredMessage("Export", "Modrinth (.mrpack), CurseForge (.zip) und Server-Pack folgen in Phase 3.")
-            PackTab.SETTINGS -> CenteredMessage("Einstellungen", "Pack-Einstellungen folgen in Phase 2.\n${details.summary.id.value}")
+            PackTab.SETTINGS -> PackSettings(details, actions)
         }
     }
 }
 
 @Composable
-private fun PackHeader(details: PackDetails, onRefresh: () -> Unit) {
+private fun PackHeader(
+    details: PackDetails,
+    updates: UpdatesState,
+    available: Map<String, AvailableUpdate>,
+    actions: PackScreenActions,
+) {
     val s = details.summary
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -95,18 +126,70 @@ private fun PackHeader(details: PackDetails, onRefresh: () -> Unit) {
             val server = mods.count { it.side == Side.SERVER }
             val unknown = mods.count { it.side == null }
             val manual = details.projects.count { it.requiresManualDownload }
+            val local = details.projects.count { it.isLocal }
             Text(
                 buildList {
                     add("${mods.size} Mods")
                     add("$client nur Client")
                     add("$server nur Server")
                     if (unknown > 0) add("$unknown ohne Seitenangabe")
+                    if (local > 0) add("$local lokal")
                     if (manual > 0) add("$manual manueller Download")
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
         }
-        TextButton(onClick = onRefresh) { Text("Neu laden") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (available.isNotEmpty()) {
+                Button(onClick = { actions.onApplyUpdates(available.keys) }) { Text("Alle aktualisieren (${available.size})") }
+            }
+            OutlinedButton(onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
+                Text(if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
+            }
+            OutlinedButton(onClick = actions.onAddLocalFile) { Text("Lokale Datei …") }
+        }
+    }
+}
+
+@Composable
+private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
+    val s = details.summary
+    var name by remember(s) { mutableStateOf(s.name) }
+    var version by remember(s) { mutableStateOf(s.version) }
+    var author by remember(s) { mutableStateOf(s.author) }
+    val changed = name != s.name || version != s.version || author != s.author
+
+    Column(
+        Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        FieldLabel("Name")
+        TextInput(name, { name = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FieldLabel("Version"); TextInput(version, { version = it }, placeholder = "1.0.0")
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FieldLabel("Autor"); TextInput(author, { author = it })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+
+        FieldLabel("Ordner")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(s.id.value, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+            TextButton(onClick = actions.onRevealFolder) { Text("Öffnen") }
+        }
+        FieldLabel("Minecraft & Loader")
+        Text(
+            "${s.mcVersions.joinToString()} · ${s.loaders.joinToString { "${it.displayName} ${it.version}" }} · ${s.target?.displayName ?: "?"}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text("Version und Loader eines bestehenden Packs zu ändern kommt später.", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
     }
 }
 

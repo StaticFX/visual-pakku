@@ -11,6 +11,16 @@ enum class Platform(val displayName: String) {
     GITHUB("GitHub"),
 }
 
+/** Which platform(s) a pack resolves its projects from (Pakku's lockfile `target`). */
+enum class PackTarget(val serialName: String, val displayName: String) {
+    MODRINTH("modrinth", "Modrinth"),
+    CURSEFORGE("curseforge", "CurseForge"),
+    MULTIPLATFORM("multiplatform", "Modrinth + CurseForge"),
+    ;
+
+    val needsCurseForgeKey: Boolean get() = this != MODRINTH
+}
+
 enum class ProjectKind {
     MOD,
     RESOURCE_PACK,
@@ -49,6 +59,8 @@ data class PackSummary(
     val loaders: List<Loader>,
     /** Platforms the pack targets (from the lockfile's `target`). */
     val targets: Set<Platform>,
+    val target: PackTarget? = null,
+    val author: String = "",
 )
 
 data class ProjectEntry(
@@ -70,7 +82,11 @@ data class ProjectEntry(
     val dependencyIds: Set<String>,
     /** Ids of projects that depend on this one. */
     val dependentIds: Set<String>,
+    /** Set for files the user added manually (stored under `.pakku/<overrides>/`), null for platform projects. */
+    val localFile: LocalFile? = null,
 ) {
+    val isLocal: Boolean get() = localFile != null
+
     /** Blocked on CurseForge and there is no alternative source. */
     val requiresManualDownload: Boolean
         get() = blockedOnCurseForge && platforms.none { it != Platform.CURSEFORGE }
@@ -82,3 +98,35 @@ data class PackDetails(
 ) {
     fun projectById(id: String): ProjectEntry? = projects.firstOrNull { it.id == id }
 }
+
+/** A manually added file inside the pack, relative to the pack directory. */
+data class LocalFile(val relativePath: String, val sizeBytes: Long)
+
+data class NewPackRequest(
+    val parentDir: Path,
+    val folderName: String,
+    val name: String,
+    val version: String,
+    val author: String,
+    val mcVersion: String,
+    val loader: Loader,
+    val target: PackTarget,
+) {
+    val directory: Path get() = parentDir.resolve(folderName)
+}
+
+data class AvailableUpdate(
+    val projectId: String,
+    val name: String,
+    val currentFile: String?,
+    val newFile: String?,
+)
+
+/** What happens when [target] is removed. Computed before anything is written. */
+data class RemovalPlan(
+    val target: ProjectEntry,
+    /** Projects that still need [target]; removing it may break them. */
+    val requiredBy: List<ProjectEntry>,
+    /** Dependencies of [target] nothing else needs any more; suggested for removal. */
+    val orphanedDependencies: List<ProjectEntry>,
+)

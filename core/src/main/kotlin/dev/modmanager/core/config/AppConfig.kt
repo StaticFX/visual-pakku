@@ -9,12 +9,17 @@ import kotlin.io.path.inputStream
  * Runtime configuration. Secrets are never hardcoded: the CurseForge API key is read from
  * 1. the environment variable [ENV_CURSEFORGE_KEY], or
  * 2. `modmanager.local.properties` (key `curseforge.apiKey`) in the current directory (development)
- *    or in the app data directory (installed app).
+ *    or in the app data directory, or
+ * 3. the key the user entered in the app settings (`settings.json` in the app data directory).
  */
 data class AppConfig(
     val curseForgeApiKey: String?,
     val dataDir: Path,
+    /** Where the key came from; a key from env/file can't be edited in the UI. */
+    val keySource: KeySource = KeySource.NONE,
 ) {
+    enum class KeySource { NONE, ENVIRONMENT, FILE, SETTINGS }
+
     val hasCurseForgeKey: Boolean get() = !curseForgeApiKey.isNullOrBlank()
 
     companion object {
@@ -27,11 +32,13 @@ data class AppConfig(
             workingDir: Path = Path.of("").toAbsolutePath(),
             env: (String) -> String? = System::getenv,
         ): AppConfig {
-            val fromEnv = env(ENV_CURSEFORGE_KEY)?.takeIf { it.isNotBlank() }
-            val fromFile = fromEnv ?: listOf(workingDir, dataDir)
-                .map { it.resolve(LOCAL_PROPERTIES) }
-                .firstNotNullOfOrNull { readKey(it) }
-            return AppConfig(curseForgeApiKey = fromFile, dataDir = dataDir)
+            env(ENV_CURSEFORGE_KEY)?.takeIf { it.isNotBlank() }
+                ?.let { return AppConfig(it, dataDir, KeySource.ENVIRONMENT) }
+            listOf(workingDir, dataDir).map { it.resolve(LOCAL_PROPERTIES) }.firstNotNullOfOrNull { readKey(it) }
+                ?.let { return AppConfig(it, dataDir, KeySource.FILE) }
+            SettingsStore(dataDir).read().curseForgeApiKey?.takeIf { it.isNotBlank() }
+                ?.let { return AppConfig(it, dataDir, KeySource.SETTINGS) }
+            return AppConfig(null, dataDir)
         }
 
         private fun readKey(file: Path): String? {

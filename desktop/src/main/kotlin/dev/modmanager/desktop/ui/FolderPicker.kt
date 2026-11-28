@@ -28,6 +28,19 @@ object FolderPicker {
         }
     }
 
+    /** Picks a single file, optionally restricted to [extensions] (without dot). */
+    fun pickFile(title: String, parent: Frame? = null, extensions: Set<String> = emptySet()): Path? {
+        val dialog = FileDialog(parent, title, FileDialog.LOAD)
+        if (extensions.isNotEmpty()) {
+            dialog.setFilenameFilter { _, name -> extensions.any { name.lowercase().endsWith(".$it") } }
+            if (!isMac) dialog.file = extensions.joinToString(";") { "*.$it" } // Windows ignores FilenameFilter
+        }
+        dialog.isVisible = true
+        val dir = dialog.directory ?: return null
+        val file = dialog.file ?: return null
+        return File(dir, file).toPath()
+    }
+
     private fun pickSwing(title: String, initial: Path?): Path? {
         runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
         val chooser = JFileChooser(initial?.toFile()).apply {

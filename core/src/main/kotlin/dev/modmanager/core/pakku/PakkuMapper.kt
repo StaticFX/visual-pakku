@@ -1,9 +1,11 @@
 package dev.modmanager.core.pakku
 
+import dev.modmanager.core.local.LocalFiles
 import dev.modmanager.core.model.Loader
 import dev.modmanager.core.model.PackDetails
 import dev.modmanager.core.model.PackId
 import dev.modmanager.core.model.PackSummary
+import dev.modmanager.core.model.PackTarget
 import dev.modmanager.core.model.Platform
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.model.ProjectKind
@@ -57,6 +59,8 @@ internal object PakkuMapper {
             mcVersions = lockFile.getMcVersions().toList(),
             loaders = lockFile.getLoadersWithVersions().map { (name, version) -> Loader(name, version) },
             targets = targetsOf(target),
+            target = PackTarget.entries.firstOrNull { it.serialName == target?.lowercase() },
+            author = configFile?.getAuthor().orEmpty(),
         )
     }
 
@@ -74,7 +78,7 @@ internal object PakkuMapper {
         }
 
         val entries = projects.map { project -> entry(project, platforms, dependents) }
-        return PackDetails(summary(id, lockFile, configFile), entries)
+        return PackDetails(summary(id, lockFile, configFile), entries + LocalFiles.scan(id.path))
     }
 
     private fun entry(
@@ -101,7 +105,7 @@ internal object PakkuMapper {
         )
     }
 
-    private fun preferredName(project: Project): String =
+    fun preferredName(project: Project): String =
         project.name["modrinth"] ?: project.name["curseforge"] ?: project.name.values.firstOrNull()
         ?: project.slug.values.first()
 }

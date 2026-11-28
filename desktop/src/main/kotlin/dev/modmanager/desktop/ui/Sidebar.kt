@@ -34,6 +34,9 @@ fun Sidebar(
     onSelect: (PackId) -> Unit,
     onRemove: (PackId) -> Unit,
     onOpenFolder: () -> Unit,
+    onNewPack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    curseForgeEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxHeight().width(280.dp).background(AppTheme.extra.sidebar).padding(12.dp)) {
@@ -71,14 +74,24 @@ fun Sidebar(
         }
 
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onOpenFolder, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-            Text("Pack öffnen …")
+        Button(onClick = onNewPack, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Text("Neues Pack")
         }
         Spacer(Modifier.height(6.dp))
-        WithTooltip("Kommt in Phase 2") {
-            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                Text("Neues Pack")
-            }
+        OutlinedButton(onClick = onOpenFolder, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Text("Pack öffnen …")
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onOpenSettings)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Einstellungen", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f))
+            Pill(
+                if (curseForgeEnabled) "CurseForge an" else "nur Modrinth",
+                if (curseForgeEnabled) AppTheme.extra.curseForge else AppTheme.extra.modrinth,
+            )
         }
     }
 }

@@ -5,11 +5,9 @@ import dev.modmanager.core.PackRepository
 import dev.modmanager.core.library.PackLibrary
 import dev.modmanager.core.model.PackId
 import dev.modmanager.core.model.PackSummary
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.nio.file.Path
 
@@ -29,15 +27,13 @@ sealed interface PackListState {
 class PackListViewModel(
     private val repository: PackRepository,
     private val library: PackLibrary,
+    private val events: AppEvents,
 ) : ViewModel() {
     private val _state = MutableStateFlow<PackListState>(PackListState.Loading)
     val state: StateFlow<PackListState> = _state.asStateFlow()
 
     private val _selected = MutableStateFlow<PackId?>(null)
     val selected: StateFlow<PackId?> = _selected.asStateFlow()
-
-    private val _messages = Channel<String>(Channel.BUFFERED)
-    val messages = _messages.receiveAsFlow()
 
     init {
         reload()
@@ -68,7 +64,7 @@ class PackListViewModel(
     fun openFolder(dir: Path) {
         scope.launch {
             when (val r = repository.identify(dir)) {
-                is Outcome.Failure -> _messages.send(r.error.message)
+                is Outcome.Failure -> events.toast(r.error.message)
                 is Outcome.Ok -> {
                     library.add(r.value)
                     reload(selectAfter = r.value)
@@ -77,12 +73,20 @@ class PackListViewModel(
         }
     }
 
+    /** Adds a pack that was just created and selects it. */
+    fun addCreated(id: PackId) {
+        scope.launch {
+            library.add(id)
+            reload(selectAfter = id)
+        }
+    }
+
     fun remove(id: PackId) {
         scope.launch {
             library.remove(id)
             if (_selected.value == id) _selected.value = null
             reload()
-            _messages.send("Pack aus der Liste entfernt (Dateien bleiben erhalten).")
+            events.toast("Pack aus der Liste entfernt (Dateien bleiben erhalten).")
         }
     }
 }

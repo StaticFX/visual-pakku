@@ -18,23 +18,58 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.modmanager.core.PackEditor
 import dev.modmanager.core.PackRepository
+import dev.modmanager.core.catalog.HttpVersionCatalog
+import dev.modmanager.core.catalog.VersionCatalog
 import dev.modmanager.core.config.AppConfig
+import dev.modmanager.core.config.SettingsStore
 import dev.modmanager.core.library.PackLibrary
+import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.pakku.PakkuBootstrap
+import dev.modmanager.core.pakku.PakkuPackEditor
 import dev.modmanager.core.pakku.PakkuPackRepository
+import dev.modmanager.desktop.state.AppEvents
+import dev.modmanager.desktop.state.NewPackViewModel
+import dev.modmanager.desktop.state.Operations
+import dev.modmanager.desktop.state.PackDialog
 import dev.modmanager.desktop.state.PackListViewModel
+import dev.modmanager.desktop.state.PackState
 import dev.modmanager.desktop.state.PackViewModel
 import dev.modmanager.desktop.theme.ModManagerTheme
-import dev.modmanager.desktop.ui.FolderPicker
-import dev.modmanager.desktop.ui.PackScreen
-import dev.modmanager.desktop.ui.Sidebar
+import dev.modmanager.desktop.ui.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.awt.Desktop
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
 
 /** Wires core services. The desktop module only sees core's interfaces and models. */
-class AppContainer(val config: AppConfig = AppConfig.load()) {
-    init { PakkuBootstrap.configure(config) }
+class AppContainer(initial: AppConfig = AppConfig.load()) {
+    private val _config = MutableStateFlow(initial)
+    val config: StateFlow<AppConfig> = _config.asStateFlow()
+
+    init { PakkuBootstrap.configure(initial) }
+
+    val settings = SettingsStore(initial.dataDir)
     val repository: PackRepository = PakkuPackRepository()
-    val library = PackLibrary(config.dataDir)
+    val editor: PackEditor = PakkuPackEditor(repository)
+    val catalog: VersionCatalog = HttpVersionCatalog()
+    val library = PackLibrary(initial.dataDir)
+    val events = AppEvents()
+    val operations = Operations()
+
+    fun defaultPackDir(): Path = settings.read().defaultPackDir?.let(Path::of)
+        ?: Path.of(System.getProperty("user.home"), "ModManager")
+
+    suspend fun saveCurseForgeKey(key: String) {
+        settings.write(settings.read().copy(curseForgeApiKey = key.ifBlank { null }))
+        val reloaded = AppConfig.load(dataDir = _config.value.dataDir)
+        PakkuBootstrap.configure(reloaded)
+        _config.value = reloaded
+    }
 }
 
 fun main() {
@@ -43,7 +78,7 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             title = "ModManager",
-            state = rememberWindowState(size = DpSize(1280.dp, 820.dp)),
+            state = rememberWindowState(size = DpSize(1320.dp, 860.dp)),
         ) {
             App(container, window)
         }
@@ -52,21 +87,67 @@ fun main() {
 
 @Composable
 fun App(container: AppContainer, window: ComposeWindow) {
-    val packList = remember { PackListViewModel(container.repository, container.library) }
-    val pack = remember { PackViewModel(container.repository) }
+    val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
+    val pack = remember {
+        PackViewModel(container.repository, container.editor, container.events, container.operations, onSummaryChanged = { packList.reload() })
+    }
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose() } }
 
+    val config by container.config.collectAsState()
     val listState by packList.state.collectAsState()
     val selected by packList.selected.collectAsState()
     val packState by pack.state.collectAsState()
+    val updates by pack.updates.collectAsState()
+    val busy by pack.busy.collectAsState()
+    val packDialog by pack.dialog.collectAsState()
+    val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var localFile by remember { mutableStateOf<Path?>(null) }
 
     LaunchedEffect(selected) { pack.show(selected) }
-    LaunchedEffect(Unit) { packList.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
 
     val openFolder: () -> Unit = {
         FolderPicker.pick("Pakku-Pack-Ordner öffnen", window)?.let(packList::openFolder)
     }
+    val openNewPack: () -> Unit = {
+        newPack?.dispose()
+        val dir = container.defaultPackDir()
+        runCatching { dir.createDirectories() }
+        newPack = NewPackViewModel(container.catalog, container.editor, dir, config.hasCurseForgeKey) { id ->
+            newPack?.dispose(); newPack = null
+            packList.addCreated(id)
+            container.events.toast("Pack angelegt.")
+        }
+    }
+    val currentDetails = (packState as? PackState.Success)?.details
+
+    val actions = PackScreenActions(
+        onRetry = { pack.refresh(); packList.reload() },
+        onOpenFolder = openFolder,
+        onCheckUpdates = pack::checkUpdates,
+        onApplyUpdates = pack::applyUpdates,
+        onAddLocalFile = {
+            FolderPicker.pickFile("Mod-, Resource-Pack- oder Shader-Datei wählen", window, setOf("jar", "zip"))
+                ?.let { localFile = it }
+        },
+        onSaveInfo = pack::updateInfo,
+        onRevealFolder = {
+            currentDetails?.summary?.id?.path?.let { dir ->
+                runCatching { Desktop.getDesktop().open(dir.toFile()) }
+                    .onFailure { container.events.toast("Ordner konnte nicht geöffnet werden: ${it.message}") }
+            }
+        },
+        project = ProjectActions(
+            onSideChange = pack::setSide,
+            onRemove = pack::requestRemoval,
+            onUpdate = { entry: ProjectEntry -> pack.applyUpdates(setOf(entry.id)) },
+        ),
+    )
 
     ModManagerTheme {
         Box(Modifier.fillMaxSize()) {
@@ -77,10 +158,42 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     onSelect = packList::select,
                     onRemove = packList::remove,
                     onOpenFolder = openFolder,
+                    onNewPack = openNewPack,
+                    onOpenSettings = { settingsOpen = true },
+                    curseForgeEnabled = config.hasCurseForgeKey,
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
-                PackScreen(packState, onRetry = { pack.refresh(); packList.reload() }, onOpenFolder = openFolder)
+                PackScreen(packState, updates, busy, actions)
             }
+
+            // -- overlays --
+            newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
+            (packDialog as? PackDialog.ConfirmRemoval)?.let { d ->
+                RemovalDialog(d.plan, onConfirm = pack::confirmRemoval, onDismiss = pack::dismissDialog)
+            }
+            localFile?.let { file ->
+                AddLocalFileDialog(
+                    file,
+                    onConfirm = { kind, side -> localFile = null; pack.addLocalFile(file, kind, side) },
+                    onDismiss = { localFile = null },
+                )
+            }
+            if (settingsOpen) {
+                SettingsDialog(
+                    config = config,
+                    currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
+                    onSave = { key ->
+                        settingsOpen = false
+                        scope.launch {
+                            container.saveCurseForgeKey(key)
+                            container.events.toast(if (key.isBlank()) "CurseForge deaktiviert." else "CurseForge-Key gespeichert.")
+                        }
+                    },
+                    onDismiss = { settingsOpen = false },
+                )
+            }
+
+            OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
