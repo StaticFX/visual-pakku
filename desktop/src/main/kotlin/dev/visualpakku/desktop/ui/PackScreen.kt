@@ -49,6 +49,9 @@ class PackSelection(
     val onSelect: (String?) -> Unit = {},
     val onAddDependency: (DependencyEdge) -> Unit = {},
     val pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
+    /** Problems the staged changes would introduce/fix. */
+    val pendingIssues: dev.visualpakku.core.issues.IssueDelta? = null,
+    val onShowChanges: () -> Unit = {},
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -150,6 +153,7 @@ private fun PackContentMain(
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
         PackHeader(details, actions, selection.graph, selection.issues)
         Spacer(Modifier.height(20.dp))
+        IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
         TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
         Spacer(Modifier.height(14.dp))

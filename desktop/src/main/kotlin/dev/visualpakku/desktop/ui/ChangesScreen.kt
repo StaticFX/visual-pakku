@@ -54,6 +54,8 @@ fun ChangesScreen(
     onBackToCart: () -> Unit,
     onSync: () -> Unit,
     onClose: () -> Unit,
+    issueDelta: dev.visualpakku.core.issues.IssueDelta? = null,
+    onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val stage = when (review) {
@@ -76,11 +78,11 @@ fun ChangesScreen(
 
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
-                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview)
+                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix)
                 is ReviewState.Staging -> LiveSteps(tr("Preparing a dry run …", "Bereite einen Probelauf vor …"),
                     tr("Your pack is copied to a sandbox and every change runs there first. Nothing is written yet.",
                         "Dein Pack wird in eine Sandbox kopiert und jede Änderung läuft dort zuerst. Noch wird nichts geschrieben."), r.steps)
-                is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings, onBackToCart, onApply)
+                is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings, onBackToCart, onApply, issueDelta)
                 is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"),
                     tr("Writing exactly the reviewed files into your pack.", "Schreibe genau die geprüften Dateien in dein Pack."), r.steps)
                 is ReviewState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -113,7 +115,8 @@ private fun ProgressSteps(labels: List<String>, current: Int) {
 // -- 1. CART --
 
 @Composable
-private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit) {
+private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit,
+                 issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {}) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
         CenteredMessage(
@@ -132,6 +135,7 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
             Spacer(Modifier.width(8.dp))
             BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review changes", "Änderungen prüfen")) }
         }
+        IssueDeltaList(issueDelta, onFix)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(changes, key = { it.key }) { c ->
                 Row(
@@ -220,13 +224,21 @@ fun StepList(steps: List<Step>) {
 // -- 2. REVIEW --
 
 @Composable
-private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit) {
+private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit, issueDelta: dev.visualpakku.core.issues.IssueDelta? = null) {
     val extra = AppTheme.extra
     var selectedFile by remember(diff) { mutableStateOf(diff.files.firstOrNull { it.path == "pakku-lock.json" } ?: diff.files.firstOrNull()) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.width(400.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("What will change", "Was sich ändert"), style = MaterialTheme.typography.titleLarge)
             warnings.forEach { WarningText(it) }
+            issueDelta?.introduced?.forEach { issue ->
+                WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
+                    color = if (issue.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
+            }
+            issueDelta?.resolved?.takeIf { it.isNotEmpty() }?.let {
+                Text(trn(it.size, "Fixes 1 problem", "Fixes ${it.size} problems", "Behebt 1 Problem", "Behebt ${it.size} Probleme"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             if (diff.isEmpty) Text(tr("These changes don't modify anything.", "Diese Änderungen verändern nichts."), color = extra.muted)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(diff.info, key = { "info:" + it.first }) { (field, a, b) ->
@@ -236,7 +248,11 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Edit changes", "Änderungen bearbeiten")) }
-                BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply changes", "Anwenden")) }
+                if (issueDelta?.introduced?.any { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO } == true)
+                    BlockButton(variant = if (issueDelta.introducesErrors) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
+                        IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
+                    }
+                else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply changes", "Anwenden")) }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {

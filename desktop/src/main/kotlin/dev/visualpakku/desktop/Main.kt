@@ -160,11 +160,17 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val loginState by account.login.collectAsState()
     val currentDetails = (packState as? PackState.Success)?.details
     val packChanges = selected?.let { allChanges[it] }.orEmpty()
-    val pending = remember(allChanges, selected) { changes.pending(selected) }
-
     // Issues are recomputed whenever pack data or the dependency graph changes.
     val issues = remember(packState, deps) {
         currentDetails?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
+    }
+    // What the staged side changes and removals would break (or fix), computed locally and live.
+    val stagedPending = remember(allChanges, selected) { changes.pending(selected) }
+    val pendingIssues = remember(packState, deps, stagedPending) {
+        currentDetails?.let { d -> deps?.let { g -> dev.visualpakku.core.issues.PendingPreview.delta(d, g, stagedPending.sides, stagedPending.removed) } }
+    }
+    val pending = remember(stagedPending, pendingIssues) {
+        stagedPending.copy(problemIds = pendingIssues?.introduced?.flatMap { it.entryIds }?.toSet().orEmpty())
     }
 
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
@@ -294,6 +300,17 @@ fun App(container: AppContainer, window: ComposeWindow) {
             onSelect = { entry: ProjectEntry -> pack.select(if (selectedProject == entry.id) null else entry.id) },
         ),
     )
+    /** One place for all one-click issue fixes (Problems screen and Changes). */
+    fun applyFix(d: dev.visualpakku.core.model.PackDetails, fix: dev.visualpakku.core.issues.IssueFix) {
+        when (fix) {
+            is dev.visualpakku.core.issues.IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
+            is dev.visualpakku.core.issues.IssueFix.AddDependency -> pack.addDependency(fix.edge)
+            is dev.visualpakku.core.issues.IssueFix.AddLocalFile -> actions.onAddLocalFile()
+            is dev.visualpakku.core.issues.IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
+            is dev.visualpakku.core.issues.IssueFix.Inspect -> { closeScreens(); pack.select(fix.entryId) }
+            is dev.visualpakku.core.issues.IssueFix.SetSide -> d.projectById(fix.entryId)?.let { pack.setSide(it, fix.side) }
+        }
+    }
 
     VisualPakkuTheme {
       CompositionLocalProvider(LocalMetadata provides container.metadata) {
@@ -346,20 +363,14 @@ fun App(container: AppContainer, window: ComposeWindow) {
                                 onBackToCart = changes::backToCart,
                                 onSync = { changes.close(); openSync() },
                                 onClose = { changes.close(); changesOpen = false },
+                                issueDelta = pendingIssues,
+                                onFix = { fix -> applyFix(d, fix) },
                             )
                         }
                         IssuesKey -> currentDetails?.let { d ->
                             IssuesScreen(
                                 d, issues, meta,
-                                onFix = { fix ->
-                                    when (fix) {
-                                        is dev.visualpakku.core.issues.IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
-                                        is dev.visualpakku.core.issues.IssueFix.AddDependency -> pack.addDependency(fix.edge)
-                                        is dev.visualpakku.core.issues.IssueFix.AddLocalFile -> actions.onAddLocalFile()
-                                        is dev.visualpakku.core.issues.IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
-                                        is dev.visualpakku.core.issues.IssueFix.Inspect -> { issuesOpen = false; pack.select(fix.entryId) }
-                                    }
-                                },
+                                onFix = { fix -> applyFix(d, fix) },
                                 onInspect = { id -> issuesOpen = false; pack.select(id) },
                                 onClose = { issuesOpen = false },
                             )
@@ -370,7 +381,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         }
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
-                            selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending),
+                            selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
+                                pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }),
                         )
                     }
                     }

@@ -23,6 +23,8 @@ data class Pending(
     val updating: Set<String> = emptySet(),
     val pins: Map<String, Boolean> = emptyMap(),
     val addedSlugs: Set<String> = emptySet(),
+    /** Projects involved in problems the staged changes would introduce. */
+    val problemIds: Set<String> = emptySet(),
 ) {
     fun isPending(projectId: String) = projectId in sides || projectId in removed || projectId in updating || projectId in pins
 }

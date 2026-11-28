@@ -222,6 +222,24 @@ class ScreenshotTest {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta,
                 selection = PackSelection(graph, selected = modMenu.id))
         }
+
+        // Staging a side change that breaks a dependency shows up immediately.
+        val (from, edge) = details.projects.firstNotNullOf { p ->
+            graph.of(p.id).firstOrNull { it.type == dev.visualpakku.core.model.DependencyType.REQUIRED && it.installedEntryId != null && (p.side ?: Side.BOTH) == Side.BOTH }?.let { p to it }
+        }
+        val dep = details.projectById(edge.installedEntryId!!)!!
+        val delta = dev.visualpakku.core.issues.PendingPreview.delta(details, graph, mapOf(dep.id to Side.CLIENT), emptySet())
+        println("delta: ${from.name} -> ${dep.name}: " + delta.introduced.map { it.title })
+        kotlin.test.assertTrue(delta.introduced.isNotEmpty())
+        val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(dep.id to Side.CLIENT), problemIds = delta.introduced.flatMap { it.entryIds }.toSet())
+        render("pending-problem.png", details, changesCount = 1) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta,
+                selection = PackSelection(graph, pending = pending, pendingIssues = delta))
+        }
+        render("cart-problem.png", details, changesCount = 1) {
+            ChangesScreen(details, listOf(dev.visualpakku.core.changes.Change.SetSide(dep.id, dep.name, Side.CLIENT)),
+                dev.visualpakku.desktop.state.ReviewState.Closed, true, {}, {}, {}, {}, {}, {}, {}, {}, {}, issueDelta = delta)
+        }
     }
 
     @Test

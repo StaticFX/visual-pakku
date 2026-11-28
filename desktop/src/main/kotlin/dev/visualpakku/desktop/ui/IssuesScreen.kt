@@ -118,6 +118,7 @@ private fun IssueCard(
                     is IssueFix.AddLocalFile -> Icons.FilePlus
                     is IssueFix.ViewProject -> Icons.Eye
                     is IssueFix.Inspect -> Icons.ChevronRight
+                    is IssueFix.SetSide -> Icons.Monitor
                 }
                 if (i == 0) BlockButton(onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
                 else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }

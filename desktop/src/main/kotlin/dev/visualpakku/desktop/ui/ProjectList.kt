@@ -153,6 +153,9 @@ private fun ProjectCard(
                 Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (willRemove) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
                 when {
+                    project.id in pending.problemIds && !willRemove -> WithTooltip(tr("Your staged changes cause a problem here. See Changes.", "Deine vorgemerkten Änderungen verursachen hier ein Problem. Siehe Änderungen.")) {
+                        Pill(tr("⚠ problem", "⚠ Problem"), extra.warning, filled = true)
+                    }
                     willRemove -> Pill(tr("will be removed", "wird entfernt"), extra.pending, filled = true)
                     willUpdate -> Pill(tr("will update", "wird aktualisiert"), extra.pending, filled = true)
                     pendingSide != null -> Pill(tr("side → ${sideLabel(pendingSide)}", "Seite → ${sideLabel(pendingSide)}"), extra.pending, filled = true)

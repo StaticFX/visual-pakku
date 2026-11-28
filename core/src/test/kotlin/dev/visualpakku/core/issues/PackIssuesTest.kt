@@ -98,4 +98,56 @@ class PackIssuesTest {
         """.trimIndent()
         assertEquals(setOf("createhighskies"), dev.visualpakku.core.local.JarModIds.tomlModIds(toml))
     }
+
+    private fun edge(to: String, type: DependencyType = DependencyType.REQUIRED) =
+        DependencyEdge(type, to.uppercase(), "id-$to", Platform.MODRINTH, to, null, to)
+
+    @Test
+    fun `side mismatch when a dependency is not where its dependent runs`() {
+        val graph = DependencyGraph(mapOf("create" to listOf(edge("lib")), "hud" to listOf(edge("srv"))))
+        val issues = analyze(
+            mod("create", side = Side.BOTH), mod("lib", side = Side.CLIENT),
+            mod("hud", side = Side.CLIENT), mod("srv", side = Side.SERVER),
+            graph = graph,
+        ).filter { it.kind == IssueKind.SIDE_MISMATCH }
+        assertEquals(setOf(listOf("lib", "create"), listOf("srv", "hud")), issues.map { it.entryIds }.toSet())
+        assertTrue(issues.all { it.severity == IssueSeverity.WARNING })
+        val fix = issues.first { it.entryIds == listOf("lib", "create") }.fixes.first() as IssueFix.SetSide
+        assertEquals("lib" to Side.BOTH, fix.entryId to fix.side)
+        // optional deps and matching sides are fine
+        assertTrue(analyze(mod("a", side = Side.CLIENT), mod("b", side = Side.CLIENT),
+            graph = DependencyGraph(mapOf("a" to listOf(edge("b"))))).none { it.kind == IssueKind.SIDE_MISMATCH })
+    }
+
+    @Test
+    fun `one side issue per dependency, listing all dependents`() {
+        val graph = DependencyGraph(mapOf("a" to listOf(edge("lib")), "b" to listOf(edge("lib")), "c" to listOf(edge("lib"))))
+        val issues = analyze(mod("a"), mod("b"), mod("c"), mod("lib", side = Side.CLIENT), graph = graph)
+            .filter { it.kind == IssueKind.SIDE_MISMATCH }
+        assertEquals(1, issues.size)
+        assertEquals(listOf("lib", "a", "b", "c"), issues.single().entryIds)
+        assertEquals(1, issues.single().fixes.size, "with several dependents only 'set lib to both' makes sense")
+    }
+
+    @Test
+    fun `pending changes report the problems they would introduce`() {
+        val details = PackDetails(summary, listOf(mod("create", side = Side.BOTH), mod("lib", side = Side.BOTH)))
+        val graph = DependencyGraph(mapOf("create" to listOf(edge("lib"))))
+        assertTrue(PackIssues.analyze(details, graph).isEmpty())
+
+        val moved = PendingPreview.delta(details, graph, sides = mapOf("lib" to Side.CLIENT), removed = emptySet())
+        assertEquals(listOf(IssueKind.SIDE_MISMATCH), moved.introduced.map { it.kind })
+        assertTrue(!moved.introducesErrors && moved.introduced.isNotEmpty())
+
+        val removedLib = PendingPreview.delta(details, graph, sides = emptyMap(), removed = setOf("lib"))
+        assertEquals(listOf(IssueKind.MISSING_DEPENDENCY), removedLib.introduced.map { it.kind })
+        assertTrue(removedLib.introducesErrors)
+
+        // undoing a problem shows up as resolved
+        val broken = DependencyGraph(mapOf("create" to listOf(edge("lib"))))
+        val details2 = PackDetails(summary, listOf(mod("create", side = Side.BOTH), mod("lib", side = Side.CLIENT)))
+        val fixed = PendingPreview.delta(details2, broken, sides = mapOf("lib" to Side.BOTH), removed = emptySet())
+        assertEquals(listOf(IssueKind.SIDE_MISMATCH), fixed.resolved.map { it.kind })
+        assertTrue(fixed.introduced.isEmpty())
+    }
 }
