@@ -688,4 +688,35 @@ class ScreenshotTest {
             runner.discard(staged.token)
         }
     }
+
+    @Test
+    fun `before you play, stuck commits and ignored problems`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val I = dev.visualpakku.desktop.theme.Icons
+        val todo = listOf(
+            PlayTodo(I.Download, "3 new commits on GitHub", "Pull", onClick = {}),
+            PlayTodo(I.GitCommitHorizontal, "2 files not committed", "Commit", tab = "GIT"),
+            PlayTodo(I.ShoppingBasket, "4 changes not applied", "Review", onClick = {}),
+            PlayTodo(I.Monitor, "Willy Brandtmeister (Prism Launcher) is 7 files behind", "Export", onClick = {}),
+        )
+        render("play-checklist.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, selection = PackSelection(todo = todo))
+        }
+        render("git-stuck-commits.png", details) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+                val st = dev.visualpakku.core.git.GitStatus(isRepo = true, branch = "main", remoteUrl = "https://github.com/friend/our-pack.git", ahead = 2, behind = 3, hasUpstream = true)
+                StuckCommits(dev.visualpakku.core.git.GitProblem.NO_PERMISSION to "", st.copy(behind = 0), false, {}, {}, "https://github.com/friend/our-pack")
+                StuckCommits(null, st, false, {}, {}, null)
+            }
+        }
+        val p = details.projects
+        val issues = listOf(
+            dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.MISSING_DEPENDENCY, dev.visualpakku.core.issues.IssueSeverity.ERROR,
+                "Dimensional Sable is missing", "Required by Simulated: Alcubierre. The game won't start without it.", listOf(p[0].id), emptyList(), "a"),
+        )
+        val ignored = listOf(dev.visualpakku.core.issues.IgnoredIssue("x", "CoroUtil is missing", 1), dev.visualpakku.core.issues.IgnoredIssue("y", "Create Big Cannons: Going Ballistic is missing", 1))
+        render("issues-ignored.png", details) {
+            IssuesScreen(details, issues, emptyMap(), {}, {}, {}, ignored = ignored)
+        }
+    }
 }

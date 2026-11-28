@@ -206,6 +206,61 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     }
 }
 
+/**
+ * Local commits that can't get to GitHub (no permission, or they conflict with newer commits there).
+ * Also shown without a failed attempt when the branch has diverged.
+ */
+@Composable
+internal fun StuckCommits(
+    problem: Pair<dev.visualpakku.core.git.GitProblem, String>?, status: GitStatus, busy: Boolean,
+    onMove: () -> Unit, onDismiss: () -> Unit, repoUrl: String?,
+) {
+    val diverged = status.ahead > 0 && status.behind > 0
+    if (problem == null && !diverged) return
+    val kind = problem?.first ?: dev.visualpakku.core.git.GitProblem.DIVERGED
+    val extra = AppTheme.extra
+    val openUrl = LocalOpenUrl.current
+    val error = MaterialTheme.colorScheme.error
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(error.copy(alpha = 0.10f)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppIcon(Icons.TriangleAlert, error, 18.dp)
+            Text(
+                when (kind) {
+                    dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> trn(status.ahead, "Your commit can't be pushed", "Your ${status.ahead} commits can't be pushed",
+                        "Dein Commit kann nicht gepusht werden", "Deine ${status.ahead} Commits können nicht gepusht werden")
+                    dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Your commits and GitHub's change the same files", "Deine Commits und die auf GitHub ändern dieselben Dateien")
+                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("This branch and GitHub have gone separate ways", "Dieser Branch und GitHub sind auseinandergelaufen")
+                },
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+            )
+            if (problem != null) TextButton(onClick = onDismiss) { Text(tr("Hide", "Ausblenden")) }
+        }
+        Text(
+            when (kind) {
+                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You don't have permission to push to this repository. As long as your commits are only here, new commits from GitHub can't be pulled cleanly.",
+                    "Du darfst in dieses Repo nicht pushen. Solange deine Commits nur hier liegen, lassen sich neue Commits von GitHub nicht sauber holen.")
+                else -> tr("You have ${status.ahead} commit(s) GitHub doesn't, GitHub has ${status.behind} you don't. Nothing was changed.",
+                    "Du hast ${status.ahead} Commit(s), die GitHub nicht hat, GitHub hat ${status.behind}, die du nicht hast. Es wurde nichts verändert.")
+            },
+            style = MaterialTheme.typography.bodySmall, color = extra.muted,
+        )
+        Text(
+            tr("Moving your commits to a branch keeps them safe and puts this branch back to GitHub's state, so pulling works again. You can merge or share them later.",
+                "Wenn du deine Commits in einen Branch verschiebst, bleiben sie erhalten und dieser Branch wird wieder auf den Stand von GitHub gesetzt, sodass Pull wieder funktioniert. Mergen oder teilen kannst du sie später."),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Move my commits to a branch", "Meine Commits in einen Branch verschieben")) }
+            if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null) TextButton(onClick = { openUrl(repoUrl) }) {
+                IconLabel(Icons.ExternalLink, tr("Ask for access on GitHub", "Zugriff auf GitHub anfragen"))
+            }
+        }
+    }
+}
+
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit) {
     val extra = AppTheme.extra
@@ -215,6 +270,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LoginHint(session, onLogin)
+            val problem by vm.problem.collectAsState()
+            StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem,
+                repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
             // status bar
             Row(
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(14.dp),

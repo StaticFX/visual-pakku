@@ -30,6 +30,16 @@ data class RemotePack(
 /** First step of the device flow: the user enters [userCode] at [verificationUri]. */
 data class DeviceCode(val deviceCode: String, val userCode: String, val verificationUri: String, val intervalSeconds: Int, val expiresInSeconds: Int)
 
+/** Why push/pull can't continue. */
+enum class GitProblem {
+    /** The account may not push to this repository. */
+    NO_PERMISSION,
+    /** GitHub has commits the local branch doesn't, and the other way round. */
+    DIVERGED,
+    /** Pulling would conflict; nothing was changed. */
+    CONFLICT,
+}
+
 enum class FileChange { ADDED, MODIFIED, REMOVED, UNTRACKED, CONFLICT }
 
 data class GitCommit(val id: String, val message: String, val author: String, val timeEpochSeconds: Long)

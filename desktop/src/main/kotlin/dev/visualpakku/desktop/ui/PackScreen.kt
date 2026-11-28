@@ -65,6 +65,20 @@ class PackSelection(
     val onLinkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = {},
     /** The launcher instance this pack was exported to last, and how far it is behind. */
     val launcherLink: LauncherLink? = null,
+    /** What's still open before playing (git, cart, launcher). */
+    val todo: List<PlayTodo> = emptyList(),
+)
+
+/**
+ * Something to do before playing ("3 new commits on GitHub · Pull"). Either opens a tab of the pack
+ * ([tab], e.g. "GIT") or runs [onClick].
+ */
+data class PlayTodo(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val text: String,
+    val action: String,
+    val tab: String? = null,
+    val onClick: (() -> Unit)? = null,
 )
 
 /** "Linked to Prism: Willy Brandtmeister · 3 changes not exported". [pending] null while comparing. */
@@ -193,6 +207,7 @@ private fun PackContentMain(
         PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT },
             link = selection.launcherLink, onOpenExportTab = { tab = PackTab.EXPORT })
         Spacer(Modifier.height(18.dp))
+        PlayChecklist(selection.todo) { name -> tab = PackTab.valueOf(name) }
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
         val tabDots = buildSet {
@@ -645,4 +660,45 @@ private fun ExportButton(link: LauncherLink?, actions: PackScreenActions, onOpen
             MenuEntry(Icons.Upload, tr("Export as file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onOpenExportTab),
         ),
     )
+}
+
+/** "Before you play": everything that's still open, each with its one-click action. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PlayChecklist(todo: List<PlayTodo>, onTab: (String) -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(todo.isNotEmpty(), enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
+        val extra = AppTheme.extra
+        val accent = MaterialTheme.colorScheme.secondary
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(accent.copy(alpha = 0.09f))
+                    .border(1.dp, accent.copy(alpha = 0.25f), MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppIcon(Icons.ListChecks, accent, 18.dp)
+                    Text(tr("Before you play", "Vor dem Spielen"), fontWeight = FontWeight.SemiBold)
+                }
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    todo.forEach { item ->
+                        Row(
+                            Modifier.clip(MaterialTheme.shapes.medium).background(extra.card).padding(start = 10.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppIcon(item.icon, extra.muted, 14.dp)
+                            Text(item.text, style = MaterialTheme.typography.bodySmall)
+                            androidx.compose.material3.TextButton(
+                                onClick = { item.tab?.let(onTab) ?: item.onClick?.invoke() },
+                                contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.height(30.dp),
+                            ) { Text(item.action, style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
 }

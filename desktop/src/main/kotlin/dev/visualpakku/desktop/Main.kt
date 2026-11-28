@@ -143,6 +143,8 @@ fun main(args: Array<String>) {
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
             LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
+            // Started in the background (e.g. from a script while you're working): don't grab focus.
+            if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") remember { window.isAutoRequestFocus = false; window.focusableWindowState = true }
             App(container, window, onQuit = ::exitApplication)
         }
     }
@@ -231,10 +233,20 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     // The pack's git state: header chip ("3 uncommitted changes") and Share. Polled, so commits elsewhere show up too.
     var packGitStatus by remember { mutableStateOf<dev.visualpakku.core.git.GitStatus?>(null) }
-    LaunchedEffect(selected, packState, review::class) {
+    // Local status every 5 s; every 3 min (and when the pack opens) also a fetch, so "new commits on
+    // GitHub" shows up. Fetching only updates remote-tracking refs, never the pack's files.
+    var gitRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(selected, packState, review::class, gitRefresh) {
         packGitStatus = null
+        var lastFetch = 0L
         while (selected != null) {
-            packGitStatus = (container.packGit.status(selected!!.path) as? dev.visualpakku.core.Outcome.Ok)?.value
+            val now = System.currentTimeMillis()
+            val fetch = packGitStatus?.remoteUrl != null && account.session.value != null && now - lastFetch > 3 * 60_000
+            val r = container.packGit.status(selected!!.path, fetch = fetch, token = account.session.value?.token)
+            if (fetch) lastFetch = now
+            packGitStatus = (r as? dev.visualpakku.core.Outcome.Ok)?.value ?: packGitStatus
+            // first round: we only now know whether there is a remote, so fetch right away
+            if (lastFetch == 0L && packGitStatus?.remoteUrl != null && account.session.value != null) continue
             kotlinx.coroutines.delay(5_000)
         }
     }
@@ -258,8 +270,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
 
     // Issues are recomputed whenever pack data or the dependency graph changes.
-    val issues = remember(packState, deps) {
+    // ignored problems are kept in the pack (shared via git)
+    var ignoredIssues by remember(selected, packState) { mutableStateOf(selected?.let { dev.visualpakku.core.issues.IgnoredIssues.read(it.path) }.orEmpty()) }
+    val allIssues = remember(packState, deps) {
         currentDetails?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
+    }
+    val issues = remember(allIssues, ignoredIssues) { allIssues?.let { list -> val keys = ignoredIssues.map { it.key }.toSet(); list.filterNot { it.key in keys } } }
+    val issueScope = rememberCoroutineScope()
+    val ignoreIssue: (dev.visualpakku.core.issues.PackIssue) -> Unit = { issue ->
+        selected?.let { id -> issueScope.launch { ignoredIssues = dev.visualpakku.core.issues.IgnoredIssues.ignore(id.path, issue) } }
+    }
+    val restoreIssue: (String) -> Unit = { key ->
+        selected?.let { id -> issueScope.launch { ignoredIssues = dev.visualpakku.core.issues.IgnoredIssues.restore(id.path, key) } }
     }
     // What the staged side changes and removals would break (or fix), computed locally and live.
     val stagedPending = remember(allChanges, selected) { changes.pending(selected) }
@@ -489,6 +511,46 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
 
+    // "Before you play": what's still open for the selected pack
+    val gitAction: (String, suspend (dev.visualpakku.desktop.state.GitHubSession, java.nio.file.Path) -> dev.visualpakku.core.Outcome<*>) -> Unit = { label, run ->
+        val s = githubSession
+        val id = selected
+        if (s == null) container.events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden."))
+        else if (id != null) scope.launch {
+            when (val r = container.operations.track(label) { run(s, id.path) }) {
+                is dev.visualpakku.core.Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
+                is dev.visualpakku.core.Outcome.Failure -> container.events.error(r.error.message +
+                    if (r.error is dev.visualpakku.core.CoreError.Git) tr(" Open the Git tab for options.", " Optionen im Git-Tab.") else "")
+            }
+            gitRefresh++
+        }
+    }
+    val playTodo = buildList {
+        packGitStatus?.let { g ->
+            if (g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Download,
+                trn(g.behind, "1 new commit on GitHub", "${g.behind} new commits on GitHub", "1 neuer Commit auf GitHub", "${g.behind} neue Commits auf GitHub"),
+                "Pull", onClick = { gitAction("Pull") { s, dir -> container.packGit.pull(dir, s.token, s.identity) } }))
+            if (g.changes.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.GitCommitHorizontal,
+                trn(g.changes.size, "1 file not committed", "${g.changes.size} files not committed", "1 Datei nicht committet", "${g.changes.size} Dateien nicht committet"),
+                tr("Commit", "Committen"), tab = "GIT"))
+            if (g.ahead > 0 && g.behind == 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Upload,
+                trn(g.ahead, "1 commit not pushed", "${g.ahead} commits not pushed", "1 Commit nicht gepusht", "${g.ahead} Commits nicht gepusht"),
+                "Push", onClick = { gitAction("Push") { s, dir -> container.packGit.push(dir, s.token) } }))
+            if (g.ahead > 0 && g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.TriangleAlert,
+                tr("Your commits and GitHub's have diverged", "Deine Commits und GitHub sind auseinandergelaufen"), tr("Resolve", "Lösen"), tab = "GIT"))
+        }
+        if (packChanges.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.ShoppingBasket,
+            trn(packChanges.size, "1 change not applied", "${packChanges.size} changes not applied", "1 Änderung nicht angewendet", "${packChanges.size} Änderungen nicht angewendet"),
+            tr("Review", "Prüfen"), onClick = { closeScreens(); changesOpen = true }))
+        launcherLink?.let { link ->
+            val n = link.pending ?: 0
+            if (n > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
+                trn(n, "${link.instanceName} (${link.launcher.displayName}) is 1 file behind", "${link.instanceName} (${link.launcher.displayName}) is $n files behind",
+                    "${link.instanceName} (${link.launcher.displayName}) ist 1 Datei hinterher", "${link.instanceName} (${link.launcher.displayName}) ist $n Dateien hinterher"),
+                tr("Export", "Exportieren"), onClick = openSync))
+        }
+    }
+
     VisualPakkuTheme {
       CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser,
         dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers) {
@@ -557,6 +619,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onFix = { fix -> applyFix(d, fix) },
                                 onInspect = { id -> issuesOpen = false; pack.select(id) },
                                 onClose = { issuesOpen = false },
+                                // only those still occurring; the rest stay in the file but aren't worth showing
+                                ignored = ignoredIssues.filter { ig -> allIssues.orEmpty().any { it.key == ig.key } },
+                                onIgnore = ignoreIssue, onRestore = restoreIssue,
                             )
                         }
                         UpdatesKey -> currentDetails?.let { d ->
@@ -567,7 +632,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
-                                gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink),
+                                gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink,
+                                todo = playTodo),
                         )
                     }
                     }

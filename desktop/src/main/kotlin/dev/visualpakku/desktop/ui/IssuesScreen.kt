@@ -10,6 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -39,8 +44,12 @@ fun IssuesScreen(
     onFix: (IssueFix) -> Unit,
     onInspect: (String) -> Unit,
     onClose: () -> Unit,
+    ignored: List<dev.visualpakku.core.issues.IgnoredIssue> = emptyList(),
+    onIgnore: (PackIssue) -> Unit = {},
+    onRestore: (String) -> Unit = {},
 ) {
     val extra = AppTheme.extra
+    var showIgnored by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(details.summary.name, onClose)
@@ -66,10 +75,39 @@ fun IssuesScreen(
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp)); Text(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"), color = extra.muted)
             }
-            issues.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), tr("No duplicate mods, no missing dependencies, no conflicts.", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte."), icon = Icons.Check)
+            issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), tr("No duplicate mods, no missing dependencies, no conflicts.", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte."), icon = Icons.Check)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(issues, key = { it.kind.name + it.title + it.entryIds.joinToString() }) { issue ->
-                    IssueCard(issue, details, meta, onFix, onInspect, Modifier.animateItem())
+                if (issues.isEmpty()) item(key = "none") {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 18.dp)
+                        Text(tr("No problems apart from the ignored ones.", "Keine Probleme außer den ignorierten."), color = extra.muted)
+                    }
+                }
+                items(issues, key = { it.key }) { issue ->
+                    IssueCard(issue, details, meta, onFix, onInspect, Modifier.animateItem(), onIgnore = { onIgnore(issue) })
+                }
+                if (ignored.isNotEmpty()) {
+                    item(key = "ignored-header") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium).clickable { showIgnored = !showIgnored }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppIcon(if (showIgnored) Icons.ChevronDown else Icons.ChevronRight, extra.muted, 16.dp)
+                            Text(tr("Ignored (${ignored.size})", "Ignoriert (${ignored.size})"), style = MaterialTheme.typography.titleSmall, color = extra.muted)
+                            Text(tr("shared with everyone working on this pack", "gilt für alle, die an diesem Pack arbeiten"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        }
+                    }
+                    if (showIgnored) items(ignored, key = { "ignored:" + it.key }) { ig ->
+                        Row(
+                            Modifier.fillMaxWidth().animateItem().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AppIcon(Icons.TriangleAlert, extra.subtle, 14.dp)
+                            Text(ig.title, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRestore(ig.key) }) { IconLabel(Icons.Undo2, tr("Stop ignoring", "Nicht mehr ignorieren")) }
+                        }
+                    }
                 }
             }
         }
@@ -80,6 +118,7 @@ fun IssuesScreen(
 private fun IssueCard(
     issue: PackIssue, details: PackDetails, meta: Map<String, ProjectMeta>,
     onFix: (IssueFix) -> Unit, onInspect: (String) -> Unit, modifier: Modifier,
+    onIgnore: () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val color = severityColor(issue.severity)
@@ -123,6 +162,11 @@ private fun IssueCard(
                 }
                 if (i == 0) BlockButton(onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
                 else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
+            }
+            WithTooltip(tr("Hide this problem, e.g. when a mod declares a dependency wrongly. You can undo it below.",
+                "Dieses Problem ausblenden, z. B. wenn eine Mod eine Abhängigkeit falsch angibt. Lässt sich unten rückgängig machen.")) {
+                TextButton(onClick = onIgnore, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = extra.muted)) { Text(tr("Ignore", "Ignorieren"), style = MaterialTheme.typography.labelMedium) }
             }
         }
     }

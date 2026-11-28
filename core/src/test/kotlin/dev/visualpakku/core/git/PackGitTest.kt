@@ -216,4 +216,36 @@ class PackGitTest {
         assertTrue(s.isClean && s.hasUpstream && s.branch == "main", s.toString())
         assertEquals(0, s.ahead)
     }
+
+    @Test
+    fun `a conflicting pull changes nothing, and moving my commits to a branch makes pulling work again`() = runTest {
+        val remote = bareRemote()
+        val a = Fixtures.copyOf("demo")
+        git.initAndPush(a, remote, "t", me).orFail()
+        val b = Files.createTempDirectory("b").resolve("pack")
+        git.clone(remote, b, null).orFail()
+
+        // both change the same line; B pushes first
+        b.resolve("pakku.json").writeText(b.resolve("pakku.json").readText().replace("Demo Pack", "Their Name"))
+        git.commit(b, "Theirs", me).orFail(); git.push(b, "t").orFail()
+        a.resolve("pakku.json").writeText(a.resolve("pakku.json").readText().replace("Demo Pack", "My Name"))
+        git.commit(a, "Mine", me).orFail()
+
+        val pull = git.pull(a, null, me)
+        val error = assertIs<Outcome.Failure>(pull).error
+        assertEquals(GitProblem.CONFLICT, assertIs<dev.visualpakku.core.CoreError.Git>(error).problem)
+        assertTrue("My Name" in a.resolve("pakku.json").readText() && "<<<<<<<" !in a.resolve("pakku.json").readText(), "no conflict markers")
+        Git.open(a.toFile()).use { assertEquals(org.eclipse.jgit.lib.RepositoryState.SAFE, it.repository.repositoryState, "no half merge left") }
+        assertTrue(git.status(a).orFail().isClean)
+
+        // push is rejected the same way
+        assertEquals(GitProblem.DIVERGED, ((git.push(a, "t") as Outcome.Failure).error as dev.visualpakku.core.CoreError.Git).problem)
+
+        val branch = git.moveLocalCommitsToBranch(a, "me/local", null).orFail()
+        assertEquals("me/local", branch)
+        assertTrue("Their Name" in a.resolve("pakku.json").readText(), "main is GitHub's state again")
+        assertEquals(0, git.status(a).orFail().ahead)
+        git.pull(a, null, me).orFail()
+        assertTrue(git.branches(a).orFail().local.contains("me/local"), "my commit is kept")
+    }
 }

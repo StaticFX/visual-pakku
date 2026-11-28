@@ -122,6 +122,25 @@ class GitViewModel(
 
     fun cancelLink() { _link.value = null }
 
+    /** The last push/pull that couldn't go on, with its message; the Git tab offers a way out. */
+    private val _problem = MutableStateFlow<Pair<dev.visualpakku.core.git.GitProblem, String>?>(null)
+    val problem: StateFlow<Pair<dev.visualpakku.core.git.GitProblem, String>?> = _problem.asStateFlow()
+
+    fun dismissProblem() { _problem.value = null }
+
+    /** Keeps the local commits on a new branch and puts this one back to GitHub's state. */
+    fun moveLocalCommits() = withSession(tr("Moving your commits to a branch", "Verschiebe deine Commits in einen Branch")) { s ->
+        val date = java.time.LocalDate.now().toString()
+        git.moveLocalCommitsToBranch(pack.id.path, "${s.login}/local-$date", s.token).also { r ->
+            if (r is Outcome.Ok) {
+                _problem.value = null
+                onFilesChanged()
+                events.toast(tr("Your commits are safe on the branch ${r.value}. This branch matches GitHub again, so pulling works.",
+                    "Deine Commits liegen sicher im Branch ${r.value}. Dieser Branch entspricht wieder GitHub, Pull funktioniert."))
+            }
+        }
+    }
+
     /** My files become a branch on top of theirs; nothing of theirs changes. */
     fun linkKeepingMine() {
         val plan = _link.value as? LinkPlan.Choose ?: return
@@ -218,7 +237,10 @@ class GitViewModel(
         if (current != null) _state.value = current.copy(working = label)
         scope.launch {
             when (val r = operations.track(label) { action(s) }) {
-                is Outcome.Failure -> events.error(r.error.message)
+                is Outcome.Failure -> {
+                    events.error(r.error.message)
+                    (r.error as? dev.visualpakku.core.CoreError.Git)?.let { _problem.value = it.problem to it.message }
+                }
                 is Outcome.Ok -> Unit
             }
             refresh(fetch = false)

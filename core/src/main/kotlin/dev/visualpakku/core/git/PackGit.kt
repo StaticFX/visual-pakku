@@ -44,7 +44,7 @@ class PackGit {
             val repo = git.repository
             val branch = repo.branch
             val remote = repo.config.getString("remote", "origin", "url")
-            if (fetch && remote != null) git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
+            if (fetch && remote != null) git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
 
             val s = git.status().call()
             val changes = buildMap {
@@ -203,7 +203,7 @@ class PackGit {
         val config = git.repository.config
         if (config.getString("remote", "origin", "url") == null) git.remoteAdd().setName("origin").setUri(URIish(url)).call()
         else git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(url)).call()
-        git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
+        git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
         val head = Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
         val default = head?.target?.name?.takeIf { head.isSymbolic }?.removePrefix("refs/heads/")
         val remoteBranches = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
@@ -262,10 +262,31 @@ class PackGit {
     suspend fun pull(dir: Path, token: String?, who: Identity? = null): Outcome<String> = run(dir) {
         Git.open(dir.toFile()).use { git ->
             val branch = git.repository.branch
-            git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
+            git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku(tr("The branch \"$branch\" doesn't exist on GitHub yet. Push first.", "Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen.")))
             mergeInto(git, upstream, "origin/$branch", who)
+        }
+    }
+
+    /**
+     * Local commits that can't be pushed (no permission, or they conflict with GitHub): keeps them on a
+     * new branch and puts the current branch back to GitHub's state, so pulling works again.
+     * Refuses with uncommitted changes, which a reset would lose. Returns the new branch's name.
+     */
+    suspend fun moveLocalCommitsToBranch(dir: Path, branchName: String, token: String?): Outcome<String> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val status = git.status().call()
+            if (status.hasUncommittedChanges() || status.untracked.isNotEmpty()) return@use Outcome.Failure(CoreError.Pakku(
+                tr("Commit or discard your uncommitted changes first.", "Bitte zuerst die nicht committeten Änderungen committen oder verwerfen.")))
+            val branch = git.repository.branch
+            runCatching { git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call() }
+            val upstream = git.repository.resolve("refs/remotes/origin/$branch")
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("\"$branch\" doesn't exist on GitHub.", "\"$branch\" gibt es auf GitHub nicht.")))
+            val name = uniqueBranch(git, branchName)
+            git.branchCreate().setName(name).setStartPoint(org.eclipse.jgit.lib.Constants.HEAD).call()
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).setRef(upstream.name).call()
+            Outcome.Ok(name)
         }
     }
 
@@ -342,9 +363,15 @@ class PackGit {
                 git.commit().unsigned().setMessage("Merge $label").setAuthor(ident(id)).setCommitter(ident(id)).call()
                 Outcome.Ok(tr("$label merged.", "$label zusammengeführt."))
             }
-            MergeResult.MergeStatus.CONFLICTING -> Outcome.Failure(
-                CoreError.Pakku(tr("Merge conflict in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Please resolve it in a Git tool.", "Konflikt beim Zusammenführen in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Bitte in einem Git-Tool auflösen."))
-            )
+            MergeResult.MergeStatus.CONFLICTING -> {
+                // Never leave conflict markers in the pack (it wouldn't load) or a half merge (every later
+                // pull would fail): go back to exactly where we were.
+                val files = merge.conflicts?.keys?.joinToString().orEmpty()
+                git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).setRef(org.eclipse.jgit.lib.Constants.HEAD).call()
+                Outcome.Failure(CoreError.Git(GitProblem.CONFLICT,
+                    tr("Your commits and the ones from $label change the same files ($files). Nothing was changed. Move your commits to a branch to get the new ones.",
+                        "Deine Commits und die aus $label ändern dieselben Dateien ($files). Es wurde nichts verändert. Verschiebe deine Commits in einen Branch, um die neuen zu holen.")))
+            }
             else -> Outcome.Failure(CoreError.Pakku(tr("Merge failed (${merge.mergeStatus}).", "Zusammenführen fehlgeschlagen (${merge.mergeStatus}).")))
         }
     }
@@ -354,9 +381,20 @@ class PackGit {
         Outcome.Ok(Unit)
     }
 
+    private class GitProblemException(val problem: GitProblem, message: String) : Exception(message)
+
     private fun pushAndTrack(git: Git, token: String) {
         val branch = git.repository.branch
-        val results = git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).call()
+        val results = try {
+            git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+        } catch (e: TransportException) {
+            val m = e.message.orEmpty().lowercase()
+            if (listOf("403", "denied", "not authorized", "permission", "not permitted", "forbidden").any { it in m }) throw GitProblemException(
+                GitProblem.NO_PERMISSION,
+                tr("You don't have permission to push to this repository. Ask its owner to invite you.",
+                    "Du hast keine Berechtigung, in dieses Repo zu pushen. Bitte den Besitzer um eine Einladung."))
+            throw e
+        }
         val rejected = results.flatMap { it.remoteUpdates }.filter {
             it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE
         }
@@ -365,7 +403,7 @@ class PackGit {
             throw IllegalStateException(
                 if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) tr("Push rejected: GitHub has newer commits. Pull first, then push.", "Push abgelehnt: Auf GitHub gibt es neuere Commits. Erst Pull, dann Push.")
                 else tr("Push rejected: $reason", "Push abgelehnt: $reason")
-            )
+            ).let { ex -> if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) GitProblemException(GitProblem.DIVERGED, ex.message!!) else ex }
         }
         git.repository.config.apply {
             setString("branch", branch, "remote", "origin")
@@ -392,7 +430,10 @@ class PackGit {
                 block()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: GitProblemException) {
+                Outcome.Failure(CoreError.Git(e.problem, e.message!!))
             } catch (e: TransportException) {
+                dev.visualpakku.core.CoreLog.caught(e)
                 Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) tr("GitHub denied access. Please sign in again.", "GitHub verweigert den Zugriff. Bitte neu anmelden.") else e.message ?: tr("Connection error", "Verbindungsfehler")))
             } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
                 Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
@@ -417,6 +458,9 @@ class PackGit {
                 tmp.toFile().deleteRecursively()
             }
         }
+
+        /** Seconds before a stalled push/fetch gives up (JGit waits forever by default). */
+        private const val NETWORK_TIMEOUT = 60
 
         /** Pakku writes exports and caches to build/. */
         const val PACK_GITIGNORE = "build/\n.DS_Store\n"

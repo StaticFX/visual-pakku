@@ -17,6 +17,8 @@ sealed class CoreError(val message: String) {
     class Pakku(detail: String) : CoreError(detail)
     class Network(detail: String) : CoreError(tr("Network error: $detail", "Netzwerkfehler: $detail"))
     class Stale(detail: String) : CoreError(detail)
+    /** A git operation that can't go on as is; the UI offers a way out (see [GitProblem]). */
+    class Git(val problem: dev.visualpakku.core.git.GitProblem, detail: String) : CoreError(detail)
 }
 
 sealed interface Outcome<out T> {
