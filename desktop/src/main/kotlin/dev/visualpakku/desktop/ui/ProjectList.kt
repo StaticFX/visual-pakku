@@ -2,6 +2,7 @@ package dev.visualpakku.desktop.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -34,6 +35,7 @@ class ProjectActions(
     val onSideChange: (ProjectEntry, Side) -> Unit,
     val onRemove: (ProjectEntry) -> Unit,
     val onUpdate: (ProjectEntry) -> Unit,
+    val onSelect: (ProjectEntry) -> Unit = {},
 )
 
 private data class Section(val title: String, val hint: String?, val projects: List<ProjectEntry>)
@@ -62,6 +64,7 @@ fun ProjectList(
     busy: Set<String>,
     actions: ProjectActions,
     meta: Map<String, ProjectMeta> = emptyMap(),
+    selected: String? = null,
 ) {
     if (projects.isEmpty()) {
         CenteredMessage(emptyText, icon = Icons.Package)
@@ -77,7 +80,7 @@ fun ProjectList(
                 Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0) }
             }
             items(section.projects, key = { it.id }) {
-                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem())
+                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected)
             }
         }
     }
@@ -105,17 +108,26 @@ private fun ProjectCard(
     actions: ProjectActions,
     meta: ProjectMeta?,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
     val actionsAlpha by animateFloatAsState(if (hovered && !busy) 1f else 0f)
-    val bg by androidx.compose.animation.animateColorAsState(if (hovered) extra.cardHover else extra.card, androidx.compose.animation.core.tween(Motion.SHORT))
+    val bg by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            hovered -> extra.cardHover
+            else -> extra.card
+        },
+        androidx.compose.animation.core.tween(Motion.SHORT),
+    )
 
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
             .background(bg)
             .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null) { actions.onSelect(project) }
             .alpha(if (busy) 0.6f else 1f)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

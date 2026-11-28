@@ -148,7 +148,7 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
 }
 
 @Composable
-private fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val extra = AppTheme.extra
     Modal(onDismiss, width = 560.dp) {
         Text(

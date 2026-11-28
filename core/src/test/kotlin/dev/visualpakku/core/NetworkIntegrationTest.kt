@@ -120,4 +120,20 @@ class NetworkIntegrationTest {
         val modMenu = after.projects.first { it.name == "Mod Menu" }
         assertTrue(modMenu.dependencyIds.size == plan.dependencies.size, "all deps linked to Mod Menu")
     }
+
+    @Test
+    fun `dependency graph includes optional and incompatible deps`() = runBlocking {
+        if (!enabled) return@runBlocking
+        val details = PakkuPackRepository().loadDetails(PackId.of(Fixtures.pack("demo"))).orFail()
+        val graph = dev.visualpakku.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")).dependencies(details.projects)
+        val byName = details.projects.associateBy { it.name }
+        val modMenu = graph.of(byName.getValue("Mod Menu").id)
+        assertTrue(modMenu.any { it.name == "Fabric API" && it.type == dev.visualpakku.core.model.DependencyType.REQUIRED && it.installedEntryId != null })
+        val fabricApi = byName.getValue("Fabric API").id
+        assertTrue(graph.dependentsOf(fabricApi).map { it.first }.contains(byName.getValue("Mod Menu").id))
+        val all = graph.edges.values.flatten()
+        println("types in demo graph: " + all.groupingBy { it.type }.eachCount())
+        assertTrue(all.any { it.type == dev.visualpakku.core.model.DependencyType.OPTIONAL && it.installedEntryId == null }, "JEI has an optional dep not in the pack")
+        assertTrue(graph.missingRequired.isEmpty(), "demo pack is complete")
+    }
 }

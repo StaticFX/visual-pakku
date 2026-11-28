@@ -18,13 +18,23 @@ import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectEntry
 import dev.visualpakku.core.model.ProjectKind
 import dev.visualpakku.core.model.ProjectMeta
+import dev.visualpakku.core.model.DependencyEdge
+import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.state.PackState
 import dev.visualpakku.desktop.state.UpdatesState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
-private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), EXPORT("Export"), SETTINGS("Einstellungen") }
+private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), GRAPH("Abhängigkeiten"), EXPORT("Export"), SETTINGS("Einstellungen") }
+
+/** Dependency data and selection for the pack screen. */
+class PackSelection(
+    val graph: DependencyGraph? = null,
+    val selected: String? = null,
+    val onSelect: (String?) -> Unit = {},
+    val onAddDependency: (DependencyEdge) -> Unit = {},
+)
 
 /** Pack-level callbacks wired to the PackViewModel. */
 class PackScreenActions(
@@ -49,6 +59,7 @@ fun PackScreen(
     meta: Map<String, ProjectMeta> = emptyMap(),
     /** For previews/tests: which tab to start on. */
     initialTab: String? = null,
+    selection: PackSelection = PackSelection(),
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
@@ -64,13 +75,53 @@ fun PackScreen(
                 targetState = state.details,
                 transitionSpec = { with(Motion) { fadeThrough() } },
                 contentKey = { it.summary.id },
-            ) { details -> PackContent(details, updates, busy, actions, meta, initialTab) }
+            ) { details -> PackContent(details, updates, busy, actions, meta, initialTab, selection) }
         }
     }
 }
 
 @Composable
-private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta>, initialTab: String?) {
+private fun PackContent(
+    details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
+    meta: Map<String, ProjectMeta>, initialTab: String?, selection: PackSelection,
+) {
+    val selectedProject = selection.selected?.let(details::projectById)
+    // The detail panel is a drawer over the content, so the list keeps its width.
+    Box(Modifier.fillMaxSize()) {
+    PackContentMain(details, updates, busy, actions, meta, initialTab, selection)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = selectedProject != null,
+        modifier = Modifier.align(Alignment.CenterEnd),
+        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(Motion.MEDIUM, easing = Motion.Emphasized)) { it } +
+            androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(Motion.SHORT)) { it } +
+            androidx.compose.animation.fadeOut(),
+    ) {
+        // keep showing the last project while sliding out
+        var shown by remember { mutableStateOf(selectedProject) }
+        if (selectedProject != null) shown = selectedProject
+        shown?.let { p ->
+            Surface(shadowElevation = 24.dp, color = MaterialTheme.colorScheme.surface) {
+              Row {
+                VerticalDivider(color = MaterialTheme.colorScheme.outline)
+                ProjectDetailPanel(
+                    p, details, meta[p.id], selection.graph,
+                    onClose = { selection.onSelect(null) },
+                    onSelect = { selection.onSelect(it) },
+                    onAddDependency = selection.onAddDependency,
+                )
+              }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun PackContentMain(
+    details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
+    meta: Map<String, ProjectMeta>, initialTab: String?, selection: PackSelection,
+) {
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
     var filter by remember(details.summary.id) { mutableStateOf("") }
 
@@ -79,7 +130,7 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions)
+        PackHeader(details, actions, selection.graph)
         Spacer(Modifier.height(20.dp))
 
         TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
@@ -111,13 +162,14 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
-                available, busy, actions.project, meta,
+                available, busy, actions.project, meta, selection.selected,
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
-                available, busy, actions.project, meta,
+                available, busy, actions.project, meta, selection.selected,
             )
+            PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
             PackTab.EXPORT -> actions.exportTab()
             PackTab.SETTINGS -> PackSettings(details, actions)
         }
@@ -126,7 +178,7 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
 }
 
 @Composable
-private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
+private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?) {
     val s = details.summary
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -159,6 +211,16 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
+            graph?.let { g ->
+                val missing = g.missingRequired.map { it.second.platformId }.distinct().size
+                val conflicts = g.conflicts.size
+                if (missing > 0 || conflicts > 0) {
+                    WarningText(buildList {
+                        if (missing > 0) add("$missing benötigte Abhängigkeit${if (missing == 1) "" else "en"} fehlt")
+                        if (conflicts > 0) add("$conflicts Konflikt${if (conflicts == 1) "" else "e"}")
+                    }.joinToString(" · ") + " (Tab „Abhängigkeiten“)")
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }

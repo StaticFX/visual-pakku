@@ -198,3 +198,37 @@ data class AdditionPlan(
 }
 
 data class ProjectMeta(val iconUrl: String?, val versionNumber: String?)
+
+// -- DEPENDENCIES --
+
+enum class DependencyType { REQUIRED, OPTIONAL, INCOMPATIBLE, EMBEDDED }
+
+/** One dependency of a project, resolved against the pack. */
+data class DependencyEdge(
+    val type: DependencyType,
+    val name: String,
+    /** Modrinth project id or CurseForge mod id of the dependency. */
+    val platformId: String,
+    val platform: Platform,
+    val slug: String?,
+    val iconUrl: String?,
+    /** Id of the pack entry that satisfies it, null if it is not in the pack. */
+    val installedEntryId: String?,
+)
+
+/** Dependencies of every project in a pack, keyed by entry id. */
+data class DependencyGraph(val edges: Map<String, List<DependencyEdge>>) {
+    fun of(entryId: String): List<DependencyEdge> = edges[entryId].orEmpty()
+
+    /** Entries that declare [entryId] as a dependency, with the type. */
+    fun dependentsOf(entryId: String): List<Pair<String, DependencyType>> =
+        edges.flatMap { (from, list) -> list.filter { it.installedEntryId == entryId }.map { from to it.type } }
+
+    /** Required dependencies that are not in the pack. */
+    val missingRequired: List<Pair<String, DependencyEdge>>
+        get() = edges.flatMap { (from, list) -> list.filter { it.type == DependencyType.REQUIRED && it.installedEntryId == null }.map { from to it } }
+
+    /** Incompatible projects that ARE in the pack. */
+    val conflicts: List<Pair<String, DependencyEdge>>
+        get() = edges.flatMap { (from, list) -> list.filter { it.type == DependencyType.INCOMPATIBLE && it.installedEntryId != null }.map { from to it } }
+}

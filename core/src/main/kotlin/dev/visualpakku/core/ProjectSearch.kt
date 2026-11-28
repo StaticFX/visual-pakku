@@ -2,6 +2,7 @@ package dev.visualpakku.core
 
 import dev.visualpakku.core.model.AdditionPlan
 import dev.visualpakku.core.model.Category
+import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.core.model.PackId
 import dev.visualpakku.core.model.Platform
 import dev.visualpakku.core.model.ProjectEntry
@@ -29,4 +30,7 @@ interface MetadataService {
     suspend fun metadata(entries: List<ProjectEntry>): Map<String, ProjectMeta>
     /** Raw image bytes, cached on disk. */
     suspend fun icon(url: String): ByteArray?
+
+    /** Required/optional/incompatible/embedded dependencies of each entry, resolved against the pack. */
+    suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph
 }

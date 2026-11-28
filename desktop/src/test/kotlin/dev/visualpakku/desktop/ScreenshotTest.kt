@@ -205,6 +205,23 @@ class ScreenshotTest {
         vm.dispose()
     }
 
+    @Test
+    fun `dependency graph and detail panel`() {
+        if (!network) return
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val (meta, graph) = runBlocking { metadata!!.metadata(details.projects) to metadata.dependencies(details.projects) }
+        val modMenu = details.projects.first { it.name == "Mod Menu" }
+        println("graph: " + details.projects.joinToString { p -> p.name + "=" + graph.of(p.id).map { it.name + ":" + it.type + ":" + (it.installedEntryId != null) } })
+        render("graph.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH",
+                selection = PackSelection(graph, null))
+        }
+        render("detail.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta,
+                selection = PackSelection(graph, modMenu.id))
+        }
+    }
+
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
         val listState = PackListState.Success(listOf(PackListItem.Loaded(details.summary)))
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {

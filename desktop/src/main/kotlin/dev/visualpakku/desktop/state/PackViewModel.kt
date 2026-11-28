@@ -1,6 +1,11 @@
 package dev.visualpakku.desktop.state
 
 import dev.visualpakku.core.MetadataService
+import dev.visualpakku.core.ProjectInstaller
+import dev.visualpakku.core.model.AdditionPlan
+import dev.visualpakku.core.model.DependencyEdge
+import dev.visualpakku.core.model.DependencyGraph
+import dev.visualpakku.core.model.SearchHit
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.PackEditor
 import dev.visualpakku.core.PackRepository
@@ -35,12 +40,14 @@ sealed interface UpdatesState {
 
 sealed interface PackDialog {
     data class ConfirmRemoval(val plan: RemovalPlan) : PackDialog
+    data class ConfirmAddition(val plan: AdditionPlan, val applying: Boolean = false) : PackDialog
 }
 
 class PackViewModel(
     private val repository: PackRepository,
     private val editor: PackEditor,
     private val metadata: MetadataService,
+    private val installer: ProjectInstaller,
     private val events: AppEvents,
     private val operations: Operations,
     /** Called after changes that affect the sidebar (name, version). */
@@ -63,6 +70,15 @@ class PackViewModel(
     private val _meta = MutableStateFlow<Map<String, ProjectMeta>>(emptyMap())
     val meta: StateFlow<Map<String, ProjectMeta>> = _meta.asStateFlow()
 
+    /** Dependency graph incl. optional/incompatible deps; null while loading. */
+    private val _deps = MutableStateFlow<DependencyGraph?>(null)
+    val deps: StateFlow<DependencyGraph?> = _deps.asStateFlow()
+
+    /** Project whose detail panel is open. */
+    private val _selected = MutableStateFlow<String?>(null)
+    val selected: StateFlow<String?> = _selected.asStateFlow()
+    fun select(entryId: String?) { _selected.value = entryId }
+
     private var currentId: PackId? = null
     private var loadJob: Job? = null
 
@@ -72,6 +88,8 @@ class PackViewModel(
         _updates.value = UpdatesState.NotChecked
         _dialog.value = null
         _meta.value = emptyMap()
+        _deps.value = null
+        _selected.value = null
         load(showSpinner = true)
     }
 
@@ -87,6 +105,9 @@ class PackViewModel(
                     _state.value = PackState.Success(r.value)
                     val meta = metadata.metadata(r.value.projects)
                     if (id == currentId) _meta.update { it + meta }
+                    val graph = metadata.dependencies(r.value.projects)
+                    if (id == currentId) _deps.value = graph
+                    if (_selected.value != null && r.value.projectById(_selected.value!!) == null) _selected.value = null
                 }
                 is Outcome.Failure -> _state.value = PackState.Error(id, r.error.message)
             }
@@ -108,7 +129,32 @@ class PackViewModel(
         }
     }
 
-    fun dismissDialog() { _dialog.value = null }
+    fun dismissDialog() {
+        (_dialog.value as? PackDialog.ConfirmAddition)?.let { installer.discard(it.plan.token) }
+        _dialog.value = null
+    }
+
+    /** Adds a dependency that is missing from the pack, with the usual preview. */
+    fun addDependency(edge: DependencyEdge) {
+        val id = currentId ?: return
+        val slug = edge.slug ?: edge.platformId
+        val hit = SearchHit(edge.platformId, edge.name, "", "", edge.iconUrl, 0, mapOf(edge.platform to slug), null, emptyList())
+        scope.launch {
+            when (val r = operations.track("Prüfe ${edge.name}") { installer.planAddition(id, hit, ProjectKind.MOD) }) {
+                is Outcome.Ok -> _dialog.value = PackDialog.ConfirmAddition(r.value)
+                is Outcome.Failure -> events.toast(r.error.message)
+            }
+        }
+    }
+
+    fun confirmAddition() {
+        val d = _dialog.value as? PackDialog.ConfirmAddition ?: return
+        _dialog.value = d.copy(applying = true)
+        mutate("Füge ${d.plan.root.name} hinzu", emptySet(), onOk = {
+            _dialog.value = null
+            events.toast("${d.plan.root.name} hinzugefügt.")
+        }) { installer.applyAddition(it, d.plan.token) }
+    }
 
     fun confirmRemoval(ids: Set<String>) {
         _dialog.value = null

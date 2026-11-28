@@ -1,6 +1,9 @@
 package dev.visualpakku.core.meta
 
 import dev.visualpakku.core.MetadataService
+import dev.visualpakku.core.model.DependencyEdge
+import dev.visualpakku.core.model.DependencyGraph
+import dev.visualpakku.core.model.DependencyType
 import dev.visualpakku.core.model.Platform
 import dev.visualpakku.core.model.ProjectEntry
 import dev.visualpakku.core.model.ProjectMeta
@@ -30,54 +33,83 @@ import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 /**
- * Fetches icons and human-readable version numbers from Modrinth in batches and caches them in
- * the app data dir. Version ids never change, so their numbers are cached forever; project icons
- * may change and are refreshed once per app run.
- * CurseForge-only projects get no metadata yet (would need the API key; can be added later).
+ * Fetches icons, human-readable version numbers and dependency lists from Modrinth in batches and
+ * caches them in the app data dir. Version data never changes, so it is cached forever; project
+ * data (icons, titles) may change and is refreshed once per app run.
+ * CurseForge-only projects fall back to the required dependencies Pakku stores in the lockfile.
  */
 class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
-    @Serializable private data class MrProject(val id: String, @SerialName("icon_url") val iconUrl: String? = null)
-    @Serializable private data class MrVersion(val id: String, @SerialName("version_number") val versionNumber: String)
-    @Serializable private data class Disk(val versions: Map<String, String> = emptyMap(), val icons: Map<String, String?> = emptyMap())
+    @Serializable data class Dep(
+        @SerialName("project_id") val projectId: String? = null,
+        @SerialName("dependency_type") val type: String = "required",
+    )
+    @Serializable private data class MrProject(
+        val id: String, val slug: String? = null, val title: String? = null, @SerialName("icon_url") val iconUrl: String? = null,
+    )
+    @Serializable private data class MrVersion(
+        val id: String, @SerialName("version_number") val versionNumber: String, val dependencies: List<Dep> = emptyList(),
+    )
+    @Serializable private data class CachedProject(val slug: String? = null, val title: String? = null, val icon: String? = null)
+    @Serializable private data class Disk(
+        val versions: Map<String, String> = emptyMap(),
+        val icons: Map<String, String?> = emptyMap(),
+        val deps: Map<String, List<Dep>> = emptyMap(),
+        val projects: Map<String, CachedProject> = emptyMap(),
+    )
 
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     private val file get() = cacheDir.resolve("metadata.json")
-    private var versions: MutableMap<String, String>? = null
-    private var icons: MutableMap<String, String?>? = null
-    private val iconsFetchedThisRun = mutableSetOf<String>()
+    private var disk: Disk? = null
+    private val projectsFetchedThisRun = mutableSetOf<String>()
 
     override suspend fun metadata(entries: List<ProjectEntry>): Map<String, ProjectMeta> = mutex.withLock {
-        loadDisk()
-        val v = versions!!
-        val i = icons!!
-
-        val projectIds = entries.mapNotNull { it.platformIds[Platform.MODRINTH] }.filter { it !in iconsFetchedThisRun }
-        val versionIds = entries.mapNotNull { it.fileIds[Platform.MODRINTH] }.filter { it !in v }
-
-        try {
-            projectIds.chunked(100).forEach { chunk ->
-                HttpJson.getJson<List<MrProject>>("https://api.modrinth.com/v2/projects?ids=" + idsParam(chunk))
-                    .forEach { i[it.id] = it.iconUrl }
-                iconsFetchedThisRun += chunk
-            }
-            versionIds.chunked(100).forEach { chunk ->
-                HttpJson.getJson<List<MrVersion>>("https://api.modrinth.com/v2/versions?ids=" + idsParam(chunk))
-                    .forEach { v[it.id] = it.versionNumber }
-            }
-            saveDisk()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Metadata is cosmetic: fall back to whatever is cached.
-        }
-
+        val d = load()
+        fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })
+        fetchProjects(entries.mapNotNull { it.platformIds[Platform.MODRINTH] })
+        val now = disk!!
         entries.associate { e ->
             e.id to ProjectMeta(
-                iconUrl = e.platformIds[Platform.MODRINTH]?.let { i[it] },
-                versionNumber = e.fileIds[Platform.MODRINTH]?.let { v[it] },
+                iconUrl = e.platformIds[Platform.MODRINTH]?.let { now.projects[it]?.icon ?: now.icons[it] },
+                versionNumber = e.fileIds[Platform.MODRINTH]?.let { now.versions[it] },
             )
-        }
+        }.also { if (now != d) save() }
+    }
+
+    override suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph = mutex.withLock {
+        load()
+        fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })
+        val mrDepIds = entries.mapNotNull { it.fileIds[Platform.MODRINTH] }
+            .flatMap { disk!!.deps[it].orEmpty() }.mapNotNull { it.projectId }
+        fetchProjects(mrDepIds)
+        save()
+
+        val byModrinth = entries.mapNotNull { e -> e.platformIds[Platform.MODRINTH]?.let { it to e.id } }.toMap()
+        val byCurseForge = entries.mapNotNull { e -> e.platformIds[Platform.CURSEFORGE]?.let { it to e.id } }.toMap()
+        val names = entries.associate { it.id to it.name }
+        val d = disk!!
+
+        DependencyGraph(entries.associate { e ->
+            val mrVersion = e.fileIds[Platform.MODRINTH]
+            val edges = if (mrVersion != null && mrVersion in d.deps) {
+                d.deps.getValue(mrVersion).mapNotNull { dep ->
+                    val pid = dep.projectId ?: return@mapNotNull null
+                    val installed = byModrinth[pid]
+                    val proj = d.projects[pid]
+                    DependencyEdge(
+                        type = typeOf(dep.type), name = installed?.let(names::get) ?: proj?.title ?: pid,
+                        platformId = pid, platform = Platform.MODRINTH, slug = proj?.slug, iconUrl = proj?.icon,
+                        installedEntryId = installed,
+                    )
+                }
+            } else {
+                // No Modrinth data (e.g. CurseForge-only): use the links Pakku keeps in the lockfile.
+                e.dependencyIds.map { depId ->
+                    DependencyEdge(DependencyType.REQUIRED, names[depId] ?: depId, depId, Platform.CURSEFORGE, null, null, depId)
+                }
+            }
+            e.id to edges.distinctBy { it.platformId to it.type }
+        })
     }
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -98,21 +130,58 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
         }
     }
 
-    private fun idsParam(ids: List<String>) =
-        URLEncoder.encode(Json.encodeToString(ids), StandardCharsets.UTF_8)
+    // -- fetching (callers hold the mutex) --
 
-    private suspend fun loadDisk() {
-        if (versions != null) return
-        val disk = withContext(Dispatchers.IO) {
-            if (file.exists()) runCatching { json.decodeFromString<Disk>(file.readText()) }.getOrNull() else null
-        } ?: Disk()
-        versions = disk.versions.toMutableMap()
-        icons = disk.icons.toMutableMap()
+    private suspend fun fetchVersions(ids: List<String>) {
+        val missing = ids.distinct().filter { it !in disk!!.versions || it !in disk!!.deps }
+        quietly {
+            missing.chunked(100).forEach { chunk ->
+                val got = HttpJson.getJson<List<MrVersion>>("https://api.modrinth.com/v2/versions?ids=" + idsParam(chunk))
+                disk = disk!!.copy(
+                    versions = disk!!.versions + got.associate { it.id to it.versionNumber },
+                    deps = disk!!.deps + got.associate { it.id to it.dependencies },
+                )
+            }
+        }
     }
 
-    private suspend fun saveDisk() = withContext(Dispatchers.IO) {
+    private suspend fun fetchProjects(ids: List<String>) {
+        val missing = ids.distinct().filter { it !in projectsFetchedThisRun }
+        quietly {
+            missing.chunked(100).forEach { chunk ->
+                val got = HttpJson.getJson<List<MrProject>>("https://api.modrinth.com/v2/projects?ids=" + idsParam(chunk))
+                disk = disk!!.copy(projects = disk!!.projects + got.associate { it.id to CachedProject(it.slug, it.title, it.iconUrl) })
+                projectsFetchedThisRun += chunk
+            }
+        }
+    }
+
+    /** Metadata is cosmetic: network problems fall back to whatever is cached. */
+    private suspend fun quietly(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+
+    private fun typeOf(t: String) = when (t) {
+        "optional" -> DependencyType.OPTIONAL
+        "incompatible" -> DependencyType.INCOMPATIBLE
+        "embedded" -> DependencyType.EMBEDDED
+        else -> DependencyType.REQUIRED
+    }
+
+    private fun idsParam(ids: List<String>) = URLEncoder.encode(Json.encodeToString(ids), StandardCharsets.UTF_8)
+
+    private suspend fun load(): Disk {
+        disk?.let { return it }
+        val loaded = withContext(Dispatchers.IO) {
+            if (file.exists()) runCatching { json.decodeFromString<Disk>(file.readText()) }.getOrNull() else null
+        } ?: Disk()
+        disk = loaded
+        return loaded
+    }
+
+    private suspend fun save() = withContext(Dispatchers.IO) {
         cacheDir.createDirectories()
-        file.writeText(json.encodeToString(Disk(versions!!, icons!!)))
+        file.writeText(json.encodeToString(disk!!))
     }
 
     private fun sha1(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

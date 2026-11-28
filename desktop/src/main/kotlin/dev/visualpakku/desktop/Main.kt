@@ -112,7 +112,7 @@ fun main() {
 fun App(container: AppContainer, window: ComposeWindow) {
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
     val pack = remember {
-        PackViewModel(container.repository, container.editor, container.metadata, container.events, container.operations, onSummaryChanged = { packList.reload() })
+        PackViewModel(container.repository, container.editor, container.metadata, container.installer, container.events, container.operations, onSummaryChanged = { packList.reload() })
     }
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose() } }
 
@@ -124,6 +124,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val busy by pack.busy.collectAsState()
     val packDialog by pack.dialog.collectAsState()
     val meta by pack.meta.collectAsState()
+    val deps by pack.deps.collectAsState()
+    val selectedProject by pack.selected.collectAsState()
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
@@ -214,6 +216,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
             onUpdate = { entry: ProjectEntry -> pack.applyUpdates(setOf(entry.id)) },
+            onSelect = { entry: ProjectEntry -> pack.select(if (selectedProject == entry.id) null else entry.id) },
         ),
     )
 
@@ -245,15 +248,20 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeSearch, onReveal = reveal)
                         is SearchViewModel -> SearchScreen(s, onClose = closeSearch)
-                        else -> PackScreen(packState, updates, busy, actions, meta)
+                        else -> PackScreen(
+                            packState, updates, busy, actions, meta,
+                            selection = PackSelection(deps, selectedProject, pack::select, pack::addDependency),
+                        )
                     }
                 }
             }
 
             // -- overlays --
             newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
-            (packDialog as? PackDialog.ConfirmRemoval)?.let { d ->
-                RemovalDialog(d.plan, onConfirm = pack::confirmRemoval, onDismiss = pack::dismissDialog)
+            when (val d = packDialog) {
+                is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = pack::confirmRemoval, onDismiss = pack::dismissDialog)
+                is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
+                null -> Unit
             }
             localFile?.let { file ->
                 AddLocalFileDialog(
