@@ -1,5 +1,9 @@
 package dev.visualpakku.core.changes
 
+import dev.visualpakku.core.i18n.trn
+
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.PackEditor
@@ -44,8 +48,8 @@ class ChangesetRunner(
 
     suspend fun stage(pack: PackId, changes: List<Change>, onStep: suspend (List<Step>) -> Unit = {}): Outcome<StagedChangeset> = try {
         val steps = changes.map { Step(describe(it), StepState.PENDING) }.toMutableList()
-        steps.add(0, Step("Copy pack to a sandbox", StepState.PENDING))
-        steps.add(Step("Compute diff", StepState.PENDING))
+        steps.add(0, Step(tr("Copy pack to a sandbox", "Pack in eine Sandbox kopieren"), StepState.PENDING))
+        steps.add(Step(tr("Compute diff", "Diff berechnen"), StepState.PENDING))
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
 
         set(0, StepState.RUNNING)
@@ -69,9 +73,9 @@ class ChangesetRunner(
                         is Outcome.Failure -> plan
                         is Outcome.Ok -> {
                             warnings += plan.value.warnings
-                            if (plan.value.newProjectCount == 0) { installer.discard(plan.value.token); Outcome.Ok("already in the pack") }
+                            if (plan.value.newProjectCount == 0) { installer.discard(plan.value.token); Outcome.Ok(tr("already in the pack", "schon im Pack")) }
                             else installer.applyAddition(sandboxId, plan.value.token).let {
-                                if (it is Outcome.Ok && plan.value.dependencies.isNotEmpty()) Outcome.Ok("+${plan.value.dependencies.size} dependencies") else it
+                                if (it is Outcome.Ok && plan.value.dependencies.isNotEmpty()) Outcome.Ok(trn(plan.value.dependencies.size, "+1 dependency", "+${plan.value.dependencies.size} dependencies", "+1 Abhängigkeit", "+${plan.value.dependencies.size} Abhängigkeiten")) else it
                             }
                         }
                     }
@@ -94,8 +98,8 @@ class ChangesetRunner(
 
         val last = steps.lastIndex
         set(last, StepState.RUNNING)
-        val before = (repository.loadDetails(pack) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale("Pack could not be read."))
-        val after = (repository.loadDetails(sandboxId) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale("Result could not be read."))
+        val before = (repository.loadDetails(pack) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(tr("The pack could not be read.", "Das Pack konnte nicht gelesen werden.")))
+        val after = (repository.loadDetails(sandboxId) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(tr("The result could not be read.", "Das Ergebnis konnte nicht gelesen werden.")))
         val (projects, info) = SemanticDiff.compute(before, after.copy(summary = after.summary.copy(id = before.summary.id)), explicitlyAdded)
         val files = withContext(Dispatchers.IO) {
             (trackedFiles(root) + trackedFiles(sandbox)).distinct().sorted().mapNotNull { rel ->
@@ -118,22 +122,22 @@ class ChangesetRunner(
 
     /** Moves the reviewed files into the pack, unless the pack changed since staging. */
     suspend fun apply(token: String, onStep: suspend (List<Step>) -> Unit = {}): Outcome<Unit> = withContext(Dispatchers.IO) {
-        val s = staged.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale("This review is outdated. Please review again."))
+        val s = staged.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(tr("This review is outdated. Please review again.", "Diese Prüfung ist veraltet. Bitte erneut prüfen.")))
         val root = s.pack.path
         val steps = mutableListOf(
-            Step("Check the pack was not changed meanwhile", StepState.RUNNING),
-            Step("Write pakku.json and pakku-lock.json", StepState.PENDING),
-            Step("Write local files", StepState.PENDING),
-            Step("Clean up sandbox", StepState.PENDING),
+            Step(tr("Check the pack was not changed meanwhile", "Prüfen, ob das Pack zwischendurch geändert wurde"), StepState.RUNNING),
+            Step(tr("Write pakku.json and pakku-lock.json", "pakku.json und pakku-lock.json schreiben"), StepState.PENDING),
+            Step(tr("Write local files", "Lokale Dateien schreiben"), StepState.PENDING),
+            Step(tr("Clean up sandbox", "Sandbox aufräumen"), StepState.PENDING),
         )
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
         onStep(steps.toList())
 
         val current = trackedFiles(root).associateWith { hashOf(root.resolve(it)) }
         if (current != s.baseline) {
-            set(0, StepState.FAILED, "files changed on disk")
+            set(0, StepState.FAILED, tr("files changed on disk", "Dateien auf der Festplatte geändert"))
             s.dir.toFile().deleteRecursively()
-            return@withContext Outcome.Failure(CoreError.Stale("The pack was changed outside of this review. Please review again."))
+            return@withContext Outcome.Failure(CoreError.Stale(tr("The pack was changed outside of this review. Please review again.", "Das Pack wurde außerhalb dieser Prüfung geändert. Bitte erneut prüfen.")))
         }
         set(0, StepState.DONE)
 
@@ -150,7 +154,7 @@ class ChangesetRunner(
             val livePakku = trackedFiles(root).filter { it.startsWith(".pakku/") }.toSet()
             for (rel in stagedPakku) if (hashOf(root.resolve(rel)) != hashOf(s.dir.resolve(rel))) replace(s.dir.resolve(rel), root.resolve(rel))
             for (rel in livePakku - stagedPakku) Files.deleteIfExists(root.resolve(rel))
-            set(2, StepState.DONE, "${stagedPakku.size} files")
+            set(2, StepState.DONE, trn(stagedPakku.size, "1 file", "${stagedPakku.size} files", "1 Datei", "${stagedPakku.size} Dateien"))
 
             set(3, StepState.RUNNING)
             s.dir.toFile().deleteRecursively()
@@ -166,13 +170,13 @@ class ChangesetRunner(
     }
 
     private fun describe(c: Change) = when (c) {
-        is Change.Add -> "Add ${c.hit.name} (resolve dependencies)"
-        is Change.Remove -> "Remove ${c.name}" + if (c.ids.size > 1) " and ${c.ids.size - 1} unused dependencies" else ""
-        is Change.Update -> "Update ${c.name}"
-        is Change.SetSide -> "Set ${c.name} to ${c.side.name.lowercase()}"
-        is Change.Pin -> (if (c.pinned) "Pin " else "Unpin ") + c.name
-        is Change.AddLocalFile -> "Add local file ${c.file.fileName}"
-        is Change.EditInfo -> "Update pack info"
+        is Change.Add -> tr("Add ${c.hit.name} (resolve dependencies)", "${c.hit.name} hinzufügen (Abhängigkeiten auflösen)")
+        is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen") + if (c.ids.size > 1) trn(c.ids.size - 1, " and 1 unused dependency", " and ${c.ids.size - 1} unused dependencies", " und 1 ungenutzte Abhängigkeit", " und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else ""
+        is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
+        is Change.SetSide -> tr("Set ${c.name} to ${c.side.name.lowercase()}", "${c.name} auf ${c.side.name.lowercase()} setzen")
+        is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
+        is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
+        is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
     }
 
     private fun copyTracked(from: Path, to: Path) {

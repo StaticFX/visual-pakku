@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,13 +45,17 @@ fun IssuesScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(details.summary.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text("Probleme", style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Problems", "Probleme"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
             issues?.let { list ->
                 IssueSeverity.entries.forEach { sev ->
                     val n = list.count { it.severity == sev }
                     if (n > 0) Box(Modifier.padding(start = 6.dp)) {
-                        Pill("$n ${when (sev) { IssueSeverity.ERROR -> "Fehler"; IssueSeverity.WARNING -> if (n == 1) "Warnung" else "Warnungen"; IssueSeverity.INFO -> "Hinweis" + if (n == 1) "" else "e" }}", severityColor(sev), filled = true)
+                        Pill(when (sev) {
+                            IssueSeverity.ERROR -> trn(n, "1 error", "$n errors", "1 Fehler", "$n Fehler")
+                            IssueSeverity.WARNING -> trn(n, "1 warning", "$n warnings", "1 Warnung", "$n Warnungen")
+                            IssueSeverity.INFO -> trn(n, "1 note", "$n notes", "1 Hinweis", "$n Hinweise")
+                        }, severityColor(sev), filled = true)
                     }
                 }
             }
@@ -58,9 +64,9 @@ fun IssuesScreen(
         when {
             issues == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp)); Text("Prüfe Abhängigkeiten …", color = extra.muted)
+                Spacer(Modifier.width(10.dp)); Text(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"), color = extra.muted)
             }
-            issues.isEmpty() -> CenteredMessage("Keine Probleme gefunden", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte.", icon = Icons.Check)
+            issues.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), tr("No duplicate mods, no missing dependencies, no conflicts.", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte."), icon = Icons.Check)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(issues, key = { it.kind.name + it.title + it.entryIds.joinToString() }) { issue ->
                     IssueCard(issue, details, meta, onFix, onInspect, Modifier.animateItem())
@@ -97,8 +103,8 @@ private fun IssueCard(
                             Spacer(Modifier.width(6.dp))
                             ProjectIcon(meta[p.id]?.iconUrl, p.name, 18.dp, 4.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(p.name + (if (p.isLocal) " (lokal)" else ""), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            IconAction(Icons.ChevronRight, "Details") { onInspect(p.id) }
+                            Text(p.name + (if (p.isLocal) tr(" (local)", " (lokal)") else ""), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            IconAction(Icons.ChevronRight, tr("Details", "Details")) { onInspect(p.id) }
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,11 +48,11 @@ fun ProjectDetailPanel(
                 Text(meta?.versionNumber ?: project.fileName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            IconAction(Icons.X, "Schließen", onClick = onClose)
+            IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             project.platforms.sortedBy { it.ordinal }.forEach { PlatformBadge(it) }
-            if (project.isLocal) Pill("Lokal", extra.muted, filled = true)
+            if (project.isLocal) Pill(tr("Local", "Lokal"), extra.muted, filled = true)
             Pill(kindLabel(project.kind), extra.muted)
             SideChip(project.side)
         }
@@ -61,20 +62,20 @@ fun ProjectDetailPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Lade Abhängigkeiten …", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(tr("Loading dependencies …", "Lade Abhängigkeiten …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             return@Column
         }
 
         val edges = graph?.of(project.id).orEmpty()
         val sections = listOf(
-            DependencyType.REQUIRED to "Benötigt",
-            DependencyType.OPTIONAL to "Optional",
-            DependencyType.EMBEDDED to "Eingebettet",
-            DependencyType.INCOMPATIBLE to "Inkompatibel mit",
+            DependencyType.REQUIRED to tr("Requires", "Benötigt"),
+            DependencyType.OPTIONAL to tr("Optional", "Optional"),
+            DependencyType.EMBEDDED to tr("Embedded", "Eingebettet"),
+            DependencyType.INCOMPATIBLE to tr("Incompatible with", "Inkompatibel mit"),
         )
         if (edges.isEmpty()) {
-            Text("Keine Abhängigkeiten.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(tr("No dependencies.", "Keine Abhängigkeiten."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         for ((type, title) in sections) {
             val list = edges.filter { it.type == type }
@@ -86,10 +87,10 @@ fun ProjectDetailPanel(
         val dependents = graph?.dependentsOf(project.id).orEmpty()
             .ifEmpty { project.dependentIds.map { it to DependencyType.REQUIRED } }
         if (dependents.isNotEmpty()) {
-            SectionTitle("Gebraucht von", dependents.size)
+            SectionTitle(tr("Needed by", "Gebraucht von"), dependents.size)
             dependents.sortedBy { details.projectById(it.first)?.name?.lowercase() }.forEach { (id, type) ->
                 val p = details.projectById(id) ?: return@forEach
-                LinkRow(p.name, if (type == DependencyType.OPTIONAL) "optional" else null) { onSelect(id) }
+                LinkRow(p.name, if (type == DependencyType.OPTIONAL) tr("optional", "optional") else null) { onSelect(id) }
             }
         }
     }
@@ -108,12 +109,12 @@ private fun DependencyRow(edge: DependencyEdge, details: PackDetails, onSelect: 
     val extra = AppTheme.extra
     val installed = edge.installedEntryId
     val (status, color) = when {
-        edge.type == DependencyType.INCOMPATIBLE && installed != null -> "Konflikt" to MaterialTheme.colorScheme.error
-        edge.type == DependencyType.INCOMPATIBLE -> "nicht im Pack" to extra.muted
-        edge.type == DependencyType.EMBEDDED -> "enthalten" to extra.muted
-        installed != null -> "Im Pack" to MaterialTheme.colorScheme.secondary
-        edge.type == DependencyType.REQUIRED -> "Fehlt" to extra.warning
-        else -> "nicht im Pack" to extra.subtle
+        edge.type == DependencyType.INCOMPATIBLE && installed != null -> tr("Conflict", "Konflikt") to MaterialTheme.colorScheme.error
+        edge.type == DependencyType.INCOMPATIBLE -> tr("not in pack", "nicht im Pack") to extra.muted
+        edge.type == DependencyType.EMBEDDED -> tr("bundled", "enthalten") to extra.muted
+        installed != null -> tr("In pack", "Im Pack") to MaterialTheme.colorScheme.secondary
+        edge.type == DependencyType.REQUIRED -> tr("Missing", "Fehlt") to extra.warning
+        else -> tr("not in pack", "nicht im Pack") to extra.subtle
     }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card)
@@ -129,9 +130,9 @@ private fun DependencyRow(edge: DependencyEdge, details: PackDetails, onSelect: 
         )
         when {
             installed != null && edge.type != DependencyType.INCOMPATIBLE ->
-                IconAction(Icons.ChevronRight, "Anzeigen", extra.muted) { onSelect(installed) }
+                IconAction(Icons.ChevronRight, tr("Show", "Anzeigen"), extra.muted) { onSelect(installed) }
             installed == null && (edge.type == DependencyType.REQUIRED || edge.type == DependencyType.OPTIONAL) && edge.platform == dev.visualpakku.core.model.Platform.MODRINTH ->
-                IconAction(Icons.Plus, "Zum Pack hinzufügen", MaterialTheme.colorScheme.primary) { onAdd(edge) }
+                IconAction(Icons.Plus, tr("Add to pack", "Zum Pack hinzufügen"), MaterialTheme.colorScheme.primary) { onAdd(edge) }
             else -> Unit
         }
         Pill(status, color, filled = true)
@@ -147,7 +148,7 @@ private fun LinkRow(name: String, hint: String?, onClick: () -> Unit) {
     ) {
         Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         hint?.let { Pill(it, AppTheme.extra.subtle) }
-        IconAction(Icons.ChevronRight, "Anzeigen", AppTheme.extra.muted, onClick = onClick)
+        IconAction(Icons.ChevronRight, tr("Show", "Anzeigen"), AppTheme.extra.muted, onClick = onClick)
     }
 }
 

@@ -1,5 +1,7 @@
 package dev.visualpakku.core.search
 
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.ProjectSearch
@@ -42,7 +44,7 @@ class PlatformSearch(private val curseForgeKey: () -> String?) : ProjectSearch {
         if (mrPage == null && cfPage == null) {
             return@coroutineScope Outcome.Failure(
                 (mrResult as? Outcome.Failure)?.error ?: (cfResult as? Outcome.Failure)?.error
-                    ?: CoreError.Network("Keine Plattform verfügbar")
+                    ?: CoreError.Network(tr("No platform available", "Keine Plattform verfügbar"))
             )
         }
         Outcome.Ok(
@@ -209,7 +211,7 @@ class PlatformSearch(private val curseForgeKey: () -> String?) : ProjectSearch {
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpJson.HttpError) {
-            Outcome.Failure(CoreError.Network(if (e.status == 403) "API-Key ungültig (403)" else e.message ?: "HTTP ${e.status}"))
+            Outcome.Failure(CoreError.Network(if (e.status == 403) tr("Invalid API key (403)", "API-Key ungültig (403)") else e.message ?: "HTTP ${e.status}"))
         } catch (e: Exception) {
             Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
         }

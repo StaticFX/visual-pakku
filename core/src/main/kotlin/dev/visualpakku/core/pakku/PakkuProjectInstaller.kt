@@ -1,5 +1,7 @@
 package dev.visualpakku.core.pakku
 
+import dev.visualpakku.core.i18n.tr
+
 import com.github.michaelbull.result.getOrElse
 import com.github.michaelbull.result.onFailure
 import com.github.michaelbull.result.onSuccess
@@ -47,7 +49,7 @@ class PakkuProjectInstaller : ProjectInstaller {
             val target = PackTarget.entries.firstOrNull { it.serialName == provider.serialName }
 
             val input = inputFor(hit, target)
-                ?: return@guarded Outcome.Failure(CoreError.Pakku("„${hit.name}“ gibt es nicht auf der Plattform dieses Packs."))
+                ?: return@guarded Outcome.Failure(CoreError.Pakku(tr("\"${hit.name}\" is not available on this pack's platform.", "„${hit.name}“ gibt es nicht auf der Plattform dieses Packs.")))
 
             val root = provider.requestProjectWithFiles(
                 lock.getMcVersions(), lock.getLoaders(), input, projectType = projectType(kind),
@@ -103,7 +105,7 @@ class PakkuProjectInstaller : ProjectInstaller {
 
                 for (depResult in result.requestDependencies(provider, lock)) {
                     depResult
-                        .onFailure { warnings += "Abhängigkeit von ${PakkuMapper.preferredName(result)}: ${it.rawMessage}" }
+                        .onFailure { warnings += tr("Dependency of ${PakkuMapper.preferredName(result)}: ${it.rawMessage}", "Abhängigkeit von ${PakkuMapper.preferredName(result)}: ${it.rawMessage}") }
                         .onSuccess { dep ->
                             val inPlan = toAdd.firstOrNull { it isAlmostTheSameAs dep }
                             val existing = lock.getProject(dep)
@@ -143,7 +145,7 @@ class PakkuProjectInstaller : ProjectInstaller {
 
     override suspend fun applyAddition(pack: PackId, token: String): Outcome<Int> {
         val plan = pending.remove(token)?.takeIf { it.pack == pack }
-            ?: return Outcome.Failure(CoreError.Stale("Vorschau ist veraltet. Bitte erneut hinzufügen."))
+            ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please add it again.", "Vorschau ist veraltet. Bitte erneut hinzufügen.")))
         return guarded(pack) {
             val lock = LockFile.readToResult().getOrElse { return@guarded fail(it) }
             plan.projects.forEach { lock.addOrUpdate(it) }

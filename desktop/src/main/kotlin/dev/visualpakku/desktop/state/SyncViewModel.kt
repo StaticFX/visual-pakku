@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.instances.GameInstance
@@ -57,14 +58,14 @@ class SyncViewModel(
     fun pickFolder(dir: Path) {
         scope.launch {
             val inst = withContext(Dispatchers.IO) { discovery.inspect(dir) }
-            if (inst == null) _step.value = SyncStep.Failed("\"$dir\" ist kein Ordner.", null) else select(inst)
+            if (inst == null) _step.value = SyncStep.Failed(tr("\"$dir\" is not a folder.", "\"$dir\" ist kein Ordner."), null) else select(inst)
         }
     }
 
     fun select(instance: GameInstance) {
         _step.value = SyncStep.Planning(instance)
         scope.launch {
-            _step.value = when (val r = operations.track("Vergleiche mit ${instance.name}") { syncer.plan(pack, instance) }) {
+            _step.value = when (val r = operations.track(tr("Comparing with ${instance.name}", "Vergleiche mit ${instance.name}")) { syncer.plan(pack, instance) }) {
                 is Outcome.Ok -> {
                     settings.write(settings.read().let { it.copy(syncTargets = it.syncTargets + (pack.id.value to instance.root.toString())) })
                     SyncStep.Review(instance, r.value)
@@ -82,7 +83,7 @@ class SyncViewModel(
         val review = _step.value as? SyncStep.Review ?: return
         _step.value = SyncStep.Applying(review.instance, 0, 0)
         scope.launch {
-            val r = operations.track("Synchronisiere ${review.instance.name}") {
+            val r = operations.track(tr("Syncing ${review.instance.name}", "Synchronisiere ${review.instance.name}")) {
                 syncer.apply(review.plan.token, review.overwrite) { done, total ->
                     _step.value = SyncStep.Applying(review.instance, done, total)
                 }

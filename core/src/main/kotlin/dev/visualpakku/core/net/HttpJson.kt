@@ -1,5 +1,7 @@
 package dev.visualpakku.core.net
 
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.pakku.PakkuBootstrap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
@@ -20,7 +22,7 @@ internal object HttpJson {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
-    class HttpError(val status: Int, url: String) : Exception("HTTP $status für $url")
+    class HttpError(val status: Int, url: String) : Exception(tr("HTTP $status for $url", "HTTP $status für $url"))
 
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val request = HttpRequest.newBuilder(URI.create(url))

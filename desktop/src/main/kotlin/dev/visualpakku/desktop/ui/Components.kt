@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.TooltipPlacement
@@ -95,9 +99,9 @@ fun SideChip(side: Side?) {
     when (side) {
         Side.CLIENT -> Pill("Client", extra.sideClient, filled = true)
         Side.SERVER -> Pill("Server", extra.sideServer, filled = true)
-        Side.BOTH -> Pill("Client + Server", extra.sideBoth)
-        null -> WithTooltip("Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.") {
-            Pill("Seite unbekannt", extra.warning)
+        Side.BOTH -> Pill(tr("Client + server", "Client + Server"), extra.sideBoth)
+        null -> WithTooltip(tr("The platform declares no side. Pakku treats that as \"both\", so the mod ends up in the server pack.", "Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.")) {
+            Pill(tr("Side unknown", "Seite unbekannt"), extra.warning)
         }
     }
 }

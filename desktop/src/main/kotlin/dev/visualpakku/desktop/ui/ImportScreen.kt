@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,11 +38,11 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink("Abbrechen", onClose)
+            BackLink(tr("Cancel", "Abbrechen"), onClose)
             Spacer(Modifier.width(8.dp))
-            Text("Pack importieren", style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Import pack", "Pack importieren"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf("Quelle", "Auswahl", "Vorschau"), index)
+            Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index)
         }
         Spacer(Modifier.height(20.dp))
 
@@ -47,9 +51,9 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
             is ImportStep.ChooseInstance -> Column {
                 TargetChoice(vm)
                 Spacer(Modifier.height(12.dp))
-                if (s.instances == null) Text("Suche Instanzen …", color = AppTheme.extra.muted)
+                if (s.instances == null) Text(tr("Looking for instances …", "Suche Instanzen …"), color = AppTheme.extra.muted)
                 else InstanceList(
-                    s.instances, "Aus welcher Instanz soll das Pack entstehen?", null, null, window,
+                    s.instances, tr("Which instance should the pack be created from?", "Aus welcher Instanz soll das Pack entstehen?"), null, null, window,
                     onPickFolder = vm::pickInstanceFolder, onSelect = vm::analyzeInstance,
                 )
             }
@@ -59,8 +63,8 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
                 Spacer(Modifier.width(12.dp))
                 Text(s.label, color = AppTheme.extra.muted)
             }
-            is ImportStep.Failed -> CenteredMessage("Import nicht möglich", s.message) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = vm::back) { Text("Zurück") }
+            is ImportStep.Failed -> CenteredMessage(tr("Import not possible", "Import nicht möglich"), s.message) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = vm::back) { Text(tr("Back", "Zurück")) }
             }
             is ImportStep.Preview -> PreviewStep(vm, s, window)
         }
@@ -90,28 +94,28 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SourceCard(
             Icons.Monitor,
-            "Aus einer Launcher-Instanz",
-            "Prism, CurseForge, GDLauncher, Modrinth App oder ein Ordner. Mods werden per Prüfsumme auf Modrinth erkannt, unbekannte Dateien bleiben als lokale Dateien erhalten.",
+            tr("From a launcher instance", "Aus einer Launcher-Instanz"),
+            tr("Prism, CurseForge, GDLauncher, Modrinth App or a folder. Mods are recognized on Modrinth by checksum, unknown files are kept as local files.", "Prism, CurseForge, GDLauncher, Modrinth App oder ein Ordner. Mods werden per Prüfsumme auf Modrinth erkannt, unbekannte Dateien bleiben als lokale Dateien erhalten."),
             onClick = vm::chooseInstanceSource,
         )
         SourceCard(
             Icons.FilePlus,
-            "Aus einer Modpack-Datei",
-            "Eine .mrpack-Datei oder ein CurseForge-Modpack (.zip)" +
-                if (vm.hasCurseForgeKey) "." else ". CurseForge-Zips brauchen einen API-Key.",
-            onClick = { FolderPicker.pickFile("Modpack-Datei wählen", window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) },
+            tr("From a modpack file", "Aus einer Modpack-Datei"),
+            tr("An .mrpack file or a CurseForge modpack (.zip)", "Eine .mrpack-Datei oder ein CurseForge-Modpack (.zip)") +
+                if (vm.hasCurseForgeKey) "." else tr(". CurseForge zips need an API key.", ". CurseForge-Zips brauchen einen API-Key."),
+            onClick = { FolderPicker.pickFile(tr("Choose modpack file", "Modpack-Datei wählen"), window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) },
         )
         SourceCard(
             Icons.Link2,
-            "Von GitHub klonen",
-            if (vm.canClone) "Ein Pakku-Pack aus einem deiner GitHub-Repos holen. Danach ist es direkt mit dem Repo verknüpft."
-            else "Zuerst in den Einstellungen mit GitHub anmelden.",
+            tr("Clone from GitHub", "Von GitHub klonen"),
+            if (vm.canClone) tr("Get a Pakku pack from one of your GitHub repos. It stays connected to the repo.", "Ein Pakku-Pack aus einem deiner GitHub-Repos holen. Danach ist es direkt mit dem Repo verknüpft.")
+            else tr("Sign in with GitHub in Settings first.", "Zuerst in den Einstellungen mit GitHub anmelden."),
             onClick = { if (vm.canClone) vm.chooseGitHubSource() },
         )
         SourceCard(
             Icons.FolderOpen,
-            "Bestehenden Pakku-Ordner öffnen",
-            "Ein Ordner mit pakku.json und pakku-lock.json wird direkt übernommen, ohne Kopie.",
+            tr("Open existing Pakku folder", "Bestehenden Pakku-Ordner öffnen"),
+            tr("A folder with pakku.json and pakku-lock.json is used directly, without copying.", "Ein Ordner mit pakku.json und pakku-lock.json wird direkt übernommen, ohne Kopie."),
             onClick = onOpenPakkuFolder,
         )
     }
@@ -141,7 +145,7 @@ private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 private fun TargetChoice(vm: ImportViewModel) {
     val target by vm.target.collectAsState()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldLabel("Mods erkennen über")
+        FieldLabel(tr("Recognize mods via", "Mods erkennen über"))
         Segmented(
             listOf(PackTarget.MODRINTH, PackTarget.MULTIPLATFORM), target, { it.displayName }, vm::setTarget,
             enabled = { !it.needsCurseForgeKey || vm.hasCurseForgeKey },
@@ -162,28 +166,28 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                 p.loader?.let { Pill("${it.displayName} ${it.version}".trim(), MaterialTheme.colorScheme.primary) }
                 Pill(p.target.displayName, extra.muted)
             }
-            FieldLabel("Name")
+            FieldLabel(tr("Name", "Name"))
             TextInput(s.name, vm::setName)
-            FieldLabel("Speicherort")
+            FieldLabel(tr("Location", "Speicherort"))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.parentDir.resolve(s.folderName.ifBlank { "…" }).toString(), Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                TextButton(onClick = { FolderPicker.pick("Speicherort wählen", window, s.parentDir)?.let(vm::setParentDir) }) { Text("Ändern …") }
+                TextButton(onClick = { FolderPicker.pick(tr("Choose location", "Speicherort wählen"), window, s.parentDir)?.let(vm::setParentDir) }) { Text(tr("Change …", "Ändern …")) }
             }
             TextInput(s.folderName, vm::setFolderName)
 
             if (p.folders.isNotEmpty()) {
-                FieldLabel("Ordner übernehmen")
+                FieldLabel(tr("Take over folders", "Ordner übernehmen"))
                 p.folders.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(f.name in s.folders, { vm.toggleFolder(f.name) }, Modifier.size(28.dp))
                         Text("${f.name}/", Modifier.weight(1f))
-                        Text(if (f.fileCount == 1) "1 Datei" else "${f.fileCount} Dateien", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        Text(trn(f.fileCount, "1 file", "${f.fileCount} files", "1 Datei", "${f.fileCount} Dateien"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     }
                 }
             }
             if (p.overrideFiles > 0) {
-                Text("${p.overrideFiles} Dateien aus den Overrides (Configs, Skripte) werden übernommen.",
+                Text(tr("${p.overrideFiles} files from the overrides (configs, scripts) are taken over.", "${p.overrideFiles} Dateien aus den Overrides (Configs, Skripte) werden übernommen."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             p.warnings.forEach { WarningText(it) }
@@ -191,11 +195,11 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
 
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = vm::back) { Text("Zurück") }
+                TextButton(onClick = vm::back) { Text(tr("Back", "Zurück")) }
                 Spacer(Modifier.width(8.dp))
                 BlockButton(onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {
                     if (s.importing) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                    Text("Pack anlegen")
+                    Text(tr("Create pack", "Pack anlegen"))
                 }
             }
         }
@@ -203,8 +207,8 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
         // right: what was found
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("${p.recognized.size} erkannt", MaterialTheme.colorScheme.secondary, filled = true)
-                if (p.localFiles.isNotEmpty()) Pill("${p.localFiles.size} lokal", extra.warning, filled = true)
+                Pill(tr("${p.recognized.size} recognized", "${p.recognized.size} erkannt"), MaterialTheme.colorScheme.secondary, filled = true)
+                if (p.localFiles.isNotEmpty()) Pill(tr("${p.localFiles.size} local", "${p.localFiles.size} lokal"), extra.warning, filled = true)
             }
             Spacer(Modifier.height(10.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -223,7 +227,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                     }
                 }
                 if (p.localFiles.isNotEmpty()) item(key = "local-header") {
-                    Text("Nicht erkannt: wird als lokale Datei übernommen", style = MaterialTheme.typography.labelMedium,
+                    Text(tr("Not recognized: kept as a local file", "Nicht erkannt: wird als lokale Datei übernommen"), style = MaterialTheme.typography.labelMedium,
                         color = extra.muted, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                 }
                 items(p.localFiles, key = { "l:$it" }) { f ->
@@ -232,7 +236,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(f.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Pill("Lokal", extra.muted, filled = true)
+                        Pill(tr("Local", "Lokal"), extra.muted, filled = true)
                     }
                 }
             }
@@ -245,7 +249,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
 private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git.GitHubRepo>?) {
     val extra = AppTheme.extra
     if (repos == null) {
-        Text("Lade Repos …", color = extra.muted); return
+        Text(tr("Loading repos …", "Lade Repos …"), color = extra.muted); return
     }
     LazyColumn(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(repos, key = { it.fullName }) { repo ->
@@ -258,7 +262,7 @@ private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git
                     Text(repo.fullName, fontWeight = FontWeight.Medium)
                     repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (repo.isPrivate) Pill("privat", extra.muted)
+                if (repo.isPrivate) Pill(tr("private", "privat"), extra.muted)
                 Spacer(Modifier.width(6.dp))
                 AppIcon(Icons.ChevronRight, extra.muted)
             }

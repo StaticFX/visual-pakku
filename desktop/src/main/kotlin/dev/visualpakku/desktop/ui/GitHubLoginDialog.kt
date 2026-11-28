@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -24,15 +28,15 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 22.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Mit GitHub anmelden", style = MaterialTheme.typography.titleLarge)
+            Text(tr("Sign in with GitHub", "Mit GitHub anmelden"), style = MaterialTheme.typography.titleLarge)
         }
         when (state) {
             LoginState.Starting -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp)); Text("Verbinde mit GitHub …", color = AppTheme.extra.muted)
+                Spacer(Modifier.width(10.dp)); Text(tr("Connecting to GitHub …", "Verbinde mit GitHub …"), color = AppTheme.extra.muted)
             }
             is LoginState.WaitingForUser -> {
-                Text("Gib diesen Code auf GitHub ein und bestätige den Zugriff:", color = AppTheme.extra.muted)
+                Text(tr("Enter this code on GitHub and confirm access:", "Gib diesen Code auf GitHub ein und bestätige den Zugriff:"), color = AppTheme.extra.muted)
                 Box(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center,
@@ -43,25 +47,25 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlockButton(variant = BlockVariant.Secondary, onClick = {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(state.code.userCode), null)
-                    }) { IconLabel(Icons.Check, "Code kopieren") }
+                    }) { IconLabel(Icons.Check, tr("Copy code", "Code kopieren")) }
                     BlockButton(onClick = { onOpen(state.code.verificationUri) }) {
-                        IconLabel(Icons.ChevronRight, "GitHub öffnen")
+                        IconLabel(Icons.ChevronRight, tr("Open GitHub", "GitHub öffnen"))
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Warte auf Bestätigung …", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+                    Text(tr("Waiting for confirmation …", "Warte auf Bestätigung …"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                 }
             }
             is LoginState.Failed -> {
                 WarningText(state.message)
-                BlockButton(onClick = onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+                BlockButton(onClick = onRetry) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
             }
             LoginState.Idle -> Unit
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Abbrechen") }
+            TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
         }
     }
 }

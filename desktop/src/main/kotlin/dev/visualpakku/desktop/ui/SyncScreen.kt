@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,38 +37,38 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(vm.pack.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text("Mit Launcher synchronisieren", style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Sync to launcher", "Mit Launcher synchronisieren"), style = MaterialTheme.typography.headlineSmall)
         }
         Spacer(Modifier.height(16.dp))
 
         when (val s = step) {
-            SyncStep.Discovering -> Loading("Suche Instanzen …")
+            SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
-            is SyncStep.Planning -> Loading("Vergleiche mit ${s.instance.name} …")
+            is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
             is SyncStep.Review -> Review(vm, s.instance, s.plan, s.overwrite)
             is SyncStep.Applying -> Applying(s)
             is SyncStep.Done -> {
                 val r = s.result
                 CenteredMessage(
-                    if (r.errors.isEmpty()) "${s.instance.name} ist synchronisiert" else "Mit Fehlern abgeschlossen",
+                    if (r.errors.isEmpty()) tr("${s.instance.name} is in sync", "${s.instance.name} ist synchronisiert") else tr("Finished with errors", "Mit Fehlern abgeschlossen"),
                     buildString {
-                        append("${r.written} geschrieben, ${r.removed} entfernt")
-                        if (r.skipped > 0) append(", ${r.skipped} übersprungen")
+                        append(tr("${r.written} written, ${r.removed} removed", "${r.written} geschrieben, ${r.removed} entfernt"))
+                        if (r.skipped > 0) append(tr(", ${r.skipped} skipped", ", ${r.skipped} übersprungen"))
                         append(".")
                         r.errors.forEach { append("\n• $it") }
                     },
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        r.backupDir?.let { dir -> BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(dir) }) { Text("Backup öffnen") } }
-                        BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.instance.gameDir) }) { Text("Instanz öffnen") }
-                        BlockButton(onClick = onClose) { Text("Fertig") }
+                        r.backupDir?.let { dir -> BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(dir) }) { Text(tr("Open backup", "Backup öffnen")) } }
+                        BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.instance.gameDir) }) { Text(tr("Open instance", "Instanz öffnen")) }
+                        BlockButton(onClick = onClose) { Text(tr("Done", "Fertig")) }
                     }
                 }
             }
-            is SyncStep.Failed -> CenteredMessage("Synchronisieren fehlgeschlagen", s.message) {
+            is SyncStep.Failed -> CenteredMessage(tr("Sync failed", "Synchronisieren fehlgeschlagen"), s.message) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BlockButton(variant = BlockVariant.Secondary, onClick = vm::chooseOther) { Text("Andere Instanz") }
-                    if (s.instance != null) BlockButton(onClick = vm::replan) { Text("Erneut versuchen") }
+                    BlockButton(variant = BlockVariant.Secondary, onClick = vm::chooseOther) { Text(tr("Other instance", "Andere Instanz")) }
+                    if (s.instance != null) BlockButton(onClick = vm::replan) { Text(tr("Try again", "Erneut versuchen")) }
                 }
             }
         }
@@ -84,7 +88,7 @@ private fun Loading(text: String) {
 private fun InstancePicker(vm: SyncViewModel, instances: List<GameInstance>, window: Frame?) {
     InstanceList(
         instances = instances,
-        hint = "Wähle die Instanz, in die das Pack geschrieben wird.",
+        hint = tr("Choose the instance the pack is written to.", "Wähle die Instanz, in die das Pack geschrieben wird."),
         expectedMc = vm.pack.mcVersions.firstOrNull(),
         expectedLoader = vm.pack.loaders.firstOrNull()?.name,
         window = window,
@@ -103,22 +107,22 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 Text(instance.name, style = MaterialTheme.typography.titleMedium)
                 Text("${instance.launcher.displayName} · ${instance.gameDir}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
-            TextButton(onClick = vm::chooseOther) { Text("Andere Instanz") }
+            TextButton(onClick = vm::chooseOther) { Text(tr("Other instance", "Andere Instanz")) }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("${plan.count(ChangeKind.NEW)} neu", MaterialTheme.colorScheme.secondary, filled = true)
-            Pill("${plan.count(ChangeKind.UPDATED)} aktualisiert", MaterialTheme.colorScheme.primary, filled = true)
-            Pill("${plan.count(ChangeKind.REMOVED)} entfernt", MaterialTheme.colorScheme.error, filled = true)
-            if (plan.count(ChangeKind.CONFLICT) > 0) Pill("${plan.count(ChangeKind.CONFLICT)} Konflikte", extra.warning, filled = true)
-            if (plan.count(ChangeKind.MANUAL) > 0) Pill("${plan.count(ChangeKind.MANUAL)} manuell", extra.warning, filled = true)
-            Pill("${plan.count(ChangeKind.UNCHANGED)} unverändert", extra.muted)
+            Pill(plan.count(ChangeKind.NEW).let { tr("$it new", "$it neu") }, MaterialTheme.colorScheme.secondary, filled = true)
+            Pill(plan.count(ChangeKind.UPDATED).let { tr("$it updated", "$it aktualisiert") }, MaterialTheme.colorScheme.primary, filled = true)
+            Pill(plan.count(ChangeKind.REMOVED).let { tr("$it removed", "$it entfernt") }, MaterialTheme.colorScheme.error, filled = true)
+            if (plan.count(ChangeKind.CONFLICT) > 0) Pill(plan.count(ChangeKind.CONFLICT).let { trn(it, "1 conflict", "$it conflicts", "1 Konflikt", "$it Konflikte") }, extra.warning, filled = true)
+            if (plan.count(ChangeKind.MANUAL) > 0) Pill(plan.count(ChangeKind.MANUAL).let { tr("$it manual", "$it manuell") }, extra.warning, filled = true)
+            Pill(plan.count(ChangeKind.UNCHANGED).let { tr("$it unchanged", "$it unverändert") }, extra.muted)
         }
         plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(12.dp))
 
         Box(Modifier.weight(1f)) {
-            if (visible.isEmpty()) CenteredMessage("Alles aktuell", "Die Instanz entspricht bereits dem Pack.")
+            if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"), tr("The instance already matches the pack.", "Die Instanz entspricht bereits dem Pack."))
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(visible, key = { it.kind.name + it.relPath }) { ChangeRow(it, it.relPath in overwrite) { vm.toggleOverwrite(it.relPath) } }
             }
@@ -126,11 +130,11 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Ersetzte und entfernte Dateien werden nach .visualpakku/backup verschoben.",
+                tr("Replaced and removed files are moved to .visualpakku/backup.", "Ersetzte und entfernte Dateien werden nach .visualpakku/backup verschoben."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
             BlockButton(onClick = vm::apply, enabled = plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty()) {
-                IconLabel(Icons.RefreshCw, "Synchronisieren")
+                IconLabel(Icons.RefreshCw, tr("Sync", "Synchronisieren"))
             }
         }
     }
@@ -140,11 +144,11 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
 private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Unit) {
     val extra = AppTheme.extra
     val (label, color) = when (change.kind) {
-        ChangeKind.NEW -> "Neu" to MaterialTheme.colorScheme.secondary
-        ChangeKind.UPDATED -> "Aktualisiert" to MaterialTheme.colorScheme.primary
-        ChangeKind.REMOVED -> "Entfernt" to MaterialTheme.colorScheme.error
-        ChangeKind.CONFLICT -> "Konflikt" to extra.warning
-        ChangeKind.MANUAL -> "Manuell" to extra.warning
+        ChangeKind.NEW -> tr("New", "Neu") to MaterialTheme.colorScheme.secondary
+        ChangeKind.UPDATED -> tr("Updated", "Aktualisiert") to MaterialTheme.colorScheme.primary
+        ChangeKind.REMOVED -> tr("Removed", "Entfernt") to MaterialTheme.colorScheme.error
+        ChangeKind.CONFLICT -> tr("Conflict", "Konflikt") to extra.warning
+        ChangeKind.MANUAL -> tr("Manual", "Manuell") to extra.warning
         ChangeKind.UNCHANGED -> "" to Color.Unspecified
     }
     Row(
@@ -157,8 +161,8 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
             val detail = when {
                 change.kind == ChangeKind.UPDATED && change.oldRelPath != null && change.oldRelPath != change.relPath ->
                     "${change.oldRelPath.orEmpty().substringAfterLast('/')} → ${change.relPath.substringAfterLast('/')}"
-                change.kind == ChangeKind.CONFLICT -> "In der Instanz geändert. Wird nur überschrieben, wenn ausgewählt."
-                change.kind == ChangeKind.MANUAL -> "Von CurseForge für Drittanbieter gesperrt: manuell nach ${change.relPath} legen."
+                change.kind == ChangeKind.CONFLICT -> tr("Changed in the instance. Only overwritten if selected.", "In der Instanz geändert. Wird nur überschrieben, wenn ausgewählt.")
+                change.kind == ChangeKind.MANUAL -> tr("Blocked for third parties by CurseForge: put it in ${change.relPath} manually.", "Von CurseForge für Drittanbieter gesperrt: manuell nach ${change.relPath} legen.")
                 else -> change.relPath
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -166,7 +170,7 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
         if (change.kind == ChangeKind.CONFLICT) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(overwrite, { onToggle() }, Modifier.size(28.dp))
-                Text("Überschreiben", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(tr("Overwrite", "Überschreiben"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
     }
@@ -175,7 +179,7 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
 @Composable
 private fun Applying(s: SyncStep.Applying) {
     Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Schreibe in ${s.instance.name} …", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Writing to ${s.instance.name} …", "Schreibe in ${s.instance.name} …"), style = MaterialTheme.typography.titleMedium)
         if (s.total > 0) {
             LinearProgressIndicator(progress = { (s.done.toFloat() / s.total).coerceIn(0f, 1f) }, modifier = Modifier.width(420.dp))
             Text("%.1f / %.1f MB".format(s.done / 1e6, s.total / 1e6), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)

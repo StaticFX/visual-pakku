@@ -1,5 +1,7 @@
 package dev.visualpakku.core.pakku
 
+import dev.visualpakku.core.i18n.tr
+
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
@@ -40,7 +42,7 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
         val dir = request.directory.toAbsolutePath().normalize()
         if (dir.resolve(LockFile.FILE_NAME).exists()) return Outcome.Failure(CoreError.AlreadyExists(dir))
         if (dir.exists() && dir.listDirectoryEntries().isNotEmpty()) {
-            return Outcome.Failure(CoreError.Io("Der Ordner \"$dir\" ist nicht leer."))
+            return Outcome.Failure(CoreError.Io(tr("The folder \"$dir\" is not empty.", "Der Ordner \"$dir\" ist nicht leer.")))
         }
 
         return guarded(dir) {
@@ -192,7 +194,7 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
 
     override suspend fun applyUpdates(pack: PackId, projectIds: Set<String>): Outcome<Int> = guarded(pack.path) {
         val pending = pendingUpdates[pack]
-            ?: return@guarded Outcome.Failure(CoreError.Stale("Bitte zuerst nach Updates suchen."))
+            ?: return@guarded Outcome.Failure(CoreError.Stale(tr("Please check for updates first.", "Bitte zuerst nach Updates suchen.")))
         val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
 
         var count = 0
@@ -209,9 +211,9 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
 
     override suspend fun addLocalFile(pack: PackId, file: Path, kind: ProjectKind, side: Side): Outcome<Unit> =
         guarded(pack.path) {
-            if (!file.isRegularFile()) return@guarded Outcome.Failure(CoreError.Io("\"$file\" ist keine Datei."))
+            if (!file.isRegularFile()) return@guarded Outcome.Failure(CoreError.Io(tr("\"$file\" is not a file.", "\"$file\" ist keine Datei.")))
             val target = LocalFiles.targetPath(pack.path, kind, side, file.name)
-                ?: return@guarded Outcome.Failure(CoreError.Io("Dieser Typ kann nicht lokal hinzugefügt werden."))
+                ?: return@guarded Outcome.Failure(CoreError.Io(tr("This type can't be added as a local file.", "Dieser Typ kann nicht lokal hinzugefügt werden.")))
             // The same file in two side folders would end up twice in client exports.
             Side.entries.map { LocalFiles.targetPath(pack.path, kind, it, file.name)!! }.firstOrNull { it.exists() }
                 ?.let { return@guarded Outcome.Failure(CoreError.AlreadyExists(it)) }

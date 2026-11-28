@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.importing.ImportPreview
 import dev.visualpakku.core.importing.ImportRequest
@@ -82,15 +83,15 @@ class ImportViewModel(
         val s = github?.session?.value ?: return
         val g = git ?: return
         val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
-        _step.value = ImportStep.Analyzing("Klone ${repo.fullName} …")
+        _step.value = ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …"))
         scope.launch {
             if (java.nio.file.Files.exists(target)) {
-                _step.value = ImportStep.Failed("\"$target\" existiert bereits."); return@launch
+                _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
             }
-            when (val r = operations.track("Klone ${repo.fullName}") { g.clone(repo.cloneUrl, target, s.token) }) {
+            when (val r = operations.track(tr("Cloning ${repo.fullName}", "Klone ${repo.fullName}")) { g.clone(repo.cloneUrl, target, s.token) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
                 is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
-                else _step.value = ImportStep.Failed("${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json.")
+                else _step.value = ImportStep.Failed(tr("${repo.fullName} was cloned to $target but contains no pakku-lock.json.", "${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json."))
             }
         }
     }
@@ -98,15 +99,15 @@ class ImportViewModel(
     fun pickInstanceFolder(dir: Path) {
         scope.launch {
             withContext(Dispatchers.IO) { discovery.inspect(dir) }?.let(::analyzeInstance)
-                ?: run { _step.value = ImportStep.Failed("\"$dir\" ist kein Ordner.") }
+                ?: run { _step.value = ImportStep.Failed(tr("\"$dir\" is not a folder.", "\"$dir\" ist kein Ordner.")) }
         }
     }
 
-    fun analyzeInstance(instance: GameInstance) = analyze("Erkenne Mods in ${instance.name} …") {
+    fun analyzeInstance(instance: GameInstance) = analyze(tr("Detecting mods in ${instance.name} …", "Erkenne Mods in ${instance.name} …")) {
         importer.analyzeInstance(instance, _target.value)
     }
 
-    fun analyzeFile(file: Path) = analyze("Lese ${file.fileName} …") { importer.analyzeFile(file) }
+    fun analyzeFile(file: Path) = analyze(tr("Reading ${file.fileName} …", "Lese ${file.fileName} …")) { importer.analyzeFile(file) }
 
     private fun analyze(label: String, block: suspend () -> Outcome<ImportPreview>) {
         _step.value = ImportStep.Analyzing(label)
@@ -140,7 +141,7 @@ class ImportViewModel(
         if (p.importing || p.name.isBlank() || p.folderName.isBlank()) return
         _step.value = p.copy(importing = true, error = null)
         scope.launch {
-            val r = operations.track("Importiere ${p.name}") {
+            val r = operations.track(tr("Importing ${p.name}", "Importiere ${p.name}")) {
                 importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders))
             }
             when (r) {

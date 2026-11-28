@@ -1,5 +1,7 @@
 package dev.visualpakku.core.git
 
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import kotlinx.coroutines.CancellationException
@@ -73,7 +75,7 @@ class PackGit {
             }
             it.add().addFilepattern(".").call()
             if (!it.status().call().isClean || it.repository.resolve("HEAD") == null) {
-                it.commit().unsigned().setMessage("Pack mit Visual Pakku angelegt").setAuthor(ident(who)).setCommitter(ident(who)).call()
+                it.commit().unsigned().setMessage("Pack created with Visual Pakku").setAuthor(ident(who)).setCommitter(ident(who)).call()
             }
             pushAndTrack(it, token)
         }
@@ -104,7 +106,7 @@ class PackGit {
             val branch = git.repository.branch
             git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
-                ?: return@use Outcome.Failure(CoreError.Pakku("Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen."))
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("The branch \"$branch\" doesn't exist on GitHub yet. Push first.", "Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen.")))
             mergeInto(git, upstream, "origin/$branch", who)
         }
     }
@@ -127,7 +129,7 @@ class PackGit {
             val s = git.status().call()
             val dirty = s.added + s.changed + s.modified + s.removed + s.missing + s.conflicting
             if (dirty.isNotEmpty()) {
-                return@use Outcome.Failure(CoreError.Pakku("Es gibt ungesicherte Änderungen (${dirty.size} Dateien). Erst committen, dann den Branch wechseln."))
+                return@use Outcome.Failure(CoreError.Pakku(tr("There are uncommitted changes (${dirty.size} files). Commit first, then switch branches.", "Es gibt ungesicherte Änderungen (${dirty.size} Dateien). Erst committen, dann den Branch wechseln.")))
             }
             val exists = git.repository.findRef("refs/heads/$name") != null
             val cmd = git.checkout().setName(name)
@@ -143,7 +145,7 @@ class PackGit {
     /** Creates [name] from the current commit and switches to it (uncommitted changes move along). */
     suspend fun createBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
         if (!org.eclipse.jgit.lib.Repository.isValidRefName("refs/heads/$name")) {
-            return@run Outcome.Failure(CoreError.Pakku("\"$name\" ist kein gültiger Branch-Name."))
+            return@run Outcome.Failure(CoreError.Pakku(tr("\"$name\" is not a valid branch name.", "\"$name\" ist kein gültiger Branch-Name.")))
         }
         Git.open(dir.toFile()).use { git ->
             if (git.repository.findRef("refs/heads/$name") != null) return@use Outcome.Failure(CoreError.Pakku("Branch \"$name\" gibt es schon."))
@@ -162,12 +164,12 @@ class PackGit {
 
     suspend fun deleteBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
         Git.open(dir.toFile()).use { git ->
-            if (git.repository.branch == name) return@use Outcome.Failure(CoreError.Pakku("Der aktuelle Branch kann nicht gelöscht werden."))
+            if (git.repository.branch == name) return@use Outcome.Failure(CoreError.Pakku(tr("The current branch can't be deleted.", "Der aktuelle Branch kann nicht gelöscht werden.")))
             try {
                 git.branchDelete().setBranchNames("refs/heads/$name").setForce(false).call()
                 Outcome.Ok(Unit)
             } catch (e: org.eclipse.jgit.api.errors.NotMergedException) {
-                Outcome.Failure(CoreError.Pakku("\"$name\" enthält Commits, die noch nicht gemergt sind."))
+                Outcome.Failure(CoreError.Pakku(tr("\"$name\" has commits that are not merged yet.", "\"$name\" enthält Commits, die noch nicht gemergt sind.")))
             }
         }
     }
@@ -175,17 +177,17 @@ class PackGit {
     private fun mergeInto(git: Git, commit: org.eclipse.jgit.lib.ObjectId, label: String, who: Identity?): Outcome<String> {
         val merge = git.merge().include(commit).setCommit(false).call()
         return when (merge.mergeStatus) {
-            MergeResult.MergeStatus.ALREADY_UP_TO_DATE -> Outcome.Ok("Bereits aktuell.")
-            MergeResult.MergeStatus.FAST_FORWARD -> Outcome.Ok("Änderungen aus $label übernommen.")
+            MergeResult.MergeStatus.ALREADY_UP_TO_DATE -> Outcome.Ok(tr("Already up to date.", "Bereits aktuell."))
+            MergeResult.MergeStatus.FAST_FORWARD -> Outcome.Ok(tr("Changes from $label applied.", "Änderungen aus $label übernommen."))
             MergeResult.MergeStatus.MERGED_NOT_COMMITTED -> {
                 val id = who ?: Identity("Visual Pakku", "visual-pakku@localhost")
                 git.commit().unsigned().setMessage("Merge $label").setAuthor(ident(id)).setCommitter(ident(id)).call()
-                Outcome.Ok("$label zusammengeführt.")
+                Outcome.Ok(tr("$label merged.", "$label zusammengeführt."))
             }
             MergeResult.MergeStatus.CONFLICTING -> Outcome.Failure(
-                CoreError.Pakku("Konflikt beim Zusammenführen in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Bitte in einem Git-Tool auflösen.")
+                CoreError.Pakku(tr("Merge conflict in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Please resolve it in a Git tool.", "Konflikt beim Zusammenführen in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Bitte in einem Git-Tool auflösen."))
             )
-            else -> Outcome.Failure(CoreError.Pakku("Zusammenführen fehlgeschlagen (${merge.mergeStatus})."))
+            else -> Outcome.Failure(CoreError.Pakku(tr("Merge failed (${merge.mergeStatus}).", "Zusammenführen fehlgeschlagen (${merge.mergeStatus}).")))
         }
     }
 
@@ -203,8 +205,8 @@ class PackGit {
         if (rejected.isNotEmpty()) {
             val reason = rejected.first().status
             throw IllegalStateException(
-                if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) "Push abgelehnt: Auf GitHub gibt es neuere Commits. Erst Pull, dann Push."
-                else "Push abgelehnt: $reason"
+                if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) tr("Push rejected: GitHub has newer commits. Pull first, then push.", "Push abgelehnt: Auf GitHub gibt es neuere Commits. Erst Pull, dann Push.")
+                else tr("Push rejected: $reason", "Push abgelehnt: $reason")
             )
         }
         git.repository.config.apply {
@@ -233,7 +235,7 @@ class PackGit {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TransportException) {
-                Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) "GitHub verweigert den Zugriff. Bitte neu anmelden." else e.message ?: "Verbindungsfehler"))
+                Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) tr("GitHub denied access. Please sign in again.", "GitHub verweigert den Zugriff. Bitte neu anmelden.") else e.message ?: tr("Connection error", "Verbindungsfehler")))
             } catch (e: Exception) {
                 Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
             }

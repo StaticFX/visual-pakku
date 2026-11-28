@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.ProjectInstaller
 import dev.visualpakku.core.ProjectSearch
@@ -156,7 +157,7 @@ class SearchViewModel(
         if (_addition.value != null) return
         _addition.value = AdditionState.Planning(hit)
         scope.launch {
-            val r = operations.track("Prüfe ${hit.name} und Abhängigkeiten") {
+            val r = operations.track(tr("Checking ${hit.name} and dependencies", "Prüfe ${hit.name} und Abhängigkeiten")) {
                 installer.planAddition(pack.id, hit, _filters.value.kind)
             }
             when (r) {
@@ -175,12 +176,12 @@ class SearchViewModel(
         val preview = _addition.value as? AdditionState.Preview ?: return
         _addition.value = preview.copy(applying = true)
         scope.launch {
-            val r = operations.track("Füge ${preview.hit.name} hinzu") { installer.applyAddition(pack.id, preview.plan.token) }
+            val r = operations.track(tr("Adding ${preview.hit.name}", "Füge ${preview.hit.name} hinzu")) { installer.applyAddition(pack.id, preview.plan.token) }
             _addition.value = null
             when (r) {
                 is Outcome.Ok -> {
                     val deps = preview.plan.dependencies.size
-                    events.toast("${preview.hit.name} hinzugefügt" + if (deps > 0) " (+$deps Abhängigkeiten)." else ".")
+                    events.toast(tr("${preview.hit.name} added", "${preview.hit.name} hinzugefügt") + if (deps > 0) tr(" (+$deps dependencies).", " (+$deps Abhängigkeiten).") else ".")
                     _installed.update { it + preview.hit.slugs.values.map(String::lowercase) }
                     onAdded()
                 }

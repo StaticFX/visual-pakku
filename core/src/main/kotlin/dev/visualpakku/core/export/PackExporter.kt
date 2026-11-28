@@ -1,5 +1,7 @@
 package dev.visualpakku.core.export
 
+import dev.visualpakku.core.i18n.tr
+
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
@@ -22,10 +24,31 @@ import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.name
 
-enum class ExportFormat(val displayName: String, val description: String) {
-    MODRINTH(".mrpack", "Für die Modrinth App, Prism und andere Launcher. Enthält Download-Links und pro Datei client/server."),
-    CURSEFORGE("CurseForge .zip", "Für die CurseForge-App. Nur für Packs mit CurseForge als Plattform."),
-    SERVER_PACK("Server-Pack", "Zip mit allen Server-Mods und Server-Configs. Client-only-Mods, Resource Packs und Shader fehlen."),
+enum class ExportFormat {
+    MODRINTH, CURSEFORGE, SERVER_PACK;
+
+    val displayName: String
+        get() = when (this) {
+            MODRINTH -> ".mrpack"
+            CURSEFORGE -> "CurseForge .zip"
+            SERVER_PACK -> tr("Server pack", "Server-Pack")
+        }
+
+    val description: String
+        get() = when (this) {
+            MODRINTH -> tr(
+                "For the Modrinth App, Prism and other launchers. Contains download links and client/server per file.",
+                "Für die Modrinth App, Prism und andere Launcher. Enthält Download-Links und pro Datei client/server.",
+            )
+            CURSEFORGE -> tr(
+                "For the CurseForge app. Only for packs that target CurseForge.",
+                "Für die CurseForge-App. Nur für Packs mit CurseForge als Plattform.",
+            )
+            SERVER_PACK -> tr(
+                "Zip with all server mods and server configs. Client-only mods, resource packs and shaders are left out.",
+                "Zip mit allen Server-Mods und Server-Configs. Client-only-Mods, Resource Packs und Shader fehlen.",
+            )
+        }
 }
 
 data class ExportResult(val file: Path, val warnings: List<String>)
@@ -50,7 +73,7 @@ class PackExporter {
                 ExportFormat.MODRINTH -> modrinthProfile().takeIf { Modrinth in platforms }
                 ExportFormat.CURSEFORGE -> curseForgeProfile().takeIf { CurseForge in platforms }
                 ExportFormat.SERVER_PACK -> serverPackProfile()
-            } ?: return@withPack fail("${format.displayName} passt nicht zur Plattform dieses Packs.")
+            } ?: return@withPack fail(tr("${format.displayName} does not match this pack's platform.", "${format.displayName} passt nicht zur Plattform dieses Packs."))
 
             val warnings = mutableListOf<String>()
             var fatal: String? = null
@@ -67,7 +90,7 @@ class PackExporter {
             ).joinAll()
 
             fatal?.let { return@withPack fail(it) }
-            val file = produced ?: return@withPack fail("Export hat keine Datei erzeugt.")
+            val file = produced ?: return@withPack fail(tr("The export did not produce a file.", "Export hat keine Datei erzeugt."))
             targetDir.createDirectories()
             val target = targetDir.resolve(file.name)
             file.copyTo(target, StandardCopyOption.REPLACE_EXISTING)

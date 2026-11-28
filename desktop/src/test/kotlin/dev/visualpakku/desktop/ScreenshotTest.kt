@@ -312,6 +312,22 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `language switch`() {
+        val details = demoWithLocalFile()
+        val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(details.projects.first { it.name == "Sodium" }.id to Side.BOTH))
+        try {
+            for (lang in dev.visualpakku.desktop.i18n.Language.entries) {
+                dev.visualpakku.desktop.i18n.I18n.language = lang
+                render("lang-${lang.code}.png", details, changesCount = 1) {
+                    PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, selection = PackSelection(pending = pending))
+                }
+            }
+        } finally {
+            dev.visualpakku.desktop.i18n.I18n.language = dev.visualpakku.desktop.i18n.Language.EN
+        }
+    }
+
+    @Test
     fun `home, cart, review and done`() {
         val details = demoWithLocalFile()
         val other = load(Path.of(System.getProperty("coreFixturesDir"), "multiplatform"))

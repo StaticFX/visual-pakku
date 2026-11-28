@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.git.GitHubRepo
 import dev.visualpakku.core.git.GitStatus
@@ -59,17 +60,17 @@ class GitViewModel(
         }
     }
 
-    fun createAndConnect(name: String, private: Boolean) = withSession("Lege GitHub-Repo an") { s ->
-        when (val repo = account.client.createRepo(s.token, name, private, "Minecraft-Modpack (Pakku), verwaltet mit Visual Pakku")) {
+    fun createAndConnect(name: String, private: Boolean) = withSession(tr("Creating GitHub repo", "Lege GitHub-Repo an")) { s ->
+        when (val repo = account.client.createRepo(s.token, name, private, "Minecraft modpack (Pakku), managed with Visual Pakku")) {
             is Outcome.Failure -> repo
             is Outcome.Ok -> git.initAndPush(pack.id.path, repo.value.cloneUrl, s.token, s.identity)
-                .also { if (it is Outcome.Ok) events.toast("Mit ${repo.value.fullName} verknüpft.") }
+                .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.value.fullName}.", "Mit ${repo.value.fullName} verknüpft.")) }
         }
     }
 
-    fun connectExisting(repo: GitHubRepo) = withSession("Verknüpfe ${repo.fullName}") { s ->
+    fun connectExisting(repo: GitHubRepo) = withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}")) { s ->
         git.initAndPush(pack.id.path, repo.cloneUrl, s.token, s.identity)
-            .also { if (it is Outcome.Ok) events.toast("Mit ${repo.fullName} verknüpft.") }
+            .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.fullName}.", "Mit ${repo.fullName} verknüpft.")) }
     }
 
     fun commit(message: String, andPush: Boolean) = withSession(if (andPush) "Commit & Push" else "Commit") { s ->
@@ -88,12 +89,12 @@ class GitViewModel(
     fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
 
     // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.
-    fun checkout(name: String) = local("Wechsle zu $name") {
+    fun checkout(name: String) = local(tr("Switching to $name", "Wechsle zu $name")) {
         git.checkout(pack.id.path, name).also { if (it is Outcome.Ok) { events.toast("Branch $name"); onFilesChanged() } }
     }
 
-    fun createBranch(name: String) = local("Lege Branch an") {
-        git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast("Branch ${name.trim()} angelegt.") }
+    fun createBranch(name: String) = local(tr("Creating branch", "Lege Branch an")) {
+        git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast(tr("Branch ${name.trim()} created.", "Branch ${name.trim()} angelegt.")) }
     }
 
     fun merge(from: String) = local("Merge $from") {
@@ -102,7 +103,7 @@ class GitViewModel(
         }
     }
 
-    fun deleteBranch(name: String) = local("Lösche $name") { git.deleteBranch(pack.id.path, name) }
+    fun deleteBranch(name: String) = local(tr("Deleting $name", "Lösche $name")) { git.deleteBranch(pack.id.path, name) }
 
     private fun local(label: String, action: suspend () -> Outcome<*>) {
         val current = _state.value as? GitState.Ready ?: return
@@ -115,7 +116,7 @@ class GitViewModel(
     }
 
     private fun withSession(label: String, action: suspend (GitHubSession) -> Outcome<*>) {
-        val s = account.session.value ?: run { events.toast("Bitte zuerst in den Einstellungen mit GitHub anmelden."); return }
+        val s = account.session.value ?: run { events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden.")); return }
         val current = _state.value as? GitState.Ready
         if (current?.working != null) return
         if (current != null) _state.value = current.copy(working = label)

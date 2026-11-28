@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,7 +78,7 @@ fun <T> Select(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Auswählen …",
+    placeholder: String = tr("Select …", "Auswählen …"),
     enabled: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -153,7 +157,7 @@ fun sideColor(side: Side): Color = when (side) {
 fun sideLabel(side: Side): String = when (side) {
     Side.CLIENT -> "Client"
     Side.SERVER -> "Server"
-    Side.BOTH -> "Beide"
+    Side.BOTH -> tr("Both", "Beide")
 }
 
 /** Floating list of running operations, bottom-right. */

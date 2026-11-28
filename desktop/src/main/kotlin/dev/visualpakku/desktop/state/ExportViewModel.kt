@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.export.ExportFormat
@@ -44,7 +45,7 @@ class ExportViewModel(
         if (_state.value is ExportState.Running) return
         _state.value = ExportState.Running(format)
         scope.launch {
-            val r = operations.track("Exportiere ${format.displayName}") { exporter.export(pack.id, format, _targetDir.value) }
+            val r = operations.track(tr("Exporting ${format.displayName}", "Exportiere ${format.displayName}")) { exporter.export(pack.id, format, _targetDir.value) }
             _state.value = when (r) {
                 is Outcome.Ok -> ExportState.Done(format, r.value)
                 is Outcome.Failure -> ExportState.Failed(format, r.error.message)

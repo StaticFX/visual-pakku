@@ -1,5 +1,7 @@
 package dev.visualpakku.core.git
 
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.pakku.PakkuBootstrap
@@ -76,12 +78,12 @@ class GitHubClient(private val clientId: () -> String?) {
                 r.accessToken != null -> return@net Outcome.Ok(r.accessToken)
                 r.error == "authorization_pending" -> Unit
                 r.error == "slow_down" -> interval = r.interval ?: (interval + 5)
-                r.error == "access_denied" -> return@net Outcome.Failure(CoreError.Pakku("Anmeldung auf GitHub abgelehnt."))
+                r.error == "access_denied" -> return@net Outcome.Failure(CoreError.Pakku(tr("GitHub sign-in was denied.", "Anmeldung auf GitHub abgelehnt.")))
                 r.error == "expired_token" -> break
                 else -> return@net Outcome.Failure(CoreError.Pakku("GitHub: ${r.error}"))
             }
         }
-        Outcome.Failure(CoreError.Pakku("Der Code ist abgelaufen. Bitte erneut anmelden."))
+        Outcome.Failure(CoreError.Pakku(tr("The code expired. Please sign in again.", "Der Code ist abgelaufen. Bitte erneut anmelden.")))
     }
 
     suspend fun user(token: String): Outcome<GitHubUser> = net {
@@ -125,9 +127,9 @@ class GitHubClient(private val clientId: () -> String?) {
         val res = http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).await()
         when (res.statusCode()) {
             in 200..299 -> res.body()
-            401 -> throw IllegalStateException("GitHub-Anmeldung ungültig oder abgelaufen. Bitte neu anmelden.")
-            422 -> throw IllegalStateException("GitHub hat die Anfrage abgelehnt (z. B. Repo-Name existiert schon).")
-            else -> throw IllegalStateException("GitHub antwortet mit HTTP ${res.statusCode()}")
+            401 -> throw IllegalStateException(tr("GitHub sign-in is invalid or expired. Please sign in again.", "GitHub-Anmeldung ungültig oder abgelaufen. Bitte neu anmelden."))
+            422 -> throw IllegalStateException(tr("GitHub rejected the request (e.g. the repository name already exists).", "GitHub hat die Anfrage abgelehnt (z. B. Repo-Name existiert schon)."))
+            else -> throw IllegalStateException(tr("GitHub responded with HTTP ${res.statusCode()}", "GitHub antwortet mit HTTP ${res.statusCode()}"))
         }
     }
 
@@ -140,6 +142,7 @@ class GitHubClient(private val clientId: () -> String?) {
     }
 
     companion object {
-        const val NO_CLIENT_ID = "Für den GitHub-Login fehlt die Client-ID einer GitHub OAuth App (siehe README)."
+        val NO_CLIENT_ID: String
+            get() = tr("GitHub sign-in needs the client ID of a GitHub OAuth App (see README).", "Für den GitHub-Login fehlt die Client-ID einer GitHub OAuth App (siehe README).")
     }
 }

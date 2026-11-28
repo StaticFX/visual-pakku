@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,13 +40,13 @@ fun InstanceList(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hint, color = extra.muted, modifier = Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
-                IconLabel(Icons.FolderOpen, "Anderer Ordner …")
+            BlockButton(variant = BlockVariant.Secondary, onClick = { FolderPicker.pick(tr("Choose an instance or .minecraft folder", "Instanz- oder .minecraft-Ordner wählen"), window)?.let(onPickFolder) }) {
+                IconLabel(Icons.FolderOpen, tr("Other folder …", "Anderer Ordner …"))
             }
         }
         if (instances.isEmpty()) {
             Text(
-                "Keine Instanzen von Prism Launcher, CurseForge, GDLauncher oder der Modrinth App gefunden. Wähle einen Ordner.",
+                tr("No instances of Prism Launcher, CurseForge, GDLauncher or the Modrinth App found. Choose a folder.", "Keine Instanzen von Prism Launcher, CurseForge, GDLauncher oder der Modrinth App gefunden. Wähle einen Ordner."),
                 color = extra.subtle, style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -73,7 +77,7 @@ fun InstanceList(
                         if (meta.isNotEmpty()) Pill(meta, if (matches) extra.muted else extra.warning)
                         if (!matches) {
                             Spacer(Modifier.width(6.dp))
-                            WithTooltip("Passt nicht zum Pack ($expectedMc · $expectedLoader)") { AppIcon(Icons.TriangleAlert, extra.warning) }
+                            WithTooltip(tr("Doesn't match the pack ($expectedMc · $expectedLoader)", "Passt nicht zum Pack ($expectedMc · $expectedLoader)")) { AppIcon(Icons.TriangleAlert, extra.warning) }
                         }
                     }
                 }

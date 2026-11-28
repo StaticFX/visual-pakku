@@ -1,5 +1,9 @@
 package dev.visualpakku.core.sync
 
+import dev.visualpakku.core.i18n.trn
+
+import dev.visualpakku.core.i18n.tr
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.instances.GameInstance
@@ -76,17 +80,20 @@ class InstanceSyncer {
         val warnings = buildList {
             val packMc = pack.mcVersions.firstOrNull()
             if (instance.mcVersion != null && packMc != null && instance.mcVersion != packMc)
-                add("Die Instanz nutzt Minecraft ${instance.mcVersion}, das Pack $packMc.")
+                add(tr("The instance uses Minecraft ${instance.mcVersion}, the pack $packMc.", "Die Instanz nutzt Minecraft ${instance.mcVersion}, das Pack $packMc."))
             val packLoader = pack.loaders.firstOrNull()?.name
             if (instance.loader != null && packLoader != null && instance.loader != packLoader)
-                add("Die Instanz nutzt ${instance.loader}, das Pack $packLoader.")
+                add(tr("The instance uses ${instance.loader}, the pack $packLoader.", "Die Instanz nutzt ${instance.loader}, das Pack $packLoader."))
             if (manifest.packId != null && manifest.packId != pack.id.value)
-                add("Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId}).")
+                add(tr("This instance was last synced with a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId})."))
             if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER))
-                add("${instance.launcher.displayName} vorher schließen. Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start.")
+                add(tr("Close ${instance.launcher.displayName} first. The app manages its own files and only notices new files on its next start.", "${instance.launcher.displayName} vorher schließen. Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."))
             if (unmanaged.isNotEmpty())
-                add(if (unmanaged.size == 1) "1 Datei in der Instanz gehört nicht zum Pack. Sie wird nicht angefasst."
-                    else "${unmanaged.size} Dateien in der Instanz gehören nicht zum Pack. Sie werden nicht angefasst.")
+                add(trn(unmanaged.size,
+                    "1 file in the instance isn't part of the pack. It won't be touched.",
+                    "${unmanaged.size} files in the instance aren't part of the pack. They won't be touched.",
+                    "1 Datei in der Instanz gehört nicht zum Pack. Sie wird nicht angefasst.",
+                    "${unmanaged.size} Dateien in der Instanz gehören nicht zum Pack. Sie werden nicht angefasst."))
         }
 
         val token = UUID.randomUUID().toString()
@@ -104,7 +111,7 @@ class InstanceSyncer {
         overwriteConflicts: Set<String> = emptySet(),
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Outcome<SyncResult> = withContext(Dispatchers.IO) {
-        val p = pending.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale("Vorschau ist veraltet. Bitte neu vergleichen."))
+        val p = pending.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please compare again.", "Vorschau ist veraltet. Bitte neu vergleichen.")))
         val gameDir = p.instance.gameDir
         val backupDir = gameDir.resolve(".visualpakku/backup/" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")))
         val manifest = readManifest(gameDir).files.toMutableMap()
@@ -200,7 +207,7 @@ class InstanceSyncer {
         val gotSha512 = sha512.digest().hex()
         if ((source.sha1 != null && source.sha1 != gotSha1) || (source.sha512 != null && source.sha512 != gotSha512)) {
             target.deleteIfExists()
-            throw IllegalStateException("Prüfsumme stimmt nicht (Download beschädigt)")
+            throw IllegalStateException(tr("Checksum mismatch (download corrupted)", "Prüfsumme stimmt nicht (Download beschädigt)"))
         }
         return gotSha1
     }

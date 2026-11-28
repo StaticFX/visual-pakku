@@ -1,5 +1,7 @@
 package dev.visualpakku.core.importing
 
+import dev.visualpakku.core.i18n.tr
+
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
@@ -62,10 +64,10 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
     // -- ANALYZE: LAUNCHER INSTANCE --
 
     suspend fun analyzeInstance(instance: GameInstance, target: PackTarget): Outcome<ImportPreview> = guarded(instance.gameDir) {
-        if (target.needsCurseForgeKey && !hasCurseForgeKey()) return@guarded fail("Für CurseForge wird ein API-Key benötigt.")
+        if (target.needsCurseForgeKey && !hasCurseForgeKey()) return@guarded fail(tr("CurseForge needs an API key.", "Für CurseForge wird ein API-Key benötigt."))
         val warnings = mutableListOf<String>()
-        val mc = instance.mcVersion ?: return@guarded fail("Die Minecraft-Version der Instanz ist unbekannt.")
-        if (instance.loader == null) warnings += "Kein Mod-Loader erkannt."
+        val mc = instance.mcVersion ?: return@guarded fail(tr("The instance's Minecraft version is unknown.", "Die Minecraft-Version der Instanz ist unbekannt."))
+        if (instance.loader == null) warnings += tr("No mod loader detected.", "Kein Mod-Loader erkannt.")
 
         val lock = LockFile().apply {
             setTarget(target.serialName)
@@ -89,7 +91,7 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
         val unknown = candidates.filter { Hashing.sha1(it) !in knownHashes }
         val disabled = instance.gameDir.resolve("mods").takeIf { it.isDirectory() }
             ?.listDirectoryEntries()?.count { it.name.endsWith(".disabled") } ?: 0
-        if (disabled > 0) warnings += "$disabled deaktivierte Mods (.disabled) werden nicht übernommen."
+        if (disabled > 0) warnings += tr("$disabled disabled mods (.disabled) are not imported.", "$disabled deaktivierte Mods (.disabled) werden nicht übernommen.")
 
         val folders = FOLDER_CANDIDATES.mapNotNull { name ->
             val d = instance.gameDir.resolve(name)
@@ -115,10 +117,10 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
 
     suspend fun analyzeFile(file: Path): Outcome<ImportPreview> = guarded(file.parent) {
         val model: ModpackModel = importModpackModel(file).getOrElse {
-            return@guarded fail("Keine .mrpack- oder CurseForge-Modpack-Datei: ${it.rawMessage}")
+            return@guarded fail(tr("Not a .mrpack or CurseForge modpack file: ${it.rawMessage}", "Keine .mrpack- oder CurseForge-Modpack-Datei: ${it.rawMessage}"))
         }
         if (model is CfModpackModel && !hasCurseForgeKey()) {
-            return@guarded fail("CurseForge-Modpacks lassen sich nur mit API-Key importieren (Einstellungen).")
+            return@guarded fail(tr("CurseForge modpacks can only be imported with an API key (Settings).", "CurseForge-Modpacks lassen sich nur mit API-Key importieren (Einstellungen)."))
         }
         val lock = model.toLockFile().apply { setLoaders(normalizeLoaders(getLoadersWithVersions().toMap())) }
         val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it.rawMessage) }
@@ -131,7 +133,7 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
             else -> Quad(file.nameWithoutExtension, "", projects.size, "overrides")
         }
         val warnings = buildList {
-            if (projects.size < expected) add("${expected - projects.size} von $expected Dateien wurden auf der Plattform nicht gefunden und fehlen im Pack.")
+            if (projects.size < expected) add(tr("${expected - projects.size} of $expected files were not found on the platform and are missing from the pack.", "${expected - projects.size} von $expected Dateien wurden auf der Plattform nicht gefunden und fehlen im Pack."))
         }
         val overrideFiles = ZipFile(file.toFile()).use { zip ->
             zip.entries().toList().count { !it.isDirectory && OVERRIDE_PREFIXES(overridesDir).any { p -> it.name.startsWith(p) } }
@@ -154,10 +156,10 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
     // -- IMPORT --
 
     suspend fun import(request: ImportRequest): Outcome<PackId> {
-        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale("Vorschau ist veraltet. Bitte erneut analysieren."))
+        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please analyze again.", "Vorschau ist veraltet. Bitte erneut analysieren.")))
         val dir = request.parentDir.resolve(request.folderName).toAbsolutePath().normalize()
         if (dir.exists() && dir.listDirectoryEntries().isNotEmpty()) {
-            return Outcome.Failure(CoreError.Io("Der Ordner \"$dir\" ist nicht leer."))
+            return Outcome.Failure(CoreError.Io(tr("The folder \"$dir\" is not empty.", "Der Ordner \"$dir\" ist nicht leer.")))
         }
         return guarded(dir) {
             dir.createDirectories()

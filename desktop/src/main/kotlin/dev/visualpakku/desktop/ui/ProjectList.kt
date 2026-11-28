@@ -51,9 +51,9 @@ private fun sections(projects: List<ProjectEntry>): List<Section> {
     val deps = projects.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
     val main = projects - local.toSet() - deps.toSet()
     return listOf(
-        Section("Hinzugefügt", null, main),
-        Section("Abhängigkeiten", "Werden von anderen Projekten im Pack gebraucht", deps),
-        Section("Lokale Dateien", "Manuell hinzugefügt, z. B. von CurseForge", local),
+        Section(tr("Added", "Hinzugefügt"), null, main),
+        Section(tr("Dependencies", "Abhängigkeiten"), tr("Needed by other projects in the pack", "Werden von anderen Projekten im Pack gebraucht"), deps),
+        Section(tr("Local files", "Lokale Dateien"), tr("Added manually, e.g. from CurseForge", "Manuell hinzugefügt, z. B. von CurseForge"), local),
     ).filter { it.projects.isNotEmpty() }
 }
 
@@ -160,8 +160,8 @@ private fun ProjectCard(
                 }
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
                 project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
-                if (project.isLocal) Pill("Lokal", extra.muted, filled = true)
-                if (project.pinned) WithTooltip("Version festgehalten: wird bei Updates übersprungen") { AppIcon(Icons.Pin, extra.muted, 13.dp) }
+                if (project.isLocal) Pill(tr("Local", "Lokal"), extra.muted, filled = true)
+                if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 13.dp) }
                 project.platforms.sortedBy { it.ordinal }.forEach { PlatformDot(it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +169,7 @@ private fun ProjectCard(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 }
                 Text(
-                    project.fileName ?: "Keine Datei",
+                    project.fileName ?: tr("No file", "Keine Datei"),
                     style = MaterialTheme.typography.bodySmall, color = if (meta?.versionNumber != null) extra.subtle else extra.muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -179,7 +179,7 @@ private fun ProjectCard(
                     AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 13.dp)
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        update.newFile ?: "Neue Version",
+                        update.newFile ?: tr("New version", "Neue Version"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -191,8 +191,9 @@ private fun ProjectCard(
             if (project.blockedOnCurseForge) {
                 WarningText(
                     if (project.requiresManualDownload)
-                        "CurseForge erlaubt keinen Download durch Drittanbieter. Datei manuell laden und als lokale Datei hinzufügen."
-                    else "Auf CurseForge gesperrt, wird von einer anderen Plattform geladen.",
+                        tr("CurseForge doesn't allow third-party downloads. Download the file manually and add it as a local file.",
+                            "CurseForge erlaubt keinen Download durch Drittanbieter. Datei manuell laden und als lokale Datei hinzufügen.")
+                    else tr("Blocked on CurseForge, downloaded from another platform instead.", "Auf CurseForge gesperrt, wird von einer anderen Plattform geladen."),
                     color = if (project.requiresManualDownload) extra.warning else extra.muted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -258,9 +259,9 @@ private fun dependencyLine(project: ProjectEntry, details: PackDetails): String?
 }
 
 fun kindLabel(kind: ProjectKind): String = when (kind) {
-    ProjectKind.MOD -> "Mod"
-    ProjectKind.RESOURCE_PACK -> "Resource Pack"
-    ProjectKind.DATA_PACK -> "Data Pack"
-    ProjectKind.SHADER -> "Shader"
-    ProjectKind.WORLD -> "Welt"
+    ProjectKind.MOD -> tr("Mod", "Mod")
+    ProjectKind.RESOURCE_PACK -> tr("Resource pack", "Resource Pack")
+    ProjectKind.DATA_PACK -> tr("Data pack", "Data Pack")
+    ProjectKind.SHADER -> tr("Shader", "Shader")
+    ProjectKind.WORLD -> tr("World", "Welt")
 }

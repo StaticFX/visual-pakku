@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.git.DeviceCode
@@ -57,7 +58,7 @@ class GitHubAccount(
                     settings.write(settings.read().copy(githubToken = token, githubLogin = u.value.login, githubUserId = u.value.id))
                     _session.value = GitHubSession(token, u.value.login, u.value.id)
                     _login.value = LoginState.Idle
-                    events.toast("Angemeldet als @${u.value.login}.")
+                    events.toast(tr("Signed in as @${u.value.login}.", "Angemeldet als @${u.value.login}."))
                 }
                 is Outcome.Failure -> _login.value = LoginState.Failed(u.error.message)
             }
@@ -73,7 +74,7 @@ class GitHubAccount(
         scope.launch {
             settings.write(settings.read().copy(githubToken = null, githubLogin = null, githubUserId = null))
             _session.value = null
-            events.toast("Von GitHub abgemeldet.")
+            events.toast(tr("Signed out of GitHub.", "Von GitHub abgemeldet."))
         }
     }
 

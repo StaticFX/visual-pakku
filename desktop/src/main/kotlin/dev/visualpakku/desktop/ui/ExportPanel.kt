@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -25,10 +29,10 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
 
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FieldLabel("Zielordner")
+            FieldLabel(tr("Target folder", "Zielordner"))
             Spacer(Modifier.width(10.dp))
             Text(dir.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            TextButton(onClick = { FolderPicker.pick("Zielordner wählen", window, dir)?.let(vm::setTargetDir) }) { Text("Ändern …") }
+            TextButton(onClick = { FolderPicker.pick(tr("Choose target folder", "Zielordner wählen"), window, dir)?.let(vm::setTargetDir) }) { Text(tr("Change …", "Ändern …")) }
         }
 
         ExportFormat.entries.forEach { format ->
@@ -41,7 +45,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(format.displayName, fontWeight = FontWeight.SemiBold, color = if (available) MaterialTheme.colorScheme.onSurface else extra.subtle)
                     Text(
-                        if (available) format.description else "Nicht verfügbar für ein ${vm.pack.target?.displayName ?: ""}-Pack.",
+                        if (available) format.description else (vm.pack.target?.displayName ?: "").let { t -> tr("Not available for a $t pack.", "Nicht verfügbar für ein $t-Pack.") },
                         style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     )
                 }
@@ -49,7 +53,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 BlockButton(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
-                    Text(if (running) "Exportiere …" else "Exportieren")
+                    Text(if (running) tr("Exporting …", "Exportiere …") else tr("Export", "Exportieren"))
                 }
             }
         }
@@ -60,11 +64,11 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                     AppIcon(Icons.Check, MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.width(8.dp))
                     Text("${s.result.file.fileName} exportiert", color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onReveal(s.result.file.parent) }) { Text("Ordner öffnen") }
+                    TextButton(onClick = { onReveal(s.result.file.parent) }) { Text(tr("Open folder", "Ordner öffnen")) }
                 }
                 s.result.warnings.forEach { WarningText(it) }
             }
-            is ExportState.Failed -> Text("Export fehlgeschlagen: ${s.message}", color = MaterialTheme.colorScheme.error)
+            is ExportState.Failed -> Text(tr("Export failed: ${s.message}", "Export fehlgeschlagen: ${s.message}"), color = MaterialTheme.colorScheme.error)
             else -> Unit
         }
     }

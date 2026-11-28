@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,14 +58,14 @@ fun UpdatesScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(details.summary.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text("Updates", style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Updates", "Updates"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
             BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
-                IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) "Prüfe …" else "Erneut prüfen")
+                IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) tr("Checking …", "Prüfe …") else tr("Check again", "Erneut prüfen"))
             }
             Spacer(Modifier.width(8.dp))
             BlockButton(enabled = selected.isNotEmpty() && busy.isEmpty(), onClick = { onApply(selected) }) {
-                IconLabel(Icons.ArrowUp, "Ausgewählte aktualisieren (${selected.size})")
+                IconLabel(Icons.ArrowUp, tr("Update selected (${selected.size})", "Ausgewählte aktualisieren (${selected.size})"))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -72,18 +74,18 @@ fun UpdatesScreen(
             UpdatesState.NotChecked, UpdatesState.Checking -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
-                Text("Frage Modrinth und CurseForge nach neuen Versionen …", color = extra.muted)
+                Text(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"), color = extra.muted)
             }
             is UpdatesState.Checked -> {
                 if (available.isEmpty()) {
-                    CenteredMessage("Alles aktuell", "Für keinen Mod gibt es eine neuere passende Version.", icon = Icons.Check)
+                    CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${available.size} Updates", color = extra.muted, style = MaterialTheme.typography.bodySmall)
+                        Text(trn(available.size, "1 update", "${available.size} updates", "1 Update", "${available.size} Updates"), color = extra.muted, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { selected = available.map { it.projectId }.toSet() }) { Text("Alle") }
-                        TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text("Nur stabile") }
-                        TextButton(onClick = { selected = emptySet() }) { Text("Keine") }
+                        TextButton(onClick = { selected = available.map { it.projectId }.toSet() }) { Text(tr("All", "Alle")) }
+                        TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text(tr("Stable only", "Nur stabile")) }
+                        TextButton(onClick = { selected = emptySet() }) { Text(tr("None", "Keine")) }
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                         items(available, key = { it.projectId }) { u ->
@@ -104,7 +106,7 @@ fun UpdatesScreen(
 
         if (pinned.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Text("FESTGEHALTEN  ${pinned.size}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            Text(tr("PINNED", "FESTGEHALTEN") + "  ${pinned.size}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pinned.take(8).forEach { p ->
@@ -115,7 +117,7 @@ fun UpdatesScreen(
                         AppIcon(Icons.Pin, extra.muted, 13.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(p.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-                        IconAction(Icons.PinOff, "Freigeben: wieder aktualisieren") { onPin(p.id, false) }
+                        IconAction(Icons.PinOff, tr("Unpin: update again", "Freigeben: wieder aktualisieren")) { onPin(p.id, false) }
                     }
                 }
                 if (pinned.size > 8) Text("+${pinned.size - 8}", color = extra.subtle, modifier = Modifier.align(Alignment.CenterVertically))
@@ -161,7 +163,7 @@ private fun UpdateRow(
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
-            IconAction(Icons.Pin, "Diese Version festhalten (keine Updates mehr)", enabled = !busy, onClick = onPin)
+            IconAction(Icons.Pin, tr("Pin this version (no more updates)", "Diese Version festhalten (keine Updates mehr)"), enabled = !busy, onClick = onPin)
             AppIcon(if (expanded) Icons.ChevronDown else Icons.ChevronRight, extra.muted, 16.dp)
             Spacer(Modifier.width(6.dp))
         }
@@ -170,7 +172,7 @@ private fun UpdateRow(
                 val text = info?.changelog?.let(::plainChangelog)
                 SelectionContainer {
                     Text(
-                        text ?: if (u.newFileIds.containsKey(Platform.MODRINTH)) "Kein Changelog angegeben." else "Changelog nur auf Modrinth verfügbar.",
+                        text ?: if (u.newFileIds.containsKey(Platform.MODRINTH)) tr("No changelog provided.", "Kein Changelog angegeben.") else tr("Changelog only available on Modrinth.", "Changelog nur auf Modrinth verfügbar."),
                         style = MaterialTheme.typography.bodySmall, color = if (text != null) MaterialTheme.colorScheme.onSurface else extra.subtle,
                         maxLines = 30, overflow = TextOverflow.Ellipsis,
                     )
@@ -194,10 +196,10 @@ private fun age(iso: String?): String? {
     val t = iso?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
     val d = Duration.between(t, Instant.now())
     return when {
-        d.toDays() >= 365 -> "vor ${d.toDays() / 365} J."
-        d.toDays() >= 30 -> "vor ${d.toDays() / 30} Mon."
-        d.toDays() >= 1 -> "vor ${d.toDays()} T."
-        d.toHours() >= 1 -> "vor ${d.toHours()} Std."
-        else -> "gerade eben"
+        d.toDays() >= 365 -> tr("${d.toDays() / 365} y ago", "vor ${d.toDays() / 365} J.")
+        d.toDays() >= 30 -> tr("${d.toDays() / 30} mo ago", "vor ${d.toDays() / 30} Mon.")
+        d.toDays() >= 1 -> tr("${d.toDays()} d ago", "vor ${d.toDays()} T.")
+        d.toHours() >= 1 -> tr("${d.toHours()} h ago", "vor ${d.toHours()} Std.")
+        else -> tr("just now", "gerade eben")
     }
 }

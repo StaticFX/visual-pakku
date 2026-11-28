@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,7 +28,18 @@ import dev.visualpakku.desktop.state.UpdatesState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
-private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), GRAPH("Abhängigkeiten"), GIT("Git"), EXPORT("Export"), SETTINGS("Einstellungen") }
+private enum class PackTab {
+    MODS, RESOURCES, GRAPH, GIT, EXPORT, SETTINGS;
+
+    val label: String get() = when (this) {
+        MODS -> tr("Mods", "Mods")
+        RESOURCES -> tr("Resources", "Ressourcen")
+        GRAPH -> tr("Dependencies", "Abhängigkeiten")
+        GIT -> tr("Git", "Git")
+        EXPORT -> tr("Export", "Export")
+        SETTINGS -> tr("Settings", "Einstellungen")
+    }
+}
 
 /** Dependency data and selection for the pack screen. */
 class PackSelection(
@@ -72,8 +85,8 @@ fun PackScreen(
 
             is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
-            is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message, icon = Icons.TriangleAlert) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+            is PackState.Error -> CenteredMessage(tr("Pack could not be loaded", "Pack konnte nicht geladen werden"), state.message, icon = Icons.TriangleAlert) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
             }
 
             is PackState.Success -> androidx.compose.animation.AnimatedContent(
@@ -142,16 +155,16 @@ private fun PackContentMain(
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp), leadingIcon = Icons.Search)
+                SearchField(filter, { filter = it }, tr("Filter …", "Filtern …"), Modifier.width(260.dp), leadingIcon = Icons.Search)
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
-                    BlockButton(onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, "${available.size} Updates ansehen") }
+                    BlockButton(onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, trn(available.size, "View 1 update", "View ${available.size} updates", "1 Update ansehen", "${available.size} Updates ansehen")) }
                 } else {
                     BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenUpdates) {
-                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates")
+                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Updates", "Updates"))
                     }
                 }
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, tr("Local file …", "Lokale Datei …")) }
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -167,12 +180,12 @@ private fun PackContentMain(
         when (currentTab) {
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
-                if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
+                if (filter.isBlank()) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
-                if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
+                if (filter.isBlank()) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
@@ -209,12 +222,12 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
             val local = details.projects.count { it.isLocal }
             Text(
                 buildList {
-                    add("${mods.size} Mods")
-                    add("$client nur Client")
-                    add("$server nur Server")
-                    if (unknown > 0) add("$unknown ohne Seitenangabe")
-                    if (local > 0) add("$local lokal")
-                    if (manual > 0) add("$manual manueller Download")
+                    add(trn(mods.size, "1 mod", "${mods.size} mods", "1 Mod", "${mods.size} Mods"))
+                    add(tr("$client client only", "$client nur Client"))
+                    add(tr("$server server only", "$server nur Server"))
+                    if (unknown > 0) add(tr("$unknown without side", "$unknown ohne Seitenangabe"))
+                    if (local > 0) add(tr("$local local", "$local lokal"))
+                    if (manual > 0) add(trn(manual, "1 manual download", "$manual manual downloads", "1 manueller Download", "$manual manuelle Downloads"))
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
@@ -227,10 +240,10 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                 BlockButton(
                     variant = if (worst == dev.visualpakku.core.issues.IssueSeverity.ERROR) BlockVariant.Danger else BlockVariant.Secondary,
                     onClick = actions.onOpenIssues,
-                ) { IconLabel(Icons.TriangleAlert, "${list.size} Problem${if (list.size == 1) "" else "e"}") }
+                ) { IconLabel(Icons.TriangleAlert, trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme")) }
             }
-            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
-            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
+            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, tr("Sync …", "Synchronisieren …")) }
+            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Hinzufügen")) }
         }
     }
 }
@@ -247,33 +260,33 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
         Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FieldLabel("Name")
+        FieldLabel(tr("Name", "Name"))
         TextInput(name, { name = it })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel("Version"); TextInput(version, { version = it }, placeholder = "1.0.0")
+                FieldLabel(tr("Version", "Version")); TextInput(version, { version = it }, placeholder = "1.0.0")
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel("Autor"); TextInput(author, { author = it })
+                FieldLabel(tr("Author", "Autor")); TextInput(author, { author = it })
             }
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            BlockButton(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
+            BlockButton(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text(tr("Save", "Speichern")) }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
 
-        FieldLabel("Ordner")
+        FieldLabel(tr("Folder", "Ordner"))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s.id.value, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-            TextButton(onClick = actions.onRevealFolder) { IconLabel(Icons.FolderOpen, "Öffnen") }
+            TextButton(onClick = actions.onRevealFolder) { IconLabel(Icons.FolderOpen, tr("Open", "Öffnen")) }
         }
         FieldLabel("Minecraft & Loader")
         Text(
             "${s.mcVersions.joinToString()} · ${s.loaders.joinToString { "${it.displayName} ${it.version}" }} · ${s.target?.displayName ?: "?"}",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Text("Version und Loader eines bestehenden Packs zu ändern kommt später.", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+        Text(tr("Changing the version and loader of an existing pack is coming later.", "Version und Loader eines bestehenden Packs zu ändern kommt später."), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
     }
 }
 
@@ -318,16 +331,16 @@ private fun Welcome(actions: PackScreenActions) {
                 Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
-            Text("Willkommen", style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Verwalte Modpacks für Modrinth und CurseForge und synchronisiere sie in deinen Launcher.",
+                tr("Manage modpacks for Modrinth and CurseForge and sync them into your launcher.", "Verwalte Modpacks für Modrinth und CurseForge und synchronisiere sie in deinen Launcher."),
                 color = AppTheme.extra.muted, style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WelcomeCard(Icons.Plus, "Neues Pack", "Leeres Pack für eine Minecraft-Version anlegen", Modifier.weight(1f), actions.onNewPack)
-                WelcomeCard(Icons.FolderInput, "Importieren", "Aus Launcher-Instanz oder .mrpack", Modifier.weight(1f), actions.onImport)
-                WelcomeCard(Icons.FolderOpen, "Pakku-Ordner", "Bestehendes Pakku-Pack öffnen", Modifier.weight(1f), actions.onOpenFolder)
+                WelcomeCard(Icons.Plus, tr("New pack", "Neues Pack"), tr("Create an empty pack for a Minecraft version", "Leeres Pack für eine Minecraft-Version anlegen"), Modifier.weight(1f), actions.onNewPack)
+                WelcomeCard(Icons.FolderInput, tr("Import", "Importieren"), tr("From a launcher instance or .mrpack", "Aus Launcher-Instanz oder .mrpack"), Modifier.weight(1f), actions.onImport)
+                WelcomeCard(Icons.FolderOpen, tr("Pakku folder", "Pakku-Ordner"), tr("Open an existing Pakku pack", "Bestehendes Pakku-Pack öffnen"), Modifier.weight(1f), actions.onOpenFolder)
             }
         }
     }

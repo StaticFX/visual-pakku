@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.desktop.i18n.trn
+
+import dev.visualpakku.desktop.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,9 +32,9 @@ import java.time.format.DateTimeFormatter
 fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
     val state by vm.state.collectAsState()
     when (val s = state) {
-        GitState.Loading -> CenteredMessage("Lese Git-Status …", icon = Icons.Link2)
-        is GitState.Error -> CenteredMessage("Git-Fehler", s.message, icon = Icons.TriangleAlert) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+        GitState.Loading -> CenteredMessage(tr("Reading Git status …", "Lese Git-Status …"), icon = Icons.Link2)
+        is GitState.Error -> CenteredMessage(tr("Git error", "Git-Fehler"), s.message, icon = Icons.TriangleAlert) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
         }
         is GitState.Ready -> if (!s.status.isRepo) Connect(vm, session, onLogin) else Repo(vm, s.status, s.working, session, onLogin)
     }
@@ -45,8 +49,8 @@ private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
     ) {
         AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
         Spacer(Modifier.width(10.dp))
-        Text("Für Pull, Push und neue Repos mit GitHub anmelden.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        BlockButton(onClick = onLogin) { Text("Mit GitHub anmelden") }
+        Text(tr("Sign in with GitHub for pull, push and new repos.", "Für Pull, Push und neue Repos mit GitHub anmelden."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        BlockButton(onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
     }
 }
 
@@ -59,7 +63,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     val extra = AppTheme.extra
 
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Dieses Pack ist noch nicht versioniert. Verknüpfe es mit GitHub, um Änderungen zu sichern und auf anderen Rechnern zu holen.",
+        Text(tr("This pack is not versioned yet. Connect it to GitHub to back up changes and get them on other machines.", "Dieses Pack ist noch nicht versioniert. Verknüpfe es mit GitHub, um Änderungen zu sichern und auf anderen Rechnern zu holen."),
             color = extra.muted)
         LoginHint(session, onLogin)
 
@@ -67,21 +71,21 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Neues Repo auf GitHub", fontWeight = FontWeight.SemiBold)
+            Text(tr("New repo on GitHub", "Neues Repo auf GitHub"), fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
-                Segmented(listOf(true, false), private, { if (it) "Privat" else "Öffentlich" }, { private = it }, enabled = { session != null })
+                Segmented(listOf(true, false), private, { if (it) tr("Private", "Privat") else tr("Public", "Öffentlich") }, { private = it }, enabled = { session != null })
                 BlockButton(
                     modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
                     onClick = { vm.createAndConnect(name.trim(), private) },
-                ) { IconLabel(Icons.Plus, "Anlegen & pushen") }
+                ) { IconLabel(Icons.Plus, tr("Create & push", "Anlegen & pushen")) }
             }
         }
 
         if (session != null) {
-            Text("Oder ein bestehendes, leeres Repo verknüpfen", style = MaterialTheme.typography.labelMedium, color = extra.muted)
+            Text(tr("Or connect an existing, empty repo", "Oder ein bestehendes, leeres Repo verknüpfen"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
             when (val list = repos) {
-                null -> Text("Lade Repos …", color = extra.subtle, style = MaterialTheme.typography.bodySmall)
+                null -> Text(tr("Loading repos …", "Lade Repos …"), color = extra.subtle, style = MaterialTheme.typography.bodySmall)
                 else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(list, key = { it.fullName }) { repo ->
                         Row(
@@ -93,7 +97,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
                                 Text(repo.fullName, fontWeight = FontWeight.Medium)
                                 repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
-                            if (repo.isPrivate) Pill("privat", extra.muted)
+                            if (repo.isPrivate) Pill(tr("private", "privat"), extra.muted)
                             Spacer(Modifier.width(6.dp))
                             AppIcon(Icons.ChevronRight, extra.muted)
                         }
@@ -120,14 +124,14 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             ) {
                 AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: "Kein Remote", fontWeight = FontWeight.SemiBold,
+                    Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
-                if (status.ahead > 0) Pill("↑ ${status.ahead} zu pushen", MaterialTheme.colorScheme.primary, filled = true)
-                if (status.behind > 0) Pill("↓ ${status.behind} zu holen", MaterialTheme.colorScheme.secondary, filled = true)
-                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill("synchron", extra.muted)
-                IconAction(Icons.RefreshCw, "Mit GitHub abgleichen (fetch)", enabled = !busy) { vm.refresh(fetch = true) }
+                if (status.ahead > 0) Pill(tr("↑ ${status.ahead} to push", "↑ ${status.ahead} zu pushen"), MaterialTheme.colorScheme.primary, filled = true)
+                if (status.behind > 0) Pill(tr("↓ ${status.behind} to pull", "↓ ${status.behind} zu holen"), MaterialTheme.colorScheme.secondary, filled = true)
+                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill(tr("in sync", "synchron"), extra.muted)
+                IconAction(Icons.RefreshCw, tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)"), enabled = !busy) { vm.refresh(fetch = true) }
                 BlockButton(variant = BlockVariant.Secondary, enabled = !busy && session != null, onClick = vm::pull) {
                     IconLabel(Icons.Download, "Pull")
                 }
@@ -138,7 +142,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
 
             // changes + commit
             Text(
-                if (status.isClean) "KEINE ÄNDERUNGEN" else "ÄNDERUNGEN  ${status.changes.size}",
+                if (status.isClean) tr("NO CHANGES", "KEINE ÄNDERUNGEN") else tr("CHANGES  ${status.changes.size}", "ÄNDERUNGEN  ${status.changes.size}"),
                 style = MaterialTheme.typography.labelSmall, color = extra.muted,
             )
             if (!status.isClean) {
@@ -149,22 +153,22 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val (label, color) = when (change) {
-                                FileChange.ADDED, FileChange.UNTRACKED -> "neu" to MaterialTheme.colorScheme.secondary
-                                FileChange.MODIFIED -> "geändert" to MaterialTheme.colorScheme.primary
-                                FileChange.REMOVED -> "gelöscht" to MaterialTheme.colorScheme.error
-                                FileChange.CONFLICT -> "Konflikt" to extra.warning
+                                FileChange.ADDED, FileChange.UNTRACKED -> tr("new", "neu") to MaterialTheme.colorScheme.secondary
+                                FileChange.MODIFIED -> tr("modified", "geändert") to MaterialTheme.colorScheme.primary
+                                FileChange.REMOVED -> tr("deleted", "gelöscht") to MaterialTheme.colorScheme.error
+                                FileChange.CONFLICT -> tr("conflict", "Konflikt") to extra.warning
                             }
                             Box(Modifier.width(76.dp)) { Pill(label, color, filled = true) }
                             Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
-                TextInput(message, { message = it }, placeholder = "Was hast du geändert? (z. B. „Sodium aktualisiert“)")
+                TextInput(message, { message = it }, placeholder = tr("What did you change? (e.g. \"Updated Sodium\")", "Was hast du geändert? (z. B. „Sodium aktualisiert“)"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlockButton(variant = BlockVariant.Secondary, enabled = !busy && message.isNotBlank() && session != null,
                         onClick = { vm.commit(message, andPush = false); message = "" }) { IconLabel(Icons.Check, "Commit") }
                     BlockButton(enabled = !busy && message.isNotBlank() && session != null,
-                        onClick = { vm.commit(message, andPush = true); message = "" }) { IconLabel(Icons.Upload, "Commit & Push") }
+                        onClick = { vm.commit(message, andPush = true); message = "" }) { IconLabel(Icons.Upload, tr("Commit & push", "Commit & Push")) }
                     working?.let {
                         Spacer(Modifier.width(6.dp))
                         CircularProgressIndicator(Modifier.size(16.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
@@ -178,7 +182,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
         Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Branches(vm, status, busy)
             Spacer(Modifier.height(8.dp))
-            Text("VERLAUF", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            Text(tr("HISTORY", "VERLAUF"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
             val fmt = remember { DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(ZoneId.systemDefault()) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(status.recent, key = { it.id }) { c ->
@@ -211,10 +215,10 @@ private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(name, Modifier.weight(1f), fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (current) Pill("aktuell", MaterialTheme.colorScheme.primary)
+            if (current) Pill(tr("current", "aktuell"), MaterialTheme.colorScheme.primary)
             else {
-                IconAction(Icons.ArrowLeft, "In ${b.current} mergen", enabled = !busy) { vm.merge(name) }
-                IconAction(Icons.Trash2, "Löschen", enabled = !busy) { vm.deleteBranch(name) }
+                IconAction(Icons.ArrowLeft, tr("Merge into ${b.current}", "In ${b.current} mergen"), enabled = !busy) { vm.merge(name) }
+                IconAction(Icons.Trash2, tr("Delete", "Löschen"), enabled = !busy) { vm.deleteBranch(name) }
             }
         }
     }
@@ -226,14 +230,14 @@ private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(name, Modifier.weight(1f), color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Pill("nur auf GitHub", extra.subtle)
+            Pill(tr("only on GitHub", "nur auf GitHub"), extra.subtle)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextInput(newName, { newName = it }, Modifier.weight(1f), placeholder = "neuer-branch")
-        IconAction(Icons.Plus, "Branch anlegen und wechseln", MaterialTheme.colorScheme.primary, enabled = !busy && newName.isNotBlank()) {
+        TextInput(newName, { newName = it }, Modifier.weight(1f), placeholder = tr("new-branch", "neuer-branch"))
+        IconAction(Icons.Plus, tr("Create branch and switch", "Branch anlegen und wechseln"), MaterialTheme.colorScheme.primary, enabled = !busy && newName.isNotBlank()) {
             vm.createBranch(newName); newName = ""
         }
     }
-    if (status.changes.values.any { it != FileChange.UNTRACKED }) Text("Mit ungesicherten Änderungen ist kein Wechsel möglich.", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+    if (status.changes.values.any { it != FileChange.UNTRACKED }) Text(tr("Can't switch with uncommitted changes.", "Mit ungesicherten Änderungen ist kein Wechsel möglich."), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
 }

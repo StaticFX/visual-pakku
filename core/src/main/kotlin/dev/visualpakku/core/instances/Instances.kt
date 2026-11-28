@@ -1,5 +1,7 @@
 package dev.visualpakku.core.instances
 
+import dev.visualpakku.core.i18n.tr
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -14,12 +16,15 @@ import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.reader
 
-enum class LauncherKind(val displayName: String) {
+enum class LauncherKind(private val name_: String) {
     PRISM("Prism Launcher"),
     CURSEFORGE("CurseForge"),
     MODRINTH_APP("Modrinth App"),
     GDLAUNCHER("GDLauncher"),
-    FOLDER("Ordner"),
+    FOLDER("Folder"),
+    ;
+
+    val displayName: String get() = if (this == FOLDER) tr("Folder", "Ordner") else name_
 }
 
 /** A launcher instance we can sync into. [gameDir] is the folder that contains `mods/`, `config/`, … */
