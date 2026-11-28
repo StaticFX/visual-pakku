@@ -25,6 +25,7 @@ import dev.modmanager.core.model.AvailableUpdate
 import dev.modmanager.core.model.PackDetails
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.model.ProjectKind
+import dev.modmanager.core.model.ProjectMeta
 import dev.modmanager.core.model.Side
 import dev.modmanager.desktop.theme.AppTheme
 
@@ -43,6 +44,7 @@ fun ProjectList(
     updates: Map<String, AvailableUpdate>,
     busy: Set<String>,
     actions: ProjectActions,
+    meta: Map<String, ProjectMeta> = emptyMap(),
 ) {
     if (projects.isEmpty()) {
         CenteredMessage(emptyText)
@@ -53,7 +55,7 @@ fun ProjectList(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
         items(projects, key = { it.id }) {
-            ProjectCard(it, details, updates[it.id], it.id in busy, actions)
+            ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id])
         }
     }
 }
@@ -65,6 +67,7 @@ private fun ProjectCard(
     update: AvailableUpdate?,
     busy: Boolean,
     actions: ProjectActions,
+    meta: ProjectMeta?,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -78,7 +81,7 @@ private fun ProjectCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InitialsAvatar(project.name, size = 44.dp, corner = 12.dp)
+        ProjectIcon(meta?.iconUrl, project.name, size = 44.dp, corner = 12.dp)
         Spacer(Modifier.width(14.dp))
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -87,11 +90,16 @@ private fun ProjectCard(
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
                 project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
             }
-            Text(
-                project.fileName ?: "Keine Datei",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                meta?.versionNumber?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                }
+                Text(
+                    project.fileName ?: "Keine Datei",
+                    style = MaterialTheme.typography.bodySmall, color = if (meta?.versionNumber != null) extra.subtle else extra.muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (update != null) {
                 Text(
                     "Update verfügbar: ${update.newFile ?: "neue Version"}",

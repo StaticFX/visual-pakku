@@ -18,7 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.modmanager.core.MetadataService
 import dev.modmanager.core.PackEditor
+import dev.modmanager.core.ProjectInstaller
+import dev.modmanager.core.ProjectSearch
+import dev.modmanager.core.meta.ModrinthMetadataService
+import dev.modmanager.core.pakku.PakkuProjectInstaller
+import dev.modmanager.core.search.PlatformSearch
 import dev.modmanager.core.PackRepository
 import dev.modmanager.core.catalog.HttpVersionCatalog
 import dev.modmanager.core.catalog.VersionCatalog
@@ -36,6 +42,7 @@ import dev.modmanager.desktop.state.PackDialog
 import dev.modmanager.desktop.state.PackListViewModel
 import dev.modmanager.desktop.state.PackState
 import dev.modmanager.desktop.state.PackViewModel
+import dev.modmanager.desktop.state.SearchViewModel
 import dev.modmanager.desktop.theme.ModManagerTheme
 import dev.modmanager.desktop.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +64,9 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val repository: PackRepository = PakkuPackRepository()
     val editor: PackEditor = PakkuPackEditor(repository)
     val catalog: VersionCatalog = HttpVersionCatalog()
+    val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
+    val installer: ProjectInstaller = PakkuProjectInstaller()
+    val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val library = PackLibrary(initial.dataDir)
     val events = AppEvents()
     val operations = Operations()
@@ -89,7 +99,7 @@ fun main() {
 fun App(container: AppContainer, window: ComposeWindow) {
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
     val pack = remember {
-        PackViewModel(container.repository, container.editor, container.events, container.operations, onSummaryChanged = { packList.reload() })
+        PackViewModel(container.repository, container.editor, container.metadata, container.events, container.operations, onSummaryChanged = { packList.reload() })
     }
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose() } }
 
@@ -100,6 +110,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val updates by pack.updates.collectAsState()
     val busy by pack.busy.collectAsState()
     val packDialog by pack.dialog.collectAsState()
+    val meta by pack.meta.collectAsState()
+    var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
+    val closeSearch: () -> Unit = { searchVm?.dispose(); searchVm = null }
     val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -108,7 +121,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var settingsOpen by remember { mutableStateOf(false) }
     var localFile by remember { mutableStateOf<Path?>(null) }
 
-    LaunchedEffect(selected) { pack.show(selected) }
+    LaunchedEffect(selected) { closeSearch(); pack.show(selected) }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
 
     val openFolder: () -> Unit = {
@@ -142,6 +155,15 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     .onFailure { container.events.toast("Ordner konnte nicht geöffnet werden: ${it.message}") }
             }
         },
+        onOpenSearch = {
+            currentDetails?.let { d ->
+                searchVm?.dispose()
+                searchVm = SearchViewModel(
+                    d, container.search, container.installer, config.hasCurseForgeKey,
+                    container.events, container.operations, onAdded = { pack.refresh() },
+                )
+            }
+        },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
@@ -150,6 +172,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     )
 
     ModManagerTheme {
+      CompositionLocalProvider(LocalMetadata provides container.metadata) {
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(
@@ -163,7 +186,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     curseForgeEnabled = config.hasCurseForgeKey,
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
-                PackScreen(packState, updates, busy, actions)
+                val search = searchVm
+                if (search != null) SearchScreen(search, onClose = closeSearch)
+                else PackScreen(packState, updates, busy, actions, meta)
             }
 
             // -- overlays --
@@ -196,5 +221,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
+      }
     }
 }

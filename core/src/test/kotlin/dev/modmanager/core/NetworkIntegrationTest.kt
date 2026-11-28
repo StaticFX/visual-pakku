@@ -52,4 +52,72 @@ class NetworkIntegrationTest {
             assertTrue(editor.checkUpdates(id).orFail().isEmpty(), "second check finds nothing")
         }
     }
+
+    @Test
+    fun `search, plan and apply an addition with dependency`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val id = PackId.of(Fixtures.copyOf("demo"))
+        val repo = PakkuPackRepository()
+        val installer = dev.modmanager.core.pakku.PakkuProjectInstaller()
+        val search = dev.modmanager.core.search.PlatformSearch { null }
+
+        val page = search.search(
+            dev.modmanager.core.model.SearchQuery("iris", dev.modmanager.core.model.ProjectKind.MOD, "1.21.1", "fabric"),
+            setOf(dev.modmanager.core.model.Platform.MODRINTH),
+        ).orFail()
+        val iris = page.hits.first { it.slugs[dev.modmanager.core.model.Platform.MODRINTH] == "iris" }
+        println("search: ${page.totalHits} hits, first=${page.hits.first().name}")
+
+        val plan = installer.planAddition(id, iris, dev.modmanager.core.model.ProjectKind.MOD).orFail()
+        println("plan: root=${plan.root} deps=${plan.dependencies} present=${plan.alreadyPresent} warnings=${plan.warnings}")
+        assertTrue("Sodium" in plan.alreadyPresent, "Iris requires Sodium, which is already in the pack")
+        assertTrue(!plan.rootAlreadyInstalled)
+
+        installer.applyAddition(id, plan.token).orFail()
+        val after = repo.loadDetails(id).orFail()
+        val irisEntry = after.projects.first { it.slugs[dev.modmanager.core.model.Platform.MODRINTH] == "iris" }
+        val sodium = after.projects.first { it.slugs[dev.modmanager.core.model.Platform.MODRINTH] == "sodium" }
+        assertTrue(irisEntry.id in sodium.dependentIds, "Sodium is linked as Iris dependency")
+
+        val again = installer.planAddition(id, iris, dev.modmanager.core.model.ProjectKind.MOD).orFail()
+        assertTrue(again.rootAlreadyInstalled, "second plan sees Iris as installed")
+    }
+
+    @Test
+    fun `metadata provides icons and version numbers`() = runBlocking {
+        if (!enabled) return@runBlocking
+        val details = PakkuPackRepository().loadDetails(PackId.of(Fixtures.pack("demo"))).orFail()
+        val meta = dev.modmanager.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")).metadata(details.projects)
+        val appleSkin = details.projects.first { it.name == "AppleSkin" }
+        println("AppleSkin meta: ${meta[appleSkin.id]}")
+        assertTrue(meta[appleSkin.id]?.versionNumber == "3.0.6+mc1.21")
+        assertTrue(meta.values.count { it.iconUrl != null } >= 10)
+    }
+
+    @Test
+    fun `adding to an empty pack pulls in new dependencies`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val repo = PakkuPackRepository()
+        val id = PakkuPackEditor(repo).createPack(
+            dev.modmanager.core.model.NewPackRequest(
+                Files.createTempDirectory("new"), "p", "P", "1", "", "1.21.1",
+                dev.modmanager.core.model.Loader("fabric", "0.16.14"), dev.modmanager.core.model.PackTarget.MODRINTH,
+            )
+        ).orFail()
+        val installer = dev.modmanager.core.pakku.PakkuProjectInstaller()
+        val hit = dev.modmanager.core.model.SearchHit(
+            "mOgUt4GM", "Mod Menu", "", "", null, 0, mapOf(dev.modmanager.core.model.Platform.MODRINTH to "modmenu"), null, emptyList(),
+        )
+        val plan = installer.planAddition(id, hit, dev.modmanager.core.model.ProjectKind.MOD).orFail()
+        println("empty-pack plan: deps=${plan.dependencies.map { it.name }} warnings=${plan.warnings}")
+        assertTrue(plan.dependencies.any { it.name == "Fabric API" })
+
+        installer.applyAddition(id, plan.token).orFail()
+        val after = repo.loadDetails(id).orFail()
+        assertTrue(after.projects.size == 1 + plan.dependencies.size)
+        val modMenu = after.projects.first { it.name == "Mod Menu" }
+        assertTrue(modMenu.dependencyIds.size == plan.dependencies.size, "all deps linked to Mod Menu")
+    }
 }

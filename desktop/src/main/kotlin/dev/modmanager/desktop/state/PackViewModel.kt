@@ -1,5 +1,6 @@
 package dev.modmanager.desktop.state
 
+import dev.modmanager.core.MetadataService
 import dev.modmanager.core.Outcome
 import dev.modmanager.core.PackEditor
 import dev.modmanager.core.PackRepository
@@ -8,6 +9,7 @@ import dev.modmanager.core.model.PackDetails
 import dev.modmanager.core.model.PackId
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.model.ProjectKind
+import dev.modmanager.core.model.ProjectMeta
 import dev.modmanager.core.model.RemovalPlan
 import dev.modmanager.core.model.Side
 import kotlinx.coroutines.Job
@@ -38,6 +40,7 @@ sealed interface PackDialog {
 class PackViewModel(
     private val repository: PackRepository,
     private val editor: PackEditor,
+    private val metadata: MetadataService,
     private val events: AppEvents,
     private val operations: Operations,
     /** Called after changes that affect the sidebar (name, version). */
@@ -56,6 +59,10 @@ class PackViewModel(
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     val busy: StateFlow<Set<String>> = _busy.asStateFlow()
 
+    /** Icons and version numbers by project id; filled in after the pack is shown. */
+    private val _meta = MutableStateFlow<Map<String, ProjectMeta>>(emptyMap())
+    val meta: StateFlow<Map<String, ProjectMeta>> = _meta.asStateFlow()
+
     private var currentId: PackId? = null
     private var loadJob: Job? = null
 
@@ -64,6 +71,7 @@ class PackViewModel(
         currentId = id
         _updates.value = UpdatesState.NotChecked
         _dialog.value = null
+        _meta.value = emptyMap()
         load(showSpinner = true)
     }
 
@@ -74,9 +82,13 @@ class PackViewModel(
         val id = currentId ?: run { _state.value = PackState.NoSelection; return }
         if (showSpinner) _state.value = PackState.Loading(id)
         loadJob = scope.launch {
-            _state.value = when (val r = repository.loadDetails(id)) {
-                is Outcome.Ok -> PackState.Success(r.value)
-                is Outcome.Failure -> PackState.Error(id, r.error.message)
+            when (val r = repository.loadDetails(id)) {
+                is Outcome.Ok -> {
+                    _state.value = PackState.Success(r.value)
+                    val meta = metadata.metadata(r.value.projects)
+                    if (id == currentId) _meta.update { it + meta }
+                }
+                is Outcome.Failure -> _state.value = PackState.Error(id, r.error.message)
             }
         }
     }

@@ -84,6 +84,10 @@ data class ProjectEntry(
     val dependentIds: Set<String>,
     /** Set for files the user added manually (stored under `.pakku/<overrides>/`), null for platform projects. */
     val localFile: LocalFile? = null,
+    /** Platform project ids (Modrinth project id, CurseForge mod id). */
+    val platformIds: Map<Platform, String> = emptyMap(),
+    /** Ids of the currently locked file per platform (Modrinth version id, CurseForge file id). */
+    val fileIds: Map<Platform, String> = emptyMap(),
 ) {
     val isLocal: Boolean get() = localFile != null
 
@@ -130,3 +134,67 @@ data class RemovalPlan(
     /** Dependencies of [target] nothing else needs any more; suggested for removal. */
     val orphanedDependencies: List<ProjectEntry>,
 )
+
+// -- SEARCH & ADD --
+
+data class SearchQuery(
+    val text: String,
+    val kind: ProjectKind,
+    /** Restrict to this Minecraft version (usually the pack's). */
+    val mcVersion: String?,
+    /** Restrict to this loader (mods only). */
+    val loader: String?,
+    val category: String? = null,
+    val offset: Int = 0,
+    val limit: Int = 20,
+)
+
+data class Category(val id: String, val kind: ProjectKind)
+
+data class SearchHit(
+    /** Stable key for lists: Modrinth id, or "cf:<id>" for CurseForge-only hits. */
+    val key: String,
+    val name: String,
+    val summary: String,
+    val author: String,
+    val iconUrl: String?,
+    val downloads: Long,
+    /** Per platform: the slug used to add the project. */
+    val slugs: Map<Platform, String>,
+    val side: Side?,
+    val categories: List<String>,
+)
+
+data class SearchPage(
+    val hits: List<SearchHit>,
+    val totalHits: Int,
+    /** E.g. "CurseForge nicht erreichbar"; the page still contains the other platform's results. */
+    val warnings: List<String> = emptyList(),
+)
+
+data class PlannedProject(
+    val name: String,
+    val fileName: String?,
+    val side: Side?,
+    val platforms: Set<Platform>,
+    /** File name of the version this replaces, if the project is already in the pack. */
+    val replacesFile: String? = null,
+    /** Pakku advises against it, e.g. versions differ across platforms. */
+    val notRecommended: Boolean = false,
+)
+
+/** Preview of an addition including dependencies. Nothing is written until it's applied. */
+data class AdditionPlan(
+    val token: String,
+    val root: PlannedProject,
+    val dependencies: List<PlannedProject>,
+    /** Names of required dependencies that are already in the pack. */
+    val alreadyPresent: List<String>,
+    val warnings: List<String>,
+    /** The exact same version is already in the pack; applying would change nothing. */
+    val rootAlreadyInstalled: Boolean,
+) {
+    val newProjectCount: Int get() = (if (rootAlreadyInstalled) 0 else 1) + dependencies.size
+}
+
+data class ProjectMeta(val iconUrl: String?, val versionNumber: String?)

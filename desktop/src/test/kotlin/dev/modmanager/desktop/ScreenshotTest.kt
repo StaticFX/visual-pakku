@@ -8,6 +8,19 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import dev.modmanager.core.Outcome
+import dev.modmanager.core.ProjectInstaller
+import dev.modmanager.core.ProjectSearch
+import dev.modmanager.core.model.AdditionPlan
+import dev.modmanager.core.model.Category
+import dev.modmanager.core.model.PlannedProject
+import dev.modmanager.core.model.SearchHit
+import dev.modmanager.core.model.SearchPage
+import dev.modmanager.core.model.SearchQuery
+import dev.modmanager.desktop.state.AdditionState
+import dev.modmanager.desktop.state.AppEvents
+import dev.modmanager.desktop.state.Operations
+import dev.modmanager.desktop.state.SearchResults
+import dev.modmanager.desktop.state.SearchViewModel
 import dev.modmanager.core.catalog.LoaderKind
 import dev.modmanager.core.catalog.McVersion
 import dev.modmanager.core.catalog.VersionCatalog
@@ -41,7 +54,9 @@ import kotlin.test.assertTrue
 /** Renders screens offscreen with real pack data, so the UI can be reviewed without a display. */
 class ScreenshotTest {
     private val repo = PakkuPackRepository()
-    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, ProjectActions({ _, _ -> }, {}, {}))
+    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
+    private val network = System.getenv("NETWORK_TESTS") == "1"
+    private val metadata = if (network) dev.modmanager.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")) else null
 
     private fun load(dir: Path): PackDetails = runBlocking { (repo.loadDetails(PackId.of(dir)) as Outcome.Ok).value }
 
@@ -59,10 +74,11 @@ class ScreenshotTest {
         val details = demoWithLocalFile()
         val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
         val updates = UpdatesState.Checked(mapOf(sodium.id to AvailableUpdate(sodium.id, sodium.name, sodium.fileName, "sodium-fabric-0.9.0+mc1.21.1.jar")))
-        render("main.png", details) { PackScreen(PackState.Success(details), updates, emptySet(), noActions) }
+        val meta = metadata?.let { m -> runBlocking { m.metadata(details.projects) } }.orEmpty()
+        render("main.png", details) { PackScreen(PackState.Success(details), updates, emptySet(), noActions, meta) }
         // only the interesting cards: updated, local, server-only
         val subset = details.copy(projects = details.projects.filter { it.isLocal || it.id == sodium.id || it.side == Side.SERVER })
-        render("cards.png", subset) { PackScreen(PackState.Success(subset), updates, emptySet(), noActions) }
+        render("cards.png", subset) { PackScreen(PackState.Success(subset), updates, emptySet(), noActions, meta) }
     }
 
     @Test
@@ -97,9 +113,41 @@ class ScreenshotTest {
         vm.dispose()
     }
 
+    @Test
+    fun `search screen and addition preview`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val hits = listOf(
+            SearchHit("YL57xq9U", "Iris Shaders", "A modern shader pack loader for Minecraft intended to be compatible with existing OptiFine shader packs", "coderbot", "https://cdn.modrinth.com/data/YL57xq9U/icon.png", 98_000_000, mapOf(Platform.MODRINTH to "iris"), Side.CLIENT, listOf("decoration", "optimization")),
+            SearchHit("AANobbMI", "Sodium", "The fastest and most compatible rendering optimization mod for Minecraft", "jellysquid3", "https://cdn.modrinth.com/data/AANobbMI/icon.png", 120_000_000, mapOf(Platform.MODRINTH to "sodium"), Side.CLIENT, listOf("optimization")),
+            SearchHit("cf:1", "CF Only Mod", "Only on CurseForge", "someone", null, 12_000, mapOf(Platform.CURSEFORGE to "cf-only"), null, listOf("utility")),
+        )
+        val search = object : ProjectSearch {
+            override suspend fun search(query: SearchQuery, platforms: Set<Platform>) = Outcome.Ok(SearchPage(hits, 3))
+            override suspend fun categories(kind: ProjectKind) = Outcome.Ok(listOf(Category("optimization", kind)))
+        }
+        val plan = AdditionPlan(
+            "t", PlannedProject("Mod Menu", "modmenu-11.0.5.jar", Side.CLIENT, setOf(Platform.MODRINTH)),
+            listOf(PlannedProject("Text Placeholder API", "placeholder-api-2.4.2+1.21.jar", Side.BOTH, setOf(Platform.MODRINTH))),
+            listOf("Fabric API"), emptyList(), false,
+        )
+        val installer = object : ProjectInstaller {
+            override suspend fun planAddition(pack: PackId, hit: SearchHit, kind: ProjectKind) = Outcome.Ok(plan)
+            override suspend fun applyAddition(pack: PackId, token: String) = Outcome.Ok(1)
+            override fun discard(token: String) {}
+        }
+        val vm = SearchViewModel(details, search, installer, false, AppEvents(), Operations()) {}
+        runBlocking { withTimeout(5_000) { while (vm.results.value !is SearchResults.Ready) delay(20) } }
+        render("search.png", details) { SearchScreen(vm) {} }
+        vm.requestAdd(hits[0])
+        runBlocking { withTimeout(5_000) { while (vm.addition.value !is AdditionState.Preview) delay(20) } }
+        render("addition.png", details) { SearchScreen(vm) {} }
+        vm.dispose()
+    }
+
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
         val listState = PackListState.Success(listOf(PackListItem.Loaded(details.summary)))
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             ModManagerTheme {
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxSize()) {
@@ -108,8 +156,12 @@ class ScreenshotTest {
                     }
                 }
             }
+          }
         }
-        val image = scene.render()
+        scene.render()
+        if (network) Thread.sleep(2500) // let icons download and decode
+        scene.render(1_000_000_000)
+        val image = scene.render(2_000_000_000)
         scene.close()
         val out = File(System.getProperty("screenshotDir")).apply { mkdirs() }.resolve(fileName)
         out.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)

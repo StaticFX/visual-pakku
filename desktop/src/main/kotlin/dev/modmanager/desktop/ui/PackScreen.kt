@@ -17,6 +17,7 @@ import dev.modmanager.core.model.AvailableUpdate
 import dev.modmanager.core.model.PackDetails
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.model.ProjectKind
+import dev.modmanager.core.model.ProjectMeta
 import dev.modmanager.core.model.Side
 import dev.modmanager.desktop.state.PackState
 import dev.modmanager.desktop.state.UpdatesState
@@ -33,11 +34,12 @@ class PackScreenActions(
     val onAddLocalFile: () -> Unit,
     val onSaveInfo: (name: String, version: String, author: String) -> Unit,
     val onRevealFolder: () -> Unit,
+    val onOpenSearch: () -> Unit,
     val project: ProjectActions,
 )
 
 @Composable
-fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions) {
+fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta> = emptyMap()) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
             PackState.NoSelection -> CenteredMessage(
@@ -51,13 +53,13 @@ fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actio
                 OutlinedButton(onClick = actions.onRetry) { Text("Erneut versuchen") }
             }
 
-            is PackState.Success -> PackContent(state.details, updates, busy, actions)
+            is PackState.Success -> PackContent(state.details, updates, busy, actions, meta)
         }
     }
 }
 
 @Composable
-private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions) {
+private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta>) {
     var tab by remember(details.summary.id) { mutableStateOf(PackTab.MODS) }
     var filter by remember(details.summary.id) { mutableStateOf("") }
 
@@ -66,17 +68,25 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, updates, available, actions)
+        PackHeader(details, actions)
         Spacer(Modifier.height(20.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
-            Spacer(Modifier.weight(1f))
-            if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
-                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(220.dp))
+        TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
+        Spacer(Modifier.height(14.dp))
+        if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp))
+                Spacer(Modifier.weight(1f))
+                if (available.isNotEmpty()) {
+                    Button(onClick = { actions.onApplyUpdates(available.keys) }) { Text("Alle aktualisieren (${available.size})") }
+                }
+                OutlinedButton(onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
+                    Text(if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
+                }
+                OutlinedButton(onClick = actions.onAddLocalFile) { Text("Lokale Datei …") }
             }
+            Spacer(Modifier.height(14.dp))
         }
-        Spacer(Modifier.height(16.dp))
 
         fun List<ProjectEntry>.filtered() =
             if (filter.isBlank()) this
@@ -86,12 +96,12 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
-                available, busy, actions.project,
+                available, busy, actions.project, meta,
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
-                available, busy, actions.project,
+                available, busy, actions.project, meta,
             )
             PackTab.EXPORT -> CenteredMessage("Export", "Modrinth (.mrpack), CurseForge (.zip) und Server-Pack folgen in Phase 3.")
             PackTab.SETTINGS -> PackSettings(details, actions)
@@ -100,12 +110,7 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
 }
 
 @Composable
-private fun PackHeader(
-    details: PackDetails,
-    updates: UpdatesState,
-    available: Map<String, AvailableUpdate>,
-    actions: PackScreenActions,
-) {
+private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
     val s = details.summary
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -139,15 +144,7 @@ private fun PackHeader(
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (available.isNotEmpty()) {
-                Button(onClick = { actions.onApplyUpdates(available.keys) }) { Text("Alle aktualisieren (${available.size})") }
-            }
-            OutlinedButton(onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
-                Text(if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
-            }
-            OutlinedButton(onClick = actions.onAddLocalFile) { Text("Lokale Datei …") }
-        }
+        Button(onClick = actions.onOpenSearch) { Text("+ Hinzufügen") }
     }
 }
 

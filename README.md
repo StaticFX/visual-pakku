@@ -17,6 +17,10 @@ samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
 - Pakku arbeitet mit einem **globalen** Working Directory (`workingPath`). Alle schreibenden
   Pakku-Operationen laufen deshalb über `PakkuSession.withPack(dir) { … }` (Mutex, nacheinander).
   Lesen nutzt Pakkus pfadexplizite Reader und braucht die Sperre nicht.
+- Pakku hat keine Suche: `PlatformSearch` fragt Modrinth (öffentlich) und CurseForge (nur mit Key)
+  direkt ab. Hinzugefügt wird danach über Pakku, mit einer Vorschau inkl. Abhängigkeiten
+  (`PakkuProjectInstaller`: erst planen, dann exakt diesen Plan schreiben).
+- Icons und Versionsnummern kommen aus der Modrinth-API und werden im App-Datenordner gecacht.
 - Die Liste der geöffneten Packs liegt in `packs.json` im App-Datenordner
   (macOS: `~/Library/Application Support/ModManager`, Windows: `%APPDATA%\ModManager`).
 

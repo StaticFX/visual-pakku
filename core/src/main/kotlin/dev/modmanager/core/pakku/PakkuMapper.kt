@@ -102,6 +102,12 @@ internal object PakkuMapper {
             blockedOnCurseForge = Platform.CURSEFORGE in slugs && !project.redistributable,
             dependencyIds = project.pakkuLinks.toSet(),
             dependentIds = dependents[pakkuId].orEmpty(),
+            platformIds = project.id.mapNotNull { (k, v) -> platformOf(k)?.let { it to v } }.toMap(),
+            fileIds = project.files.groupBy { it.type }
+                .mapNotNull { (type, files) ->
+                    val latest = files.maxByOrNull { it.datePublished } ?: return@mapNotNull null
+                    platformOf(type)?.let { it to latest.id }
+                }.toMap(),
         )
     }
 
