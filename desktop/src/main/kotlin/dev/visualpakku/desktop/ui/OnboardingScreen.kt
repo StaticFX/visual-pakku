@@ -127,7 +127,7 @@ fun OnboardingScreen(
                     Box(Modifier.weight(1f)) {
                         when (s) {
                             1 -> Features(animate)
-                            2 -> Instances(vm, window, onOpenPack)
+                            2 -> Instances(vm, window, onOpenPack, animate)
                             3 -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
                             else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
                         }
@@ -444,7 +444,7 @@ private fun GitDemo(animate: Boolean) {
 // -- 2. INSTANCES --
 
 @Composable
-private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit) {
+private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, animate: Boolean = true) {
     val extra = AppTheme.extra
     val instances by vm.instances.collectAsState()
     val selected by vm.selected.collectAsState()
@@ -467,11 +467,12 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
             }
         }
         val list = instances
+        var scanning by remember { mutableStateOf(animate && !vm.scanShown) }
+        // rows slide in one after another once the scan is done
+        val reveal = remember { Animatable(if (scanning) 0f else 1f) }
+        LaunchedEffect(scanning, list) { if (!scanning && list != null) reveal.animateTo(1f, tween(120 * (list.size + 2), easing = LinearEasing)) }
         when {
-            list == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text(tr("Looking for Prism, CurseForge, Modrinth App and GDLauncher instances …", "Suche Instanzen von Prism, CurseForge, Modrinth App und GDLauncher …"), color = extra.muted)
-            }
+            scanning || list == null -> LauncherScan(list, animate) { vm.scanShown = true; scanning = false }
             list.isEmpty() -> Text(tr("No launcher instances found. You can import or create packs any time from the home page.",
                 "Keine Launcher-Instanzen gefunden. Packs kannst du jederzeit auf der Startseite importieren oder erstellen."), color = extra.muted)
             else -> {
@@ -503,8 +504,11 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
                     items(list, key = { it.root.toString() }) { inst ->
                         val state = progress[inst.root]
                         val st = stats[inst.root]
+                        val index = list.indexOf(inst)
+                        val shown = ((reveal.value * (list.size + 2)) - index).coerceIn(0f, 1f)
                         Row(
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card)
+                            Modifier.fillMaxWidth().graphicsLayer { alpha = shown; translationY = (1f - shown) * 18.dp.toPx() }
+                                .clip(MaterialTheme.shapes.medium).background(extra.card)
                                 .clickable(enabled = state == null && !running) { vm.toggle(inst) }.padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -554,6 +558,60 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppIcon(Icons.CircleX, MaterialTheme.colorScheme.error, 14.dp)
                 Text(tr("Failed", "Fehlgeschlagen"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/**
+ * "Searching your launchers": one launcher after another gets a spinner, then its real count.
+ * Staged on the frame clock so it reads as a scan even when the lookup itself takes milliseconds.
+ */
+@Composable
+private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance>?, animate: Boolean, onDone: () -> Unit) {
+    val extra = AppTheme.extra
+    val launchers = listOf(
+        dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
+        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER,
+    )
+    val control = LocalLaunchers.current
+    var checked by remember { mutableStateOf(if (animate) 0 else launchers.size) }
+    LaunchedEffect(found) {
+        if (found == null) return@LaunchedEffect
+        while (checked < launchers.size) { frameDelay(380); checked++ }
+        frameDelay(450)
+        onDone()
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(tr("Searching your launchers …", "Durchsuche deine Launcher …"), style = MaterialTheme.typography.titleMedium)
+        launchers.forEachIndexed { i, kind ->
+            val done = found != null && i < checked
+            val active = !done && (i == checked || found == null && i == 0)
+            val count = found?.count { it.launcher == kind } ?: 0
+            val installed = control?.let { it.executable(kind) != null }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.graphicsLayer { alpha = if (done || active) 1f else 0.45f }) {
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        done -> AppIcon(if (count > 0) Icons.CircleCheck else Icons.X, if (count > 0) MaterialTheme.colorScheme.primary else extra.subtle, 16.dp)
+                        active -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        else -> Box(Modifier.size(6.dp).clip(CircleShape).background(extra.subtle))
+                    }
+                }
+                Box(Modifier.size(8.dp).clip(CircleShape).background(launcherColor(kind)))
+                Text(kind.displayName, modifier = Modifier.width(150.dp))
+                Text(
+                    when {
+                        !done -> if (active) tr("looking …", "suche …") else ""
+                        count > 0 -> trn(count, "1 instance", "$count instances", "1 Instanz", "$count Instanzen")
+                        installed == false -> tr("not installed", "nicht installiert")
+                        else -> tr("no instances", "keine Instanzen")
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = if (done && count > 0) MaterialTheme.colorScheme.primary else extra.muted,
+                )
             }
         }
     }

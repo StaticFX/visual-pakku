@@ -514,6 +514,9 @@ class ScreenshotTest {
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
         runBlocking { withTimeout(5_000) { while (vm.selected.value.isEmpty()) delay(20) } }
+        // the staged launcher scan, frame by frame (plays once per guide)
+        renderFrames("onboarding-scan", listOf(450, 1150, 1900, 3200)) { screen(2, true) }
+        vm.scanShown = true
         kotlin.test.assertEquals(3, vm.selected.value.size, "new instances with a Minecraft version start selected")
         vm.selectAll(false)
         vm.instances.value!!.filter { !it.name.startsWith("Create") }.forEach(vm::toggle)

@@ -97,7 +97,14 @@ internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = 
                     .background(if (i == current) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background)
                     .border(1.dp, color, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = color) }
+            ) {
+                // trimmed line height: the digit sits in the optical center of the circle
+                Text("${i + 1}", color = color, style = MaterialTheme.typography.labelSmall.copy(
+                    lineHeight = MaterialTheme.typography.labelSmall.fontSize,
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
+                ))
+            }
             Text(label, style = MaterialTheme.typography.labelMedium, color = color)
             }
             if (i < steps.lastIndex) Box(Modifier.width(18.dp).height(1.dp).background(AppTheme.extra.subtle.copy(alpha = 0.4f)))

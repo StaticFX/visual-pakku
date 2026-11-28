@@ -43,6 +43,9 @@ class OnboardingViewModel(
     /** Remember a new default folder for packs. */
     private val onPackDirChanged: (Path) -> Unit = {},
 ) : ViewModel() {
+    /** The scan animation plays once per guide, not again when coming back to the step. */
+    var scanShown = false
+
     /** Mods and size of an instance, for the list. */
     data class InstanceStats(val mods: Int, val bytes: Long)
 
