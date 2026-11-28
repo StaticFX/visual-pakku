@@ -1,5 +1,8 @@
 package dev.visualpakku.desktop
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -433,6 +436,21 @@ class ScreenshotTest {
         ))
         render("home.png", details, home = true) {
             HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {})
+        }
+        render("home-setup.png", details, home = true) {
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = {
+                SetupCard(null, null, {}, null, {}, {}, {})
+            })
+        }
+        render("pixel-icons.png", details, home = true) {
+            androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(40.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
+                PixelSlot(300.dp) { PixelIcon(PixelIcons.GitBranch, 256.dp) }; PixelSlot(300.dp) { PixelIcon(PixelIcons.Anvil, 256.dp) }
+            }
+        }
+        render("home-setup-done.png", details, home = true) {
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = {
+                SetupCard("StaticFX", "GitHub CLI", {}, "saved", {}, {}, {})
+            })
         }
 
         val sodium = details.projects.first { it.name == "Sodium" }

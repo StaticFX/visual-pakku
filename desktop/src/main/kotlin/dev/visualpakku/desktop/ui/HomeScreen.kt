@@ -36,6 +36,8 @@ fun HomeScreen(
     onOpen: (PackId) -> Unit,
     onRemove: (PackId) -> Unit,
     onCreate: () -> Unit,
+    /** Shown above the packs, e.g. the setup card. */
+    header: @Composable () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
@@ -48,6 +50,7 @@ fun HomeScreen(
             BlockButton(onClick = onCreate) { IconLabel(Icons.Plus, tr("Create / Import", "Erstellen / Importieren")) }
         }
         Spacer(Modifier.height(22.dp))
+        header()
 
         when (state) {
             PackListState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -27,6 +27,8 @@ data class Settings(
     @SerialName("github_client_id") val githubClientId: String? = null,
     /** How the token was obtained (LoginSource name). */
     @SerialName("github_source") val githubSource: String? = null,
+    /** The home page setup card (GitHub, CurseForge) was finished or skipped. */
+    @SerialName("setup_dismissed") val setupDismissed: Boolean = false,
     /** UI language code ("en", "de"). */
     val language: String = "en",
 )

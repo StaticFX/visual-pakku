@@ -196,6 +196,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val startLogin: () -> Unit = { account.startLogin() }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var setupDismissed by remember { mutableStateOf(container.settings.read().setupDismissed) }
     var localFile by remember { mutableStateOf<Path?>(null) }
 
     LaunchedEffect(selected) {
@@ -346,6 +347,29 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         HomeKey -> HomeScreen(
                             listState, allChanges.mapValues { it.value.size },
                             onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
+                            header = {
+                                androidx.compose.animation.AnimatedVisibility(!setupDismissed,
+                                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+                                    SetupCard(
+                                        githubLogin = githubSession?.login,
+                                        githubSource = githubSession?.source?.displayName,
+                                        onConnectGitHub = startLogin,
+                                        curseForgeSource = when (config.keySource) {
+                                            AppConfig.KeySource.NONE -> null
+                                            AppConfig.KeySource.SETTINGS -> tr("saved", "gespeichert")
+                                            AppConfig.KeySource.PAKKU_CLI -> tr("from the Pakku CLI", "aus der Pakku CLI")
+                                            AppConfig.KeySource.ENVIRONMENT -> tr("environment variable", "Umgebungsvariable")
+                                            AppConfig.KeySource.FILE -> AppConfig.LOCAL_PROPERTIES
+                                        },
+                                        onSaveCurseForgeKey = { key -> container.saveCurseForgeKey(key) },
+                                        onOpenUrl = openBrowser,
+                                        onDismiss = {
+                                            setupDismissed = true
+                                            scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
+                                        },
+                                    )
+                                }
+                            },
                         )
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
