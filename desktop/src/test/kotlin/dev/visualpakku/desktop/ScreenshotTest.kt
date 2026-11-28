@@ -719,4 +719,47 @@ class ScreenshotTest {
             IssuesScreen(details, issues, emptyMap(), {}, {}, {}, ignored = ignored)
         }
     }
+
+    @Test
+    fun `git history`() {
+        val git = dev.visualpakku.core.git.PackGit()
+        val me = dev.visualpakku.core.git.PackGit.Identity("devin", "1+devin@users.noreply.github.com")
+        val friend = dev.visualpakku.core.git.PackGit.Identity("Willy", "willy@example.com")
+        val remote = Files.createTempDirectory("remote.git").also {
+            org.eclipse.jgit.api.Git.init().setBare(true).setDirectory(it.toFile()).setInitialBranch("main").call().close()
+        }.toUri().toString()
+        val dir = Files.createTempDirectory("hist").resolve("demo-pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(dir.toFile())
+        val lock = dir.resolve("pakku-lock.json").toFile()
+        fun lockEdit(f: (String) -> String) = lock.writeText(f(lock.readText()))
+        runBlocking {
+            git.initAndPush(dir, remote, "t", me)
+            lockEdit { it.replaceFirst(Regex("\"sodium-fabric-[^\"]+\\.jar\""), "\"sodium-fabric-0.6.13+mc1.21.1.jar\"") }
+            git.commit(dir, "Update Sodium", friend); git.push(dir, "t")
+            git.createBranch(dir, "shaders"); git.checkout(dir, "shaders")
+            lockEdit { it.replaceFirst("\"side\": \"BOTH\"", "\"side\": \"CLIENT\"") }
+            dir.resolve("config").toFile().mkdirs(); dir.resolve("config/iris.properties").toFile().writeText("shaderPack=Complementary")
+            git.commit(dir, "Shaders: client only + Iris config", me)
+            git.checkout(dir, "main")
+            dir.resolve("pakku.json").toFile().apply { writeText(readText().replace("Demo Pack", "Demo Pack SMP")) }
+            git.commit(dir, "Rename the pack for the server", friend)
+            git.mergeBranch(dir, "shaders", me)
+            lockEdit { it.replaceFirst(Regex("\"lithium-fabric-[^\"]+\\.jar\""), "\"lithium-fabric-0.16.0+mc1.21.1.jar\"") }
+            git.commit(dir, "Update Lithium\n\nFixes the chunk loading lag on the server.", me)
+        }
+        val details = load(dir)
+        val settings = dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("s"))
+        runBlocking { settings.write(dev.visualpakku.core.config.Settings(githubToken = "t", githubLogin = "devin", githubUserId = 1)) }
+        val account = dev.visualpakku.desktop.state.GitHubAccount(settings, dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
+        val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
+        runBlocking { withTimeout(10_000) { while (vm.history.value == null) delay(20) } }
+        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
+            gitTab = { GitPanel(vm, account.session.value) {} })
+        render("git-history.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
+        val h = vm.history.value!!
+        render("git-history-expanded.png", details) {
+            GitHistory(h, Modifier.padding(28.dp), initiallyExpanded = h.first().id)
+        }
+        vm.dispose(); account.dispose()
+    }
 }

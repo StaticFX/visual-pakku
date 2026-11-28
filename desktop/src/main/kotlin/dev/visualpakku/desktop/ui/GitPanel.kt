@@ -305,12 +305,17 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 }
             }
 
-            // changes + commit
-            Text(
-                if (status.isClean) tr("NO CHANGES", "KEINE ÄNDERUNGEN") else tr("CHANGES  ${status.changes.size}", "ÄNDERUNGEN  ${status.changes.size}"),
-                style = MaterialTheme.typography.labelSmall, color = extra.muted,
-            )
-            if (!status.isClean) {
+            // changes to commit | history
+            val history by vm.history.collectAsState()
+            var showHistory by remember(vm) { mutableStateOf(status.isClean) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ViewTab(tr("Changes", "Änderungen"), status.changes.size.takeIf { it > 0 }, !showHistory) { showHistory = false }
+                ViewTab(tr("History", "Verlauf"), history?.size, showHistory) { showHistory = true }
+            }
+            if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth())
+            else if (status.isClean) Text(tr("Nothing to commit. Everything is saved in the history.", "Nichts zu committen. Alles ist im Verlauf gesichert."),
+                color = extra.muted, style = MaterialTheme.typography.bodySmall)
+            else {
                 LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     items(status.changes.entries.sortedBy { it.key }, key = { it.key }) { (path, change) ->
                         Row(
@@ -343,25 +348,28 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             }
         }
 
-        // branches + history
-        Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // branches
+        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Branches(vm, status, busy)
-            Spacer(Modifier.height(8.dp))
-            Text(tr("HISTORY", "VERLAUF"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
-            val fmt = remember { DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(ZoneId.systemDefault()) }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(status.recent, key = { it.id }) { c ->
-                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(horizontal = 10.dp, vertical = 7.dp)) {
-                        Text(c.message, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        Text("${c.author} · ${fmt.format(Instant.ofEpochSecond(c.timeEpochSeconds))} · ${c.id}",
-                            style = MaterialTheme.typography.labelSmall, color = extra.subtle)
-                    }
-                }
-            }
         }
     }
 }
 
+
+@Composable
+private fun ViewTab(label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
+    val extra = AppTheme.extra
+    Row(
+        Modifier.clip(MaterialTheme.shapes.medium)
+            .background(if (selected) extra.card else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) MaterialTheme.colorScheme.onSurface else extra.muted,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        count?.let { Text("$it", style = MaterialTheme.typography.labelSmall, color = extra.subtle) }
+    }
+}
 
 @Composable
 private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {

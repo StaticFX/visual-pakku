@@ -42,6 +42,10 @@ class GitViewModel(
     private val _branches = MutableStateFlow<dev.visualpakku.core.git.BranchInfo?>(null)
     val branches: StateFlow<dev.visualpakku.core.git.BranchInfo?> = _branches.asStateFlow()
 
+    private val _history = MutableStateFlow<List<dev.visualpakku.core.git.HistoryEntry>?>(null)
+    /** All branches' commits with graph and pack changes; null while loading. */
+    val history: StateFlow<List<dev.visualpakku.core.git.HistoryEntry>?> = _history.asStateFlow()
+
     private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
     val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
 
@@ -50,7 +54,10 @@ class GitViewModel(
     fun refresh(fetch: Boolean) {
         scope.launch {
             val r = git.status(pack.id.path, fetch, account.session.value?.token)
-            if (r is Outcome.Ok && r.value.isRepo) (git.branches(pack.id.path) as? Outcome.Ok)?.let { _branches.value = it.value }
+            if (r is Outcome.Ok && r.value.isRepo) {
+                (git.branches(pack.id.path) as? Outcome.Ok)?.let { _branches.value = it.value }
+                (git.history(pack.id.path) as? Outcome.Ok)?.let { _history.value = it.value }
+            }
             _state.value = when (r) {
                 is Outcome.Ok -> GitState.Ready(r.value)
                 is Outcome.Failure -> if (_state.value is GitState.Ready && fetch) {

@@ -290,6 +290,12 @@ class PackGit {
         }
     }
 
+    /** The newest [max] commits of all branches (local and GitHub), with graph and pack changes. */
+    suspend fun history(dir: Path, max: Int = 150): Outcome<List<HistoryEntry>> = run(dir) {
+        if (!dir.resolve(".git").exists()) return@run Outcome.Ok(emptyList())
+        Git.open(dir.toFile()).use { Outcome.Ok(PackHistory.read(it, max)) }
+    }
+
     // -- BRANCHES --
 
     suspend fun branches(dir: Path): Outcome<BranchInfo> = run(dir) {
