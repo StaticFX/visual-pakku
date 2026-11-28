@@ -26,4 +26,18 @@ class PackLibraryTest {
         Files.writeString(dir.resolve("packs.json"), "garbage")
         assertEquals(emptyList(), PackLibrary(dir).list())
     }
+
+    @Test
+    fun `entries are sorted by last opened`() = runTest {
+        val dir = Files.createTempDirectory("lib")
+        val a = PackId.of(Path.of("/tmp/a")); val b = PackId.of(Path.of("/tmp/b"))
+        val lib = PackLibrary(dir)
+        lib.add(a); lib.add(b)
+        lib.touch(a, now = 10); lib.touch(b, now = 5)
+        assertEquals(listOf(a, b), PackLibrary(dir).entries().map { it.id })
+        lib.touch(b, now = 20)
+        assertEquals(listOf(b, a), PackLibrary(dir).entries().map { it.id })
+        lib.remove(b)
+        assertEquals(listOf(a), PackLibrary(dir).entries().map { it.id })
+    }
 }

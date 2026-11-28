@@ -46,6 +46,8 @@ class SearchViewModel(
     private val events: AppEvents,
     private val operations: Operations,
     private val onAdded: () -> Unit,
+    /** Cart integration: stage/unstage an addition. */
+    private val toggleInCart: ((SearchHit, ProjectKind) -> Unit)? = null,
 ) : ViewModel() {
     val pack = details.summary
     private val target = pack.target ?: PackTarget.MODRINTH
@@ -150,6 +152,7 @@ class SearchViewModel(
     // -- ADDING --
 
     fun requestAdd(hit: SearchHit) {
+        toggleInCart?.let { it(hit, _filters.value.kind); return }
         if (_addition.value != null) return
         _addition.value = AdditionState.Planning(hit)
         scope.launch {

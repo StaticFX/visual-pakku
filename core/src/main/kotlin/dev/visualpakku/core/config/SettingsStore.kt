@@ -25,6 +25,8 @@ data class Settings(
     @SerialName("github_login") val githubLogin: String? = null,
     @SerialName("github_user_id") val githubUserId: Long? = null,
     @SerialName("github_client_id") val githubClientId: String? = null,
+    /** UI language code ("en", "de"). */
+    val language: String = "en",
 )
 
 class SettingsStore(private val dataDir: Path) {

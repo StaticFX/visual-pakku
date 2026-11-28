@@ -35,6 +35,7 @@ class PackSelection(
     val selected: String? = null,
     val onSelect: (String?) -> Unit = {},
     val onAddDependency: (DependencyEdge) -> Unit = {},
+    val pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -167,12 +168,12 @@ private fun PackContentMain(
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
-                available, busy, actions.project, meta, selection.selected,
+                available, busy, actions.project, meta, selection.selected, selection.pending,
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
-                available, busy, actions.project, meta, selection.selected,
+                available, busy, actions.project, meta, selection.selected, selection.pending,
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
             PackTab.GIT -> actions.gitTab()

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import dev.visualpakku.core.model.ProjectEntry
 import dev.visualpakku.core.model.ProjectKind
 import dev.visualpakku.core.model.ProjectMeta
 import dev.visualpakku.core.model.Side
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
@@ -65,6 +67,7 @@ fun ProjectList(
     actions: ProjectActions,
     meta: Map<String, ProjectMeta> = emptyMap(),
     selected: String? = null,
+    pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
 ) {
     if (projects.isEmpty()) {
         CenteredMessage(emptyText, icon = Icons.Package)
@@ -80,7 +83,7 @@ fun ProjectList(
                 Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0) }
             }
             items(section.projects, key = { it.id }) {
-                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected)
+                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending)
             }
         }
     }
@@ -109,7 +112,13 @@ private fun ProjectCard(
     meta: ProjectMeta?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
 ) {
+    val willRemove = project.id in pending.removed
+    val willUpdate = project.id in pending.updating
+    val pendingSide = pending.sides[project.id]
+    val pendingPin = pending.pins[project.id]
+    val isPending = pending.isPending(project.id)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
@@ -123,9 +132,13 @@ private fun ProjectCard(
         androidx.compose.animation.core.tween(Motion.SHORT),
     )
 
+    val pendingColor = AppTheme.extra.pending
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
             .background(bg)
+            // A gold edge marks projects with staged (not yet applied) changes.
+            .drawBehind { if (isPending) drawRect(pendingColor, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+            .alpha(if (willRemove) 0.55f else 1f)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null) { actions.onSelect(project) }
             .alpha(if (busy) 0.6f else 1f)
@@ -137,7 +150,14 @@ private fun ProjectCard(
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (willRemove) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                when {
+                    willRemove -> Pill(tr("will be removed", "wird entfernt"), extra.pending, filled = true)
+                    willUpdate -> Pill(tr("will update", "wird aktualisiert"), extra.pending, filled = true)
+                    pendingSide != null -> Pill(tr("side → ${sideLabel(pendingSide)}", "Seite → ${sideLabel(pendingSide)}"), extra.pending, filled = true)
+                    pendingPin != null -> Pill(if (pendingPin) tr("will be pinned", "wird festgehalten") else tr("will be unpinned", "wird freigegeben"), extra.pending, filled = true)
+                }
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
                 project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
                 if (project.isLocal) Pill("Lokal", extra.muted, filled = true)
@@ -180,18 +200,20 @@ private fun ProjectCard(
         }
 
         Spacer(Modifier.width(12.dp))
-        SideControl(project, busy, actions)
+        SideControl(project, busy || willRemove, actions, pendingSide)
         Spacer(Modifier.width(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Fixed slot so cards with and without an update stay aligned.
             Box(Modifier.size(32.dp)) {
-                if (update != null) {
-                    IconAction(Icons.ArrowUp, "Aktualisieren", MaterialTheme.colorScheme.secondary, enabled = !busy) { actions.onUpdate(project) }
+                if (update != null && !willUpdate && !willRemove) {
+                    IconAction(Icons.ArrowUp, tr("Update", "Aktualisieren"), MaterialTheme.colorScheme.secondary, enabled = !busy) { actions.onUpdate(project) }
                 }
             }
             // Removal only shows on hover to keep the list calm; space is reserved so nothing jumps.
-            Box(Modifier.alpha(actionsAlpha)) {
-                IconAction(Icons.Trash2, "Entfernen", extra.muted, enabled = hovered && !busy) { actions.onRemove(project) }
+            if (willRemove) {
+                IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
+            } else Box(Modifier.alpha(actionsAlpha)) {
+                IconAction(Icons.Trash2, tr("Remove", "Entfernen"), extra.muted, enabled = hovered && !busy) { actions.onRemove(project) }
             }
         }
     }
@@ -206,7 +228,7 @@ private fun PlatformDot(platform: dev.visualpakku.core.model.Platform) {
 }
 
 @Composable
-private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectActions) {
+private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectActions, pendingSide: Side? = null) {
     val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK
     if (!sideMatters) {
         Pill("Client", AppTheme.extra.sideClient)
@@ -214,12 +236,13 @@ private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectAc
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (project.side == null) {
-            WithTooltip("Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.") {
+            WithTooltip(tr("The platform declares no side. Pakku treats that as \"both\", so it ends up in the server pack.",
+                "Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.")) {
                 AppIcon(Icons.CircleHelp, AppTheme.extra.warning, 16.dp)
             }
         }
         Segmented(
-            Side.entries, project.side, ::sideLabel,
+            Side.entries, pendingSide ?: project.side, ::sideLabel,
             onSelect = { actions.onSideChange(project, it) },
             enabled = { !busy },
             color = { sideColor(it) },
@@ -231,7 +254,7 @@ private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectAc
 private fun dependencyLine(project: ProjectEntry, details: PackDetails): String? {
     if (project.dependentIds.isEmpty()) return null
     val names = project.dependentIds.mapNotNull { details.projectById(it)?.name }.sorted()
-    return "Gebraucht von " + names.joinToString(", ")
+    return tr("Needed by ", "Gebraucht von ") + names.joinToString(", ")
 }
 
 fun kindLabel(kind: ProjectKind): String = when (kind) {

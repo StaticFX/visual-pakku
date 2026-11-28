@@ -25,11 +25,12 @@ import dev.visualpakku.core.model.SearchHit
 import dev.visualpakku.desktop.state.AdditionState
 import dev.visualpakku.desktop.state.SearchResults
 import dev.visualpakku.desktop.state.SearchViewModel
+import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 @Composable
-fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
+fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -> Boolean = { false }) {
     val filters by vm.filters.collectAsState()
     val results by vm.results.collectAsState()
     val categories by vm.categories.collectAsState()
@@ -91,7 +92,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
                         items(r.hits, key = { it.key }) { hit ->
                             val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
                             Box(Modifier.animateItem()) {
-                                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit) {
+                                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit)) {
                                     vm.requestAdd(hit)
                                 }
                             }
@@ -109,7 +110,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, onAdd: () -> Unit) {
+private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, onAdd: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
@@ -136,12 +137,10 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { hit.slugs.keys.sortedBy { it.ordinal }.forEach { PlatformBadge(it) } }
             when {
-                installed -> Pill("Im Pack", MaterialTheme.colorScheme.secondary, filled = true)
-                !available -> WithTooltip("Nicht auf der Plattform dieses Packs verfügbar") { Pill("Nicht verfügbar", extra.subtle) }
-                else -> BlockButton(onClick = onAdd, enabled = !adding) {
-                    if (adding) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                    IconLabel(Icons.Plus, "Hinzufügen")
-                }
+                installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
+                !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.subtle) }
+                inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
+                else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
             }
         }
     }

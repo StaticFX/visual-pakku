@@ -1,0 +1,403 @@
+package dev.visualpakku.desktop.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.visualpakku.core.changes.Change
+import dev.visualpakku.core.changes.ChangesetDiff
+import dev.visualpakku.core.changes.FileDiff
+import dev.visualpakku.core.changes.LineKind
+import dev.visualpakku.core.changes.ProjectChange
+import dev.visualpakku.core.changes.ProjectChangeKind
+import dev.visualpakku.core.changes.Step
+import dev.visualpakku.core.changes.StepState
+import dev.visualpakku.core.model.PackDetails
+import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.i18n.trn
+import dev.visualpakku.desktop.state.ReviewState
+import dev.visualpakku.desktop.theme.AppTheme
+import dev.visualpakku.desktop.theme.Icons
+
+/**
+ * The checkout: 1) what's in the cart, 2) the exact diff from a dry run, 3) live progress while
+ * applying, 4) a final step with commit & push.
+ */
+@Composable
+fun ChangesScreen(
+    details: PackDetails,
+    changes: List<Change>,
+    review: ReviewState,
+    canPush: Boolean,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+    onReview: () -> Unit,
+    onApply: () -> Unit,
+    onCommitMessage: (String) -> Unit,
+    onCommit: (push: Boolean) -> Unit,
+    onBackToCart: () -> Unit,
+    onSync: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val extra = AppTheme.extra
+    val stage = when (review) {
+        ReviewState.Closed -> 0
+        is ReviewState.Staging, is ReviewState.Ready, is ReviewState.Failed -> 1
+        is ReviewState.Applying -> 2
+        is ReviewState.Done -> 3
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackLink(details.summary.name, onClose)
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Changes", "Änderungen"), style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.weight(1f))
+            ProgressSteps(
+                listOf(tr("Select", "Auswählen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Done", "Fertig")), stage,
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+
+        AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
+            when (val r = review) {
+                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview)
+                is ReviewState.Staging -> LiveSteps(tr("Preparing a dry run …", "Bereite einen Probelauf vor …"),
+                    tr("Your pack is copied to a sandbox and every change runs there first. Nothing is written yet.",
+                        "Dein Pack wird in eine Sandbox kopiert und jede Änderung läuft dort zuerst. Noch wird nichts geschrieben."), r.steps)
+                is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings, onBackToCart, onApply)
+                is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"),
+                    tr("Writing exactly the reviewed files into your pack.", "Schreibe genau die geprüften Dateien in dein Pack."), r.steps)
+                is ReviewState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WarningText(r.message, color = MaterialTheme.colorScheme.error)
+                    StepList(r.steps)
+                    BlockButton(variant = BlockVariant.Secondary, onClick = onBackToCart) { IconLabel(Icons.ArrowLeft, tr("Back to changes", "Zurück zu den Änderungen")) }
+                }
+                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressSteps(labels: List<String>, current: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, label ->
+            val color = if (i <= current) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle
+            Box(
+                Modifier.size(22.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .background(if (i == current) color.copy(alpha = 0.25f) else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) { Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = color) }
+            Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+            if (i < labels.lastIndex) Box(Modifier.width(16.dp).height(1.dp).background(AppTheme.extra.subtle.copy(alpha = 0.4f)))
+        }
+    }
+}
+
+// -- 1. CART --
+
+@Composable
+private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit) {
+    val extra = AppTheme.extra
+    if (changes.isEmpty()) {
+        CenteredMessage(
+            tr("Nothing to change yet", "Noch keine Änderungen"),
+            tr("Browse and add mods, toggle sides, pick updates or remove projects. Everything lands here first.",
+                "Stöbere und füge Mods hinzu, ändere Seiten, wähle Updates oder entferne Projekte. Alles landet zuerst hier."),
+            icon = Icons.ShoppingBasket,
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
+                color = extra.muted, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClear) { Text(tr("Clear all", "Alle verwerfen")) }
+            Spacer(Modifier.width(8.dp))
+            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review changes", "Änderungen prüfen")) }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(changes, key = { it.key }) { c ->
+                Row(
+                    Modifier.fillMaxWidth().animateItem().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val (icon, color) = changeStyle(c)
+                    AppIcon(icon, color, 16.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(changeTitle(c), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        changeDetail(c)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    IconAction(Icons.Undo2, tr("Remove from changes", "Aus den Änderungen nehmen")) { onRemove(c.key) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun changeStyle(c: Change) = when (c) {
+    is Change.Add, is Change.AddLocalFile -> Icons.Plus to MaterialTheme.colorScheme.primary
+    is Change.Remove -> Icons.Trash2 to MaterialTheme.colorScheme.error
+    is Change.Update -> Icons.ArrowUp to MaterialTheme.colorScheme.secondary
+    is Change.SetSide -> Icons.Layers to AppTheme.extra.sideBoth
+    is Change.Pin -> (if (c.pinned) Icons.Pin else Icons.PinOff) to AppTheme.extra.muted
+    is Change.EditInfo -> Icons.Settings to AppTheme.extra.muted
+}
+
+private fun changeTitle(c: Change) = when (c) {
+    is Change.Add -> tr("Add ${c.hit.name}", "${c.hit.name} hinzufügen")
+    is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen")
+    is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
+    is Change.SetSide -> tr("${c.name}: ${sideLabel(c.side)}", "${c.name}: ${sideLabel(c.side)}")
+    is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
+    is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
+    is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
+}
+
+private fun changeDetail(c: Change): String? = when (c) {
+    is Change.Add -> tr("Dependencies are resolved during review", "Abhängigkeiten werden beim Prüfen aufgelöst")
+    is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
+        "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
+    is Change.Update -> c.toFile
+    else -> null
+}
+
+// -- LIVE PROGRESS --
+
+@Composable
+private fun LiveSteps(title: String, subtitle: String, steps: List<Step>) {
+    Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(subtitle, color = AppTheme.extra.muted)
+        val done = steps.count { it.state == StepState.DONE }
+        LinearProgressIndicator(
+            progress = { if (steps.isEmpty()) 0f else done.toFloat() / steps.size },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+        )
+        StepList(steps)
+    }
+}
+
+@Composable
+fun StepList(steps: List<Step>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        steps.forEach { s ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    when (s.state) {
+                        StepState.RUNNING -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        StepState.DONE -> AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
+                        StepState.FAILED -> AppIcon(Icons.CircleX, MaterialTheme.colorScheme.error, 16.dp)
+                        StepState.PENDING, StepState.SKIPPED -> AppIcon(Icons.Clock, AppTheme.extra.subtle, 14.dp)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(s.label, color = if (s.state == StepState.PENDING) AppTheme.extra.subtle else MaterialTheme.colorScheme.onSurface)
+                s.detail?.let { Text("  ·  $it", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted) }
+            }
+        }
+    }
+}
+
+// -- 2. REVIEW --
+
+@Composable
+private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit) {
+    val extra = AppTheme.extra
+    var selectedFile by remember(diff) { mutableStateOf(diff.files.firstOrNull { it.path == "pakku-lock.json" } ?: diff.files.firstOrNull()) }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.width(400.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("What will change", "Was sich ändert"), style = MaterialTheme.typography.titleLarge)
+            warnings.forEach { WarningText(it) }
+            if (diff.isEmpty) Text(tr("These changes don't modify anything.", "Diese Änderungen verändern nichts."), color = extra.muted)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(diff.info, key = { "info:" + it.first }) { (field, a, b) ->
+                    SummaryRow(Icons.Settings, extra.muted, field, "${a.ifBlank { "—" }} → ${b.ifBlank { "—" }}")
+                }
+                items(diff.projects, key = { it.kind.name + it.name }) { SummaryRow(it) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Edit changes", "Änderungen bearbeiten")) }
+                BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply changes", "Anwenden")) }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                diff.files.forEach { f ->
+                    val active = f == selectedFile
+                    Row(
+                        Modifier.clip(MaterialTheme.shapes.small)
+                            .background(if (active) extra.cardHover else extra.card)
+                            .clickable { selectedFile = f }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(f.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                        Spacer(Modifier.width(6.dp))
+                        if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            selectedFile?.let { FileDiffView(it, Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(c: ProjectChange) {
+    val extra = AppTheme.extra
+    val (icon, color, label) = when (c.kind) {
+        ProjectChangeKind.ADDED -> Triple(Icons.Plus, MaterialTheme.colorScheme.primary, if (c.asDependency) tr("added as dependency", "als Abhängigkeit") else tr("added", "hinzugefügt"))
+        ProjectChangeKind.REMOVED -> Triple(Icons.Trash2, MaterialTheme.colorScheme.error, tr("removed", "entfernt"))
+        ProjectChangeKind.UPDATED -> Triple(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, "${c.before} → ${c.after}")
+        ProjectChangeKind.SIDE_CHANGED -> Triple(Icons.Layers, extra.sideBoth, "${c.before?.lowercase() ?: "?"} → ${c.after?.lowercase()}")
+        ProjectChangeKind.PINNED -> Triple(Icons.Pin, extra.muted, tr("pinned", "festgehalten"))
+        ProjectChangeKind.UNPINNED -> Triple(Icons.PinOff, extra.muted, tr("unpinned", "freigegeben"))
+    }
+    SummaryRow(icon, color, c.name, label)
+}
+
+@Composable
+private fun SummaryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, title: String, detail: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(AppTheme.extra.card).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(icon, color, 15.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun FileDiffView(file: FileDiff, modifier: Modifier) {
+    val extra = AppTheme.extra
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+    Box(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface)) {
+        if (file.hunks.isEmpty()) {
+            Text(tr("Binary file", "Binärdatei") + ": ${file.path}", color = extra.muted, modifier = Modifier.padding(16.dp))
+            return@Box
+        }
+        SelectionContainer {
+            LazyColumn(Modifier.fillMaxSize().padding(vertical = 6.dp)) {
+                file.hunks.forEachIndexed { hi, hunk ->
+                    item(key = "h$hi") {
+                        Text(hunk.header, style = mono, color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.fillMaxWidth().background(extra.card).padding(horizontal = 12.dp, vertical = 3.dp))
+                    }
+                    items(hunk.lines.size, key = { "h$hi-$it" }) { li ->
+                        val line = hunk.lines[li]
+                        val (bg, fg, sign) = when (line.kind) {
+                            LineKind.ADDED -> Triple(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), MaterialTheme.colorScheme.primary, "+")
+                            LineKind.REMOVED -> Triple(MaterialTheme.colorScheme.error.copy(alpha = 0.12f), MaterialTheme.colorScheme.error, "−")
+                            LineKind.CONTEXT -> Triple(Color.Transparent, extra.muted, " ")
+                        }
+                        Row(Modifier.fillMaxWidth().background(bg).padding(horizontal = 12.dp)) {
+                            Text((line.oldLine ?: "").toString().padStart(5), style = mono, color = extra.subtle)
+                            Text((line.newLine ?: "").toString().padStart(5), style = mono, color = extra.subtle)
+                            Text("  $sign ", style = mono, color = fg)
+                            Text(line.text, style = mono, color = if (line.kind == LineKind.CONTEXT) extra.muted else MaterialTheme.colorScheme.onSurface, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -- 4. DONE --
+
+@Composable
+private fun Done(
+    r: ReviewState.Done, canPush: Boolean,
+    onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit, onSync: () -> Unit, onClose: () -> Unit,
+) {
+    val extra = AppTheme.extra
+    val d = r.staged.diff
+    Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 34.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(tr("Changes applied", "Änderungen angewendet"), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    listOfNotNull(
+                        d.projects.count { it.kind == ProjectChangeKind.ADDED }.takeIf { it > 0 }?.let { tr("$it added", "$it hinzugefügt") },
+                        d.projects.count { it.kind == ProjectChangeKind.REMOVED }.takeIf { it > 0 }?.let { tr("$it removed", "$it entfernt") },
+                        d.projects.count { it.kind == ProjectChangeKind.UPDATED }.takeIf { it > 0 }?.let { tr("$it updated", "$it aktualisiert") },
+                        d.projects.count { it.kind !in setOf(ProjectChangeKind.ADDED, ProjectChangeKind.REMOVED, ProjectChangeKind.UPDATED) }
+                            .takeIf { it > 0 }?.let { trn(it, "1 setting", "$it settings", "1 Einstellung", "$it Einstellungen") },
+                    ).joinToString(" · ").ifEmpty { tr("Pack info updated", "Pack-Infos aktualisiert") },
+                    color = extra.muted,
+                )
+            }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(Icons.GitCommitHorizontal, MaterialTheme.colorScheme.primary, 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Save to Git", "In Git sichern"), style = MaterialTheme.typography.titleLarge)
+            }
+            val git = r.git
+            when {
+                git == null -> Text(tr("This pack is not a Git repository yet. Set it up in the Git tab to version your changes.",
+                    "Dieses Pack ist noch kein Git-Repo. Richte es im Git-Tab ein, um Änderungen zu versionieren."), color = extra.muted)
+                r.committed -> {
+                    Text(if (r.pushed) tr("Committed and pushed to ${git.branch}.", "Committet und nach ${git.branch} gepusht.")
+                        else tr("Committed on ${git.branch}.", "Auf ${git.branch} committet."), color = MaterialTheme.colorScheme.primary)
+                    if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Push now", "Jetzt pushen")) }
+                }
+                else -> {
+                    Text(tr("Branch ${git.branch}", "Branch ${git.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    TextInput(r.commitMessage, onCommitMessage, placeholder = tr("Commit message", "Commit-Nachricht"), enabled = r.committing == null)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BlockButton(variant = BlockVariant.Secondary, enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(false) }) {
+                            IconLabel(Icons.Check, tr("Commit", "Commit"))
+                        }
+                        BlockButton(enabled = r.committing == null && r.commitMessage.isNotBlank() && canPush && git.remoteUrl != null, onClick = { onCommit(true) }) {
+                            IconLabel(Icons.Upload, tr("Commit & push", "Commit & Push"))
+                        }
+                        r.committing?.let {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                        }
+                    }
+                    if (!canPush) Text(tr("Sign in with GitHub in Settings to push.", "Zum Pushen in den Einstellungen mit GitHub anmelden."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Sync to launcher …", "Mit Launcher synchronisieren …")) }
+            BlockButton(onClick = onClose) { IconLabel(Icons.Check, tr("Back to pack", "Zurück zum Pack")) }
+        }
+    }
+}

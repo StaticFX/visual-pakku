@@ -61,6 +61,7 @@ internal object PakkuMapper {
             targets = targetsOf(target),
             target = PackTarget.entries.firstOrNull { it.serialName == target?.lowercase() },
             author = configFile?.getAuthor().orEmpty(),
+            projectCount = lockFile.getAllProjects().size,
         )
     }
 

@@ -191,13 +191,16 @@ fun SettingsDialog(
     onSave: (apiKey: String) -> Unit,
     onDismiss: () -> Unit,
     githubSection: @Composable () -> Unit = {},
+    languageSection: @Composable () -> Unit = {},
 ) {
     var key by remember { mutableStateOf(currentKey) }
     var reveal by remember { mutableStateOf(false) }
     val editable = config.keySource == AppConfig.KeySource.NONE || config.keySource == AppConfig.KeySource.SETTINGS
 
     Modal(onDismiss) {
-        DialogTitle("Einstellungen")
+        DialogTitle(dev.visualpakku.desktop.i18n.tr("Settings", "Einstellungen"))
+        languageSection()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         FieldLabel("CurseForge-API-Key (optional)")
         if (editable) {
             Row(verticalAlignment = Alignment.CenterVertically) {

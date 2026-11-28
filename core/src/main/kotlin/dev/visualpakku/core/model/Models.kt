@@ -61,6 +61,7 @@ data class PackSummary(
     val targets: Set<Platform>,
     val target: PackTarget? = null,
     val author: String = "",
+    val projectCount: Int = 0,
 )
 
 data class ProjectEntry(

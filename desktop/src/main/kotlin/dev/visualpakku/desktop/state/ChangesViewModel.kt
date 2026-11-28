@@ -1,0 +1,167 @@
+package dev.visualpakku.desktop.state
+
+import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.changes.Change
+import dev.visualpakku.core.changes.ChangesetRunner
+import dev.visualpakku.core.changes.StagedChangeset
+import dev.visualpakku.core.changes.Step
+import dev.visualpakku.core.git.GitStatus
+import dev.visualpakku.core.git.PackGit
+import dev.visualpakku.core.model.PackId
+import dev.visualpakku.core.model.Side
+import dev.visualpakku.desktop.i18n.tr
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** What the UI shows as "pending" for a pack, derived from its cart. */
+data class Pending(
+    val sides: Map<String, Side> = emptyMap(),
+    val removed: Set<String> = emptySet(),
+    val updating: Set<String> = emptySet(),
+    val pins: Map<String, Boolean> = emptyMap(),
+    val addedSlugs: Set<String> = emptySet(),
+) {
+    fun isPending(projectId: String) = projectId in sides || projectId in removed || projectId in updating || projectId in pins
+}
+
+sealed interface ReviewState {
+    data object Closed : ReviewState
+    data class Staging(val steps: List<Step>) : ReviewState
+    data class Ready(val staged: StagedChangeset) : ReviewState
+    data class Applying(val staged: StagedChangeset, val steps: List<Step>) : ReviewState
+    data class Done(val staged: StagedChangeset, val git: GitStatus?, val commitMessage: String, val committing: String? = null, val committed: Boolean = false, val pushed: Boolean = false) : ReviewState
+    data class Failed(val message: String, val steps: List<Step>) : ReviewState
+}
+
+/**
+ * The cart: every modification of a pack is collected here first, reviewed as an exact diff
+ * (dry run on a sandbox copy), then applied in one go and optionally committed and pushed.
+ */
+class ChangesViewModel(
+    private val runner: ChangesetRunner,
+    private val git: PackGit,
+    private val account: GitHubAccount,
+    private val events: AppEvents,
+    /** Reload the pack after changes were written. */
+    private val onApplied: (PackId) -> Unit,
+) : ViewModel() {
+    private val _changes = MutableStateFlow<Map<PackId, List<Change>>>(emptyMap())
+    val changes: StateFlow<Map<PackId, List<Change>>> = _changes.asStateFlow()
+
+    private val _review = MutableStateFlow<ReviewState>(ReviewState.Closed)
+    val review: StateFlow<ReviewState> = _review.asStateFlow()
+    private var reviewPack: PackId? = null
+
+    fun of(pack: PackId?): List<Change> = pack?.let { _changes.value[it] }.orEmpty()
+
+    /** Adds [change], replacing an earlier change with the same key (e.g. a second side toggle). */
+    fun add(pack: PackId, change: Change) = _changes.update { all ->
+        var list = all[pack].orEmpty().filterNot { it.key == change.key }
+        // Removing a project makes other staged edits of it pointless.
+        if (change is Change.Remove) list = list.filterNot { it.projectId in change.ids }
+        all + (pack to list + change)
+    }
+
+    fun remove(pack: PackId, key: String) = _changes.update { all -> all + (pack to all[pack].orEmpty().filterNot { it.key == key }) }
+    fun clear(pack: PackId) = _changes.update { it - pack }
+    fun has(pack: PackId, key: String) = of(pack).any { it.key == key }
+
+    fun pending(pack: PackId?): Pending {
+        val list = of(pack)
+        return Pending(
+            sides = list.filterIsInstance<Change.SetSide>().associate { it.projectId to it.side },
+            removed = list.filterIsInstance<Change.Remove>().flatMap { it.ids }.toSet(),
+            updating = list.filterIsInstance<Change.Update>().map { it.projectId }.toSet(),
+            pins = list.filterIsInstance<Change.Pin>().associate { it.projectId to it.pinned },
+            addedSlugs = list.filterIsInstance<Change.Add>().flatMap { it.hit.slugs.values }.map { it.lowercase() }.toSet(),
+        )
+    }
+
+    // -- REVIEW FLOW --
+
+    fun startReview(pack: PackId) {
+        val list = of(pack)
+        if (list.isEmpty()) return
+        reviewPack = pack
+        _review.value = ReviewState.Staging(emptyList())
+        scope.launch {
+            val r = runner.stage(pack, list) { steps -> if (_review.value is ReviewState.Staging) _review.value = ReviewState.Staging(steps) }
+            _review.value = when (r) {
+                is Outcome.Ok -> ReviewState.Ready(r.value)
+                is Outcome.Failure -> ReviewState.Failed(r.error.message, (_review.value as? ReviewState.Staging)?.steps.orEmpty())
+            }
+        }
+    }
+
+    fun apply() {
+        val ready = _review.value as? ReviewState.Ready ?: return
+        val pack = reviewPack ?: return
+        _review.value = ReviewState.Applying(ready.staged, emptyList())
+        scope.launch {
+            val r = runner.apply(ready.staged.token) { steps -> _review.value = ReviewState.Applying(ready.staged, steps) }
+            when (r) {
+                is Outcome.Failure -> _review.value = ReviewState.Failed(r.error.message, (_review.value as? ReviewState.Applying)?.steps.orEmpty())
+                is Outcome.Ok -> {
+                    val message = commitMessage(of(pack))
+                    clear(pack)
+                    onApplied(pack)
+                    val status = (git.status(pack.path) as? Outcome.Ok)?.value?.takeIf { it.isRepo }
+                    _review.value = ReviewState.Done(ready.staged, status, message)
+                }
+            }
+        }
+    }
+
+    fun setCommitMessage(m: String) = _review.update { if (it is ReviewState.Done) it.copy(commitMessage = m) else it }
+
+    fun commit(push: Boolean) {
+        val done = _review.value as? ReviewState.Done ?: return
+        val pack = reviewPack ?: return
+        val session = account.session.value
+        if (push && session == null) { events.toast(tr("Sign in with GitHub first (Settings).", "Bitte zuerst mit GitHub anmelden (Einstellungen).")); return }
+        _review.value = done.copy(committing = if (push) tr("Committing and pushing …", "Commit und Push …") else tr("Committing …", "Commit …"))
+        scope.launch {
+            val who = session?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
+            val c = git.commit(pack.path, done.commitMessage, who)
+            if (c is Outcome.Failure) { events.toast(c.error.message); _review.update { (it as? ReviewState.Done)?.copy(committing = null) ?: it }; return@launch }
+            var pushed = false
+            if (push && session != null) {
+                when (val p = git.push(pack.path, session.token)) {
+                    is Outcome.Ok -> pushed = true
+                    is Outcome.Failure -> events.toast(p.error.message)
+                }
+            }
+            val status = (git.status(pack.path) as? Outcome.Ok)?.value
+            _review.update { (it as? ReviewState.Done)?.copy(committing = null, committed = true, pushed = pushed, git = status) ?: it }
+        }
+    }
+
+    fun close() {
+        (_review.value as? ReviewState.Ready)?.let { runner.discard(it.staged.token) }
+        _review.value = ReviewState.Closed
+        reviewPack = null
+    }
+
+    /** Back from a failed review to the cart (keeps the changes). */
+    fun backToCart() { _review.value = ReviewState.Closed }
+
+    companion object {
+        fun commitMessage(changes: List<Change>): String {
+            val parts = changes.map {
+                when (it) {
+                    is Change.Add -> "Add ${it.hit.name}"
+                    is Change.Remove -> "Remove ${it.name}"
+                    is Change.Update -> "Update ${it.name}"
+                    is Change.SetSide -> "${it.name}: side ${it.side.name.lowercase()}"
+                    is Change.Pin -> (if (it.pinned) "Pin " else "Unpin ") + it.name
+                    is Change.AddLocalFile -> "Add ${it.file.fileName}"
+                    is Change.EditInfo -> "Update pack info"
+                }
+            }
+            return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"
+        }
+    }
+}

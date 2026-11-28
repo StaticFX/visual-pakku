@@ -40,6 +40,7 @@ import dev.visualpakku.desktop.state.PackState
 import dev.visualpakku.desktop.state.Remote
 import dev.visualpakku.desktop.state.UpdatesState
 import dev.visualpakku.desktop.theme.VisualPakkuTheme
+import androidx.compose.foundation.background
 import dev.visualpakku.desktop.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -135,12 +136,12 @@ class ScreenshotTest {
             override suspend fun applyAddition(pack: PackId, token: String) = Outcome.Ok(1)
             override fun discard(token: String) {}
         }
-        val vm = SearchViewModel(details, search, installer, false, AppEvents(), Operations()) {}
+        val vm = SearchViewModel(details, search, installer, false, AppEvents(), Operations(), onAdded = {})
         runBlocking { withTimeout(5_000) { while (vm.results.value !is SearchResults.Ready) delay(20) } }
-        render("search.png", details) { SearchScreen(vm) {} }
+        render("search.png", details) { SearchScreen(vm, onClose = {}, inCart = { it.name == "Iris Shaders" }) }
         vm.requestAdd(hits[0])
         runBlocking { withTimeout(5_000) { while (vm.addition.value !is AdditionState.Preview) delay(20) } }
-        render("addition.png", details) { SearchScreen(vm) {} }
+        render("addition.png", details) { SearchScreen(vm, onClose = {}) }
         vm.dispose()
     }
 
@@ -289,16 +290,13 @@ class ScreenshotTest {
         }
     }
 
-    private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
-        val listState = PackListState.Success(listOf(PackListItem.Loaded(details.summary)))
+    private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
-                Box(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxSize()) {
-                        Sidebar(listState, details.summary.id, {}, {}, {}, {}, {}, {}, curseForgeEnabled = false)
-                        content()
-                    }
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                    TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin")
+                    Box(Modifier.fillMaxSize()) { content() }
                 }
             }
           }
@@ -311,5 +309,51 @@ class ScreenshotTest {
         val out = File(System.getProperty("screenshotDir")).apply { mkdirs() }.resolve(fileName)
         out.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         assertTrue(out.length() > 10_000)
+    }
+
+    @Test
+    fun `home, cart, review and done`() {
+        val details = demoWithLocalFile()
+        val other = load(Path.of(System.getProperty("coreFixturesDir"), "multiplatform"))
+        val now = System.currentTimeMillis()
+        val list = PackListState.Success(listOf(
+            PackListItem.Loaded(details.summary.copy(id = PackId("/packs/willy"), name = "Willy Brandtmeister", projectCount = 233), now - 3_600_000),
+            PackListItem.Loaded(details.summary, now - 86_400_000 * 3),
+            PackListItem.Loaded(other.summary, null),
+        ))
+        render("home.png", details, home = true) {
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, {}, {})
+        }
+
+        val sodium = details.projects.first { it.name == "Sodium" }
+        val modMenu = details.projects.first { it.name == "Mod Menu" }
+        val emi = SearchHit("fRiHVvU7", "EMI", "", "", null, 0, mapOf(Platform.MODRINTH to "emi"), null, emptyList())
+        val changes = listOf(
+            dev.visualpakku.core.changes.Change.Add(emi, ProjectKind.MOD, key = "add:emi"),
+            dev.visualpakku.core.changes.Change.SetSide(sodium.id, sodium.name, Side.BOTH),
+            dev.visualpakku.core.changes.Change.Remove(modMenu.id, modMenu.name, setOf(modMenu.id, details.projects.first { it.name == "Text Placeholder API" }.id)),
+        )
+        render("cart.png", details, changesCount = 3) {
+            ChangesScreen(details, changes, dev.visualpakku.desktop.state.ReviewState.Closed, true, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+        val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(sodium.id to Side.BOTH), removed = setOf(modMenu.id))
+        render("pending.png", details, changesCount = 3) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, selection = PackSelection(pending = pending))
+        }
+
+        if (network) {
+            dev.visualpakku.core.pakku.PakkuBootstrap.configure(dev.visualpakku.core.config.AppConfig(null, Files.createTempDirectory("d")))
+            val runner = dev.visualpakku.core.changes.ChangesetRunner(repo, PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller())
+            val staged = runBlocking { (runner.stage(details.summary.id, changes) as Outcome.Ok).value }
+            render("review.png", details, changesCount = 3) {
+                ChangesScreen(details, changes, dev.visualpakku.desktop.state.ReviewState.Ready(staged), true, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            }
+            val git = dev.visualpakku.core.git.GitStatus(true, "main", "https://github.com/devin/willy.git")
+            render("done.png", details) {
+                ChangesScreen(details, emptyList(), dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI, Sodium: side both, Remove Mod Menu"),
+                    true, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            }
+            runner.discard(staged.token)
+        }
     }
 }

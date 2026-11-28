@@ -1,6 +1,9 @@
 package dev.visualpakku.desktop.state
 
 import dev.visualpakku.core.MetadataService
+import dev.visualpakku.core.changes.Change
+import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.core.ProjectInstaller
 import dev.visualpakku.core.model.AdditionPlan
 import dev.visualpakku.core.model.DependencyEdge
@@ -48,6 +51,7 @@ class PackViewModel(
     private val editor: PackEditor,
     private val metadata: MetadataService,
     private val installer: ProjectInstaller,
+    private val changes: ChangesViewModel,
     private val events: AppEvents,
     private val operations: Operations,
     /** Called after changes that affect the sidebar (name, version). */
@@ -114,18 +118,31 @@ class PackViewModel(
         }
     }
 
-    // -- EDITING --
+    // -- EDITING: everything goes into the cart (ChangesViewModel) first --
 
-    fun setSide(entry: ProjectEntry, side: Side) =
-        mutate("${entry.name}: Seite ändern", setOf(entry.id)) { editor.setSide(it, entry.id, side) }
+    private fun stage(change: Change, toast: String? = null) {
+        val id = currentId ?: return
+        changes.add(id, change)
+        toast?.let(events::toast)
+    }
 
-    fun setPinned(projectId: String, pinned: Boolean) =
-        mutate(if (pinned) "Halte Version fest" else "Gebe Version frei", setOf(projectId), onOk = {
-            if (pinned) _updates.update { s -> if (s is UpdatesState.Checked) s.copy(available = s.available - projectId) else s }
-        }) { editor.setPinned(it, projectId, pinned) }
+    private fun unstage(key: String) { currentId?.let { changes.remove(it, key) } }
+
+    private fun entry(id: String) = (_state.value as? PackState.Success)?.details?.projectById(id)
+
+    fun setSide(entry: ProjectEntry, side: Side) {
+        // Toggling back to the current side cancels the staged change.
+        if (entry.side == side) unstage("side:${entry.id}") else stage(Change.SetSide(entry.id, entry.name, side))
+    }
+
+    fun setPinned(projectId: String, pinned: Boolean) {
+        val e = entry(projectId) ?: return
+        if (e.pinned == pinned) unstage("pin:$projectId") else stage(Change.Pin(projectId, e.name, pinned))
+    }
 
     fun requestRemoval(entry: ProjectEntry) {
         val id = currentId ?: return
+        if (changes.has(id, "remove:${entry.id}")) { unstage("remove:${entry.id}"); return }
         scope.launch {
             when (val r = editor.planRemoval(id, entry.id)) {
                 is Outcome.Ok -> _dialog.value = PackDialog.ConfirmRemoval(r.value)
@@ -139,32 +156,19 @@ class PackViewModel(
         _dialog.value = null
     }
 
-    /** Adds a dependency that is missing from the pack, with the usual preview. */
+    /** Stages a dependency that is missing from the pack. */
     fun addDependency(edge: DependencyEdge) {
-        val id = currentId ?: return
         val slug = edge.slug ?: edge.platformId
         val hit = SearchHit(edge.platformId, edge.name, "", "", edge.iconUrl, 0, mapOf(edge.platform to slug), null, emptyList())
-        scope.launch {
-            when (val r = operations.track("Prüfe ${edge.name}") { installer.planAddition(id, hit, ProjectKind.MOD) }) {
-                is Outcome.Ok -> _dialog.value = PackDialog.ConfirmAddition(r.value)
-                is Outcome.Failure -> events.toast(r.error.message)
-            }
-        }
+        stage(Change.Add(hit, ProjectKind.MOD, key = "add:${edge.platformId}"), tr("${edge.name} added to your changes.", "${edge.name} zu deinen Änderungen hinzugefügt."))
     }
 
-    fun confirmAddition() {
-        val d = _dialog.value as? PackDialog.ConfirmAddition ?: return
-        _dialog.value = d.copy(applying = true)
-        mutate("Füge ${d.plan.root.name} hinzu", emptySet(), onOk = {
-            _dialog.value = null
-            events.toast("${d.plan.root.name} hinzugefügt.")
-        }) { installer.applyAddition(it, d.plan.token) }
-    }
+    fun confirmAddition() { _dialog.value = null }
 
-    fun confirmRemoval(ids: Set<String>) {
+    fun confirmRemoval(targetId: String, ids: Set<String>) {
         _dialog.value = null
-        mutate(if (ids.size == 1) "Entferne Projekt" else "Entferne ${ids.size} Projekte", ids) { editor.remove(it, ids) }
-        _updates.update { s -> if (s is UpdatesState.Checked) s.copy(available = s.available - ids) else s }
+        val e = entry(targetId) ?: return
+        stage(Change.Remove(targetId, e.name, ids))
     }
 
     fun checkUpdates() {
@@ -172,14 +176,14 @@ class PackViewModel(
         if (_updates.value == UpdatesState.Checking) return
         _updates.value = UpdatesState.Checking
         scope.launch {
-            val result = operations.track("Suche nach Updates") {
+            val result = operations.track(tr("Checking for updates", "Suche nach Updates")) {
                 editor.checkUpdates(id) { warning -> events.toast(warning) }
             }
             if (id != currentId) return@launch
             when (result) {
                 is Outcome.Ok -> {
                     _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId })
-                    if (result.value.isEmpty()) events.toast("Alles aktuell.")
+                    if (result.value.isEmpty()) events.toast(tr("Everything is up to date.", "Alles aktuell."))
                 }
                 is Outcome.Failure -> {
                     _updates.value = UpdatesState.NotChecked
@@ -190,20 +194,20 @@ class PackViewModel(
     }
 
     fun applyUpdates(ids: Set<String>) {
-        mutate(if (ids.size == 1) "Aktualisiere" else "Aktualisiere ${ids.size} Projekte", ids, onOk = {
-            _updates.update { s -> if (s is UpdatesState.Checked) s.copy(available = s.available - ids) else s }
-        }) { editor.applyUpdates(it, ids) }
+        val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
+        ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }
+        events.toast(trn(ids.size, "1 update added to your changes.", "${ids.size} updates added to your changes.",
+            "1 Update zu deinen Änderungen hinzugefügt.", "${ids.size} Updates zu deinen Änderungen hinzugefügt."))
     }
 
     fun addLocalFile(file: Path, kind: ProjectKind, side: Side) =
-        mutate("Füge ${file.fileName} hinzu", emptySet(), onOk = { events.toast("${file.fileName} hinzugefügt.") }) {
-            editor.addLocalFile(it, file, kind, side)
-        }
+        stage(Change.AddLocalFile(file, kind, side), tr("${file.fileName} added to your changes.", "${file.fileName} zu deinen Änderungen hinzugefügt."))
 
     fun updateInfo(name: String, version: String, author: String) =
-        mutate("Speichere Pack-Infos", emptySet(), onOk = { events.toast("Gespeichert."); onSummaryChanged() }) {
-            editor.updatePackInfo(it, name, version, author)
-        }
+        stage(Change.EditInfo(name, version, author), tr("Pack info added to your changes.", "Pack-Infos zu deinen Änderungen hinzugefügt."))
+
+    /** Reload after the cart was applied. */
+    fun reloadAfterApply() { load(showSpinner = false); _updates.value = UpdatesState.NotChecked; onSummaryChanged() }
 
     private fun mutate(
         label: String,

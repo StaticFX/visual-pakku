@@ -13,9 +13,10 @@ import java.nio.file.Path
 
 sealed interface PackListItem {
     val id: PackId
-    data class Loaded(val summary: PackSummary) : PackListItem { override val id get() = summary.id }
+    val lastOpened: Long?
+    data class Loaded(val summary: PackSummary, override val lastOpened: Long? = null) : PackListItem { override val id get() = summary.id }
     /** Folder was moved/deleted or the pack is unreadable; kept so the user can remove it. */
-    data class Broken(override val id: PackId, val reason: String) : PackListItem
+    data class Broken(override val id: PackId, val reason: String, override val lastOpened: Long? = null) : PackListItem
 }
 
 sealed interface PackListState {
@@ -39,25 +40,39 @@ class PackListViewModel(
         reload()
     }
 
-    fun select(id: PackId) {
+    fun select(id: PackId?) {
         _selected.value = id
+        if (id != null) scope.launch { library.touch(id); reloadQuietly() }
+    }
+
+    /** Refresh the list (e.g. order by last opened) without touching the selection. */
+    private suspend fun reloadQuietly() {
+        val entries = library.entries()
+        val current = (_state.value as? PackListState.Success)?.items.orEmpty().associateBy { it.id }
+        _state.value = PackListState.Success(entries.mapNotNull { e ->
+            when (val item = current[e.id]) {
+                is PackListItem.Loaded -> item.copy(lastOpened = e.lastOpened)
+                is PackListItem.Broken -> item.copy(lastOpened = e.lastOpened)
+                null -> null
+            }
+        })
     }
 
     fun reload(selectAfter: PackId? = null) {
         scope.launch {
-            val ids = runCatching { library.list() }.getOrElse {
-                _state.value = PackListState.Error("Pack-Liste konnte nicht geladen werden: ${it.message}")
+            val entries = runCatching { library.entries() }.getOrElse {
+                _state.value = PackListState.Error(dev.visualpakku.desktop.i18n.tr("Could not load your packs: ", "Packs konnten nicht geladen werden: ") + it.message)
                 return@launch
             }
-            val items = ids.map { id ->
-                when (val r = repository.loadSummary(id)) {
-                    is Outcome.Ok -> PackListItem.Loaded(r.value)
-                    is Outcome.Failure -> PackListItem.Broken(id, r.error.message)
+            val items = entries.map { e ->
+                when (val r = repository.loadSummary(e.id)) {
+                    is Outcome.Ok -> PackListItem.Loaded(r.value, e.lastOpened)
+                    is Outcome.Failure -> PackListItem.Broken(e.id, r.error.message, e.lastOpened)
                 }
             }
             _state.value = PackListState.Success(items)
+            // The home screen is the start page: only select a pack when asked to.
             _selected.value = selectAfter ?: _selected.value?.takeIf { sel -> items.any { it.id == sel } }
-                ?: items.firstOrNull { it is PackListItem.Loaded }?.id
         }
     }
 
@@ -86,7 +101,7 @@ class PackListViewModel(
             library.remove(id)
             if (_selected.value == id) _selected.value = null
             reload()
-            events.toast("Pack aus der Liste entfernt (Dateien bleiben erhalten).")
+            events.toast(dev.visualpakku.desktop.i18n.tr("Pack removed from the list (files are kept).", "Pack aus der Liste entfernt (Dateien bleiben erhalten)."))
         }
     }
 }

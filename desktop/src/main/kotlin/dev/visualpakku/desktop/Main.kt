@@ -48,6 +48,14 @@ import dev.visualpakku.desktop.state.PackDialog
 import dev.visualpakku.desktop.state.PackListViewModel
 import dev.visualpakku.desktop.state.PackState
 import dev.visualpakku.desktop.state.PackViewModel
+import dev.visualpakku.desktop.state.ChangesViewModel
+import dev.visualpakku.core.changes.Change
+import dev.visualpakku.core.changes.ChangesetRunner
+import dev.visualpakku.core.model.SearchHit
+import dev.visualpakku.desktop.i18n.I18n
+import dev.visualpakku.desktop.i18n.Language
+import dev.visualpakku.desktop.i18n.tr
+import androidx.compose.foundation.layout.Column
 import dev.visualpakku.desktop.state.SearchViewModel
 import dev.visualpakku.desktop.state.SyncViewModel
 import dev.visualpakku.desktop.state.ExportViewModel
@@ -115,11 +123,24 @@ fun main() {
 
 @Composable
 fun App(container: AppContainer, window: ComposeWindow) {
+    // Language from settings (English first).
+    remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
+
+    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events) }
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
-    val pack = remember {
-        PackViewModel(container.repository, container.editor, container.metadata, container.installer, container.events, container.operations, onSummaryChanged = { packList.reload() })
+    lateinit var packRef: PackViewModel
+    val changes = remember {
+        ChangesViewModel(
+            ChangesetRunner(container.repository, container.editor, container.installer), container.packGit, account, container.events,
+            onApplied = { packRef.reloadAfterApply() },
+        )
     }
-    DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose() } }
+    val pack = remember {
+        PackViewModel(container.repository, container.editor, container.metadata, container.installer, changes, container.events, container.operations,
+            onSummaryChanged = { packList.reload() })
+    }
+    packRef = pack
+    DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose(); changes.dispose(); account.dispose() } }
 
     val config by container.config.collectAsState()
     val listState by packList.state.collectAsState()
@@ -131,34 +152,38 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val meta by pack.meta.collectAsState()
     val deps by pack.deps.collectAsState()
     val selectedProject by pack.selected.collectAsState()
+    val allChanges by changes.changes.collectAsState()
+    val review by changes.review.collectAsState()
+    val githubSession by account.session.collectAsState()
+    val loginState by account.login.collectAsState()
+    val currentDetails = (packState as? PackState.Success)?.details
+    val packChanges = selected?.let { allChanges[it] }.orEmpty()
+    val pending = remember(allChanges, selected) { changes.pending(selected) }
+
     // Issues are recomputed whenever pack data or the dependency graph changes.
     val issues = remember(packState, deps) {
-        (packState as? PackState.Success)?.details?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
+        currentDetails?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
     }
+
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
     var issuesOpen by remember { mutableStateOf(false) }
-    val closeSearch: () -> Unit = {
+    var changesOpen by remember { mutableStateOf(false) }
+    val closeScreens: () -> Unit = {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         importVm?.dispose(); importVm = null
-        updatesOpen = false
-        issuesOpen = false
+        updatesOpen = false; issuesOpen = false; changesOpen = false
     }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { Desktop.getDesktop().open(dir.toFile()) }
-            .onFailure { container.events.toast("Ordner konnte nicht geöffnet werden: ${it.message}") }
+            .onFailure { container.events.toast(tr("Could not open the folder: ", "Ordner konnte nicht geöffnet werden: ") + it.message) }
     }
     val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events) }
-    DisposableEffect(Unit) { onDispose { account.dispose() } }
-    val githubSession by account.session.collectAsState()
-    val loginState by account.login.collectAsState()
     val openBrowser: (String) -> Unit = { url -> runCatching { Desktop.getDesktop().browse(java.net.URI(url)) } }
     val startLogin: () -> Unit = { account.startLogin(openBrowser) }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
@@ -166,17 +191,18 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var localFile by remember { mutableStateOf<Path?>(null) }
 
     LaunchedEffect(selected) {
-        // Switching packs closes pack-specific screens, but not the import wizard.
+        // Switching packs closes pack-specific screens.
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
-        updatesOpen = false
-        issuesOpen = false
+        updatesOpen = false; issuesOpen = false; changesOpen = false
         pack.show(selected)
     }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
 
+    val goHome: () -> Unit = { closeScreens(); packList.select(null) }
+    val openPack: (dev.visualpakku.core.model.PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
     val openFolder: () -> Unit = {
-        FolderPicker.pick("Pakku-Pack-Ordner öffnen", window)?.let(packList::openFolder)
+        FolderPicker.pick(tr("Open Pakku pack folder", "Pakku-Pack-Ordner öffnen"), window)?.let(packList::openFolder)
     }
     val openNewPack: () -> Unit = {
         newPack?.dispose()
@@ -185,18 +211,23 @@ fun App(container: AppContainer, window: ComposeWindow) {
         newPack = NewPackViewModel(container.catalog, container.editor, dir, config.hasCurseForgeKey) { id ->
             newPack?.dispose(); newPack = null
             packList.addCreated(id)
-            container.events.toast("Pack angelegt.")
+            container.events.toast(tr("Pack created.", "Pack angelegt."))
         }
     }
-    val currentDetails = (packState as? PackState.Success)?.details
     val openImport: () -> Unit = {
-        closeSearch()
+        closeScreens()
         val dir = container.defaultPackDir()
         runCatching { dir.createDirectories() }
         importVm = ImportViewModel(container.importer, container.packGit, account, container.discovery, dir, config.hasCurseForgeKey, container.operations) { id ->
             importVm?.dispose(); importVm = null
             packList.addCreated(id)
-            container.events.toast("Pack importiert.")
+            container.events.toast(tr("Pack imported.", "Pack importiert."))
+        }
+    }
+    val openSync: () -> Unit = {
+        currentDetails?.let { d ->
+            closeScreens()
+            syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations)
         }
     }
     val exportVm = remember(currentDetails?.summary) {
@@ -209,8 +240,18 @@ fun App(container: AppContainer, window: ComposeWindow) {
         }
     }
     DisposableEffect(gitVm) { onDispose { gitVm?.dispose() } }
-    // Pack changes (add/remove/update) change files: refresh the local git status.
     LaunchedEffect(currentDetails) { gitVm?.refresh(fetch = false) }
+
+    val toggleAdd: (SearchHit, dev.visualpakku.core.model.ProjectKind) -> Unit = { hit, kind ->
+        selected?.let { id ->
+            val key = "add:${hit.key}"
+            if (changes.has(id, key)) changes.remove(id, key)
+            else {
+                changes.add(id, Change.Add(hit, kind, key = key))
+                container.events.toast(tr("${hit.name} added to your changes.", "${hit.name} zu deinen Änderungen hinzugefügt."))
+            }
+        }
+    }
 
     val actions = PackScreenActions(
         onRetry = { pack.refresh(); packList.reload() },
@@ -218,28 +259,23 @@ fun App(container: AppContainer, window: ComposeWindow) {
         onCheckUpdates = pack::checkUpdates,
         onApplyUpdates = pack::applyUpdates,
         onAddLocalFile = {
-            FolderPicker.pickFile("Mod-, Resource-Pack- oder Shader-Datei wählen", window, setOf("jar", "zip"))
+            FolderPicker.pickFile(tr("Choose a mod, resource pack or shader file", "Mod-, Resource-Pack- oder Shader-Datei wählen"), window, setOf("jar", "zip"))
                 ?.let { localFile = it }
         },
         onSaveInfo = pack::updateInfo,
         onRevealFolder = { currentDetails?.summary?.id?.path?.let(reveal) },
         onOpenSearch = {
             currentDetails?.let { d ->
-                searchVm?.dispose()
+                closeScreens()
                 searchVm = SearchViewModel(
                     d, container.search, container.installer, config.hasCurseForgeKey,
-                    container.events, container.operations, onAdded = { pack.refresh() },
+                    container.events, container.operations, onAdded = { pack.refresh() }, toggleInCart = toggleAdd,
                 )
             }
         },
-        onOpenUpdates = { updatesOpen = true },
-        onOpenIssues = { issuesOpen = true },
-        onOpenSync = {
-            currentDetails?.let { d ->
-                syncVm?.dispose()
-                syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations)
-            }
-        },
+        onOpenUpdates = { closeScreens(); updatesOpen = true },
+        onOpenIssues = { closeScreens(); issuesOpen = true },
+        onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin) } },
         onNewPack = { openNewPack() },
@@ -255,35 +291,55 @@ fun App(container: AppContainer, window: ComposeWindow) {
     VisualPakkuTheme {
       CompositionLocalProvider(LocalMetadata provides container.metadata) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Row(Modifier.fillMaxSize()) {
-                Sidebar(
-                    state = listState,
-                    selected = selected,
-                    onSelect = packList::select,
-                    onRemove = packList::remove,
-                    onOpenFolder = openFolder,
-                    onNewPack = openNewPack,
-                    onImport = openImport,
-                    onOpenSettings = { settingsOpen = true },
-                    curseForgeEnabled = config.hasCurseForgeKey,
+            Column(Modifier.fillMaxSize()) {
+                TopBar(
+                    packName = if (importVm == null) currentDetails?.summary?.name else null,
+                    changesCount = packChanges.size,
+                    onHome = goHome,
+                    onPack = closeScreens,
+                    onChanges = { closeScreens(); changesOpen = true },
+                    onSettings = { settingsOpen = true },
+                    accountLabel = githubSession?.login,
                 )
-                VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
-                // Each screen carries its own ViewModel so the outgoing screen can keep rendering while it animates out.
-                val screen: Any = importVm ?: syncVm ?: searchVm ?: (when {
-                    updatesOpen && currentDetails != null -> UpdatesKey
-                    issuesOpen && currentDetails != null -> IssuesKey
-                    else -> MainScreen
-                })
+                // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
+                val screen: Any = importVm ?: when {
+                    selected == null -> HomeKey
+                    changesOpen -> ChangesKey
+                    else -> syncVm ?: searchVm ?: when {
+                        updatesOpen && currentDetails != null -> UpdatesKey
+                        issuesOpen && currentDetails != null -> IssuesKey
+                        else -> MainScreen
+                    }
+                }
                 AnimatedContent(
                     targetState = screen,
-                    transitionSpec = { with(Motion) { slide(forward = targetState != MainScreen) } },
+                    transitionSpec = { with(Motion) { slide(forward = depth(targetState) >= depth(initialState)) } },
                     contentKey = { it::class },
-                    modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                 ) { s ->
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
-                        is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
-                        is SyncViewModel -> SyncScreen(s, window, onClose = closeSearch, onReveal = reveal)
-                        is SearchViewModel -> SearchScreen(s, onClose = closeSearch)
+                        HomeKey -> HomeScreen(
+                            listState, allChanges.mapValues { it.value.size },
+                            onOpen = openPack, onRemove = packList::remove, onNew = openNewPack, onImport = openImport, onOpenFolder = openFolder,
+                        )
+                        is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() })
+                        is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal)
+                        is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } })
+                        ChangesKey -> currentDetails?.let { d ->
+                            ChangesScreen(
+                                d, packChanges, review, canPush = githubSession != null,
+                                onRemove = { key -> changes.remove(d.summary.id, key) },
+                                onClear = { changes.clear(d.summary.id) },
+                                onReview = { changes.startReview(d.summary.id) },
+                                onApply = changes::apply,
+                                onCommitMessage = changes::setCommitMessage,
+                                onCommit = changes::commit,
+                                onBackToCart = changes::backToCart,
+                                onSync = { changes.close(); openSync() },
+                                onClose = { changes.close(); changesOpen = false },
+                            )
+                        }
                         IssuesKey -> currentDetails?.let { d ->
                             IssuesScreen(
                                 d, issues, meta,
@@ -305,8 +361,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         }
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
-                            selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency),
+                            selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending),
                         )
+                    }
                     }
                 }
             }
@@ -314,7 +371,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             // -- overlays --
             newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
             when (val d = packDialog) {
-                is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = pack::confirmRemoval, onDismiss = pack::dismissDialog)
+                is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
                 null -> Unit
             }
@@ -333,10 +390,17 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         settingsOpen = false
                         scope.launch {
                             container.saveCurseForgeKey(key)
-                            container.events.toast(if (key.isBlank()) "CurseForge deaktiviert." else "CurseForge-Key gespeichert.")
+                            container.events.toast(if (key.isBlank()) tr("CurseForge disabled.", "CurseForge deaktiviert.") else tr("CurseForge key saved.", "CurseForge-Key gespeichert."))
                         }
                     },
                     onDismiss = { settingsOpen = false },
+                    languageSection = {
+                        FieldLabel(tr("Language", "Sprache"))
+                        Segmented(Language.entries, I18n.language, { it.label }, { lang ->
+                            I18n.language = lang
+                            scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) }
+                        })
+                    },
                     githubSection = {
                         var clientId by remember { mutableStateOf(account.clientIdFromSettings) }
                         GitHubSettings(
@@ -359,11 +423,15 @@ fun App(container: AppContainer, window: ComposeWindow) {
     }
 }
 
-/** Marker for the default pack screen in the animated screen switch. */
+/** Navigation depth, so going "deeper" slides forward and going back slides backward. */
+private fun depth(screen: Any): Int = when (screen) {
+    HomeKey -> 0
+    MainScreen -> 1
+    else -> 2
+}
+
+private object HomeKey
 private object MainScreen
-
-/** Marker for the update manager screen. */
 private object UpdatesKey
-
-/** Marker for the conflict manager screen. */
 private object IssuesKey
+private object ChangesKey
