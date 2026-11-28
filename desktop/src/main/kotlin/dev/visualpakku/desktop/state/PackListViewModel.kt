@@ -96,6 +96,14 @@ class PackListViewModel(
         }
     }
 
+    /** Adds several freshly created packs without opening one (e.g. after the first-run import). */
+    fun addAll(ids: List<PackId>) {
+        scope.launch {
+            ids.forEach { library.add(it) }
+            reload()
+        }
+    }
+
     fun remove(id: PackId) {
         scope.launch {
             library.remove(id)

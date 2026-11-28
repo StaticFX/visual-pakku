@@ -61,6 +61,7 @@ import dev.visualpakku.desktop.state.SearchViewModel
 import dev.visualpakku.desktop.state.SyncViewModel
 import dev.visualpakku.desktop.state.ExportViewModel
 import dev.visualpakku.desktop.state.ImportViewModel
+import dev.visualpakku.desktop.state.OnboardingViewModel
 import dev.visualpakku.desktop.theme.VisualPakkuTheme
 import dev.visualpakku.desktop.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -203,22 +204,19 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val startLogin: () -> Unit = { account.startLogin() }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
-    var setupDismissed by remember { mutableStateOf(container.settings.read().setupDismissed) }
-    var setupOpen by remember { mutableStateOf(false) }
-    val dismissSetup: () -> Unit = {
-        setupOpen = false
-        setupDismissed = true
+    // First-run guide (opening animation, tour, instance import, GitHub). Can be shown again from Settings.
+    var onboardingOpen by remember { mutableStateOf(!container.settings.read().setupDismissed) }
+    var onboardingVm by remember { mutableStateOf<OnboardingViewModel?>(null) }
+    if (onboardingOpen && onboardingVm == null) {
+        val dir = container.defaultPackDir()
+        onboardingVm = OnboardingViewModel(container.discovery, container.importer, dir, container.operations) { ids -> packList.addAll(ids) }
+    }
+    val finishOnboarding: () -> Unit = {
+        account.cancelLogin()
+        onboardingOpen = false
+        onboardingVm?.dispose(); onboardingVm = null
         scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
     }
-    val curseForgeSourceLabel = when (config.keySource) {
-        AppConfig.KeySource.NONE -> null
-        AppConfig.KeySource.SETTINGS -> tr("saved", "gespeichert")
-        AppConfig.KeySource.PAKKU_CLI -> tr("from the Pakku CLI", "aus der Pakku CLI")
-        AppConfig.KeySource.ENVIRONMENT -> tr("environment variable", "Umgebungsvariable")
-        AppConfig.KeySource.FILE -> AppConfig.LOCAL_PROPERTIES
-    }
-    // Nothing left to set up: don't nag.
-    val showSetupBanner = !setupDismissed && (githubSession == null || curseForgeSourceLabel == null)
     var localFile by remember { mutableStateOf<Path?>(null) }
 
     LaunchedEffect(selected) {
@@ -226,7 +224,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         updatesOpen = false; issuesOpen = false; changesOpen = false
-        setupOpen = false
         pack.show(selected)
     }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
@@ -360,7 +357,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     accountLabel = githubSession?.login,
                 )
                 // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
-                val screen: Any = importVm ?: if (setupOpen && selected == null) SetupKey else when {
+                val screen: Any = importVm ?: when {
                     selected == null -> HomeKey
                     changesOpen -> ChangesKey
                     else -> syncVm ?: searchVm ?: when {
@@ -377,28 +374,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 ) { s ->
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
-                        SetupKey -> SetupWizard(
-                            githubLogin = githubSession?.login,
-                            githubSource = githubSession?.source?.displayName,
-                            loginState = loginState,
-                            onDetectGitHub = startLogin,
-                            onUseExisting = account::useExisting,
-                            onBrowserLogin = { account.startBrowserLogin(openBrowser) },
-                            curseForgeSource = curseForgeSourceLabel,
-                            onSaveCurseForgeKey = { key -> container.saveCurseForgeKey(key) },
-                            onOpenUrl = openBrowser,
-                            onClose = { account.cancelLogin(); setupOpen = false },
-                            onFinish = { account.cancelLogin(); dismissSetup() },
-                        )
                         HomeKey -> HomeScreen(
                             listState, allChanges.mapValues { it.value.size },
                             onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
-                            header = {
-                                androidx.compose.animation.AnimatedVisibility(showSetupBanner,
-                                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
-                                    SetupBanner(onStart = { setupOpen = true }, onSkip = dismissSetup)
-                                }
-                            },
                         )
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
@@ -443,6 +421,22 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 Footer(onOpenUrl = openBrowser)
             }
 
+            // -- first-run guide, over the whole window --
+            androidx.compose.animation.AnimatedVisibility(onboardingOpen, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400))) {
+                onboardingVm?.let { vm ->
+                    OnboardingScreen(
+                        vm,
+                        githubLogin = githubSession?.login,
+                        githubSource = githubSession?.source?.displayName,
+                        loginState = loginState,
+                        onDetectGitHub = startLogin,
+                        onUseExisting = account::useExisting,
+                        onBrowserLogin = { account.startBrowserLogin(openBrowser) },
+                        onFinish = finishOnboarding,
+                    )
+                }
+            }
+
             // -- overlays --
             newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
             when (val d = packDialog) {
@@ -460,6 +454,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             if (settingsOpen) {
                 SettingsDialog(
                     onOpenUrl = openBrowser,
+                    onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
                     config = config,
                     currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
                     onSave = { key ->
@@ -489,7 +484,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
 
             // The setup wizard shows the login choices inline.
-            if (!(setupOpen && loginState is dev.visualpakku.desktop.state.LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
+            if (!(onboardingOpen && loginState is dev.visualpakku.desktop.state.LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
                 onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -506,7 +501,6 @@ private fun depth(screen: Any): Int = when (screen) {
 }
 
 private object HomeKey
-private object SetupKey
 private object MainScreen
 private object UpdatesKey
 private object IssuesKey

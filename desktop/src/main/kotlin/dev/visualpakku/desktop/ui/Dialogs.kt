@@ -202,6 +202,7 @@ fun SettingsDialog(
     githubSection: @Composable () -> Unit = {},
     languageSection: @Composable () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
+    onShowTour: (() -> Unit)? = null,
 ) {
     var key by remember { mutableStateOf(currentKey) }
     var reveal by remember { mutableStateOf(false) }
@@ -259,6 +260,13 @@ fun SettingsDialog(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         githubSection()
+        onShowTour?.let {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Welcome tour and instance import", "Willkommens-Tour und Instanz-Import"), Modifier.weight(1f), color = AppTheme.extra.muted)
+                TextButton(onClick = it) { Text(tr("Show again", "Erneut zeigen")) }
+            }
+        }
         DialogButtons(tr("Save", "Speichern"), { onSave(key.trim()) }, onDismiss, enabled = editable)
     }
 }

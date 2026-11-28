@@ -456,6 +456,67 @@ class ScreenshotTest {
         }
     }
 
+    /** Full window without top bar/footer, captured at several points in time (for animations). */
+    private fun renderFrames(prefix: String, timesMs: List<Long>, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) { VisualPakkuTheme { content() } }
+        }
+        val dir = File(System.getProperty("screenshotDir")).apply { mkdirs() }
+        // step the frame clock like a real display (~60 fps would be slow to render; 20 fps is plenty)
+        var t = 0L
+        for (target in timesMs.sorted()) {
+            while (t < target) { scene.render(t * 1_000_000); t += 50 }
+            val image = scene.render(target * 1_000_000)
+            dir.resolve("$prefix-${target}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+        scene.close()
+    }
+
+    @Test
+    fun `first run guide`() {
+        val home = Files.createTempDirectory("home")
+        fun write(rel: String, text: String) = home.resolve(rel).also { it.parent.toFile().mkdirs(); it.toFile().writeText(text) }
+        write("Library/Application Support/PrismLauncher/instances/Demo/instance.cfg", "name=Demo Pack (Prism)")
+        write("Library/Application Support/PrismLauncher/instances/Demo/mmc-pack.json",
+            "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.21.1\"},{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.16.14\"}]}")
+        write("Library/Application Support/PrismLauncher/instances/Demo/minecraft/mods/my-own-mod.jar", "x")
+        write("Library/Application Support/PrismLauncher/instances/Demo/minecraft/config/a.toml", "a=1")
+        write("Library/Application Support/PrismLauncher/instances/Old/instance.cfg", "name=Create 1.20")
+        write("Library/Application Support/PrismLauncher/instances/Old/mmc-pack.json",
+            "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.20.1\"},{\"uid\":\"net.neoforged\",\"version\":\"20.1\"}]}")
+        write("Documents/curseforge/minecraft/Instances/Willy/minecraftinstance.json", "{\"name\":\"Willy Brandtmeister\",\"gameVersion\":\"1.21.1\",\"baseModLoader\":{\"name\":\"neoforge-21.1.172\"}}")
+        val discovery = dev.visualpakku.core.instances.InstanceDiscovery("Mac OS X", home) { null }
+        val packs = Files.createTempDirectory("packs")
+        dev.visualpakku.core.pakku.PakkuBootstrap.configure(dev.visualpakku.core.config.AppConfig(null, Files.createTempDirectory("d")))
+        var imported = emptyList<PackId>()
+        val vm = dev.visualpakku.desktop.state.OnboardingViewModel(discovery, dev.visualpakku.core.importing.PakkuImporter { false }, packs, Operations()) { imported = it }
+        val user = dev.visualpakku.core.git.GitHubUser("StaticFX", 1, null, null)
+        val found = dev.visualpakku.desktop.state.FoundAccount(dev.visualpakku.core.git.FoundLogin(dev.visualpakku.core.git.LoginSource.GH_CLI, "gho_x"), user)
+        @Composable fun screen(step: Int, animate: Boolean) = OnboardingScreen(
+            vm, null, null, dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), false), {}, {}, {}, {},
+            initialStep = step, animate = animate,
+        )
+
+        // the opening animation, frame by frame
+        renderFrames("onboarding-welcome", listOf(600, 1100, 1600, 2300, 3400)) { screen(0, true) }
+        renderFrames("onboarding-features", listOf(250, 2600)) { screen(1, true) }
+
+        vm.discover()
+        runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
+        vm.instances.value!!.filter { !it.name.startsWith("Create") }.forEach(vm::toggle)
+        renderFrames("onboarding-instances", listOf(400)) { screen(2, false) }
+        if (network) {
+            vm.importSelected()
+            kotlin.test.assertEquals(2, vm.selected.value.size, "one entry per instance")
+            runBlocking { withTimeout(120_000) { while (vm.running.value || vm.progress.value.isEmpty()) delay(100) } }
+            println("ONBOARDING progress=" + vm.progress.value.values + " imported=" + imported)
+            kotlin.test.assertTrue(vm.progress.value.values.any { it is dev.visualpakku.desktop.state.InstanceImport.Done })
+            renderFrames("onboarding-instances-done", listOf(400)) { screen(2, false) }
+        }
+        renderFrames("onboarding-github", listOf(400)) { screen(3, false) }
+        vm.dispose()
+    }
+
     @Test
     fun `language switch`() {
         val details = demoWithLocalFile()
@@ -484,22 +545,6 @@ class ScreenshotTest {
         ))
         render("home.png", details, home = true) {
             HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {})
-        }
-        render("home-setup.png", details, home = true) {
-            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = { SetupBanner({}, {}) })
-        }
-        val user = dev.visualpakku.core.git.GitHubUser("StaticFX", 1, null, null)
-        val found = dev.visualpakku.desktop.state.FoundAccount(dev.visualpakku.core.git.FoundLogin(dev.visualpakku.core.git.LoginSource.GH_CLI, "gho_x"), user)
-        listOf(0, 1, 2).forEach { step ->
-            render("setup-$step.png", details, home = true) {
-                SetupWizard(
-                    githubLogin = null, githubSource = null,
-                    loginState = dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), false),
-                    onDetectGitHub = {}, onUseExisting = {}, onBrowserLogin = {},
-                    curseForgeSource = null, onSaveCurseForgeKey = {}, onOpenUrl = {}, onClose = {}, onFinish = {},
-                    initialStep = step,
-                )
-            }
         }
         render("pixel-icons.png", details, home = true) {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(40.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
