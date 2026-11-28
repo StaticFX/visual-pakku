@@ -315,6 +315,25 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `import wizard modpack search`() {
+        if (!network) return
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val vm = dev.visualpakku.desktop.state.ImportViewModel(
+            dev.visualpakku.core.importing.PakkuImporter { false }, discovery = dev.visualpakku.core.instances.InstanceDiscovery(),
+            defaultParentDir = Path.of("/Users/me/Visual Pakku"), hasCurseForgeKey = false, operations = Operations(),
+        ) {}
+        render("import-sources.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        vm.chooseModpackSearch()
+        runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.SearchModpacks)?.hits == null) delay(50) } }
+        render("import-modpacks.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        val hit = (vm.step.value as dev.visualpakku.desktop.state.ImportStep.SearchModpacks).hits!!.first()
+        vm.pickModpack(hit)
+        runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.ChooseModpackVersion)?.versions == null) delay(50) } }
+        render("import-modpack-versions.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        vm.dispose()
+    }
+
+    @Test
     fun `language switch`() {
         val details = demoWithLocalFile()
         val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(details.projects.first { it.name == "Sodium" }.id to Side.BOTH))

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,8 @@ fun InstanceList(
     onSelect: (GameInstance) -> Unit,
 ) {
     val extra = AppTheme.extra
+    var filter by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val shown = instances.filter { filter.isBlank() || it.name.contains(filter, ignoreCase = true) || it.launcher.displayName.contains(filter, ignoreCase = true) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hint, color = extra.muted, modifier = Modifier.weight(1f))
@@ -50,9 +54,10 @@ fun InstanceList(
                 color = extra.subtle, style = MaterialTheme.typography.bodySmall,
             )
         }
+        if (instances.size > 4) SearchField(filter, { filter = it }, tr("Filter instances …", "Instanzen filtern …"), Modifier.width(320.dp), leadingIcon = Icons.Search)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LauncherKind.entries.forEach { launcher ->
-                val group = instances.filter { it.launcher == launcher }
+                val group = shown.filter { it.launcher == launcher }
                 if (group.isEmpty()) return@forEach
                 item(key = launcher.name) {
                     Text(launcher.displayName.uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.subtle,

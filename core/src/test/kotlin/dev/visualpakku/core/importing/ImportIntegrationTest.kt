@@ -84,4 +84,22 @@ class ImportIntegrationTest {
         val modMenu = details.projects.first { it.name == "Mod Menu" }
         assertTrue(modMenu.dependencyIds.isNotEmpty(), "dependency links are rebuilt from file metadata")
     }
+
+    @Test
+    fun `search, download and import a Modrinth modpack`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val browser = ModpackBrowser()
+        val hit = browser.search("fabulously optimized").orFail().first.first { it.slugs.values.contains("fabulously-optimized") }
+        val version = browser.versions(hit.key).orFail().first { it.releaseType == "release" && "1.21.1" in it.gameVersions }
+        println("modpack: ${hit.name} ${version.versionNumber} ${version.fileName}")
+        val file = browser.download(version).orFail()
+
+        val importer = PakkuImporter { false }
+        val preview = importer.analyzeFile(file).orFail()
+        println("preview: ${preview.recognized.size} projects, overrides=${preview.overrideFiles}, loader=${preview.loader}, warnings=${preview.warnings}")
+        assertTrue(preview.recognized.size > 10)
+        val id = importer.import(ImportRequest(preview.token, Files.createTempDirectory("packs"), "fo", hit.name, emptySet())).orFail()
+        assertEquals(preview.recognized.size, repo.loadDetails(id).orFail().projects.count { !it.isLocal })
+    }
 }

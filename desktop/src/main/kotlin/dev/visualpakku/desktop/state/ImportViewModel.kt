@@ -22,6 +22,8 @@ sealed interface ImportStep {
     data object ChooseSource : ImportStep
     data class ChooseInstance(val instances: List<GameInstance>?) : ImportStep
     data class ChooseRepo(val repos: List<dev.visualpakku.core.git.GitHubRepo>?) : ImportStep
+    data class SearchModpacks(val query: String, val hits: List<dev.visualpakku.core.model.SearchHit>?, val error: String? = null) : ImportStep
+    data class ChooseModpackVersion(val pack: dev.visualpakku.core.model.SearchHit, val versions: List<dev.visualpakku.core.importing.ModpackVersion>?, val error: String? = null) : ImportStep
     data class Analyzing(val label: String) : ImportStep
     data class Preview(
         val preview: ImportPreview,
@@ -43,6 +45,7 @@ class ImportViewModel(
     private val defaultParentDir: Path,
     val hasCurseForgeKey: Boolean,
     private val operations: Operations,
+    private val browser: dev.visualpakku.core.importing.ModpackBrowser = dev.visualpakku.core.importing.ModpackBrowser(),
     private val onImported: (PackId) -> Unit,
 ) : ViewModel() {
     private val _step = MutableStateFlow<ImportStep>(ImportStep.ChooseSource)
@@ -92,6 +95,50 @@ class ImportViewModel(
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
                 is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
                 else _step.value = ImportStep.Failed(tr("${repo.fullName} was cloned to $target but contains no pakku-lock.json.", "${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json."))
+            }
+        }
+    }
+
+    // -- Modrinth modpacks --
+
+    private var searchJob: kotlinx.coroutines.Job? = null
+
+    fun chooseModpackSearch() = searchModpacks("", debounce = false)
+
+    fun searchModpacks(query: String, debounce: Boolean = true) {
+        _step.value = ImportStep.SearchModpacks(query, (_step.value as? ImportStep.SearchModpacks)?.hits)
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (debounce) kotlinx.coroutines.delay(350)
+            val r = browser.search(query)
+            val current = _step.value as? ImportStep.SearchModpacks ?: return@launch
+            if (current.query != query) return@launch
+            _step.value = when (r) {
+                is Outcome.Ok -> current.copy(hits = r.value.first, error = null)
+                is Outcome.Failure -> current.copy(hits = emptyList(), error = r.error.message)
+            }
+        }
+    }
+
+    fun pickModpack(hit: dev.visualpakku.core.model.SearchHit) {
+        _step.value = ImportStep.ChooseModpackVersion(hit, null)
+        scope.launch {
+            _step.value = when (val r = browser.versions(hit.key)) {
+                is Outcome.Ok -> ImportStep.ChooseModpackVersion(hit, r.value)
+                is Outcome.Failure -> ImportStep.ChooseModpackVersion(hit, emptyList(), r.error.message)
+            }
+        }
+    }
+
+    fun pickModpackVersion(hit: dev.visualpakku.core.model.SearchHit, version: dev.visualpakku.core.importing.ModpackVersion) {
+        val label = dev.visualpakku.desktop.i18n.tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
+        _step.value = ImportStep.Analyzing(label)
+        scope.launch {
+            when (val d = operations.track(label.removeSuffix(" …")) { browser.download(version) }) {
+                is Outcome.Failure -> _step.value = ImportStep.Failed(d.error.message)
+                is Outcome.Ok -> analyze(dev.visualpakku.desktop.i18n.tr("Reading ${version.fileName} …", "Lese ${version.fileName} …")) {
+                    importer.analyzeFile(d.value)
+                }
             }
         }
     }
