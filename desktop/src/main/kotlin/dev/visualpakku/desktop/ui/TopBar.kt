@@ -51,17 +51,7 @@ fun TopBar(
             }
             Spacer(Modifier.weight(1f))
             if (packName != null) {
-                BlockButton(onClick = onChanges, variant = if (changesCount > 0) BlockVariant.Primary else BlockVariant.Secondary) {
-                    AppIcon(Icons.ShoppingBasket, size = 16.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Changes", "Änderungen"))
-                    if (changesCount > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.clip(RoundedCornerShape(3.dp)).background(extra.pending).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                            Text("$changesCount", color = MaterialTheme.colorScheme.background, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
+                ChangesButton(changesCount, onChanges)
                 Spacer(Modifier.width(10.dp))
             }
             accountLabel?.let { Text("@$it", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(end = 6.dp)) }

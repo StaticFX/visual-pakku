@@ -49,6 +49,7 @@ class SearchViewModel(
     private val onAdded: () -> Unit,
     /** Cart integration: stage/unstage an addition. */
     private val toggleInCart: ((SearchHit, ProjectKind) -> Unit)? = null,
+    initialQuery: String = "",
 ) : ViewModel() {
     val pack = details.summary
     private val target = pack.target ?: PackTarget.MODRINTH
@@ -60,7 +61,7 @@ class SearchViewModel(
     }
     val missingCurseForgeKey = target != PackTarget.MODRINTH && !hasCurseForgeKey
 
-    private val _filters = MutableStateFlow(SearchFilters())
+    private val _filters = MutableStateFlow(SearchFilters(text = initialQuery))
     val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
 
     private val _results = MutableStateFlow<SearchResults>(SearchResults.Loading)

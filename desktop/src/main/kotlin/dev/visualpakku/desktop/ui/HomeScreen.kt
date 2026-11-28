@@ -81,17 +81,18 @@ fun HomeScreen(
                                 PackCard(item, pendingCounts[item.id] ?: 0, Modifier.animateItem()) { onOpen(item.id) }
                             }
                         }
-                        item(key = "open-folder") {
-                            Box(
-                                Modifier.height(132.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
-                                    .clickable(onClick = onOpenFolder),
-                                contentAlignment = Alignment.Center,
+                        item(key = "create-import") {
+                            Column(
+                                Modifier.height(150.dp).fillMaxWidth().clip(MaterialTheme.shapes.large)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    AppIcon(Icons.FolderOpen, extra.muted, 22.dp)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(tr("Open Pakku folder …", "Pakku-Ordner öffnen …"), color = extra.muted, style = MaterialTheme.typography.bodySmall)
+                                Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.weight(1f))
+                                BlockButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { IconLabel(Icons.Plus, tr("New pack", "Neues Pack")) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BlockButton(variant = BlockVariant.Secondary, onClick = onImport, modifier = Modifier.weight(1f)) { IconLabel(Icons.FolderInput, tr("Import", "Importieren")) }
+                                    BlockButton(variant = BlockVariant.Secondary, onClick = onOpenFolder, modifier = Modifier.weight(1f)) { IconLabel(Icons.FolderOpen, tr("Open", "Öffnen")) }
                                 }
                             }
                         }
@@ -135,7 +136,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, onClick: () ->
 private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Column(
-        modifier.height(132.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
+        modifier.height(150.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
             .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
             .clickable(onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

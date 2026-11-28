@@ -20,6 +20,8 @@ sealed interface IssueFix {
     val label: String
     data class Remove(val entryId: String, override val label: String) : IssueFix
     data class AddDependency(val edge: DependencyEdge, override val label: String) : IssueFix
+    /** Show the project (e.g. a missing dependency) in the search, without adding it. */
+    data class ViewProject(val edge: DependencyEdge, override val label: String) : IssueFix
     data class AddLocalFile(override val label: String = tr("Add file …", "Datei hinzufügen …")) : IssueFix
     data class Inspect(val entryId: String, override val label: String = tr("Details", "Details")) : IssueFix
 }
@@ -82,7 +84,10 @@ object PackIssues {
                 issues += PackIssue(
                     IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR, tr("${edge.name} is missing", "${edge.name} fehlt"),
                     tr("Required by ${needers.distinct().joinToString(", ")}. The game won't start without it.", "Benötigt von ${needers.distinct().joinToString(", ")}. Ohne diese Abhängigkeit startet das Spiel nicht."),
-                    listOf(fromId), listOf(IssueFix.AddDependency(edge, tr("Add ${edge.name}", "${edge.name} hinzufügen"))),
+                    listOf(fromId), listOf(
+                        IssueFix.AddDependency(edge, tr("Add ${edge.name}", "${edge.name} hinzufügen")),
+                        IssueFix.ViewProject(edge, tr("View", "Ansehen")),
+                    ),
                 )
             }
             for ((fromId, edge) in g.conflicts) {

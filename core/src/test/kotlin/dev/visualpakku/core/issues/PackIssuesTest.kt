@@ -59,7 +59,8 @@ class PackIssuesTest {
         val issues = analyze(mod("a"), mod("b"), mod("c"), graph = graph)
         val dep = issues.single { it.kind == IssueKind.MISSING_DEPENDENCY }
         assertTrue("a" in dep.detail && "c" in dep.detail, "lists every project that needs it once: ${dep.detail}")
-        assertTrue(dep.fixes.single() is IssueFix.AddDependency)
+        assertTrue(dep.fixes.first() is IssueFix.AddDependency)
+        assertTrue(dep.fixes.any { it is IssueFix.ViewProject })
         assertEquals(listOf("a", "b"), issues.single { it.kind == IssueKind.INCOMPATIBLE }.entryIds)
     }
 

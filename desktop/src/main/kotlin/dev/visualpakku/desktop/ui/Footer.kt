@@ -1,0 +1,45 @@
+package dev.visualpakku.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.unit.dp
+import dev.visualpakku.core.pakku.PakkuBootstrap
+import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.theme.AppTheme
+import dev.visualpakku.desktop.theme.Icons
+
+/** Permanent credit line: Visual Pakku is a GUI for Pakku. */
+@Composable
+fun Footer(onOpenUrl: (String) -> Unit) {
+    val extra = AppTheme.extra
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Row(
+            Modifier.fillMaxWidth().height(28.dp).background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.clip(MaterialTheme.shapes.small).pointerHoverIcon(PointerIcon.Hand)
+                    .clickable { onOpenUrl(PakkuBootstrap.PAKKU_URL) }.padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tr("Powered by ", "Powered by "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                Text("Pakku ${PakkuBootstrap.PAKKU_VERSION}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+                AppIcon(Icons.ExternalLink, MaterialTheme.colorScheme.primary, 11.dp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Visual Pakku 0.1.0 · EUPL-1.2", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+        }
+    }
+}

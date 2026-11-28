@@ -56,6 +56,7 @@ import dev.visualpakku.desktop.i18n.I18n
 import dev.visualpakku.desktop.i18n.Language
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import dev.visualpakku.desktop.state.SearchViewModel
 import dev.visualpakku.desktop.state.SyncViewModel
 import dev.visualpakku.desktop.state.ExportViewModel
@@ -253,6 +254,16 @@ fun App(container: AppContainer, window: ComposeWindow) {
         }
     }
 
+    fun openSearch(query: String) {
+        currentDetails?.let { d ->
+            closeScreens()
+            searchVm = SearchViewModel(
+                d, container.search, container.installer, config.hasCurseForgeKey,
+                container.events, container.operations, onAdded = { pack.refresh() }, toggleInCart = toggleAdd, initialQuery = query,
+            )
+        }
+    }
+
     val actions = PackScreenActions(
         onRetry = { pack.refresh(); packList.reload() },
         onOpenFolder = openFolder,
@@ -264,15 +275,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         },
         onSaveInfo = pack::updateInfo,
         onRevealFolder = { currentDetails?.summary?.id?.path?.let(reveal) },
-        onOpenSearch = {
-            currentDetails?.let { d ->
-                closeScreens()
-                searchVm = SearchViewModel(
-                    d, container.search, container.installer, config.hasCurseForgeKey,
-                    container.events, container.operations, onAdded = { pack.refresh() }, toggleInCart = toggleAdd,
-                )
-            }
-        },
+        onOpenSearch = { openSearch("") },
         onOpenUpdates = { closeScreens(); updatesOpen = true },
         onOpenIssues = { closeScreens(); issuesOpen = true },
         onOpenSync = openSync,
@@ -315,7 +318,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     targetState = screen,
                     transitionSpec = { with(Motion) { slide(forward = depth(targetState) >= depth(initialState)) } },
                     contentKey = { it::class },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background),
                 ) { s ->
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
@@ -348,6 +351,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                                         is dev.visualpakku.core.issues.IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
                                         is dev.visualpakku.core.issues.IssueFix.AddDependency -> pack.addDependency(fix.edge)
                                         is dev.visualpakku.core.issues.IssueFix.AddLocalFile -> actions.onAddLocalFile()
+                                        is dev.visualpakku.core.issues.IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
                                         is dev.visualpakku.core.issues.IssueFix.Inspect -> { issuesOpen = false; pack.select(fix.entryId) }
                                     }
                                 },
@@ -366,6 +370,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     }
                     }
                 }
+                Footer(onOpenUrl = openBrowser)
             }
 
             // -- overlays --

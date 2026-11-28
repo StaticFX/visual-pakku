@@ -3,6 +3,7 @@ package dev.visualpakku.desktop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -296,7 +297,8 @@ class ScreenshotTest {
             VisualPakkuTheme {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
                     TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin")
-                    Box(Modifier.fillMaxSize()) { content() }
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                    Footer {}
                 }
             }
           }
@@ -304,7 +306,8 @@ class ScreenshotTest {
         scene.render()
         if (network) Thread.sleep(2500) // let icons download and decode
         scene.render(1_000_000_000)
-        val image = scene.render(2_000_000_000)
+        // ~0.45 s into the shine sweep of the changes button
+        val image = scene.render(1_450_000_000)
         scene.close()
         val out = File(System.getProperty("screenshotDir")).apply { mkdirs() }.resolve(fileName)
         out.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)

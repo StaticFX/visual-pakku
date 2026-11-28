@@ -116,6 +116,7 @@ private fun IssueCard(
                     is IssueFix.Remove -> Icons.Trash2
                     is IssueFix.AddDependency -> Icons.Plus
                     is IssueFix.AddLocalFile -> Icons.FilePlus
+                    is IssueFix.ViewProject -> Icons.Eye
                     is IssueFix.Inspect -> Icons.ChevronRight
                 }
                 if (i == 0) BlockButton(onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
