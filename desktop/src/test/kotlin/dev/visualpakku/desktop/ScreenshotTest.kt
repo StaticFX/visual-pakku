@@ -54,7 +54,7 @@ import kotlin.test.assertTrue
 /** Renders screens offscreen with real pack data, so the UI can be reviewed without a display. */
 class ScreenshotTest {
     private val repo = PakkuPackRepository()
-    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
+    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}))
     private val network = System.getenv("NETWORK_TESTS") == "1"
     private val metadata = if (network) dev.visualpakku.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")) else null
 
@@ -172,7 +172,7 @@ class ScreenshotTest {
         vm.dispose()
 
         val exportVm = dev.visualpakku.desktop.state.ExportViewModel(details.summary, dev.visualpakku.core.export.PackExporter(), settings, Operations())
-        val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+        val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             exportTab = { ExportPanel(exportVm, null) {} })
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.dispose()
@@ -214,11 +214,11 @@ class ScreenshotTest {
         println("graph: " + details.projects.joinToString { p -> p.name + "=" + graph.of(p.id).map { it.name + ":" + it.type + ":" + (it.installedEntryId != null) } })
         render("graph.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH",
-                selection = PackSelection(graph, null))
+                selection = PackSelection(graph, selected = null))
         }
         render("detail.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta,
-                selection = PackSelection(graph, modMenu.id))
+                selection = PackSelection(graph, selected = modMenu.id))
         }
     }
 
@@ -243,7 +243,7 @@ class ScreenshotTest {
         val account = dev.visualpakku.desktop.state.GitHubAccount(settings, dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
         val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
         runBlocking { withTimeout(5_000) { while (vm.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
-        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             gitTab = { GitPanel(vm, account.session.value) {} })
         render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
         vm.dispose(); account.dispose()
@@ -257,11 +257,14 @@ class ScreenshotTest {
         val details = load(Path.of(dir))
         val (meta, graph) = runBlocking { metadata!!.metadata(details.projects) to metadata.dependencies(details.projects) }
         render("big-overview.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, null))
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, selected = null))
         }
+        val issues = dev.visualpakku.core.issues.PackIssues.analyze(details, graph)
+        issues.forEach { println("ISSUE ${it.severity} ${it.kind}: ${it.title} | ${it.detail.take(140)}") }
+        render("big-issues.png", details) { IssuesScreen(details, issues, meta, {}, {}, {}) }
         val create = details.projects.firstOrNull { it.name.equals("Create", true) } ?: details.projects.maxBy { graph.of(it.id).size }
         render("big-focus.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, create.id))
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, selected = create.id))
         }
     }
 

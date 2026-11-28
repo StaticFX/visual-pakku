@@ -78,7 +78,11 @@ object LocalFiles {
                         blockedOnCurseForge = false,
                         dependencyIds = emptySet(),
                         dependentIds = emptySet(),
-                        localFile = LocalFile(packDir.relativize(file).invariantSeparatorsPathString, file.fileSize()),
+                        localFile = LocalFile(
+                            packDir.relativize(file).invariantSeparatorsPathString, file.fileSize(),
+                            if (file.name.endsWith(".jar")) JarModIds.read(file) else emptySet(),
+                        ),
+                        fileSha1 = runCatching { dev.visualpakku.core.sync.Hashing.sha1(file) }.getOrNull(),
                     )
                 }
             }

@@ -90,6 +90,10 @@ data class ProjectEntry(
     val fileIds: Map<Platform, String> = emptyMap(),
     /** Update strategy "none": updates skip this project. */
     val pinned: Boolean = false,
+    /** Loaders and Minecraft versions the locked file declares (empty if unknown). */
+    val fileLoaders: List<String> = emptyList(),
+    val fileMcVersions: List<String> = emptyList(),
+    val fileSha1: String? = null,
 ) {
     val isLocal: Boolean get() = localFile != null
 
@@ -106,7 +110,12 @@ data class PackDetails(
 }
 
 /** A manually added file inside the pack, relative to the pack directory. */
-data class LocalFile(val relativePath: String, val sizeBytes: Long)
+data class LocalFile(
+    val relativePath: String,
+    val sizeBytes: Long,
+    /** Mod ids declared inside the jar (fabric.mod.json, mods.toml, …). */
+    val modIds: Set<String> = emptySet(),
+)
 
 data class NewPackRequest(
     val parentDir: Path,

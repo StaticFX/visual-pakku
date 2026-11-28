@@ -1,0 +1,138 @@
+package dev.visualpakku.core.issues
+
+import dev.visualpakku.core.model.DependencyEdge
+import dev.visualpakku.core.model.DependencyGraph
+import dev.visualpakku.core.model.PackDetails
+import dev.visualpakku.core.model.ProjectEntry
+import dev.visualpakku.core.model.ProjectKind
+
+enum class IssueSeverity { ERROR, WARNING, INFO }
+
+enum class IssueKind {
+    DUPLICATE, INCOMPATIBLE, MISSING_DEPENDENCY, WRONG_LOADER, WRONG_MC_VERSION, MANUAL_DOWNLOAD, UNKNOWN_SIDE,
+}
+
+/** One-click fixes the UI can offer. */
+sealed interface IssueFix {
+    val label: String
+    data class Remove(val entryId: String, override val label: String) : IssueFix
+    data class AddDependency(val edge: DependencyEdge, override val label: String) : IssueFix
+    data class AddLocalFile(override val label: String = "Datei hinzufügen …") : IssueFix
+    data class Inspect(val entryId: String, override val label: String = "Details") : IssueFix
+}
+
+data class PackIssue(
+    val kind: IssueKind,
+    val severity: IssueSeverity,
+    val title: String,
+    val detail: String,
+    val entryIds: List<String>,
+    val fixes: List<IssueFix>,
+)
+
+/**
+ * Finds problems in a pack that make it fail to start or behave oddly. Pure function over the
+ * pack data and (optionally) the dependency graph, so it is fully unit-testable.
+ */
+object PackIssues {
+    fun analyze(details: PackDetails, graph: DependencyGraph?): List<PackIssue> {
+        val issues = mutableListOf<PackIssue>()
+        val projects = details.projects
+        val loader = details.summary.loaders.firstOrNull()?.name?.lowercase()
+        val mc = details.summary.mcVersions.firstOrNull()
+
+        // -- duplicates --
+        val reported = mutableSetOf<Set<String>>()
+        fun duplicate(a: ProjectEntry, b: ProjectEntry, why: String, severity: IssueSeverity) {
+            val key = setOf(a.id, b.id)
+            if (!reported.add(key)) return
+            // Prefer keeping the platform project over a local copy.
+            val (keep, drop) = if (a.isLocal && !b.isLocal) b to a else if (b.isLocal && !a.isLocal) a to b else a to b
+            issues += PackIssue(
+                IssueKind.DUPLICATE, severity, "${drop.name} ist doppelt", "$why Beide würden geladen, das führt oft zum Absturz beim Start.",
+                listOf(keep.id, drop.id),
+                listOf(IssueFix.Remove(drop.id, "${drop.name} entfernen"), IssueFix.Remove(keep.id, "${keep.name} entfernen")),
+            )
+        }
+        val mods = projects.filter { it.kind == ProjectKind.MOD }
+        for ((i, a) in mods.withIndex()) for (b in mods.drop(i + 1)) {
+            when {
+                a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, "Gleiche Datei (identische Prüfsumme).", IssueSeverity.ERROR)
+                a.fileName != null && a.fileName == b.fileName -> duplicate(a, b, "Gleicher Dateiname „${a.fileName}“.", IssueSeverity.ERROR)
+                !a.isLocal && !b.isLocal && normalize(a.name) == normalize(b.name) -> duplicate(a, b, "Zwei Projekte mit demselben Namen.", IssueSeverity.WARNING)
+                a.isLocal != b.isLocal -> {
+                    // A local jar that declares the same mod id as a platform project's slug is the same mod.
+                    val (local, platform) = if (a.isLocal) a to b else b to a
+                    val ids = local.localFile?.modIds.orEmpty().map(::normalize).toSet()
+                    val slugs = platform.slugs.values.map(::normalize).toSet()
+                    if (ids.any { it in slugs }) {
+                        duplicate(platform, local, "Die lokale Datei „${local.fileName}“ enthält denselben Mod (${ids.first { it in slugs }}).", IssueSeverity.ERROR)
+                    }
+                }
+            }
+        }
+
+        // -- dependency problems --
+        graph?.let { g ->
+            for ((fromId, edge) in g.missingRequired.distinctBy { it.second.platformId }) {
+                val needers = g.missingRequired.filter { it.second.platformId == edge.platformId }.mapNotNull { details.projectById(it.first)?.name }
+                issues += PackIssue(
+                    IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR, "${edge.name} fehlt",
+                    "Benötigt von ${needers.distinct().joinToString(", ")}. Ohne diese Abhängigkeit startet das Spiel nicht.",
+                    listOf(fromId), listOf(IssueFix.AddDependency(edge, "${edge.name} hinzufügen")),
+                )
+            }
+            for ((fromId, edge) in g.conflicts) {
+                val from = details.projectById(fromId) ?: continue
+                val other = edge.installedEntryId ?: continue
+                val key = setOf(fromId, other)
+                if (!reported.add(key)) continue
+                issues += PackIssue(
+                    IssueKind.INCOMPATIBLE, IssueSeverity.ERROR, "${from.name} verträgt sich nicht mit ${edge.name}",
+                    "${from.name} erklärt ${edge.name} als inkompatibel.",
+                    listOf(fromId, other),
+                    listOf(IssueFix.Remove(other, "${edge.name} entfernen"), IssueFix.Remove(fromId, "${from.name} entfernen")),
+                )
+            }
+        }
+
+        // -- wrong loader / Minecraft version --
+        for (p in mods.filter { !it.isLocal }) {
+            if (loader != null && p.fileLoaders.isNotEmpty() && loader !in p.fileLoaders) {
+                issues += PackIssue(
+                    IssueKind.WRONG_LOADER, IssueSeverity.ERROR, "${p.name} ist für ${p.fileLoaders.joinToString("/")}",
+                    "Das Pack nutzt $loader, die Datei „${p.fileName}“ ist nicht dafür gebaut.",
+                    listOf(p.id), listOf(IssueFix.Remove(p.id, "Entfernen"), IssueFix.Inspect(p.id)),
+                )
+            }
+            if (mc != null && p.fileMcVersions.isNotEmpty() && mc !in p.fileMcVersions) {
+                issues += PackIssue(
+                    IssueKind.WRONG_MC_VERSION, IssueSeverity.WARNING, "${p.name} ist nicht für Minecraft $mc markiert",
+                    "Die Datei nennt ${p.fileMcVersions.takeLast(4).joinToString(", ")}. Läuft vielleicht trotzdem, oft aber nicht.",
+                    listOf(p.id), listOf(IssueFix.Inspect(p.id), IssueFix.Remove(p.id, "Entfernen")),
+                )
+            }
+        }
+
+        // -- downloads / sides --
+        for (p in projects.filter { it.requiresManualDownload }) {
+            issues += PackIssue(
+                IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, "${p.name} muss manuell geladen werden",
+                "CurseForge verbietet Downloads durch Drittanbieter. Lade die Datei auf curseforge.com und füge sie als lokale Datei hinzu.",
+                listOf(p.id), listOf(IssueFix.AddLocalFile()),
+            )
+        }
+        val unknownSide = mods.filter { it.side == null && !it.isLocal }
+        if (unknownSide.isNotEmpty()) {
+            issues += PackIssue(
+                IssueKind.UNKNOWN_SIDE, IssueSeverity.INFO, if (unknownSide.size == 1) "1 Mod ohne Seitenangabe" else "${unknownSide.size} Mods ohne Seitenangabe",
+                "Sie landen auch im Server-Pack. Falls ein reiner Client-Mod dabei ist, auf „Client“ stellen: ${unknownSide.take(6).joinToString(", ") { it.name }}${if (unknownSide.size > 6) " …" else ""}",
+                unknownSide.map { it.id }, unknownSide.take(3).map { IssueFix.Inspect(it.id, it.name) },
+            )
+        }
+
+        return issues.sortedWith(compareBy({ it.severity.ordinal }, { it.kind.ordinal }, { it.title.lowercase() }))
+    }
+
+    private fun normalize(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
+}

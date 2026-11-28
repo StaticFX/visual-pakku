@@ -109,6 +109,9 @@ internal object PakkuMapper {
                     platformOf(type)?.let { it to latest.id }
                 }.toMap(),
             pinned = project.updateStrategy == teksturepako.pakku.api.projects.UpdateStrategy.NONE,
+            fileLoaders = file?.loaders?.map { it.lowercase() }.orEmpty(),
+            fileMcVersions = file?.mcVersions.orEmpty(),
+            fileSha1 = file?.hashes?.get("sha1"),
         )
     }
 

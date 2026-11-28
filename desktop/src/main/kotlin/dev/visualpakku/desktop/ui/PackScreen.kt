@@ -31,6 +31,7 @@ private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressour
 /** Dependency data and selection for the pack screen. */
 class PackSelection(
     val graph: DependencyGraph? = null,
+    val issues: List<dev.visualpakku.core.issues.PackIssue>? = null,
     val selected: String? = null,
     val onSelect: (String?) -> Unit = {},
     val onAddDependency: (DependencyEdge) -> Unit = {},
@@ -48,6 +49,7 @@ class PackScreenActions(
     val onOpenSearch: () -> Unit,
     val onOpenSync: () -> Unit,
     val onOpenUpdates: () -> Unit = {},
+    val onOpenIssues: () -> Unit = {},
     val project: ProjectActions,
     val onNewPack: () -> Unit = {},
     val onImport: () -> Unit = {},
@@ -132,7 +134,7 @@ private fun PackContentMain(
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, selection.graph)
+        PackHeader(details, actions, selection.graph, selection.issues)
         Spacer(Modifier.height(20.dp))
 
         TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
@@ -182,7 +184,7 @@ private fun PackContentMain(
 }
 
 @Composable
-private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?) {
+private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?) {
     val s = details.summary
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -215,18 +217,18 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
-            graph?.let { g ->
-                val missing = g.missingRequired.map { it.second.platformId }.distinct().size
-                val conflicts = g.conflicts.size
-                if (missing > 0 || conflicts > 0) {
-                    WarningText(buildList {
-                        if (missing > 0) add(if (missing == 1) "1 benötigte Abhängigkeit fehlt" else "$missing benötigte Abhängigkeiten fehlen")
-                        if (conflicts > 0) add("$conflicts Konflikt${if (conflicts == 1) "" else "e"}")
-                    }.joinToString(" · ") + " (Tab „Abhängigkeiten“)")
-                }
-            }
+
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
+                val worst = list.minOf { it.severity }
+                val color = severityColor(worst)
+                OutlinedButton(
+                    modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenIssues,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.6f)),
+                ) { IconLabel(Icons.TriangleAlert, "${list.size} Problem${if (list.size == 1) "" else "e"}") }
+            }
             OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
             Button(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
         }

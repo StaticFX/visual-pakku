@@ -128,15 +128,21 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val meta by pack.meta.collectAsState()
     val deps by pack.deps.collectAsState()
     val selectedProject by pack.selected.collectAsState()
+    // Issues are recomputed whenever pack data or the dependency graph changes.
+    val issues = remember(packState, deps) {
+        (packState as? PackState.Success)?.details?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
+    }
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
+    var issuesOpen by remember { mutableStateOf(false) }
     val closeSearch: () -> Unit = {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         importVm?.dispose(); importVm = null
         updatesOpen = false
+        issuesOpen = false
     }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { Desktop.getDesktop().open(dir.toFile()) }
@@ -161,6 +167,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         updatesOpen = false
+        issuesOpen = false
         pack.show(selected)
     }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
@@ -223,6 +230,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
         },
         onOpenUpdates = { updatesOpen = true },
+        onOpenIssues = { issuesOpen = true },
         onOpenSync = {
             currentDetails?.let { d ->
                 syncVm?.dispose()
@@ -258,7 +266,11 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
                 // Each screen carries its own ViewModel so the outgoing screen can keep rendering while it animates out.
-                val screen: Any = importVm ?: syncVm ?: searchVm ?: (if (updatesOpen && currentDetails != null) UpdatesKey else MainScreen)
+                val screen: Any = importVm ?: syncVm ?: searchVm ?: (when {
+                    updatesOpen && currentDetails != null -> UpdatesKey
+                    issuesOpen && currentDetails != null -> IssuesKey
+                    else -> MainScreen
+                })
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = { with(Motion) { slide(forward = targetState != MainScreen) } },
@@ -269,13 +281,28 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeSearch, onReveal = reveal)
                         is SearchViewModel -> SearchScreen(s, onClose = closeSearch)
+                        IssuesKey -> currentDetails?.let { d ->
+                            IssuesScreen(
+                                d, issues, meta,
+                                onFix = { fix ->
+                                    when (fix) {
+                                        is dev.visualpakku.core.issues.IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
+                                        is dev.visualpakku.core.issues.IssueFix.AddDependency -> pack.addDependency(fix.edge)
+                                        is dev.visualpakku.core.issues.IssueFix.AddLocalFile -> actions.onAddLocalFile()
+                                        is dev.visualpakku.core.issues.IssueFix.Inspect -> { issuesOpen = false; pack.select(fix.entryId) }
+                                    }
+                                },
+                                onInspect = { id -> issuesOpen = false; pack.select(id) },
+                                onClose = { issuesOpen = false },
+                            )
+                        }
                         UpdatesKey -> currentDetails?.let { d ->
                             UpdatesScreen(d, updates, meta, busy, onCheck = pack::checkUpdates, onApply = pack::applyUpdates,
                                 onPin = pack::setPinned, onClose = { updatesOpen = false })
                         }
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
-                            selection = PackSelection(deps, selectedProject, pack::select, pack::addDependency),
+                            selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency),
                         )
                     }
                 }
@@ -334,3 +361,6 @@ private object MainScreen
 
 /** Marker for the update manager screen. */
 private object UpdatesKey
+
+/** Marker for the conflict manager screen. */
+private object IssuesKey
