@@ -29,7 +29,13 @@ import java.util.concurrent.ConcurrentHashMap
  * Pakku without writing anything; [applyAddition] writes exactly that plan into the lockfile.
  * Mirrors Pakku's CLI `add` (createAdditionRequest + resolveDependencies), minus terminal prompts.
  */
-class PakkuProjectInstaller : ProjectInstaller {
+class PakkuProjectInstaller(
+    /**
+     * Without a key, CurseForge can't be asked. A multiplatform pack then resolves new projects and
+     * their dependencies on Modrinth only (Pakku would otherwise query both and fail on CurseForge).
+     */
+    private val hasCurseForgeKey: () -> Boolean = { true },
+) : ProjectInstaller {
 
     private class Pending(
         val pack: PackId,
@@ -44,12 +50,22 @@ class PakkuProjectInstaller : ProjectInstaller {
     override suspend fun planAddition(pack: PackId, hit: SearchHit, kind: ProjectKind): Outcome<AdditionPlan> =
         guarded(pack) {
             val lock = LockFile.readToResult().getOrElse { return@guarded fail(it) }
-            val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it) }
-            val provider = lock.getProjectProvider().getOrElse { return@guarded fail(it) }
-            val target = PackTarget.entries.firstOrNull { it.serialName == provider.serialName }
+            val packProvider = lock.getProjectProvider().getOrElse { return@guarded fail(it) }
+            val target = PackTarget.entries.firstOrNull { it.serialName == packProvider.serialName }
+            val keyless = !hasCurseForgeKey()
+            if (keyless && target == PackTarget.CURSEFORGE) return@guarded Outcome.Failure(CoreError.Pakku(
+                tr("This pack only uses CurseForge, which needs a CurseForge API key (Settings).",
+                    "Dieses Pack nutzt nur CurseForge, dafür braucht es einen CurseForge-API-Key (Einstellungen).")))
+            val modrinthOnly = keyless && target == PackTarget.MULTIPLATFORM
+            val provider: teksturepako.pakku.api.platforms.Provider = if (modrinthOnly) teksturepako.pakku.api.platforms.Modrinth else packProvider
+            val platforms = if (modrinthOnly) listOf(teksturepako.pakku.api.platforms.Modrinth)
+                else lock.getPlatforms().getOrElse { return@guarded fail(it) }
 
-            val input = inputFor(hit, target)
-                ?: return@guarded Outcome.Failure(CoreError.Pakku(tr("\"${hit.name}\" is not available on this pack's platform.", "„${hit.name}“ gibt es nicht auf der Plattform dieses Packs.")))
+            val input = (if (modrinthOnly) hit.slugs[Platform.MODRINTH] else inputFor(hit, target))
+                ?: return@guarded Outcome.Failure(CoreError.Pakku(
+                    if (modrinthOnly) tr("\"${hit.name}\" is only on CurseForge. Adding it needs a CurseForge API key (Settings).",
+                        "„${hit.name}“ gibt es nur auf CurseForge. Zum Hinzufügen braucht es einen CurseForge-API-Key (Einstellungen).")
+                    else tr("\"${hit.name}\" is not available on this pack's platform.", "„${hit.name}“ gibt es nicht auf der Plattform dieses Packs.")))
 
             val root = provider.requestProjectWithFiles(
                 lock.getMcVersions(), lock.getLoaders(), input, projectType = projectType(kind),

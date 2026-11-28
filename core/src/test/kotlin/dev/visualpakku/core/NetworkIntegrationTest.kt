@@ -181,4 +181,30 @@ class NetworkIntegrationTest {
         runner.apply(staged.token).orFail()
         assertTrue(repo.loadDetails(id).orFail().projects.any { it.name == "EMI" })
     }
+
+    /** A multiplatform pack (e.g. imported from the CurseForge app) without a CurseForge key. */
+    @Test
+    fun `adding to a multiplatform pack without a CurseForge key resolves on Modrinth`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val dir = Fixtures.copyOf("demo")
+        val lock = dir.resolve("pakku-lock.json")
+        lock.toFile().writeText(lock.toFile().readText().replace("\"target\": \"modrinth\"", "\"target\": \"multiplatform\""))
+        val id = PackId.of(dir)
+        val hit = dev.visualpakku.core.model.SearchHit("iris", "Iris Shaders", "", "", null, 0,
+            mapOf(dev.visualpakku.core.model.Platform.MODRINTH to "iris"), null, emptyList())
+
+        val keyless = dev.visualpakku.core.pakku.PakkuProjectInstaller { false }
+        val plan = keyless.planAddition(id, hit, dev.visualpakku.core.model.ProjectKind.MOD).orFail()
+        println("keyless plan: root=${plan.root} warnings=${plan.warnings}")
+        assertTrue(plan.root.fileName?.startsWith("iris") == true, plan.toString())
+        keyless.applyAddition(id, plan.token).orFail()
+        assertTrue(PakkuPackRepository().loadDetails(id).orFail().projects.any { it.slugs[dev.visualpakku.core.model.Platform.MODRINTH] == "iris" })
+
+        // what used to happen: Pakku asks CurseForge too and fails without a key
+        val before = dev.visualpakku.core.pakku.PakkuProjectInstaller().planAddition(PackId.of(Fixtures.copyOf("demo").also {
+            val l = it.resolve("pakku-lock.json").toFile(); l.writeText(l.readText().replace("\"target\": \"modrinth\"", "\"target\": \"multiplatform\""))
+        }), hit, dev.visualpakku.core.model.ProjectKind.MOD)
+        println("with CurseForge but no key: $before")
+    }
 }
