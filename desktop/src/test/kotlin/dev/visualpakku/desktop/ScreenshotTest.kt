@@ -438,20 +438,27 @@ class ScreenshotTest {
             HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {})
         }
         render("home-setup.png", details, home = true) {
-            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = {
-                SetupCard(null, null, {}, null, {}, {}, {})
-            })
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = { SetupBanner({}, {}) })
+        }
+        val user = dev.visualpakku.core.git.GitHubUser("StaticFX", 1, null, null)
+        val found = dev.visualpakku.desktop.state.FoundAccount(dev.visualpakku.core.git.FoundLogin(dev.visualpakku.core.git.LoginSource.GH_CLI, "gho_x"), user)
+        listOf(0, 1, 2).forEach { step ->
+            render("setup-$step.png", details, home = true) {
+                SetupWizard(
+                    githubLogin = null, githubSource = null,
+                    loginState = dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), false),
+                    onDetectGitHub = {}, onUseExisting = {}, onBrowserLogin = {},
+                    curseForgeSource = null, onSaveCurseForgeKey = {}, onOpenUrl = {}, onClose = {}, onFinish = {},
+                    initialStep = step,
+                )
+            }
         }
         render("pixel-icons.png", details, home = true) {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(40.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
                 PixelSlot(300.dp) { PixelIcon(PixelIcons.GitBranch, 256.dp) }; PixelSlot(300.dp) { PixelIcon(PixelIcons.Anvil, 256.dp) }
             }
         }
-        render("home-setup-done.png", details, home = true) {
-            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, header = {
-                SetupCard("StaticFX", "GitHub CLI", {}, "saved", {}, {}, {})
-            })
-        }
+
 
         val sodium = details.projects.first { it.name == "Sodium" }
         val modMenu = details.projects.first { it.name == "Mod Menu" }

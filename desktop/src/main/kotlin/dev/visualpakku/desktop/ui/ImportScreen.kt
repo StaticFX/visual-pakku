@@ -81,7 +81,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 }
 
 @Composable
-private fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = {}) {
+internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { i, label ->
             val active = i <= current

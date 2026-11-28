@@ -197,6 +197,21 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     var setupDismissed by remember { mutableStateOf(container.settings.read().setupDismissed) }
+    var setupOpen by remember { mutableStateOf(false) }
+    val dismissSetup: () -> Unit = {
+        setupOpen = false
+        setupDismissed = true
+        scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
+    }
+    val curseForgeSourceLabel = when (config.keySource) {
+        AppConfig.KeySource.NONE -> null
+        AppConfig.KeySource.SETTINGS -> tr("saved", "gespeichert")
+        AppConfig.KeySource.PAKKU_CLI -> tr("from the Pakku CLI", "aus der Pakku CLI")
+        AppConfig.KeySource.ENVIRONMENT -> tr("environment variable", "Umgebungsvariable")
+        AppConfig.KeySource.FILE -> AppConfig.LOCAL_PROPERTIES
+    }
+    // Nothing left to set up: don't nag.
+    val showSetupBanner = !setupDismissed && (githubSession == null || curseForgeSourceLabel == null)
     var localFile by remember { mutableStateOf<Path?>(null) }
 
     LaunchedEffect(selected) {
@@ -204,6 +219,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         updatesOpen = false; issuesOpen = false; changesOpen = false
+        setupOpen = false
         pack.show(selected)
     }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
@@ -327,7 +343,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     accountLabel = githubSession?.login,
                 )
                 // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
-                val screen: Any = importVm ?: when {
+                val screen: Any = importVm ?: if (setupOpen && selected == null) SetupKey else when {
                     selected == null -> HomeKey
                     changesOpen -> ChangesKey
                     else -> syncVm ?: searchVm ?: when {
@@ -344,30 +360,26 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 ) { s ->
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
+                        SetupKey -> SetupWizard(
+                            githubLogin = githubSession?.login,
+                            githubSource = githubSession?.source?.displayName,
+                            loginState = loginState,
+                            onDetectGitHub = startLogin,
+                            onUseExisting = account::useExisting,
+                            onBrowserLogin = { account.startBrowserLogin(openBrowser) },
+                            curseForgeSource = curseForgeSourceLabel,
+                            onSaveCurseForgeKey = { key -> container.saveCurseForgeKey(key) },
+                            onOpenUrl = openBrowser,
+                            onClose = { account.cancelLogin(); setupOpen = false },
+                            onFinish = { account.cancelLogin(); dismissSetup() },
+                        )
                         HomeKey -> HomeScreen(
                             listState, allChanges.mapValues { it.value.size },
                             onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
                             header = {
-                                androidx.compose.animation.AnimatedVisibility(!setupDismissed,
+                                androidx.compose.animation.AnimatedVisibility(showSetupBanner,
                                     exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
-                                    SetupCard(
-                                        githubLogin = githubSession?.login,
-                                        githubSource = githubSession?.source?.displayName,
-                                        onConnectGitHub = startLogin,
-                                        curseForgeSource = when (config.keySource) {
-                                            AppConfig.KeySource.NONE -> null
-                                            AppConfig.KeySource.SETTINGS -> tr("saved", "gespeichert")
-                                            AppConfig.KeySource.PAKKU_CLI -> tr("from the Pakku CLI", "aus der Pakku CLI")
-                                            AppConfig.KeySource.ENVIRONMENT -> tr("environment variable", "Umgebungsvariable")
-                                            AppConfig.KeySource.FILE -> AppConfig.LOCAL_PROPERTIES
-                                        },
-                                        onSaveCurseForgeKey = { key -> container.saveCurseForgeKey(key) },
-                                        onOpenUrl = openBrowser,
-                                        onDismiss = {
-                                            setupDismissed = true
-                                            scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
-                                        },
-                                    )
+                                    SetupBanner(onStart = { setupOpen = true }, onSkip = dismissSetup)
                                 }
                             },
                         )
@@ -459,7 +471,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
             }
 
-            GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
+            // The setup wizard shows the login choices inline.
+            if (!(setupOpen && loginState is dev.visualpakku.desktop.state.LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
                 onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -476,6 +489,7 @@ private fun depth(screen: Any): Int = when (screen) {
 }
 
 private object HomeKey
+private object SetupKey
 private object MainScreen
 private object UpdatesKey
 private object IssuesKey

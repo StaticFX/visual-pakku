@@ -12,21 +12,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawBehind
 
 /**
- * Minecraft-style pixel art drawn from a character grid. Original artwork: generic symbols
+ * Minecraft-style pixel art drawn from a character grid, rendered monochrome. Original artwork: generic symbols
  * (a git branch, an anvil), deliberately not the GitHub or CurseForge logos.
  */
-class PixelArt(val rows: List<String>, val palette: Map<Char, Color>) {
+/** Grid of characters: '.' empty, 'K' outline (not drawn), anything else is the shape. */
+class PixelArt(val rows: List<String>) {
     init { require(rows.all { it.length == rows.first().length }) { "ragged pixel grid" } }
 }
 
+/** Draws [art] in a single [color]; outline pixels ('K') are left out, so only the shape remains. */
 @Composable
-fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier) {
+fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier, color: Color = androidx.compose.material3.LocalContentColor.current) {
     Canvas(modifier.size(size)) {
         val w = art.rows.first().length
         val px = this.size.width / w
         art.rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
-                art.palette[c]?.let { color ->
+                if (c != '.' && c != 'K') {
                     // +0.5 closes hairline gaps between pixels at fractional scales
                     drawRect(color, Offset(x * px, y * px), Size(px + 0.5f, px + 0.5f))
                 }
@@ -36,8 +38,6 @@ fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier) {
 }
 
 object PixelIcons {
-    private val outline = Color(0xFF16161A)
-
     /** Version control: three commits and a branch. */
     val GitBranch = PixelArt(
         listOf(
@@ -58,7 +58,6 @@ object PixelIcons {
             ".KKKK...........",
             "................",
         ),
-        mapOf('K' to outline, 'W' to Color(0xFFD5F2C2), 'G' to Color(0xFF7BC74D), 'D' to Color(0xFF4E8A2E), 'L' to Color(0xFFE9E7E1)),
     )
 
     /** Forging: an iron anvil with a glowing edge. */
@@ -81,7 +80,6 @@ object PixelIcons {
             "...KKKKKKKKKKKK.",
             "................",
         ),
-        mapOf('K' to outline, 'H' to Color(0xFFC9CCD3), 'M' to Color(0xFF8E929C), 'D' to Color(0xFF5A5E68), 'O' to Color(0xFFE0894A)),
     )
 }
 

@@ -76,7 +76,7 @@ fun GitHubLoginDialog(
 }
 
 @Composable
-private fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Unit, onBrowser: () -> Unit, onRetry: () -> Unit) {
+internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Unit, onBrowser: () -> Unit, onRetry: () -> Unit) {
     val extra = AppTheme.extra
     val found = state.found
     if (found == null) {
