@@ -234,7 +234,7 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             throw e
         } catch (e: java.io.IOException) {
             Outcome.Failure(CoreError.Io(e.message ?: e.toString()))
-        } catch (e: Exception) {
+        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
             Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
         }
 

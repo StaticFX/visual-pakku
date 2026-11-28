@@ -104,7 +104,7 @@ class PackExporter {
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 

@@ -394,13 +394,30 @@ class PackGit {
                 throw e
             } catch (e: TransportException) {
                 Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) tr("GitHub denied access. Please sign in again.", "GitHub verweigert den Zugriff. Bitte neu anmelden.") else e.message ?: tr("Connection error", "Verbindungsfehler")))
-            } catch (e: Exception) {
+            } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
                 Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
             }
         }
     }
 
     companion object {
+        /** init, commit and clone in a temp dir; throws if JGit can't work in this runtime (used by --smoke-test). */
+        fun selfTest() {
+            val tmp = Files.createTempDirectory("vp-smoke")
+            try {
+                val origin = tmp.resolve("origin")
+                Git.init().setDirectory(origin.toFile()).setInitialBranch("main").call().use { g ->
+                    origin.resolve("pakku.json").writeText("{}")
+                    g.add().addFilepattern(".").call()
+                    g.commit().setSign(false).setGpgConfig(org.eclipse.jgit.lib.GpgConfig(org.eclipse.jgit.lib.Config())).setMessage("smoke").setAuthor("smoke", "smoke@example.invalid").setCommitter("smoke", "smoke@example.invalid").call()
+                }
+                Git.cloneRepository().setURI(origin.toUri().toString()).setDirectory(tmp.resolve("clone").toFile()).call().close()
+                check(tmp.resolve("clone/pakku.json").exists()) { "clone is empty" }
+            } finally {
+                tmp.toFile().deleteRecursively()
+            }
+        }
+
         /** Pakku writes exports and caches to build/. */
         const val PACK_GITIGNORE = "build/\n.DS_Store\n"
         private const val LOCK_FILE = "pakku-lock.json"

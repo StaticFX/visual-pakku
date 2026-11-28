@@ -135,7 +135,7 @@ class SearchViewModel(
                     val known = current.hits.map { it.key }.toSet()
                     _results.value = current.copy(hits = current.hits + r.value.hits.filter { it.key !in known }, loadingMore = false)
                 }
-                is Outcome.Failure -> { _results.value = current.copy(loadingMore = false); events.toast(r.error.message) }
+                is Outcome.Failure -> { _results.value = current.copy(loadingMore = false); events.error(r.error.message) }
             }
         }
     }
@@ -163,7 +163,7 @@ class SearchViewModel(
             }
             when (r) {
                 is Outcome.Ok -> _addition.value = AdditionState.Preview(hit, r.value)
-                is Outcome.Failure -> { _addition.value = null; events.toast(r.error.message) }
+                is Outcome.Failure -> { _addition.value = null; events.error(r.error.message) }
             }
         }
     }
@@ -186,7 +186,7 @@ class SearchViewModel(
                     _installed.update { it + preview.hit.slugs.values.map(String::lowercase) }
                     onAdded()
                 }
-                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Failure -> events.error(r.error.message)
             }
         }
     }

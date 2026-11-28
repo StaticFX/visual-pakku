@@ -33,7 +33,13 @@ compose.desktop {
             packageVersion = project.version.toString() // from gradle.properties; jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
             description = "Visual Pakku: Minecraft modpack manager built on Pakku"
             // Bundled runtime: keep it lean but include what ktor/okhttp/jgit need.
-            modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported")
+            // Check with ./gradlew :desktop:suggestRuntimeModules after adding libraries. java.management is
+            // needed by JGit's file cache: without it every clone/fetch failed in the installed app (1.0.1).
+            // The --smoke-test the release workflow runs exercises JGit and TLS to catch this.
+            modules(
+                "java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported",
+                "java.management", "java.instrument", "java.security.jgss", "jdk.charsets",
+            )
 
             // Icons are generated from the logo grid: python3 tools/icons/make_icons.py
             macOS {

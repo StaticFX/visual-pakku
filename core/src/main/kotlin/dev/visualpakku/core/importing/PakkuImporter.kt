@@ -295,7 +295,7 @@ class PakkuImporter(
                                 )
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (e: Exception) {
+                            } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
                                 synchronized(warnings) { warnings += tr("CurseForge file ${f.fileID} could not be loaded: ${e.message}", "CurseForge-Datei ${f.fileID} konnte nicht geladen werden: ${e.message}") }
                             }
                         }
@@ -326,7 +326,7 @@ class PakkuImporter(
             ))
         } catch (e: CancellationException) {
             tmp.toFile().deleteRecursively(); throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
             tmp.toFile().deleteRecursively()
             return fail(e.message ?: e.toString())
         }
@@ -386,7 +386,7 @@ class PakkuImporter(
         PakkuSession.withPack(dir) { block() }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 

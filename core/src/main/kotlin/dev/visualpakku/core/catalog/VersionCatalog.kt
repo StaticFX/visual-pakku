@@ -64,7 +64,7 @@ class HttpVersionCatalog : VersionCatalog {
                 load().also(put).let { Outcome.Ok(it) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
                 Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
             }
         }

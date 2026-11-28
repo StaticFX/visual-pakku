@@ -54,7 +54,7 @@ class GitViewModel(
             _state.value = when (r) {
                 is Outcome.Ok -> GitState.Ready(r.value)
                 is Outcome.Failure -> if (_state.value is GitState.Ready && fetch) {
-                    events.toast(r.error.message); _state.value
+                    events.error(r.error.message); _state.value
                 } else GitState.Error(r.error.message)
             }
         }
@@ -65,7 +65,7 @@ class GitViewModel(
         scope.launch {
             when (val r = account.client.repos(s.token)) {
                 is Outcome.Ok -> _repos.value = r.value
-                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Failure -> events.error(r.error.message)
             }
         }
     }
@@ -108,7 +108,7 @@ class GitViewModel(
             val info = git.inspectRemote(pack.id.path, repo.cloneUrl, s.token)
             _link.value = null
             when {
-                info is Outcome.Failure -> events.toast(info.error.message)
+                info is Outcome.Failure -> events.error(info.error.message)
                 info is Outcome.Ok && !info.value.isEmpty -> _link.value = LinkPlan.Choose(repo, info.value)
                 !repo.canPush -> events.toast(tr("${repo.fullName} is empty and you can't push to it. Ask the owner to invite you.",
                     "${repo.fullName} ist leer und du darfst nicht pushen. Bitte den Besitzer um eine Einladung."))
@@ -206,7 +206,7 @@ class GitViewModel(
         if (current.working != null) return
         _state.value = current.copy(working = label)
         scope.launch {
-            (operations.track(label) { action() } as? Outcome.Failure)?.let { events.toast(it.error.message) }
+            (operations.track(label) { action() } as? Outcome.Failure)?.let { events.error(it.error.message) }
             refresh(fetch = false)
         }
     }
@@ -218,7 +218,7 @@ class GitViewModel(
         if (current != null) _state.value = current.copy(working = label)
         scope.launch {
             when (val r = operations.track(label) { action(s) }) {
-                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Failure -> events.error(r.error.message)
                 is Outcome.Ok -> Unit
             }
             refresh(fetch = false)

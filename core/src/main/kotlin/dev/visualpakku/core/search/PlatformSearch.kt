@@ -214,7 +214,7 @@ class PlatformSearch(private val curseForgeKey: () -> String?) : ProjectSearch {
             throw e
         } catch (e: HttpJson.HttpError) {
             Outcome.Failure(CoreError.Network(if (e.status == 403) tr("Invalid API key (403)", "API-Key ungültig (403)") else e.message ?: "HTTP ${e.status}"))
-        } catch (e: Exception) {
+        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
             Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
         }
     }

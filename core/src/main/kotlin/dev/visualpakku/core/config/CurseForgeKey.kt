@@ -20,7 +20,7 @@ object CurseForgeKey {
         } catch (e: HttpError) {
             if (e.status == 401 || e.status == 403) tr("CurseForge rejected this key.", "CurseForge lehnt diesen Key ab.")
             else tr("CurseForge answered with HTTP ${e.status}.", "CurseForge antwortet mit HTTP ${e.status}.")
-        } catch (e: Exception) {
+        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
             tr("Couldn't reach CurseForge: ${e.message}", "CurseForge nicht erreichbar: ${e.message}")
         }
     }

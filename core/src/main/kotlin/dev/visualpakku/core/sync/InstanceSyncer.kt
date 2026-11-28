@@ -181,7 +181,7 @@ class InstanceSyncer(
                             true
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
                             synchronized(errors) { errors += "${d.label}: ${e.message ?: e}" }
                             target.resolveSibling(target.name + ".visualpakku-part").deleteIfExists()
                             false

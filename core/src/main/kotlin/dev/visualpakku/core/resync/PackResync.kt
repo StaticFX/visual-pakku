@@ -77,7 +77,7 @@ class PackResync(
         Outcome.Ok(ResyncResult(findings, notes))
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
@@ -198,7 +198,7 @@ class PackResync(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 }

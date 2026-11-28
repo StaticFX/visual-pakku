@@ -156,6 +156,11 @@ private fun smokeTest(): Nothing {
     val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(16, 16)
     surface.canvas.drawRect(org.jetbrains.skia.Rect.makeWH(8f, 8f), org.jetbrains.skia.Paint())
     surface.close()
+    // JGit round trip (init, commit, clone): needs modules like java.management in the bundled runtime
+    dev.visualpakku.core.git.PackGit.selfTest()
+    // TLS and the HTTP clients used for Modrinth, CurseForge and GitHub
+    javax.net.ssl.SSLContext.getDefault().createSSLEngine()
+    java.net.http.HttpClient.newHttpClient()
     println("SMOKE TEST OK (Visual Pakku ${dev.visualpakku.core.update.AppVersion.current})")
     System.out.flush()
     kotlin.system.exitProcess(0)
@@ -326,7 +331,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         updatesOpen = false; issuesOpen = false; changesOpen = false
         pack.show(selected)
     }
-    LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        container.events.messages.collect { t ->
+            if (!t.isError) snackbar.showSnackbar(t.message)
+            else {
+                val result = snackbar.showSnackbar(t.message, actionLabel = tr("Show log", "Log anzeigen"), withDismissAction = true,
+                    duration = androidx.compose.material3.SnackbarDuration.Long)
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) openLog()
+            }
+        }
+    }
 
     val goHome: () -> Unit = { closeScreens(); packList.select(null) }
     val openPack: (dev.visualpakku.core.model.PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
@@ -684,3 +698,11 @@ private object MainScreen
 private object UpdatesKey
 private object IssuesKey
 private object ChangesKey
+
+/** Opens the current log file in the default text editor (falls back to its folder). */
+fun openLog() {
+    val file = AppLog.file ?: return
+    System.out.flush(); System.err.flush()
+    runCatching { java.awt.Desktop.getDesktop().open(file.toFile()) }
+        .recoverCatching { java.awt.Desktop.getDesktop().open(file.parent.toFile()) }
+}

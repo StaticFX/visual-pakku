@@ -119,7 +119,7 @@ class ChangesetRunner(
         Outcome.Ok(StagedChangeset(token, ChangesetDiff(projects, info, files), warnings.distinct(), steps.toList()))
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 
@@ -163,7 +163,7 @@ class ChangesetRunner(
             s.dir.toFile().deleteRecursively()
             set(3, StepState.DONE)
             Outcome.Ok(Unit)
-        } catch (e: Exception) {
+        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
             Outcome.Failure(CoreError.Io(e.message ?: e.toString()))
         }
     }

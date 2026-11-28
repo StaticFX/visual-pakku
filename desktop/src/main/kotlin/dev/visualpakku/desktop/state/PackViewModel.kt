@@ -146,7 +146,7 @@ class PackViewModel(
         scope.launch {
             when (val r = editor.planRemoval(id, entry.id)) {
                 is Outcome.Ok -> _dialog.value = PackDialog.ConfirmRemoval(r.value)
-                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Failure -> events.error(r.error.message)
             }
         }
     }
@@ -187,7 +187,7 @@ class PackViewModel(
                 }
                 is Outcome.Failure -> {
                     _updates.value = UpdatesState.NotChecked
-                    events.toast(result.error.message)
+                    events.error(result.error.message)
                 }
             }
         }
@@ -221,7 +221,7 @@ class PackViewModel(
             try {
                 when (val r = operations.track(label) { action(id) }) {
                     is Outcome.Ok -> onOk()
-                    is Outcome.Failure -> events.toast(r.error.message)
+                    is Outcome.Failure -> events.error(r.error.message)
                 }
                 if (id == currentId) load(showSpinner = false)
             } finally {

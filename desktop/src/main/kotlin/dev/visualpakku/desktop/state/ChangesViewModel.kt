@@ -131,12 +131,12 @@ class ChangesViewModel(
         scope.launch {
             val who = session?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
             val c = git.commit(pack.path, done.commitMessage, who)
-            if (c is Outcome.Failure) { events.toast(c.error.message); _review.update { (it as? ReviewState.Done)?.copy(committing = null) ?: it }; return@launch }
+            if (c is Outcome.Failure) { events.error(c.error.message); _review.update { (it as? ReviewState.Done)?.copy(committing = null) ?: it }; return@launch }
             var pushed = false
             if (push && session != null) {
                 when (val p = git.push(pack.path, session.token)) {
                     is Outcome.Ok -> pushed = true
-                    is Outcome.Failure -> events.toast(p.error.message)
+                    is Outcome.Failure -> events.error(p.error.message)
                 }
             }
             val status = (git.status(pack.path) as? Outcome.Ok)?.value

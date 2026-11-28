@@ -79,7 +79,7 @@ class PackListViewModel(
     fun openFolder(dir: Path) {
         scope.launch {
             when (val r = repository.identify(dir)) {
-                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Failure -> events.error(r.error.message)
                 is Outcome.Ok -> {
                     library.add(r.value)
                     reload(selectAfter = r.value)
