@@ -31,6 +31,8 @@ class ProjectFilterTest {
         // groups combine with AND
         assertEquals(listOf("delta"), names(ProjectFilter(origins = setOf(Origin.CURSEFORGE), states = setOf(ProjectState.SERVER_ONLY))))
         assertEquals(listOf("gamma"), names(ProjectFilter(text = "GAM")))
+        assertEquals(listOf("beta"), names(ProjectFilter(facet = ProjectFacet.CLIENT)))
+        assertEquals(listOf("delta"), names(ProjectFilter(facet = ProjectFacet.SERVER, origins = setOf(Origin.MODRINTH))))
     }
 
     @Test

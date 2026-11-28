@@ -60,6 +60,8 @@ fun BlockButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: BlockVariant = BlockVariant.Primary,
+    /** Horizontal inner padding (narrow icon-only buttons use less). */
+    horizontalPadding: androidx.compose.ui.unit.Dp = 14.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val extra = AppTheme.extra
@@ -92,7 +94,7 @@ fun BlockButton(
             .hoverable(interaction, enabled)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = horizontalPadding, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

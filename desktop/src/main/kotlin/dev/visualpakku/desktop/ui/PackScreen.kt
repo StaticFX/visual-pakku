@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
 import dev.visualpakku.desktop.i18n.trn
@@ -90,6 +92,10 @@ class PackScreenActions(
     /** Set when the pack has a GitHub remote. */
     val onShare: (() -> Unit)? = null,
     val onRemoveFromList: () -> Unit = {},
+    /** Export, but go to the launcher picker instead of the linked instance. */
+    val onExportElsewhere: () -> Unit = {},
+    /** A jar/zip dropped onto the list. */
+    val onDropFile: (java.nio.file.Path) -> Unit = {},
     val onDeletePack: () -> Unit = {},
     val onRemoveIcon: () -> Unit = {},
 )
@@ -184,26 +190,33 @@ private fun PackContentMain(
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT }, link = selection.launcherLink)
-        Spacer(Modifier.height(20.dp))
+        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT },
+            link = selection.launcherLink, onOpenExportTab = { tab = PackTab.EXPORT })
+        Spacer(Modifier.height(18.dp))
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
-        TabBar(tab, counts = mapOf(PackTab.MODS to mods.size, PackTab.RESOURCES to resources.size)) { tab = it }
+        TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter …", "Filtern …"), Modifier.width(260.dp), leadingIcon = Icons.Search)
+                SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"), Modifier.width(220.dp), leadingIcon = Icons.Search)
+                // the quick facets replace the stats line: they show the counts and filter at once
+                val current = if (tab == PackTab.MODS) mods else resources
+                Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
                 FilterMenu(listFilter, { listFilter = it })
                 SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
                 Spacer(Modifier.weight(1f))
+                // loud only when there's something to do
                 if (available.isNotEmpty()) {
-                    BlockButton(onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, trn(available.size, "View 1 update", "View ${available.size} updates", "1 Update ansehen", "${available.size} Updates ansehen")) }
-                } else {
                     BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenUpdates) {
-                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Updates", "Updates"))
+                        AppIcon(Icons.HardDriveDownload, size = 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Updates", "Updates"))
+                        Spacer(Modifier.width(8.dp)); Pill("${available.size}", MaterialTheme.colorScheme.secondary, filled = true)
+                    }
+                } else {
+                    androidx.compose.material3.TextButton(onClick = actions.onOpenUpdates) {
+                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Check for updates", "Nach Updates suchen"))
                     }
                 }
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, tr("Local file …", "Lokale Datei …")) }
             }
             ActiveFilters(listFilter) { listFilter = it }
             SourcesBanner(selection.sources, selection.pending, selection.onLinkSources)
@@ -259,68 +272,171 @@ private fun PackContentMain(
 private fun PackHeader(
     details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?,
     git: dev.visualpakku.core.git.GitStatus? = null, onOpenGit: () -> Unit = {},
-    link: LauncherLink? = null,
+    link: LauncherLink? = null, onOpenExportTab: () -> Unit = {},
 ) {
     val s = details.summary
     val extra = AppTheme.extra
-    val mods = details.projects.filter { it.kind == ProjectKind.MOD }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Row A: identity + actions. Row B: quiet meta + status pills (only problems get color).
+    Row(verticalAlignment = Alignment.Top) {
         WithTooltip(tr("Change icon", "Icon ändern")) {
-            Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(16.dp)).clickable(onClick = actions.onChangeIcon)) {
-                PackAvatar(s.id.path, s.name, size = 64.dp, corner = 16.dp)
+            Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(12.dp)).clickable(onClick = actions.onChangeIcon)) {
+                PackAvatar(s.id.path, s.name, size = 48.dp, corner = 12.dp)
             }
         }
-        Spacer(Modifier.width(18.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.name, style = MaterialTheme.typography.headlineSmall)
-                if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                s.mcVersions.forEach { Pill("Minecraft $it", MaterialTheme.colorScheme.onSurface) }
-                s.loaders.forEach { Pill("${it.displayName} ${it.version}", MaterialTheme.colorScheme.primary) }
-                s.targets.sortedBy { it.ordinal }.forEach { PlatformBadge(it) }
-            }
-            val client = mods.count { it.side == Side.CLIENT }
-            val server = mods.count { it.side == Side.SERVER }
-            val unknown = mods.count { it.side == null }
-            val manual = details.projects.count { it.requiresManualDownload }
-            val local = details.projects.count { it.isLocal }
-            Text(
-                buildList {
-                    add(trn(mods.size, "1 mod", "${mods.size} mods", "1 Mod", "${mods.size} Mods"))
-                    add(tr("$client client only", "$client nur Client"))
-                    add(tr("$server server only", "$server nur Server"))
-                    if (unknown > 0) add(tr("$unknown without side", "$unknown ohne Seitenangabe"))
-                    if (local > 0) add(tr("$local local", "$local lokal"))
-                    if (manual > 0) add(trn(manual, "1 manual download", "$manual manual downloads", "1 manueller Download", "$manual manuelle Downloads"))
-                }.joinToString("  ·  "),
-                style = MaterialTheme.typography.bodySmall, color = extra.muted,
-            )
-            GitStateChip(git, onOpenGit)
-            LauncherLinkLine(link, actions.onOpenSync)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
-                val worst = list.minOf { it.severity }
-                val color = severityColor(worst)
-                BlockButton(
-                    variant = if (worst == dev.visualpakku.core.issues.IssueSeverity.ERROR) BlockVariant.Danger else BlockVariant.Secondary,
-                    onClick = actions.onOpenIssues,
-                ) { IconLabel(Icons.TriangleAlert, trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme")) }
-            }
-            actions.onShare?.let { share ->
-                BlockButton(variant = BlockVariant.Secondary, onClick = share) {
-                    PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    actions.onShare?.let { share ->
+                        BlockButton(variant = BlockVariant.Secondary, onClick = share) {
+                            PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
+                        }
+                    }
+                    SplitButton(
+                        main = { IconLabel(Icons.Monitor, tr("Export", "Exportieren")) },
+                        onMain = actions.onOpenSync,
+                        variant = BlockVariant.Secondary,
+                        mainTooltip = link?.let { tr("Export to ${it.launcher.displayName}: ${it.instanceName}", "Nach ${it.launcher.displayName} exportieren: ${it.instanceName}") }
+                            ?: tr("Export into a launcher", "In einen Launcher exportieren"),
+                        menu = listOf(
+                            MenuEntry(Icons.Monitor, tr("Export to another launcher", "In anderen Launcher exportieren"), actions.onExportElsewhere),
+                            MenuEntry(Icons.Upload, tr("Export as file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onOpenExportTab),
+                        ),
+                    )
+                    SplitButton(
+                        main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
+                        onMain = actions.onOpenSearch,
+                        menu = listOf(
+                            MenuEntry(Icons.Search, tr("Search Modrinth / CurseForge", "Modrinth / CurseForge durchsuchen"), actions.onOpenSearch),
+                            MenuEntry(Icons.FilePlus, tr("Add a local file", "Lokale Datei hinzufügen"), actions.onAddLocalFile),
+                        ),
+                    )
+                    PackMenu(actions)
                 }
             }
-            WithTooltip(tr("Export the pack into a launcher (Prism, CurseForge, Modrinth App, GDLauncher)", "Pack in einen Launcher exportieren (Prism, CurseForge, Modrinth App, GDLauncher)")) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.Monitor, tr("Export to launcher …", "In Launcher exportieren …")) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        (s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                    )
+                    s.targets.sortedBy { it.ordinal }.forEach { p ->
+                        WithTooltip(p.displayName) { PixelIcon(PixelIcons.of(p), 14.dp, color = extra.muted) }
+                    }
+                }
+                GitPill(git, onOpenGit)
+                LauncherPill(link, actions.onOpenSync)
+                ProblemsPill(issues, actions.onOpenIssues)
             }
-            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) }
-            PackMenu(actions)
         }
     }
+}
+
+private data class MenuEntry(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val onClick: () -> Unit)
+
+/** A block button with an attached ▾ that opens more options. */
+@Composable
+private fun SplitButton(
+    main: @Composable RowScope.() -> Unit, onMain: () -> Unit, menu: List<MenuEntry>,
+    variant: BlockVariant = BlockVariant.Primary, mainTooltip: String? = null,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        if (mainTooltip != null) WithTooltip(mainTooltip) { BlockButton(variant = variant, onClick = onMain, content = main) }
+        else BlockButton(variant = variant, onClick = onMain, content = main)
+        Box {
+            BlockButton(variant = variant, onClick = { open = true }, horizontalPadding = 8.dp) { AppIcon(Icons.ChevronDown, size = 14.dp) }
+            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                menu.forEach { e ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) },
+                        onClick = { open = false; e.onClick() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A compact status pill; [loud] = needs attention (colored), otherwise quiet. Click opens [menu] or runs [onClick]. */
+@Composable
+private fun StatusPill(text: String, color: Color, loud: Boolean, tooltip: String? = null, menu: List<MenuEntry> = emptyList(), onClick: () -> Unit = {}) {
+    var open by remember { mutableStateOf(false) }
+    val extra = AppTheme.extra
+    val pill = @Composable {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(if (loud) color.copy(alpha = 0.14f) else Color.Transparent)
+                .border(1.dp, if (loud) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .clickable { if (menu.isEmpty()) onClick() else open = true }
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+            Text(text, style = MaterialTheme.typography.labelSmall, color = if (loud) color else extra.muted, maxLines = 1)
+        }
+    }
+    Box {
+        if (tooltip != null) WithTooltip(tooltip) { pill() } else pill()
+        if (menu.isNotEmpty()) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            menu.forEach { e ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) }, onClick = { open = false; e.onClick() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GitPill(git: dev.visualpakku.core.git.GitStatus?, onOpenGit: () -> Unit) {
+    if (git == null) return
+    val extra = AppTheme.extra
+    val dirty = git.changes.size
+    when {
+        !git.isRepo || git.remoteUrl == null -> StatusPill(tr("Not on GitHub", "Nicht auf GitHub"), extra.subtle, loud = false,
+            tooltip = tr("Connect the pack to a GitHub repository in the Git tab", "Im Git-Tab mit einem GitHub-Repo verbinden"), onClick = onOpenGit)
+        dirty > 0 || git.ahead > 0 || git.behind > 0 -> StatusPill(
+            buildList {
+                if (dirty > 0) add(trn(dirty, "1 change", "$dirty changes", "1 Änderung", "$dirty Änderungen"))
+                if (git.ahead > 0) add("↑${git.ahead}")
+                if (git.behind > 0) add("↓${git.behind}")
+            }.joinToString(" · "),
+            extra.pending, loud = true,
+            tooltip = tr("Uncommitted or unpushed changes", "Nicht committete oder nicht gepushte Änderungen"),
+            menu = listOf(
+                MenuEntry(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"), onOpenGit),
+                MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit),
+            ),
+        )
+        else -> StatusPill("GitHub", MaterialTheme.colorScheme.primary, loud = false,
+            tooltip = tr("Up to date on GitHub", "Auf GitHub aktuell"), onClick = onOpenGit)
+    }
+}
+
+@Composable
+private fun LauncherPill(link: LauncherLink?, onExport: () -> Unit) {
+    val extra = AppTheme.extra
+    if (link == null) {
+        StatusPill(tr("No launcher", "Kein Launcher"), extra.subtle, loud = false,
+            tooltip = tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert"), onClick = onExport)
+        return
+    }
+    val behind = (link.pending ?: 0) > 0
+    val tip = tr("Linked to ${link.launcher.displayName}: ${link.instanceName}", "Verknüpft mit ${link.launcher.displayName}: ${link.instanceName}")
+    if (behind) StatusPill(tr("${link.launcher.displayName} · ${link.pending} behind", "${link.launcher.displayName} · ${link.pending} offen"), extra.pending, loud = true, tooltip = tip,
+        menu = listOf(MenuEntry(Icons.Monitor, tr("Show & export", "Anzeigen & exportieren"), onExport)))
+    else StatusPill(link.launcher.displayName, MaterialTheme.colorScheme.primary, loud = false,
+        tooltip = tip + if (link.pending == null) "" else tr(" · up to date", " · aktuell"), onClick = onExport)
+}
+
+@Composable
+private fun ProblemsPill(issues: List<dev.visualpakku.core.issues.PackIssue>?, onOpen: () -> Unit) {
+    val list = issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }.orEmpty()
+    if (list.isEmpty()) return
+    val worst = list.minOf { it.severity }
+    StatusPill("⚠ " + trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme"), severityColor(worst), loud = true, onClick = onOpen)
 }
 
 @Composable
@@ -379,33 +495,24 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
 
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, onSelect: (PackTab) -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(AppTheme.extra.card).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        PackTab.entries.forEach { tab ->
-            val active = tab == selected
-            val bg by androidx.compose.animation.animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                androidx.compose.animation.core.tween(Motion.SHORT),
-            )
-            Row(
-                Modifier.clip(RoundedCornerShape(9.dp))
-                    .background(bg)
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    tab.label, style = MaterialTheme.typography.labelLarge,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else AppTheme.extra.muted,
+    // underline tabs across the content width
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PackTab.entries.forEach { tab ->
+                val active = tab == selected
+                val line by androidx.compose.animation.animateColorAsState(
+                    if (active) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),
                 )
-                counts[tab]?.let {
-                    Spacer(Modifier.width(6.dp))
-                    Text("$it", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+                Column(Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(6.dp)).clickable { onSelect(tab) }) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tab.label, style = MaterialTheme.typography.labelLarge, color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
+                        counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(line))
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
     }
 }
 
@@ -446,30 +553,6 @@ private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
     }
 }
 
-/** Git state in the pack header, like "uncommitted changes" in an editor. Click: open the Git tab. */
-@Composable
-private fun GitStateChip(git: dev.visualpakku.core.git.GitStatus?, onOpenGit: () -> Unit) {
-    if (git == null) return
-    val extra = AppTheme.extra
-    val dirty = git.changes.size
-    val (dot, text, action) = when {
-        !git.isRepo || git.remoteUrl == null -> Triple(extra.subtle, tr("Not connected to GitHub", "Nicht mit GitHub verbunden"), tr("Connect", "Verbinden"))
-        dirty > 0 || git.ahead > 0 -> Triple(extra.pending, buildList {
-            if (dirty > 0) add(trn(dirty, "1 uncommitted change", "$dirty uncommitted changes", "1 Änderung nicht committet", "$dirty Änderungen nicht committet"))
-            if (git.ahead > 0) add(tr("↑${git.ahead} to push", "↑${git.ahead} zu pushen"))
-            if (git.behind > 0) add(tr("↓${git.behind} to pull", "↓${git.behind} zu holen"))
-        }.joinToString(" · "), if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"))
-        git.behind > 0 -> Triple(MaterialTheme.colorScheme.secondary, tr("↓${git.behind} new on GitHub", "↓${git.behind} neu auf GitHub"), tr("Pull", "Pull"))
-        else -> Triple(MaterialTheme.colorScheme.primary, tr("Up to date on GitHub", "Auf GitHub aktuell"), null)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = if (action == null) dot else MaterialTheme.colorScheme.onSurface)
-        if (action != null) androidx.compose.material3.TextButton(onClick = onOpenGit, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
-            Text(action, style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
 
 /** "3 mods have a better source  [Link all]" above the list. */
 @Composable
@@ -503,35 +586,6 @@ private fun SourcesBanner(sources: dev.visualpakku.core.resync.ResyncResult?, pe
     }
 }
 
-/** Which launcher instance the pack is linked to, and whether it's behind. Click: export. */
-@Composable
-private fun LauncherLinkLine(link: LauncherLink?, onExport: () -> Unit) {
-    val extra = AppTheme.extra
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (link == null) {
-            Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(extra.subtle))
-            Text(tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            androidx.compose.material3.TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
-                Text(tr("Export", "Exportieren"), style = MaterialTheme.typography.labelMedium)
-            }
-            return@Row
-        }
-        val behind = (link.pending ?: 0) > 0
-        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (behind) extra.pending else launcherColor(link.launcher)))
-        Text(
-            tr("Linked to ${link.launcher.displayName}: ${link.instanceName}", "Verknüpft mit ${link.launcher.displayName}: ${link.instanceName}") +
-                when {
-                    link.pending == null -> ""
-                    behind -> " · " + trn(link.pending, "1 change not exported", "${link.pending} changes not exported", "1 Änderung nicht exportiert", "${link.pending} Änderungen nicht exportiert")
-                    else -> tr(" · up to date", " · aktuell")
-                },
-            style = MaterialTheme.typography.bodySmall, color = if (behind) MaterialTheme.colorScheme.onSurface else extra.muted,
-        )
-        if (behind) androidx.compose.material3.TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
-            Text(tr("Show & export", "Anzeigen & exportieren"), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
 
 /** "⋯" in the top-right corner: less frequent and destructive actions. */
 @Composable
@@ -565,4 +619,22 @@ private fun PackMenu(actions: PackScreenActions) {
             BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = false; actions.onDeletePack() }) { IconLabel(Icons.Trash2, tr("Move to trash", "In den Papierkorb")) }
         }
     }
+}
+
+/** "All 293 | Client 22 | Server 9 | No side 52 | Local 6" — counts and filter in one. */
+@Composable
+private fun Facets(projects: List<ProjectEntry>, selected: dev.visualpakku.core.listing.ProjectFacet, onSelect: (dev.visualpakku.core.listing.ProjectFacet) -> Unit) {
+    val options = dev.visualpakku.core.listing.ProjectFacet.entries
+        .map { it to projects.count(it::matches) }
+        .filter { (f, n) -> f == dev.visualpakku.core.listing.ProjectFacet.ALL || n > 0 || f == selected }
+    Segmented(options.map { it.first }, selected, { f ->
+        val n = options.first { it.first == f }.second
+        when (f) {
+            dev.visualpakku.core.listing.ProjectFacet.ALL -> tr("All $n", "Alle $n")
+            dev.visualpakku.core.listing.ProjectFacet.CLIENT -> tr("Client $n", "Client $n")
+            dev.visualpakku.core.listing.ProjectFacet.SERVER -> tr("Server $n", "Server $n")
+            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("No side $n", "Ohne Seite $n")
+            dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
+        }
+    }, onSelect)
 }

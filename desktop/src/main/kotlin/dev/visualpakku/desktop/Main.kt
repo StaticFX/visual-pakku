@@ -303,12 +303,32 @@ fun App(container: AppContainer, window: ComposeWindow) {
             container.events.toast(tr("Pack imported.", "Pack importiert."))
         }
     }
-    val openSync: () -> Unit = {
+    fun openExport(picker: Boolean) {
         currentDetails?.let { d ->
             closeScreens()
             syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations,
-                exporter = container.exporter, launchers = container.launchers, exportsDir = config.dataDir.resolve("exports"))
+                exporter = container.exporter, launchers = container.launchers, exportsDir = config.dataDir.resolve("exports"),
+                startWithPicker = picker)
         }
+    }
+    val openSync: () -> Unit = { openExport(false) }
+    // Jars/zips dropped on the window go to "Add local file" while a pack is open.
+    val dropTarget by rememberUpdatedState<(Path) -> Unit> { file -> if (currentDetails != null && importVm == null) localFile = file }
+    DisposableEffect(window) {
+        val w = window
+        val previous = w?.dropTarget
+        w?.dropTarget = object : java.awt.dnd.DropTarget() {
+            override fun drop(e: java.awt.dnd.DropTargetDropEvent) {
+                runCatching {
+                    e.acceptDrop(java.awt.dnd.DnDConstants.ACTION_COPY)
+                    @Suppress("UNCHECKED_CAST")
+                    val files = e.transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as List<java.io.File>
+                    files.firstOrNull { it.extension.lowercase() in setOf("jar", "zip") }?.let { dropTarget(it.toPath()) }
+                    e.dropComplete(true)
+                }.onFailure { e.dropComplete(false) }
+            }
+        }
+        onDispose { w?.dropTarget = previous }
     }
     val exportVm = remember(currentDetails?.summary) {
         currentDetails?.summary?.let { ExportViewModel(it, container.exporter, container.settings, container.operations) }
@@ -355,6 +375,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         onSaveInfo = pack::updateInfo,
         onRevealFolder = { currentDetails?.summary?.id?.path?.let(reveal) },
         onRemoveFromList = { selected?.let(packList::remove) },
+        onExportElsewhere = { openExport(true) },
         onDeletePack = {
             selected?.let { id ->
                 val ok = runCatching { Desktop.getDesktop().moveToTrash(id.path.toFile()) }.getOrDefault(false)
