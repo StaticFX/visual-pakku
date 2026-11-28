@@ -24,7 +24,7 @@ import kotlin.io.path.listDirectoryEntries
 sealed interface InstanceImport {
     data object Waiting : InstanceImport
     data class Working(val label: String) : InstanceImport
-    data class Done(val pack: PackId, val recognized: Int, val local: Int) : InstanceImport
+    data class Done(val pack: PackId, val recognized: Int, val local: Int, val name: String = pack.path.fileName.toString()) : InstanceImport
     data class Failed(val message: String) : InstanceImport
 }
 
@@ -35,10 +35,29 @@ sealed interface InstanceImport {
 class OnboardingViewModel(
     private val discovery: InstanceDiscovery,
     private val importer: PakkuImporter,
-    val packDir: Path,
+    packDir: Path,
     private val operations: Operations,
     private val onImported: (List<PackId>) -> Unit,
+    /** Names of packs already in the library, to mark instances that were imported before. */
+    private val existingPackNames: Set<String> = emptySet(),
+    /** Remember a new default folder for packs. */
+    private val onPackDirChanged: (Path) -> Unit = {},
 ) : ViewModel() {
+    /** Mods and size of an instance, for the list. */
+    data class InstanceStats(val mods: Int, val bytes: Long)
+
+    private val _packDir = MutableStateFlow(packDir)
+    val packDir: StateFlow<Path> = _packDir.asStateFlow()
+    fun setPackDir(dir: Path) { _packDir.value = dir; onPackDirChanged(dir) }
+
+    private val _stats = MutableStateFlow<Map<Path, InstanceStats>>(emptyMap())
+    val stats: StateFlow<Map<Path, InstanceStats>> = _stats.asStateFlow()
+
+    /** Instances that already have a pack with the same name (probably imported before). */
+    fun alreadyImported(instance: GameInstance) = existingPackNames.any { it.equals(instance.name, ignoreCase = true) }
+
+    /** Packs created in this session, in order (for "Open" and the finish screen). */
+    val imported: List<PackId> get() = _progress.value.values.filterIsInstance<InstanceImport.Done>().map { it.pack }
     private val _instances = MutableStateFlow<List<GameInstance>?>(null)
     val instances: StateFlow<List<GameInstance>?> = _instances.asStateFlow()
 
@@ -53,7 +72,13 @@ class OnboardingViewModel(
 
     fun discover() {
         if (_instances.value != null) return
-        scope.launch { _instances.value = withContext(Dispatchers.IO) { discovery.discover() } }
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { discovery.discover() }
+            _instances.value = found
+            // pre-select what's new; instances that look imported already stay unchecked
+            _selected.value = found.filter { !alreadyImported(it) && it.mcVersion != null }.map { it.root }.toSet()
+            _stats.value = withContext(Dispatchers.IO) { found.associate { it.root to statsOf(it) } }
+        }
     }
 
     fun toggle(instance: GameInstance) {
@@ -83,9 +108,9 @@ class OnboardingViewModel(
                 }
                 set(instance, InstanceImport.Working(tr("Creating pack …", "Erstelle Pack …")))
                 val folder = withContext(Dispatchers.IO) { freeFolder(NewPackViewModel.folderNameFor(instance.name).ifBlank { "pack" }) }
-                val request = ImportRequest(preview.token, packDir, folder, instance.name, preview.folders.filter { it.selectedByDefault }.map { it.name }.toSet())
+                val request = ImportRequest(preview.token, _packDir.value, folder, instance.name, preview.folders.filter { it.selectedByDefault }.map { it.name }.toSet())
                 when (val r = operations.track(tr("Importing ${instance.name}", "Importiere ${instance.name}")) { importer.import(request) }) {
-                    is Outcome.Ok -> { created += r.value; set(instance, InstanceImport.Done(r.value, preview.recognized.size, preview.localFiles.size)) }
+                    is Outcome.Ok -> { created += r.value; set(instance, InstanceImport.Done(r.value, preview.recognized.size, preview.localFiles.size, instance.name)) }
                     is Outcome.Failure -> set(instance, InstanceImport.Failed(r.error.message))
                 }
             }
@@ -97,10 +122,16 @@ class OnboardingViewModel(
 
     private fun set(instance: GameInstance, state: InstanceImport) = _progress.update { it + (instance.root to state) }
 
+    private fun statsOf(instance: GameInstance): InstanceStats {
+        val mods = instance.gameDir.resolve("mods").takeIf { Files.isDirectory(it) }
+            ?.let { d -> runCatching { d.listDirectoryEntries().filter { it.fileName.toString().endsWith(".jar") } }.getOrDefault(emptyList()) }.orEmpty()
+        return InstanceStats(mods.size, mods.sumOf { runCatching { Files.size(it) }.getOrDefault(0L) })
+    }
+
     /** "my-pack", or "my-pack-2", … if that folder is taken. */
     private fun freeFolder(base: String): String {
-        packDir.createDirectories()
-        fun free(name: String) = packDir.resolve(name).let { !it.exists() || (Files.isDirectory(it) && it.listDirectoryEntries().isEmpty()) }
+        _packDir.value.createDirectories()
+        fun free(name: String) = _packDir.value.resolve(name).let { !it.exists() || (Files.isDirectory(it) && it.listDirectoryEntries().isEmpty()) }
         if (free(base)) return base
         return (2..999).map { "$base-$it" }.first(::free)
     }

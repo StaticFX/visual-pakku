@@ -1,5 +1,12 @@
 package dev.visualpakku.desktop.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -64,8 +71,9 @@ private suspend fun frameDelay(ms: Long) {
 }
 
 /**
- * First-run guide: opening animation, what the app does, import of found launcher instances,
- * GitHub. Shown full-window on the first start; can be skipped at any point.
+ * First-run guide: opening animation, an animated tour, import of found launcher instances,
+ * accounts (GitHub, CurseForge), and a finish screen. Full-window on the first start; can be
+ * skipped any time and reopened from Settings. Enter continues, Esc goes back (on the intro: skip).
  */
 @Composable
 fun OnboardingScreen(
@@ -80,31 +88,55 @@ fun OnboardingScreen(
     /** For previews/tests. */
     initialStep: Int = 0,
     animate: Boolean = true,
+    curseForgeSource: String? = null,
+    onSaveCurseForgeKey: suspend (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
+    onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {},
+    onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit = {},
+    window: java.awt.Frame? = null,
 ) {
     var step by remember { mutableStateOf(initialStep) }
+    val running by vm.running.collectAsState()
+    val last = 4
     LaunchedEffect(step) {
         if (step == 2) vm.discover()
         if (step == 3 && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(step) { runCatching { focus.requestFocus() } }
+    fun next() { if (step == 2 && running) return; if (step < last) step++ else onFinish() }
+    fun back() { if (step == 0) onFinish() else step-- }
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    androidx.compose.ui.input.key.Key.Enter -> { next(); true }
+                    androidx.compose.ui.input.key.Key.Escape -> { back(); true }
+                    else -> false
+                }
+            },
+    ) {
         AnimatedContent(step, transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s ->
             when (s) {
-                0 -> Welcome(animate, onStart = { step = 1 }, onSkip = onFinish)
+                0 -> Welcome(animate, onStart = { step = 1 }, onSkip = onFinish, onLanguage = onLanguage)
                 else -> Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 28.dp)) {
-                    TourHeader(s, onSkip = onFinish, onStep = { if (it < s) step = it })
+                    TourHeader(s, last, onSkip = onFinish, onStep = { if (it < s) step = it })
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.weight(1f)) {
                         when (s) {
                             1 -> Features(animate)
-                            2 -> Instances(vm)
-                            else -> GitHubStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin)
+                            2 -> Instances(vm, window, onOpenPack)
+                            3 -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
+                            else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
                         }
                     }
-                    TourFooter(
+                    if (s < last) TourFooter(
                         onBack = { step = s - 1 },
-                        next = if (s < 3) tr("Continue", "Weiter") else tr("Finish", "Fertig"),
-                        nextEnabled = !(s == 2 && vm.running.collectAsState().value),
-                        onNext = { if (s < 3) step = s + 1 else onFinish() },
+                        next = tr("Continue", "Weiter"),
+                        nextEnabled = !(s == 2 && running),
+                        onNext = { step = s + 1 },
                     )
                 }
             }
@@ -115,7 +147,7 @@ fun OnboardingScreen(
 // -- 0. WELCOME --
 
 @Composable
-private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit) {
+private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit, onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {}) {
     val build = remember { Animatable(if (animate) 0f else 1f) }
     var showTitle by remember { mutableStateOf(!animate) }
     var showRest by remember { mutableStateOf(!animate) }
@@ -131,6 +163,12 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit) {
     val pulse by glow.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse))
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // language right away, before reading anything
+        Box(Modifier.align(Alignment.TopEnd).padding(24.dp)) {
+            Segmented(dev.visualpakku.desktop.i18n.Language.entries, dev.visualpakku.desktop.i18n.I18n.language, { it.label }, { lang ->
+                dev.visualpakku.desktop.i18n.I18n.language = lang; onLanguage(lang)
+            }, color = { MaterialTheme.colorScheme.onSurface })
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center) {
                 // soft light behind the block once it stands
@@ -154,6 +192,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit) {
                     BlockButton(onClick = onStart, enabled = showRest) { IconLabel(Icons.ChevronRight, tr("Get started", "Los geht's")) }
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Skip tour", "Tour überspringen"), color = AppTheme.extra.muted) }
+                    Text(tr("Enter to continue · Esc to go back", "Enter: weiter · Esc: zurück"), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
                 }
             }
         }
@@ -190,15 +229,27 @@ private fun BlockBuild(progress: Float, size: Dp) {
 // -- shared chrome --
 
 @Composable
-private fun TourHeader(step: Int, onSkip: () -> Unit, onStep: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
-        Spacer(Modifier.weight(1f))
-        Stepper(listOf(tr("What it does", "Was es kann"), tr("Your instances", "Deine Instanzen"), "GitHub"), step - 1, onStep = { onStep(it + 1) })
-        Spacer(Modifier.width(16.dp))
-        TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
+private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppLogoIcon(28.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
+            Spacer(Modifier.weight(1f))
+            Stepper(listOf(tr("What it does", "Was es kann"), tr("Instances", "Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
+                step - 1, onStep = { onStep(it + 1) })
+            Spacer(Modifier.width(16.dp))
+            if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
+        }
+        // overall progress, eases between steps
+        val p by androidx.compose.animation.core.animateFloatAsState(step / last.toFloat(), tween(450))
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
+            Box(Modifier.fillMaxWidth(p).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        }
     }
 }
+
+
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit) {
@@ -226,20 +277,24 @@ private fun Features(animate: Boolean) {
     val features = listOf(
         Feature(Icons.FolderInput, tr("Import from anywhere", "Von überall importieren"),
             tr("Prism, CurseForge, Modrinth App and GDLauncher instances, .mrpack and CurseForge files, or search modpacks.",
-                "Instanzen aus Prism, CurseForge, Modrinth App und GDLauncher, .mrpack- und CurseForge-Dateien oder Modpacks suchen.")),
+                "Instanzen aus Prism, CurseForge, Modrinth App und GDLauncher, .mrpack- und CurseForge-Dateien oder Modpacks suchen."),
+            demo = { ImportDemo(animate) }),
         Feature(Icons.Pickaxe, tr("Change manager", "Änderungs-Manager"),
             tr("Collect changes first, see the exact diff, then apply them in one go with live progress.",
                 "Erst Änderungen sammeln, den genauen Diff sehen, dann alles auf einmal anwenden mit Live-Fortschritt."),
             demo = { MiniDiff(animate) }),
         Feature(Icons.TriangleAlert, tr("Problems caught early", "Probleme früh erkannt"),
             tr("Missing dependencies, side conflicts and duplicates are shown before you apply anything.",
-                "Fehlende Abhängigkeiten, Seiten-Konflikte und Duplikate siehst du, bevor du etwas anwendest.")),
-        Feature(Icons.RefreshCw, tr("Sync & export", "Sync & Export"),
-            tr("Sync a pack into your launcher, export .mrpack, CurseForge zip or a server pack.",
-                "Pack in deinen Launcher synchronisieren, als .mrpack, CurseForge-Zip oder Server-Pack exportieren.")),
+                "Fehlende Abhängigkeiten, Seiten-Konflikte und Duplikate siehst du, bevor du etwas anwendest."),
+            demo = { ProblemsDemo(animate) }),
+        Feature(Icons.Monitor, tr("Export to your launcher", "In deinen Launcher exportieren"),
+            tr("Into Prism, CurseForge, Modrinth App or GDLauncher, or as .mrpack, CurseForge zip or server pack.",
+                "Nach Prism, CurseForge, Modrinth App oder GDLauncher, oder als .mrpack, CurseForge-Zip oder Server-Pack."),
+            demo = { ExportDemo(animate) }),
         Feature(Icons.GitBranch, tr("Git built in", "Git eingebaut"),
-            tr("Every pack has a history. Branches, pull and push to GitHub, right from the app.",
-                "Jedes Pack hat eine Historie. Branches, Pull und Push zu GitHub direkt aus der App.")),
+            tr("Every pack has a history. Branches, pull and push to GitHub, and share it with friends.",
+                "Jedes Pack hat eine Historie. Branches, Pull und Push zu GitHub, und mit Freunden teilen."),
+            demo = { GitDemo(animate) }),
     )
     var shown by remember { mutableStateOf(if (animate) 0 else features.size) }
     LaunchedEffect(Unit) { while (shown < features.size) { frameDelay(110); shown++ } }
@@ -250,10 +305,10 @@ private fun Features(animate: Boolean) {
                 "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien, die du in git ablegen kannst."))
         // rows of two with equal heights, so the grid ends on one line
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            features.chunked(2).forEachIndexed { r, pair ->
+            features.chunked(3).forEachIndexed { r, group ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    pair.forEachIndexed { c, f -> Box(Modifier.weight(1f).fillMaxHeight()) { FeatureCard(f, visible = r * 2 + c < shown) } }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    group.forEachIndexed { c, f -> Box(Modifier.weight(1f).fillMaxHeight()) { FeatureCard(f, visible = r * 3 + c < shown) } }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -304,19 +359,113 @@ private fun MiniDiff(animate: Boolean) {
     }
 }
 
+/** A looping 0..1 phase on the frame clock; fixed at [still] when not animating. */
+@Composable
+private fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
+    if (!animate) return still
+    val t = rememberInfiniteTransition()
+    val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Restart))
+    return v
+}
+
+@Composable
+private fun DemoFrame(content: @Composable BoxScope.() -> Unit) =
+    Box(Modifier.fillMaxWidth().height(64.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(10.dp), content = content)
+
+/** Files fly into a pack. */
+@Composable
+private fun ImportDemo(animate: Boolean) {
+    val t = loop(animate, 2600, 0.99f)
+    val green = MaterialTheme.colorScheme.primary; val muted = AppTheme.extra.muted
+    DemoFrame {
+        Canvas(Modifier.fillMaxSize()) {
+            val box = Size(size.height * 0.9f, size.height * 0.9f)
+            val bx = size.width - box.width - 4f; val by = (size.height - box.height) / 2
+            drawRect(green.copy(alpha = 0.18f), Offset(bx, by), box); drawRect(green, Offset(bx, by), Size(box.width, 3f))
+            repeat(3) { i ->
+                val p = ((t * 1.4f - i * 0.22f).coerceIn(0f, 1f))
+                val e = 1f - (1f - p) * (1f - p)
+                val x = 8f + e * (bx + box.width / 2 - 8f - 10f); val y = size.height / 2 - 10f + kotlin.math.sin(p * Math.PI.toFloat()) * -14f + (i - 1) * 6f * (1 - e)
+                drawRect((if (p >= 1f) green else muted).copy(alpha = if (p >= 1f) 0.9f else 1f), Offset(x, y), Size(16f, 20f))
+            }
+        }
+    }
+}
+
+/** A problem turns into a fix. */
+@Composable
+private fun ProblemsDemo(animate: Boolean) {
+    val t = loop(animate, 3000, 0.9f)
+    val fixed = t > 0.55f
+    DemoFrame {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIcon(if (fixed) Icons.CircleCheck else Icons.TriangleAlert, if (fixed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, 16.dp)
+            Text(if (fixed) tr("Fabric API added", "Fabric API hinzugefügt") else tr("Sodium needs Fabric API", "Sodium braucht Fabric API"),
+                style = MaterialTheme.typography.bodySmall, color = if (fixed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            if (!fixed) Pill(tr("Fix", "Beheben"), MaterialTheme.colorScheme.primary, filled = true)
+        }
+    }
+}
+
+/** A progress bar runs into a launcher. */
+@Composable
+private fun ExportDemo(animate: Boolean) {
+    val t = loop(animate, 2400, 1f)
+    val green = MaterialTheme.colorScheme.primary
+    DemoFrame {
+        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppIcon(Icons.Monitor, AppTheme.extra.muted, 14.dp)
+                Text(if (t >= 0.98f) tr("Prism · ready to play", "Prism · spielbereit") else tr("Exporting to Prism …", "Exportiere nach Prism …"),
+                    style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+            }
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
+                Box(Modifier.fillMaxWidth(min(1f, t * 1.15f)).fillMaxHeight().background(green))
+            }
+        }
+    }
+}
+
+/** Commits appear on a branch. */
+@Composable
+private fun GitDemo(animate: Boolean) {
+    val t = loop(animate, 3200, 0.99f)
+    val green = MaterialTheme.colorScheme.primary; val line = AppTheme.extra.muted
+    DemoFrame {
+        Canvas(Modifier.fillMaxSize()) {
+            val y = size.height / 2; val n = 6; val gap = (size.width - 20f) / (n - 1)
+            val shown = (t * (n + 1)).toInt().coerceAtMost(n)
+            if (shown > 1) drawRect(line, Offset(10f, y - 1f), Size(gap * (shown - 1), 2f))
+            repeat(shown) { i -> drawCircle(if (i == shown - 1) green else line, 6f, Offset(10f + i * gap, y)) }
+        }
+    }
+}
+
 // -- 2. INSTANCES --
 
 @Composable
-private fun Instances(vm: OnboardingViewModel) {
+private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit) {
     val extra = AppTheme.extra
     val instances by vm.instances.collectAsState()
     val selected by vm.selected.collectAsState()
     val progress by vm.progress.collectAsState()
     val running by vm.running.collectAsState()
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepTitle(tr("Your launcher instances", "Deine Launcher-Instanzen"),
-            tr("Pick the ones you want as Visual Pakku packs. Mods are matched on Modrinth, everything else is kept as a local file, configs come along.",
-                "Wähle die aus, die Visual-Pakku-Packs werden sollen. Mods werden auf Modrinth erkannt, der Rest bleibt als lokale Datei, Configs kommen mit."))
+    val stats by vm.stats.collectAsState()
+    val packDir by vm.packDir.collectAsState()
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
+            tr("Each one becomes a Visual Pakku pack. Mods are matched on Modrinth, everything else stays a local file, configs come along. Your launchers aren't changed.",
+                "Jede wird ein Visual-Pakku-Pack. Mods werden auf Modrinth erkannt, der Rest bleibt eine lokale Datei, Configs kommen mit. Deine Launcher bleiben unverändert."))
+        // where new packs go
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
+            Text(tr("New packs go to", "Neue Packs landen in"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(packDir.toString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton(onClick = { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running) {
+                Text(tr("Change …", "Ändern …"))
+            }
+        }
         val list = instances
         when {
             list == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -331,18 +480,29 @@ private fun Instances(vm: OnboardingViewModel) {
                     Checkbox(selectable.isNotEmpty() && selectable.all { it.root in selected }, { vm.selectAll(it) }, enabled = !running && selectable.isNotEmpty())
                     Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
                         color = extra.muted, modifier = Modifier.weight(1f))
-                    val done = progress.values.count { it is InstanceImport.Done }
-                    if (done > 0 && !running) Text(trn(done, "1 pack imported", "$done packs imported", "1 Pack importiert", "$done Packs importiert"),
-                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(12.dp))
                     BlockButton(onClick = vm::importSelected, enabled = selected.isNotEmpty() && !running) {
                         IconLabel(Icons.FolderInput, if (selected.isEmpty()) tr("Import selected", "Auswahl importieren")
                             else trn(selected.size, "Import 1 pack", "Import ${selected.size} packs", "1 Pack importieren", "${selected.size} Packs importieren"))
                     }
                 }
+                // overall progress while importing
+                if (progress.isNotEmpty()) {
+                    val finished = progress.values.count { it is InstanceImport.Done || it is InstanceImport.Failed }
+                    val frac by androidx.compose.animation.core.animateFloatAsState(finished / progress.size.toFloat(), tween(400))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                        }
+                        Text(if (running) tr("$finished of ${progress.size}", "$finished von ${progress.size}")
+                            else trn(progress.values.count { it is InstanceImport.Done }, "1 pack imported", "${progress.values.count { it is InstanceImport.Done }} packs imported",
+                                "1 Pack importiert", "${progress.values.count { it is InstanceImport.Done }} Packs importiert"),
+                            style = MaterialTheme.typography.bodySmall, color = if (running) extra.muted else MaterialTheme.colorScheme.primary)
+                    }
+                }
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(list, key = { it.root.toString() }) { inst ->
                         val state = progress[inst.root]
+                        val st = stats[inst.root]
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card)
                                 .clickable(enabled = state == null && !running) { vm.toggle(inst) }.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -351,24 +511,30 @@ private fun Instances(vm: OnboardingViewModel) {
                             Checkbox(inst.root in selected || state is InstanceImport.Done, { vm.toggle(inst) }, enabled = state == null && !running)
                             LocalImageIcon(inst.iconPath, inst.name, 36.dp, 8.dp)
                             Column(Modifier.weight(1f)) {
-                                Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(listOfNotNull(inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName)).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    if (state == null && vm.alreadyImported(inst)) WithTooltip(tr("You already have a pack with this name", "Es gibt schon ein Pack mit diesem Namen")) {
+                                        Pill(tr("already a pack", "schon ein Pack"), extra.muted)
+                                    }
+                                }
+                                Text(listOfNotNull(
+                                    inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
+                                    st?.let { trn(it.mods, "1 mod", "${it.mods} mods", "1 Mod", "${it.mods} Mods") },
+                                    st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
+                                ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                             }
                             Box(Modifier.width(130.dp)) { LauncherChip(inst.launcher) }
-                            // one status column for all rows once any import ran, so the chips stay in line
-                            if (progress.isNotEmpty()) Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state) }
+                            if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
                         }
                     }
                 }
-                Text(tr("New packs go to ${vm.packDir}", "Neue Packs landen in ${vm.packDir}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
     }
 }
 
 @Composable
-private fun ImportStatus(state: InstanceImport?) {
+private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit) {
     val extra = AppTheme.extra
     when (state) {
         null -> Unit
@@ -379,8 +545,10 @@ private fun ImportStatus(state: InstanceImport?) {
         }
         is InstanceImport.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
-            Text(tr("${state.recognized} mods, ${state.local} local", "${state.recognized} Mods, ${state.local} lokal"),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Text(tr("${state.recognized} mods", "${state.recognized} Mods"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = { onOpenPack(state.pack) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+                Text(tr("Open", "Öffnen"), style = MaterialTheme.typography.labelMedium)
+            }
         }
         is InstanceImport.Failed -> WithTooltip(state.message) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -391,34 +559,135 @@ private fun ImportStatus(state: InstanceImport?) {
     }
 }
 
-// -- 3. GITHUB --
+// -- 3. ACCOUNTS --
 
 @Composable
-private fun GitHubStep(
+private fun AccountsStep(
     login: String?, source: String?, loginState: LoginState,
     onDetect: () -> Unit, onUse: (FoundAccount) -> Unit, onBrowser: () -> Unit,
+    curseForgeSource: String?, onSaveKey: suspend (String) -> Unit, onOpenUrl: (String) -> Unit,
 ) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            PixelSlot(76.dp) { PixelIcon(PixelIcons.GitHub, 52.dp, color = MaterialTheme.colorScheme.onSurface) }
-            StepTitle(tr("Connect GitHub", "GitHub verbinden"),
-                tr("Optional. Keep your packs in a repository: a backup with full history, easy to share and to work on together.",
-                    "Optional. Leg deine Packs in einem Repository ab: Backup mit kompletter Historie, leicht zu teilen und gemeinsam zu bearbeiten."))
+        StepTitle(tr("Connect your accounts", "Verbinde deine Konten"),
+            tr("Both are optional and can be changed any time in Settings.", "Beides ist optional und jederzeit in den Einstellungen änderbar."))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AccountCard(PixelIcons.GitHub, "GitHub",
+                tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
+                done = login?.let { tr("Connected as @$it", "Verbunden als @$it") + (source?.let { s -> tr(" via $s", " über $s") } ?: "") }) {
+                when (loginState) {
+                    is LoginState.Choosing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ChooseLogin(loginState, onUse, onBrowser, onDetect) }
+                    LoginState.Idle -> BlockButton(onClick = onDetect) { IconLabel(Icons.Search, tr("Look for a login", "Nach Anmeldung suchen")) }
+                    else -> Text(tr("Finish signing in in the dialog …", "Anmeldung im Dialog abschließen …"), color = AppTheme.extra.muted)
+                }
+            }
+            AccountCard(PixelIcons.CurseForge, "CurseForge",
+                tr("Search and add CurseForge mods and modpacks too. Without a key, Visual Pakku uses Modrinth.",
+                    "Auch CurseForge-Mods und -Modpacks suchen und hinzufügen. Ohne Key nutzt Visual Pakku Modrinth."),
+                done = curseForgeSource?.let { tr("Key set ($it)", "Key gesetzt ($it)") }) {
+                KeyInput(onSaveKey, onOpenUrl)
+            }
         }
-        if (login != null) Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 18.dp)
-            Text(tr("Connected as @$login", "Verbunden als @$login") + (source?.let { tr(" via $it", " über $it") } ?: ""), color = MaterialTheme.colorScheme.primary)
-        } else when (loginState) {
-            is LoginState.Choosing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ChooseLogin(loginState, onUse, onBrowser, onDetect) }
-            LoginState.Idle -> BlockButton(onClick = onDetect) { IconLabel(Icons.Search, tr("Look for a login", "Nach Anmeldung suchen")) }
-            else -> Text(tr("Finish signing in in the dialog …", "Anmeldung im Dialog abschließen …"), color = AppTheme.extra.muted)
+    }
+}
+
+@Composable
+private fun RowScope.AccountCard(icon: PixelArt, title: String, body: String, done: String?, action: @Composable () -> Unit) {
+    val extra = AppTheme.extra
+    Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PixelSlot(48.dp) { PixelIcon(icon, 32.dp, color = MaterialTheme.colorScheme.onSurface) }
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (done != null) AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 20.dp)
         }
-        Text(tr("A CurseForge API key is optional too; you can add one any time in Settings.",
-            "Ein CurseForge-API-Key ist ebenfalls optional; du kannst ihn jederzeit in den Einstellungen hinterlegen."),
-            style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        if (done != null) Text(done, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) else action()
+    }
+}
+
+@Composable
+private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextInput(key, { key = it; error = null }, Modifier.weight(1f), placeholder = tr("Paste API key", "API-Key einfügen"), secret = true)
+            BlockButton(enabled = key.isNotBlank() && !checking, onClick = {
+                checking = true
+                scope.launch { val problem = dev.visualpakku.core.config.CurseForgeKey.verify(key); if (problem == null) onSave(key.trim()) else error = problem; checking = false }
+            }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Check & save", "Prüfen & speichern")) }
+        }
+        error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { onOpenUrl(dev.visualpakku.core.config.CurseForgeKey.CONSOLE_URL) }, contentPadding = PaddingValues(0.dp)) {
+            IconLabel(Icons.ExternalLink, tr("Where do I get a key?", "Wo bekomme ich einen Key?"))
+        }
+    }
+}
+
+// -- 4. DONE --
+
+@Composable
+private fun DoneStep(
+    vm: OnboardingViewModel, githubLogin: String?, curseForgeSource: String?, animate: Boolean,
+    onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, onFinish: () -> Unit,
+) {
+    val extra = AppTheme.extra
+    val progress by vm.progress.collectAsState()
+    val imported = progress.values.filterIsInstance<InstanceImport.Done>()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Celebration(animate, Modifier.matchParentSize())
+        Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AppLogoIcon(96.dp)
+            Text(tr("You're all set", "Alles bereit"), fontFamily = Pixel, fontSize = 32.sp)
+            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CheckLine(imported.isNotEmpty(), if (imported.isNotEmpty()) trn(imported.size, "1 pack imported", "${imported.size} packs imported", "1 Pack importiert", "${imported.size} Packs importiert")
+                    else tr("No instances imported (you can do it any time)", "Keine Instanzen importiert (geht jederzeit)"))
+                CheckLine(githubLogin != null, githubLogin?.let { tr("GitHub connected as @$it", "GitHub verbunden als @$it") } ?: tr("GitHub not connected", "GitHub nicht verbunden"))
+                CheckLine(curseForgeSource != null, if (curseForgeSource != null) tr("CurseForge key set", "CurseForge-Key gesetzt") else tr("CurseForge: Modrinth only for now", "CurseForge: vorerst nur Modrinth"))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BlockButton(variant = if (imported.isEmpty()) BlockVariant.Primary else BlockVariant.Secondary, onClick = onFinish) {
+                    IconLabel(Icons.House, tr("Go to my packs", "Zu meinen Packs"))
+                }
+                imported.firstOrNull()?.let { first ->
+                    BlockButton(onClick = { onFinish(); onOpenPack(first.pack) }) {
+                        IconLabel(Icons.ChevronRight, tr("Open ${first.name}", "${first.name} öffnen"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckLine(ok: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AppIcon(if (ok) Icons.CircleCheck else Icons.Clock, if (ok) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle, 16.dp)
+        Text(text, color = if (ok) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
+    }
+}
+
+/** Grass and dirt pixels burst out once and fall with gravity. */
+@Composable
+private fun Celebration(animate: Boolean, modifier: Modifier) {
+    val t = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) { if (animate) t.animateTo(1f, tween(2200, easing = LinearEasing)) }
+    val bits = remember {
+        val rnd = java.util.Random(7)
+        val colors = AppLogo.palette.values.toList()
+        List(70) { Triple(rnd.nextFloat() * 2f * Math.PI.toFloat(), 0.45f + rnd.nextFloat() * 0.8f, colors[rnd.nextInt(colors.size)]) }
+    }
+    if (t.value >= 1f) return
+    Canvas(modifier) {
+        val cx = size.width / 2; val cy = size.height * 0.32f
+        val p = t.value
+        for ((angle, speed, color) in bits) {
+            val d = speed * p * size.minDimension * 0.55f
+            val x = cx + kotlin.math.cos(angle) * d
+            val y = cy + kotlin.math.sin(angle) * d + 900f * p * p   // gravity
+            drawRect(color.copy(alpha = (1f - p).coerceIn(0f, 1f)), Offset(x, y), Size(10f, 10f))
+        }
     }
 }
 

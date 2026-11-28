@@ -260,7 +260,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var onboardingVm by remember { mutableStateOf<OnboardingViewModel?>(null) }
     if (onboardingOpen && onboardingVm == null) {
         val dir = container.defaultPackDir()
-        onboardingVm = OnboardingViewModel(container.discovery, container.importer, dir, container.operations) { ids -> packList.addAll(ids) }
+        onboardingVm = OnboardingViewModel(container.discovery, container.importer, dir, container.operations, { ids -> packList.addAll(ids) },
+            existingPackNames = (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items?.mapNotNull { (it as? dev.visualpakku.desktop.state.PackListItem.Loaded)?.summary?.name }?.toSet().orEmpty(),
+            onPackDirChanged = { d -> scope.launch { container.settings.write(container.settings.read().copy(defaultPackDir = d.toString())) } })
     }
     val finishOnboarding: () -> Unit = {
         account.cancelLogin()
@@ -519,6 +521,18 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         onUseExisting = account::useExisting,
                         onBrowserLogin = { account.startBrowserLogin(openBrowser) },
                         onFinish = finishOnboarding,
+                        curseForgeSource = when (config.keySource) {
+                            AppConfig.KeySource.NONE -> null
+                            AppConfig.KeySource.SETTINGS -> tr("saved", "gespeichert")
+                            AppConfig.KeySource.PAKKU_CLI -> tr("from the Pakku CLI", "aus der Pakku CLI")
+                            AppConfig.KeySource.ENVIRONMENT -> tr("environment variable", "Umgebungsvariable")
+                            AppConfig.KeySource.FILE -> AppConfig.LOCAL_PROPERTIES
+                        },
+                        onSaveCurseForgeKey = { key -> container.saveCurseForgeKey(key) },
+                        onOpenUrl = openBrowser,
+                        onLanguage = { lang -> scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) } },
+                        onOpenPack = { id -> openPack(id) },
+                        window = window,
                     )
                 }
             }

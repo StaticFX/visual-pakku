@@ -499,7 +499,7 @@ class ScreenshotTest {
         val packs = Files.createTempDirectory("packs")
         dev.visualpakku.core.pakku.PakkuBootstrap.configure(dev.visualpakku.core.config.AppConfig(null, Files.createTempDirectory("d")))
         var imported = emptyList<PackId>()
-        val vm = dev.visualpakku.desktop.state.OnboardingViewModel(discovery, dev.visualpakku.core.importing.PakkuImporter { false }, packs, Operations()) { imported = it }
+        val vm = dev.visualpakku.desktop.state.OnboardingViewModel(discovery, dev.visualpakku.core.importing.PakkuImporter { false }, packs, Operations(), onImported = { imported = it })
         val user = dev.visualpakku.core.git.GitHubUser("StaticFX", 1, null, null)
         val found = dev.visualpakku.desktop.state.FoundAccount(dev.visualpakku.core.git.FoundLogin(dev.visualpakku.core.git.LoginSource.GH_CLI, "gho_x"), user)
         @Composable fun screen(step: Int, animate: Boolean) = OnboardingScreen(
@@ -509,10 +509,13 @@ class ScreenshotTest {
 
         // the opening animation, frame by frame
         renderFrames("onboarding-welcome", listOf(600, 1100, 1600, 2300, 3400)) { screen(0, true) }
-        renderFrames("onboarding-features", listOf(250, 2600)) { screen(1, true) }
+        renderFrames("onboarding-features", listOf(1300, 2600)) { screen(1, true) }
 
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
+        runBlocking { withTimeout(5_000) { while (vm.selected.value.isEmpty()) delay(20) } }
+        kotlin.test.assertEquals(3, vm.selected.value.size, "new instances with a Minecraft version start selected")
+        vm.selectAll(false)
         vm.instances.value!!.filter { !it.name.startsWith("Create") }.forEach(vm::toggle)
         renderFrames("onboarding-instances", listOf(400)) { screen(2, false) }
         if (network) {
@@ -523,7 +526,8 @@ class ScreenshotTest {
             kotlin.test.assertTrue(vm.progress.value.values.any { it is dev.visualpakku.desktop.state.InstanceImport.Done })
             renderFrames("onboarding-instances-done", listOf(400)) { screen(2, false) }
         }
-        renderFrames("onboarding-github", listOf(400)) { screen(3, false) }
+        renderFrames("onboarding-accounts", listOf(400)) { screen(3, false) }
+        renderFrames("onboarding-done", listOf(500, 3000)) { screen(4, true) }
         vm.dispose()
     }
 
