@@ -24,7 +24,7 @@ samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
 - **Pakku läuft auf einem eigenen Thread** (`PakkuSession`). Pakku ist für `runBlocking` in der CLI
   gebaut; seine Export-Regeln sind nicht thread-safe. Auf einem Multi-Thread-Dispatcher gingen beim
   `.mrpack`-Export Einträge verloren (Regressionstest: `SyncExportIntegrationTest`).
-- **Sync** in Prism Launcher, CurseForge-App, Modrinth App oder einen beliebigen Ordner: erst Diff,
+- **Sync** in Prism Launcher, CurseForge-App, Modrinth App, GDLauncher (Carbon und Legacy) oder einen beliebigen Ordner: erst Diff,
   dann schreiben. Der ModManager merkt sich in `<Instanz>/.modmanager/sync.json`, welche Dateien
   er verwaltet; fremde Dateien fasst er nie an. Ersetzte/entfernte Dateien landen in
   `.modmanager/backup/<Zeit>/`. In der Instanz geänderte Configs werden nur auf Wunsch überschrieben.

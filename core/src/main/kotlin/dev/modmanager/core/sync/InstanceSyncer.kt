@@ -82,7 +82,7 @@ class InstanceSyncer {
                 add("Die Instanz nutzt ${instance.loader}, das Pack $packLoader.")
             if (manifest.packId != null && manifest.packId != pack.id.value)
                 add("Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId}).")
-            if (instance.launcher == LauncherKind.MODRINTH_APP || instance.launcher == LauncherKind.CURSEFORGE)
+            if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER))
                 add("${instance.launcher.displayName} vorher schließen. Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start.")
             if (unmanaged.isNotEmpty())
                 add(if (unmanaged.size == 1) "1 Datei in der Instanz gehört nicht zum Pack. Sie wird nicht angefasst."

@@ -18,6 +18,7 @@ enum class LauncherKind(val displayName: String) {
     PRISM("Prism Launcher"),
     CURSEFORGE("CurseForge"),
     MODRINTH_APP("Modrinth App"),
+    GDLAUNCHER("GDLauncher"),
     FOLDER("Ordner"),
 }
 
@@ -67,10 +68,24 @@ class InstanceDiscovery(
         return listOf("ModrinthApp", "com.modrinth.theseus").map { base.resolve(it).resolve("profiles") }
     }
 
+    /**
+     * GDLauncher keeps its data in Electron's userData folder: `gdlauncher_carbon` (current app,
+     * instances under `data/instances`) and `gdlauncher_next` (legacy, instances under `instances`).
+     */
+    fun gdLauncherInstanceDirs(): List<Path> {
+        val base = when {
+            isMac -> home.resolve("Library/Application Support")
+            isWindows -> appData
+            else -> env("XDG_CONFIG_HOME")?.let(Path::of) ?: home.resolve(".config")
+        }
+        return listOf(base.resolve("gdlauncher_carbon/data/instances"), base.resolve("gdlauncher_next/instances"))
+    }
+
     fun discover(): List<GameInstance> = buildList {
         for (data in prismDataDirs()) addAll(prismInstances(data))
         for (dir in curseForgeInstanceDirs()) addAll(children(dir).mapNotNull(::curseForge))
         for (dir in modrinthProfileDirs()) addAll(children(dir).map(::modrinth))
+        for (dir in gdLauncherInstanceDirs()) addAll(children(dir).mapNotNull(::gdLauncher))
     }.distinctBy { it.root.normalize() }.sortedWith(compareBy({ it.launcher.ordinal }, { it.name.lowercase() }))
 
     /** Recognizes a folder the user picked: a launcher instance, or a plain `.minecraft`-style folder. */
@@ -78,6 +93,9 @@ class InstanceDiscovery(
         if (!dir.isDirectory()) return null
         prism(dir)?.let { return it }
         curseForge(dir)?.let { return it }
+        gdLauncher(dir)?.let { return it }
+        // Picked the game folder inside a GDLauncher Carbon instance
+        if (dir.name == "instance") gdLauncher(dir.parent)?.let { return it }
         if (modrinthProfileDirs().any { dir.parent == it }) return modrinth(dir)
         return GameInstance(LauncherKind.FOLDER, dir.name, dir, dir)
     }
@@ -124,6 +142,34 @@ class InstanceDiscovery(
         // e.g. "neoforge-21.1.172", "fabric-0.16.14-1.21.1", "forge-47.3.0"
         val loader = (obj?.get("baseModLoader") as? JsonObject)?.string("name")?.substringBefore('-')?.lowercase()
         return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader)
+    }
+
+    // -- GDLAUNCHER --
+
+    private fun gdLauncher(root: Path): GameInstance? {
+        // Carbon: <root>/instance.json + game files in <root>/instance/
+        val carbon = root.resolve("instance.json")
+        if (carbon.exists()) {
+            val obj = runCatching { json.parseToJsonElement(carbon.readText()).jsonObject }.getOrNull() ?: return null
+            val version = (obj["game_configuration"] as? JsonObject)?.get("version") as? JsonObject
+            val loader = (version?.get("modloaders") as? kotlinx.serialization.json.JsonArray)
+                ?.firstOrNull()?.jsonObject?.string("type")?.lowercase()
+            return GameInstance(
+                LauncherKind.GDLAUNCHER, obj.string("name") ?: root.name, root, root.resolve("instance"),
+                version?.string("release"), loader,
+            )
+        }
+        // Legacy GDLauncher: <root>/config.json with a "loader" block, game files directly in <root>
+        val legacy = root.resolve("config.json")
+        if (legacy.exists()) {
+            val loaderObj = runCatching { json.parseToJsonElement(legacy.readText()).jsonObject["loader"] as? JsonObject }.getOrNull()
+                ?: return null
+            return GameInstance(
+                LauncherKind.GDLAUNCHER, root.name, root, root,
+                loaderObj.string("mcVersion"), loaderObj.string("loaderType")?.lowercase()?.takeIf { it != "vanilla" },
+            )
+        }
+        return null
     }
 
     // -- MODRINTH APP --

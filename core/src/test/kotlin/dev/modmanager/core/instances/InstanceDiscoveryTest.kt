@@ -53,6 +53,31 @@ class InstanceDiscoveryTest {
     }
 
     @Test
+    fun `finds gdlauncher carbon and legacy instances`() {
+        val home = Files.createTempDirectory("home")
+        val carbon = home.resolve("Library/Application Support/gdlauncher_carbon/data/instances/Willy")
+        carbon.file("instance.json", """{"_version":"1","name":"Willy Brandtmeister","game_configuration":{"version":{"release":"1.21.1","modloaders":[{"type":"Neoforge","version":"21.1.262"}]}}}""")
+        carbon.resolve("instance/mods").createDirectories()
+        home.file("Library/Application Support/gdlauncher_next/instances/Old Pack/config.json",
+            """{"loader":{"loaderType":"fabric","mcVersion":"1.20.1","loaderVersion":"0.15.0"}}""")
+        home.resolve("Library/Application Support/gdlauncher_next/instances/NoConfig").createDirectories()
+
+        val discovery = InstanceDiscovery("Mac OS X", home) { null }
+        val found = discovery.discover()
+        assertEquals(listOf("Old Pack", "Willy Brandtmeister"), found.map { it.name })
+        val willy = found.single { it.name == "Willy Brandtmeister" }
+        assertEquals(LauncherKind.GDLAUNCHER, willy.launcher)
+        assertEquals("neoforge", willy.loader)
+        assertEquals("1.21.1", willy.mcVersion)
+        assertEquals(carbon.resolve("instance"), willy.gameDir)
+        assertEquals("fabric", found.single { it.name == "Old Pack" }.loader)
+
+        // picking either the instance folder or its game folder resolves to the same instance
+        assertEquals(willy.gameDir, discovery.inspect(carbon)!!.gameDir)
+        assertEquals(LauncherKind.GDLAUNCHER, discovery.inspect(carbon.resolve("instance"))!!.launcher)
+    }
+
+    @Test
     fun `any picked folder is usable`() {
         val dir = Files.createTempDirectory(".minecraft")
         assertEquals(LauncherKind.FOLDER, InstanceDiscovery("Linux", dir) { null }.inspect(dir)!!.launcher)
