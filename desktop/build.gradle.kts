@@ -41,3 +41,14 @@ compose.desktop {
         }
     }
 }
+
+dependencies {
+    testImplementation(libs.kotlin.test)
+}
+
+tasks.test {
+    useJUnitPlatform()
+    systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    systemProperty("coreFixturesDir", rootProject.file("core/src/test/resources/packs").absolutePath)
+    systemProperty("samplesDir", rootProject.file("samples").absolutePath)
+}

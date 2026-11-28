@@ -1,0 +1,153 @@
+package dev.modmanager.desktop.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.TooltipPlacement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.modmanager.core.model.Platform
+import dev.modmanager.core.model.Side
+import dev.modmanager.desktop.theme.AppTheme
+import kotlin.math.absoluteValue
+
+private val AvatarHues = floatArrayOf(8f, 32f, 52f, 95f, 150f, 175f, 200f, 225f, 260f, 290f, 320f, 340f)
+
+/** Placeholder icon: rounded tile with initials and a color derived from the name. */
+@Composable
+fun InitialsAvatar(name: String, size: Dp = 40.dp, corner: Dp = 10.dp) {
+    val hue = AvatarHues[name.hashCode().absoluteValue % AvatarHues.size]
+    val bg = Color.hsl(hue, 0.35f, 0.28f)
+    val fg = Color.hsl(hue, 0.55f, 0.82f)
+    val initials = name.split(' ', '-', '_').filter { it.isNotBlank() }.take(2)
+        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(corner)).background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials, color = fg, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp)
+    }
+}
+
+@Composable
+fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (filled) color.copy(alpha = 0.22f) else color.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(text, color = color, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+fun platformColor(platform: Platform): Color = when (platform) {
+    Platform.MODRINTH -> AppTheme.extra.modrinth
+    Platform.CURSEFORGE -> AppTheme.extra.curseForge
+    Platform.GITHUB -> AppTheme.extra.github
+}
+
+@Composable
+fun PlatformBadge(platform: Platform) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(platformColor(platform).copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(platformColor(platform)))
+        Text(platform.displayName, color = platformColor(platform), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+fun SideChip(side: Side?) {
+    val extra = AppTheme.extra
+    when (side) {
+        Side.CLIENT -> Pill("Client", extra.sideClient, filled = true)
+        Side.SERVER -> Pill("Server", extra.sideServer, filled = true)
+        Side.BOTH -> Pill("Client + Server", extra.sideBoth)
+        null -> WithTooltip("Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.") {
+            Pill("Seite unbekannt", extra.warning)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun WithTooltip(text: String, content: @Composable () -> Unit) {
+    TooltipArea(
+        tooltip = {
+            Surface(
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shape = RoundedCornerShape(8.dp),
+                shadowElevation = 4.dp,
+            ) {
+                Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 320.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        delayMillis = 400,
+        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
+    ) { content() }
+}
+
+@Composable
+fun CenteredMessage(title: String, body: String? = null, action: @Composable (() -> Unit)? = null) {
+    Box(Modifier.padding(32.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
+            if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
+        }
+    }
+}
+
+/** Compact single-line search field (Material's OutlinedTextField is too tall for toolbars). */
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    val extra = AppTheme.extra
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier,
+        decorationBox = { inner ->
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(extra.card)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
+                inner()
+            }
+        },
+    )
+}

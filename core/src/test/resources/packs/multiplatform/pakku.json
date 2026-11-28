@@ -1,0 +1,7 @@
+{
+    "name": "Multi Fixture",
+    "version": "2.0.0",
+    "projects": {
+        "jei": { "side": "CLIENT" }
+    }
+}

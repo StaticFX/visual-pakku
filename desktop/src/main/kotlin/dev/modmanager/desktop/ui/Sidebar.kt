@@ -1,0 +1,124 @@
+package dev.modmanager.desktop.ui
+
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.modmanager.core.model.PackId
+import dev.modmanager.desktop.state.PackListItem
+import dev.modmanager.desktop.state.PackListState
+import dev.modmanager.desktop.theme.AppTheme
+
+@Composable
+fun Sidebar(
+    state: PackListState,
+    selected: PackId?,
+    onSelect: (PackId) -> Unit,
+    onRemove: (PackId) -> Unit,
+    onOpenFolder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxHeight().width(280.dp).background(AppTheme.extra.sidebar).padding(12.dp)) {
+        Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
+            Spacer(Modifier.width(10.dp))
+            Text("ModManager", style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            "PACKS", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle,
+            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
+        )
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (state) {
+                PackListState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
+                is PackListState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
+                is PackListState.Success ->
+                    if (state.items.isEmpty()) {
+                        Text(
+                            "Noch keine Packs. Öffne einen Ordner mit einer pakku-lock.json.",
+                            style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(state.items, key = { it.id.value }) { item ->
+                                ContextMenuArea(items = { listOf(ContextMenuItem("Aus Liste entfernen") { onRemove(item.id) }) }) {
+                                    PackRow(item, item.id == selected) { onSelect(item.id) }
+                                }
+                            }
+                        }
+                    }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onOpenFolder, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Text("Pack öffnen …")
+        }
+        Spacer(Modifier.height(6.dp))
+        WithTooltip("Kommt in Phase 2") {
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                Text("Neues Pack")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackRow(item: PackListItem, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val bg = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        hovered -> AppTheme.extra.cardHover
+        else -> Color.Transparent
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(bg)
+            .hoverable(interaction).clickable(onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (item) {
+            is PackListItem.Loaded -> {
+                val s = item.summary
+                InitialsAvatar(s.name, size = 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    val loader = s.loaders.joinToString(", ") { it.displayName }
+                    Text(
+                        listOfNotNull(s.mcVersions.firstOrNull(), loader.ifBlank { null }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, maxLines = 1,
+                    )
+                }
+            }
+            is PackListItem.Broken -> {
+                InitialsAvatar("!", size = 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.id.path.fileName?.toString() ?: item.id.value, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Nicht lesbar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,52 @@
+{
+    "target": "multiplatform",
+    "mc_versions": ["1.20.1"],
+    "loaders": { "forge": "47.3.0" },
+    "projects": [
+        {
+            "pakku_id": "blockedOnly01",
+            "type": "MOD",
+            "slug": { "curseforge": "blocked-mod" },
+            "name": { "curseforge": "Blocked Mod" },
+            "id": { "curseforge": "111" },
+            "redistributable": false,
+            "files": [
+                { "type": "curseforge", "file_name": "blocked-mod-1.0.jar", "mc_versions": ["1.20.1"], "loaders": ["forge"],
+                  "release_type": "release", "url": null, "id": "9001", "parent_id": "111", "size": 100,
+                  "date_published": "2024-01-01T00:00:00Z" }
+            ]
+        },
+        {
+            "pakku_id": "blockedBoth02",
+            "type": "MOD",
+            "side": "BOTH",
+            "slug": { "curseforge": "dual-mod", "modrinth": "dual-mod" },
+            "name": { "curseforge": "Dual Mod (CF)", "modrinth": "Dual Mod" },
+            "id": { "curseforge": "222", "modrinth": "AbCdEf12" },
+            "redistributable": false,
+            "files": [
+                { "type": "curseforge", "file_name": "dual-1.2.jar", "mc_versions": ["1.20.1"], "loaders": ["forge"],
+                  "release_type": "release", "url": null, "id": "9002", "parent_id": "222", "size": 100,
+                  "date_published": "2024-02-01T00:00:00Z" },
+                { "type": "modrinth", "file_name": "dual-1.2.jar", "mc_versions": ["1.20.1"], "loaders": ["forge"],
+                  "release_type": "release", "url": "https://cdn.modrinth.com/data/AbCdEf12/versions/x/dual-1.2.jar",
+                  "id": "vvv", "parent_id": "AbCdEf12", "size": 100, "date_published": "2024-02-01T00:00:00Z" }
+            ]
+        },
+        {
+            "pakku_id": "jeiJeiJei003",
+            "pakku_links": ["blockedBoth02"],
+            "type": "MOD",
+            "side": "BOTH",
+            "slug": { "curseforge": "jei", "modrinth": "jei" },
+            "name": { "curseforge": "Just Enough Items (JEI)", "modrinth": "Just Enough Items" },
+            "id": { "curseforge": "238222", "modrinth": "u6dRKJwZ" },
+            "files": [
+                { "type": "modrinth", "file_name": "jei-1.20.1-forge-15.20.0.106.jar", "mc_versions": ["1.20.1"], "loaders": ["forge"],
+                  "release_type": "release", "url": "https://cdn.modrinth.com/x/jei.jar", "id": "j1", "parent_id": "u6dRKJwZ",
+                  "size": 100, "date_published": "2024-03-01T00:00:00Z" }
+            ]
+        }
+    ],
+    "lockfile_version": 2
+}

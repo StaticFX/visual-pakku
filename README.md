@@ -9,7 +9,16 @@ GUI auf Basis von [Pakku](https://github.com/juraj-hrivnak/Pakku), unterstützt 
 pakku/    Git-Submodule, per Gradle Composite Build eingebunden (includeBuild)
 core/     Kapselt Pakku vollständig (die UI sieht keine Pakku-Typen)
 desktop/  Compose-Multiplatform-Desktop-App
+samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
 ```
+
+### Hinweise zur Architektur
+
+- Pakku arbeitet mit einem **globalen** Working Directory (`workingPath`). Alle schreibenden
+  Pakku-Operationen laufen deshalb über `PakkuSession.withPack(dir) { … }` (Mutex, nacheinander).
+  Lesen nutzt Pakkus pfadexplizite Reader und braucht die Sperre nicht.
+- Die Liste der geöffneten Packs liegt in `packs.json` im App-Datenordner
+  (macOS: `~/Library/Application Support/ModManager`, Windows: `%APPDATA%\ModManager`).
 
 ## Voraussetzungen
 
@@ -29,6 +38,7 @@ git submodule update --init
 ```bash
 ./gradlew :desktop:run          # App starten
 ./gradlew :core:test            # Tests der core-Schicht
+./gradlew :desktop:test         # rendert die UI offscreen nach desktop/build/screenshots/
 ./gradlew :desktop:packageDmg   # macOS-Installer (nur auf macOS)
 ./gradlew :desktop:packageMsi   # Windows-Installer (nur auf Windows, braucht WiX – lädt das Compose-Plugin selbst)
 ```
@@ -44,6 +54,16 @@ Wird **nie** ins Repo committet. Die App liest ihn aus
    ```properties
    curseforge.apiKey=...
    ```
+
+## Beispiel-Pack
+
+`samples/demo-pack` ist ein echtes Pakku-Pack (Fabric 1.21.1, Modrinth) mit Client-, Server- und
+Beide-Mods, Abhängigkeiten, einem Resource Pack und einem Shader. In der App über „Pack öffnen …“
+auswählen.
+
+## Lizenz
+
+EUPL-1.2, wie Pakku. Siehe [LICENSE](LICENSE).
 
 ## Pakku aktualisieren
 
