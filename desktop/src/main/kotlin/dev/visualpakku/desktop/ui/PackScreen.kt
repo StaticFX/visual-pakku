@@ -291,6 +291,17 @@ private fun PackHeader(
                     if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Problems matter: a real button up front, only when there are any.
+                    issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
+                        val errors = list.any { it.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR }
+                        BlockButton(variant = if (errors) BlockVariant.Danger else BlockVariant.Secondary, onClick = actions.onOpenIssues) {
+                            AppIcon(Icons.TriangleAlert, if (errors) androidx.compose.material3.LocalContentColor.current else AppTheme.extra.warning, 16.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme"),
+                                color = if (errors) Color.Unspecified else AppTheme.extra.warning)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     actions.onShare?.let { share ->
                         BlockButton(variant = BlockVariant.Secondary, onClick = share) {
                             PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
@@ -330,7 +341,6 @@ private fun PackHeader(
                 }
                 GitPill(git, onOpenGit)
                 LauncherPill(link, actions.onOpenSync)
-                ProblemsPill(issues, actions.onOpenIssues)
             }
         }
     }
@@ -429,14 +439,6 @@ private fun LauncherPill(link: LauncherLink?, onExport: () -> Unit) {
         menu = listOf(MenuEntry(Icons.Monitor, tr("Show & export", "Anzeigen & exportieren"), onExport)))
     else StatusPill(link.launcher.displayName, MaterialTheme.colorScheme.primary, loud = false,
         tooltip = tip + if (link.pending == null) "" else tr(" · up to date", " · aktuell"), onClick = onExport)
-}
-
-@Composable
-private fun ProblemsPill(issues: List<dev.visualpakku.core.issues.PackIssue>?, onOpen: () -> Unit) {
-    val list = issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }.orEmpty()
-    if (list.isEmpty()) return
-    val worst = list.minOf { it.severity }
-    StatusPill("⚠ " + trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme"), severityColor(worst), loud = true, onClick = onOpen)
 }
 
 @Composable

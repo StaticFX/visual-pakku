@@ -549,9 +549,10 @@ class ScreenshotTest {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
                 selection = PackSelection(gitStatus = dirty, sources = sources), initialFilter = dev.visualpakku.core.listing.ProjectFilter(text = local.name.take(4)))
         }
+        val someIssues = listOf(dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.MISSING_DEPENDENCY, dev.visualpakku.core.issues.IssueSeverity.ERROR, "x", "y", emptyList(), emptyList()))
         render("header-linked.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
-                selection = PackSelection(gitStatus = dirty, launcherLink = LauncherLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Willy Brandtmeister", 3)))
+                selection = PackSelection(issues = someIssues, gitStatus = dirty, launcherLink = LauncherLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Willy Brandtmeister", 3)))
         }
         val clean = dirty.copy(changes = emptyMap(), ahead = 0)
         render("git-clean-header.png", details) {
