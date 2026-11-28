@@ -105,6 +105,8 @@ class PackScreenActions(
     val onBrowseCurseForge: () -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
     val onChangeIcon: () -> Unit = {},
+    /** Compare a launcher instance with the pack: which files are missing there. */
+    val onCheckInstance: () -> Unit = {},
     /** Set when the pack has a GitHub remote. */
     val onShare: (() -> Unit)? = null,
     val onRemoveFromList: () -> Unit = {},
@@ -567,6 +569,7 @@ private fun PackMenu(actions: PackScreenActions) {
                     text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) },
                     onClick = { open = false; onClick() },
                 )
+            item(Icons.ListChecks, tr("Check an instance …", "Instanz prüfen …"), onClick = actions.onCheckInstance)
             item(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = actions.onRevealFolder)
             item(Icons.Box, tr("Change icon …", "Icon ändern …"), onClick = actions.onChangeIcon)
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)

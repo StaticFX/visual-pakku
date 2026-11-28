@@ -1,6 +1,7 @@
 package dev.visualpakku.desktop
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 
 import androidx.compose.foundation.layout.Box
@@ -808,5 +809,38 @@ class ScreenshotTest {
             CurseForgeBrowseModal(vm, {}, {}, animate = false)
         }
         vm.dispose(); changes.dispose(); account.dispose()
+    }
+
+    @Test
+    fun `instance check`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val dir = Files.createTempDirectory("inst")
+        val vm = dev.visualpakku.desktop.state.InstanceCheckViewModel(details.summary, dev.visualpakku.core.instances.InstanceDiscovery(), null, null)
+        runBlocking { withTimeout(10_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.CheckStep.Choose)?.instances == null) delay(20) } }
+        render("instance-check-choose.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
+            InstanceCheckModal(vm, null, {}, {}, {})
+        }
+        fun f(label: String, file: String, st: dev.visualpakku.core.sync.CheckState, other: String? = null, browser: Boolean = false) =
+            dev.visualpakku.core.sync.CheckedFile("mods/$file", label, dev.visualpakku.core.sync.SyncCategory.MOD, st, other, browser)
+        val report = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir, listOf(
+            f("Tempad to Map: Xaero's Minimap & Tempad Addon", "tempadtomapx-0.1.1+neoforge-1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
+            f("AE2 Molecular Assembler Plus", "AE2 Molecular Assembler Plus-1.2.1-neoforge-1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
+            f("Create Goggles", "creategoggles-1.21.1-6.1.1-[NEOFORGE].jar", dev.visualpakku.core.sync.CheckState.MISSING),
+            f("Forgified Fabric API", "forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
+            f("Create: Colored", "create_colored-1.1.4+1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING, browser = true),
+            f("Sodium", "sodium-neoforge-0.6.13+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.OTHER_VERSION, "sodium-neoforge-0.6.9+mc1.21.1.jar"),
+            f("Iris", "iris-neoforge-1.8.12+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.DISABLED),
+        ) + (1..286).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) }, listOf("mods/old-minimap-2.0.jar", "mods/sodium-neoforge-0.6.9+mc1.21.1.jar.bak"))
+        val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, "Willy Brandtmeister", dir, dir)
+        render("instance-check-report.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                androidx.compose.foundation.layout.Column(Modifier.width(760.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+                    Report(vm, inst, report, {}, {})
+                }
+            }
+        }
+        vm.dispose()
     }
 }

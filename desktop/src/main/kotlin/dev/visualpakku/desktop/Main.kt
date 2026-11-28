@@ -408,6 +408,22 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     val openSync: () -> Unit = { openExport(false) }
+    // "Check an instance": which files of the pack are missing in a launcher instance
+    var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
+    val openInstanceCheck: () -> Unit = {
+        currentDetails?.let { d ->
+            checkVm?.dispose()
+            checkVm = dev.visualpakku.desktop.state.InstanceCheckViewModel(d.summary, container.discovery, container.manualDownloads,
+                container.settings.read().syncTargets[d.summary.id.value]?.let { Path.of(it) })
+        }
+    }
+    val exportTo: (dev.visualpakku.core.instances.GameInstance) -> Unit = { inst ->
+        currentDetails?.let { d ->
+            closeScreens()
+            syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations,
+                exporter = container.exporter, launchers = container.launchers, exportsDir = config.dataDir.resolve("exports"), target = inst)
+        }
+    }
     // Jars/zips dropped on the window go to "Add local file" while a pack is open.
     val dropTarget by rememberUpdatedState<(Path) -> Unit> { file -> if (currentDetails != null && importVm == null) localFile = file }
     DisposableEffect(window) {
@@ -503,6 +519,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         onBrowseCurseForge = openCurseForgeBrowse,
+        onCheckInstance = openInstanceCheck,
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
@@ -666,6 +683,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     }
                 }
                 Footer(onOpenUrl = openBrowser, update = appUpdate.pending?.version.takeIf { updateBannerHidden }, onUpdate = { appUpdate.check() })
+            }
+
+            // -- instance check, over the whole window --
+            checkVm?.let { c ->
+                dev.visualpakku.desktop.ui.InstanceCheckModal(c, window,
+                    onFix = { inst -> c.dispose(); checkVm = null; exportTo(inst) },
+                    onReveal = reveal,
+                    onClose = { c.dispose(); checkVm = null })
             }
 
             // -- browsing CurseForge in the browser, over the whole window --

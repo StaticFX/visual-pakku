@@ -42,6 +42,8 @@ class SyncViewModel(
     private val exportsDir: Path? = null,
     /** Show the launcher picker even if the pack is linked to an instance. */
     private val startWithPicker: Boolean = false,
+    /** Go straight to this instance (e.g. "add the missing files" from the instance check). */
+    private val target: GameInstance? = null,
 ) : ViewModel() {
     private val _step = MutableStateFlow<SyncStep>(SyncStep.Discovering)
 
@@ -90,7 +92,11 @@ class SyncViewModel(
             val remembered = settings.read().syncTargets[pack.id.value]?.let { path ->
                 withContext(Dispatchers.IO) { discovery.inspect(Path.of(path)) }
             }
-            if (remembered != null && !startWithPicker) select(remembered) else _step.value = SyncStep.ChooseInstance(instances)
+            when {
+                target != null -> select(target)
+                remembered != null && !startWithPicker -> select(remembered)
+                else -> _step.value = SyncStep.ChooseInstance(instances)
+            }
         }
     }
 
