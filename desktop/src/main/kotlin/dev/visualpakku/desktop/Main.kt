@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -214,6 +216,19 @@ fun App(container: AppContainer, window: ComposeWindow) {
 
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
+    // The launcher instance this pack was exported to last, and how many changes it's missing.
+    var launcherLink by remember { mutableStateOf<LauncherLink?>(null) }
+    LaunchedEffect(selected, packState, syncVm == null) {
+        launcherLink = null
+        val d = (packState as? PackState.Success)?.details ?: return@LaunchedEffect
+        if (syncVm != null) return@LaunchedEffect
+        val root = container.settings.read().syncTargets[d.summary.id.value] ?: return@LaunchedEffect
+        val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: return@LaunchedEffect
+        launcherLink = LauncherLink(inst.launcher, inst.name, null)
+        val plan = (container.syncer.plan(d.summary, inst) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+        container.syncer.discard(plan.token)
+        launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT })
+    }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
     var issuesOpen by remember { mutableStateOf(false) }
@@ -291,7 +306,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val openSync: () -> Unit = {
         currentDetails?.let { d ->
             closeScreens()
-            syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations)
+            syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations,
+                exporter = container.exporter, launchers = container.launchers, exportsDir = config.dataDir.resolve("exports"))
         }
     }
     val exportVm = remember(currentDetails?.summary) {
@@ -338,6 +354,14 @@ fun App(container: AppContainer, window: ComposeWindow) {
         },
         onSaveInfo = pack::updateInfo,
         onRevealFolder = { currentDetails?.summary?.id?.path?.let(reveal) },
+        onRemoveFromList = { selected?.let(packList::remove) },
+        onDeletePack = {
+            selected?.let { id ->
+                val ok = runCatching { Desktop.getDesktop().moveToTrash(id.path.toFile()) }.getOrDefault(false)
+                if (ok) { packList.remove(id); container.events.toast(tr("Pack moved to the trash.", "Pack in den Papierkorb verschoben.")) }
+                else container.events.toast(tr("Couldn't move the pack to the trash. Delete the folder by hand.", "Das Pack konnte nicht in den Papierkorb verschoben werden. Bitte den Ordner von Hand löschen."))
+            }
+        },
         onOpenSearch = { openSearch("") },
         onOpenUpdates = { closeScreens(); updatesOpen = true },
         onOpenIssues = { closeScreens(); issuesOpen = true },
@@ -449,7 +473,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
-                                gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources),
+                                gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink),
                         )
                     }
                     }

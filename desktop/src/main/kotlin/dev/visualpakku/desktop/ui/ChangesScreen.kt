@@ -405,7 +405,7 @@ private fun Done(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Install to launcher …", "In Launcher übernehmen …")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Export to launcher …", "In Launcher exportieren …")) }
             // only one primary action at a time: committing comes first if the pack has git
             val commitPending = r.git?.isRepo == true && !r.committed
             BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {

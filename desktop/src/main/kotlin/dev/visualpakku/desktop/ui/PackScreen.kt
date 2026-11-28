@@ -61,7 +61,12 @@ class PackSelection(
     /** Better sources found in the background (resync). */
     val sources: dev.visualpakku.core.resync.ResyncResult? = null,
     val onLinkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = {},
+    /** The launcher instance this pack was exported to last, and how far it is behind. */
+    val launcherLink: LauncherLink? = null,
 )
+
+/** "Linked to Prism: Willy Brandtmeister · 3 changes not exported". [pending] null while comparing. */
+data class LauncherLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val pending: Int?)
 
 /** Pack-level callbacks wired to the PackViewModel. */
 class PackScreenActions(
@@ -84,6 +89,8 @@ class PackScreenActions(
     val onChangeIcon: () -> Unit = {},
     /** Set when the pack has a GitHub remote. */
     val onShare: (() -> Unit)? = null,
+    val onRemoveFromList: () -> Unit = {},
+    val onDeletePack: () -> Unit = {},
     val onRemoveIcon: () -> Unit = {},
 )
 
@@ -177,7 +184,7 @@ private fun PackContentMain(
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT })
+        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT }, link = selection.launcherLink)
         Spacer(Modifier.height(20.dp))
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
@@ -252,6 +259,7 @@ private fun PackContentMain(
 private fun PackHeader(
     details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?,
     git: dev.visualpakku.core.git.GitStatus? = null, onOpenGit: () -> Unit = {},
+    link: LauncherLink? = null,
 ) {
     val s = details.summary
     val extra = AppTheme.extra
@@ -290,6 +298,7 @@ private fun PackHeader(
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
             GitStateChip(git, onOpenGit)
+            LauncherLinkLine(link, actions.onOpenSync)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
@@ -305,10 +314,11 @@ private fun PackHeader(
                     PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
                 }
             }
-            WithTooltip(tr("Copy the pack into a launcher instance (Prism, CurseForge, Modrinth App, GDLauncher)", "Pack in eine Launcher-Instanz übernehmen (Prism, CurseForge, Modrinth App, GDLauncher)")) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.Monitor, tr("Install to launcher …", "In Launcher übernehmen …")) }
+            WithTooltip(tr("Export the pack into a launcher (Prism, CurseForge, Modrinth App, GDLauncher)", "Pack in einen Launcher exportieren (Prism, CurseForge, Modrinth App, GDLauncher)")) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.Monitor, tr("Export to launcher …", "In Launcher exportieren …")) }
             }
-            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Hinzufügen")) }
+            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) }
+            PackMenu(actions)
         }
     }
 }
@@ -490,5 +500,69 @@ private fun SourcesBanner(sources: dev.visualpakku.core.resync.ResyncResult?, pe
         }.joinToString(" ")
         Text(hint, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(start = 26.dp))
         sources?.notes?.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 26.dp)) }
+    }
+}
+
+/** Which launcher instance the pack is linked to, and whether it's behind. Click: export. */
+@Composable
+private fun LauncherLinkLine(link: LauncherLink?, onExport: () -> Unit) {
+    val extra = AppTheme.extra
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (link == null) {
+            Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(extra.subtle))
+            Text(tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            androidx.compose.material3.TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+                Text(tr("Export", "Exportieren"), style = MaterialTheme.typography.labelMedium)
+            }
+            return@Row
+        }
+        val behind = (link.pending ?: 0) > 0
+        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (behind) extra.pending else launcherColor(link.launcher)))
+        Text(
+            tr("Linked to ${link.launcher.displayName}: ${link.instanceName}", "Verknüpft mit ${link.launcher.displayName}: ${link.instanceName}") +
+                when {
+                    link.pending == null -> ""
+                    behind -> " · " + trn(link.pending, "1 change not exported", "${link.pending} changes not exported", "1 Änderung nicht exportiert", "${link.pending} Änderungen nicht exportiert")
+                    else -> tr(" · up to date", " · aktuell")
+                },
+            style = MaterialTheme.typography.bodySmall, color = if (behind) MaterialTheme.colorScheme.onSurface else extra.muted,
+        )
+        if (behind) androidx.compose.material3.TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+            Text(tr("Show & export", "Anzeigen & exportieren"), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** "⋯" in the top-right corner: less frequent and destructive actions. */
+@Composable
+private fun PackMenu(actions: PackScreenActions) {
+    var open by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Box {
+        WithTooltip(tr("More", "Mehr")) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { open = true }) { AppIcon(Icons.Ellipsis, size = 16.dp) }
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) },
+                    onClick = { open = false; onClick() },
+                )
+            item(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = actions.onRevealFolder)
+            item(Icons.Box, tr("Change icon …", "Icon ändern …"), onClick = actions.onChangeIcon)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            item(Icons.X, tr("Remove from list", "Aus der Liste entfernen"), AppTheme.extra.muted, actions.onRemoveFromList)
+            item(Icons.Trash2, tr("Delete pack …", "Pack löschen …"), MaterialTheme.colorScheme.error) { confirmDelete = true }
+        }
+    }
+    if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
+        Text(tr("Delete this pack?", "Dieses Pack löschen?"), style = MaterialTheme.typography.titleLarge)
+        Text(tr("The pack folder is moved to the trash. Copies on GitHub and in launchers are not touched.",
+            "Der Pack-Ordner wird in den Papierkorb verschoben. Kopien auf GitHub und in Launchern bleiben unberührt."), color = AppTheme.extra.muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) }
+            Spacer(Modifier.width(8.dp))
+            BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = false; actions.onDeletePack() }) { IconLabel(Icons.Trash2, tr("Move to trash", "In den Papierkorb")) }
+        }
     }
 }

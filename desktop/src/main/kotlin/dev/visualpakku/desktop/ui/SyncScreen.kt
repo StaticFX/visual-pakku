@@ -39,7 +39,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(vm.pack.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text(tr("Install to launcher", "In Launcher übernehmen"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Export to launcher", "In Launcher exportieren"), style = MaterialTheme.typography.headlineSmall)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -47,6 +47,17 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
             SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
             is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
+            is SyncStep.Creating -> Loading(s.label)
+            is SyncStep.HandedOver -> CenteredMessage(
+                if (s.opened) tr("Opened in ${s.launcher.displayName}", "In ${s.launcher.displayName} geöffnet") else tr("Ready for ${s.launcher.displayName}", "Bereit für ${s.launcher.displayName}"),
+                if (s.opened) tr("${s.launcher.displayName} imports ${s.file.fileName} as a new profile. Confirm it there.", "${s.launcher.displayName} importiert ${s.file.fileName} als neues Profil. Bestätige es dort.")
+                else tr("Import ${s.file.fileName} in ${s.launcher.displayName}: Create Custom Profile → Import.", "${s.file.fileName} in ${s.launcher.displayName} importieren: Eigenes Profil erstellen → Importieren."),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.file.parent) }) { Text(tr("Show file", "Datei zeigen")) }
+                    BlockButton(onClick = onClose) { Text(tr("Done", "Fertig")) }
+                }
+            }
             is SyncStep.Review -> Review(vm, s.instance, s.plan, s.overwrite, onOpenUrl)
             is SyncStep.Applying -> Applying(s)
             is SyncStep.Done -> {
@@ -96,15 +107,52 @@ private fun Loading(text: String) {
 
 @Composable
 private fun InstancePicker(vm: SyncViewModel, instances: List<GameInstance>, window: Frame?) {
-    InstanceList(
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        NewInLauncher(vm)
+        InstanceList(
         instances = instances,
-        hint = tr("Choose the instance the pack is written to.", "Wähle die Instanz, in die das Pack geschrieben wird."),
+        hint = "",
         expectedMc = vm.pack.mcVersions.firstOrNull(),
         expectedLoader = vm.pack.loaders.firstOrNull()?.name,
         window = window,
         onPickFolder = vm::pickFolder,
         onSelect = vm::select,
     )
+    }
+}
+
+/** "Create new in: Prism · Modrinth App · GDLauncher · CurseForge" (installed ones only). */
+@Composable
+private fun NewInLauncher(vm: SyncViewModel) {
+    val control = vm.launchers ?: return
+    val extra = AppTheme.extra
+    val kinds = listOf(LauncherKind.PRISM, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER, LauncherKind.CURSEFORGE)
+    val installed = remember { kinds.filter { control.executable(it) != null } }
+    if (installed.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("NEW IN A LAUNCHER", "NEU IN EINEM LAUNCHER"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            installed.forEach { kind ->
+                val (body, action) = when (kind) {
+                    LauncherKind.PRISM -> tr("Creates a new instance and exports the pack into it.", "Legt eine neue Instanz an und exportiert das Pack hinein.") to vm::newPrismInstance
+                    LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip; import it in the app (Create Custom Profile → Import).", "Exportiert eine CurseForge-Zip; in der App importieren (Eigenes Profil → Importieren).") to { vm.newProfileIn(kind) }
+                    else -> tr("Opens the pack as a new profile in the app (.mrpack).", "Öffnet das Pack als neues Profil in der App (.mrpack).") to { vm.newProfileIn(kind) }
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).clickable(onClick = action).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppIcon(Icons.Plus, launcherColor(kind), 16.dp)
+                        Text(kind.displayName, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        LauncherStatePill(rememberLauncherState(kind))
+                    }
+                    Text(body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+            }
+        }
+        Text(tr("OR INTO AN EXISTING INSTANCE", "ODER IN EINE BESTEHENDE INSTANZ"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+    }
 }
 
 @Composable

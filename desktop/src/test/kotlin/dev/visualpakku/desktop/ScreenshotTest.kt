@@ -192,6 +192,11 @@ class ScreenshotTest {
         apps.resolve("Prism Launcher.app/Contents/MacOS").toFile().mkdirs(); apps.resolve("Prism Launcher.app/Contents/MacOS/prismlauncher").toFile().writeText("")
         val fakeLaunchers = dev.visualpakku.core.launchers.LauncherControl("Mac OS X", home, { null },
             { listOf(dev.visualpakku.core.launchers.LauncherControl.ProcessView("$apps/Prism Launcher.app/Contents/MacOS/prismlauncher", emptyList())) }, {}, listOf(apps))
+        val exportVmPick = dev.visualpakku.desktop.state.SyncViewModel(details.summary, discovery, dev.visualpakku.core.sync.InstanceSyncer(), dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("s2")), Operations(),
+            launchers = fakeLaunchers)
+        runBlocking { withTimeout(5_000) { while (exportVmPick.step.value !is dev.visualpakku.desktop.state.SyncStep.ChooseInstance) delay(20) } }
+        render("export-pick.png", details) { androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides fakeLaunchers) { SyncScreen(exportVmPick, null, {}, {}) } }
+        exportVmPick.dispose()
         render("sync-pick.png", details) { androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides fakeLaunchers) { SyncScreen(vm, null, {}, {}) } }
 
         val prism = (vm.step.value as dev.visualpakku.desktop.state.SyncStep.ChooseInstance).instances.first { it.name.startsWith("Demo") }
@@ -543,6 +548,10 @@ class ScreenshotTest {
         render("sources-and-git.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
                 selection = PackSelection(gitStatus = dirty, sources = sources), initialFilter = dev.visualpakku.core.listing.ProjectFilter(text = local.name.take(4)))
+        }
+        render("header-linked.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
+                selection = PackSelection(gitStatus = dirty, launcherLink = LauncherLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Willy Brandtmeister", 3)))
         }
         val clean = dirty.copy(changes = emptyMap(), ahead = 0)
         render("git-clean-header.png", details) {

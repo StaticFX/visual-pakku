@@ -37,4 +37,20 @@ class LauncherControlTest {
         assertTrue(c.gameRunning(instance))
         assertTrue(!c.gameRunning(instance.copy(gameDir = home.resolve("other"))))
     }
+
+    @Test
+    fun `a new Prism instance is a readable instance with Minecraft and the loader`() {
+        val home = Files.createTempDirectory("home")
+        Files.createDirectories(home.resolve("Library/Application Support/PrismLauncher/instances"))
+        val discovery = InstanceDiscovery("Mac OS X", home) { null }
+        val pack = dev.visualpakku.core.model.PackSummary(dev.visualpakku.core.model.PackId("/p"), "Willy Brandtmeister", "1.0", listOf("1.21.1"),
+            listOf(dev.visualpakku.core.model.Loader("neoforge", "21.1.262")), emptySet())
+        val inst = (dev.visualpakku.core.launchers.NewInstances.prism(discovery, pack) as dev.visualpakku.core.Outcome.Ok).value
+        assertEquals("Willy Brandtmeister" to "1.21.1", inst.name to inst.mcVersion)
+        assertEquals("neoforge", inst.loader)
+        assertTrue(Files.readString(inst.root.resolve("mmc-pack.json")).contains("\"net.neoforged\""))
+        // a second one doesn't overwrite the first
+        val second = (dev.visualpakku.core.launchers.NewInstances.prism(discovery, pack) as dev.visualpakku.core.Outcome.Ok).value
+        assertTrue(second.root != inst.root)
+    }
 }

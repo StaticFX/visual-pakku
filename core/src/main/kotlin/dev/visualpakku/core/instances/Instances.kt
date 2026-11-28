@@ -110,14 +110,20 @@ class InstanceDiscovery(
 
     // -- PRISM --
 
-    private fun prismInstances(dataDir: Path): List<GameInstance> {
+    private fun prismInstances(dataDir: Path): List<GameInstance> =
+        children(prismInstanceDir(dataDir)).mapNotNull { prism(it, dataDir) }
+
+    /** Prism's instances folder (honours a custom InstanceDir in prismlauncher.cfg). */
+    private fun prismInstanceDir(dataDir: Path): Path {
         val cfg = dataDir.resolve("prismlauncher.cfg")
-        val instanceDir = if (cfg.exists()) {
+        return if (cfg.exists()) {
             val value = readProps(cfg).getProperty("InstanceDir")?.trim()?.takeIf { it.isNotEmpty() } ?: "instances"
             Path.of(value).let { if (it.isAbsolute) it else dataDir.resolve(it) }
         } else dataDir.resolve("instances")
-        return children(instanceDir).mapNotNull { prism(it, dataDir) }
     }
+
+    /** Where a new Prism instance goes: the first Prism data folder that exists. */
+    fun prismInstancesFolder(): Path? = prismDataDirs().firstOrNull { it.isDirectory() }?.let(::prismInstanceDir)
 
     private fun prism(root: Path, dataDir: Path? = null): GameInstance? {
         val cfg = root.resolve("instance.cfg")

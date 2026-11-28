@@ -26,6 +26,9 @@ sealed interface SyncStep {
     data class Applying(val instance: GameInstance, val done: Long, val total: Long) : SyncStep
     data class Done(val instance: GameInstance, val result: SyncResult) : SyncStep
     data class Failed(val message: String, val instance: GameInstance?) : SyncStep
+    /** Exported as a file and handed to a launcher that imports it as a new profile itself. */
+    data class HandedOver(val launcher: dev.visualpakku.core.instances.LauncherKind, val file: Path, val opened: Boolean) : SyncStep
+    data class Creating(val label: String) : SyncStep
 }
 
 class SyncViewModel(
@@ -34,8 +37,47 @@ class SyncViewModel(
     private val syncer: InstanceSyncer,
     private val settings: SettingsStore,
     private val operations: Operations,
+    private val exporter: dev.visualpakku.core.export.PackExporter? = null,
+    val launchers: dev.visualpakku.core.launchers.LauncherControl? = null,
+    private val exportsDir: Path? = null,
 ) : ViewModel() {
     private val _step = MutableStateFlow<SyncStep>(SyncStep.Discovering)
+
+    /** The instance this pack was exported to last (shown as "linked"). */
+    val linkedRoot: String? get() = settings.read().syncTargets[pack.id.value]
+
+    /** New Prism instance for this pack, then the normal export into it. */
+    fun newPrismInstance() {
+        discardPlan()
+        _step.value = SyncStep.Creating(tr("Creating a Prism instance …", "Lege eine Prism-Instanz an …"))
+        scope.launch {
+            when (val r = withContext(Dispatchers.IO) { dev.visualpakku.core.launchers.NewInstances.prism(discovery, pack) }) {
+                is Outcome.Ok -> { instances = instances + r.value; select(r.value) }
+                is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
+            }
+        }
+    }
+
+    /** Launchers that create profiles themselves: export the matching file and open it with the app. */
+    fun newProfileIn(kind: dev.visualpakku.core.instances.LauncherKind) {
+        val ex = exporter ?: return
+        val dir = exportsDir ?: return
+        discardPlan()
+        val format = if (kind == dev.visualpakku.core.instances.LauncherKind.CURSEFORGE) dev.visualpakku.core.export.ExportFormat.CURSEFORGE else dev.visualpakku.core.export.ExportFormat.MODRINTH
+        _step.value = SyncStep.Creating(tr("Exporting ${format.displayName} for ${kind.displayName} …", "Exportiere ${format.displayName} für ${kind.displayName} …"))
+        scope.launch {
+            when (val r = operations.track(tr("Exporting for ${kind.displayName}", "Exportiere für ${kind.displayName}")) { ex.export(pack.id, format, dir) }) {
+                is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
+                is Outcome.Ok -> {
+                    // CurseForge has no "open this file" import; the user imports the zip in the app.
+                    val opened = kind != dev.visualpakku.core.instances.LauncherKind.CURSEFORGE &&
+                        launchers?.openFile(kind, r.value.file) is Outcome.Ok
+                    if (!opened) launchers?.open(kind)
+                    _step.value = SyncStep.HandedOver(kind, r.value.file, opened)
+                }
+            }
+        }
+    }
     val step: StateFlow<SyncStep> = _step.asStateFlow()
     private var instances: List<GameInstance> = emptyList()
 

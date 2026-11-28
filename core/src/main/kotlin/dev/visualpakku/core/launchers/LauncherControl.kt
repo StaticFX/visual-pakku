@@ -102,6 +102,13 @@ class LauncherControl(
         Outcome.Ok(Unit)
     }
 
+    /** Opens [file] (e.g. an .mrpack) with the launcher, which imports it as a new profile. */
+    fun openFile(kind: LauncherKind, file: Path): Outcome<Unit> {
+        val exe = executable(kind) ?: return notInstalled(kind)
+        if (isMac) exec(listOf("open", "-a", exe.parent.parent.parent.toString(), file.toString())) else exec(listOf(exe.toString(), file.toString()))
+        return Outcome.Ok(Unit)
+    }
+
     /** Starts the instance (Prism); for the other launchers opens the app, the user presses Play there. */
     fun launch(instance: GameInstance): Outcome<Boolean> = run {
         val exe = executable(instance.launcher) ?: return notInstalled(instance.launcher)
