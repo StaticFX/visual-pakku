@@ -79,4 +79,39 @@ class PackGitTest {
         val after = git.status(pack, fetch = true).orFail()
         assertEquals(0, after.ahead); assertEquals(0, after.behind)
     }
+
+    @Test
+    fun `branches - create, switch, merge, delete, remote checkout`() = runTest {
+        val remote = bareRemote()
+        val pack = Fixtures.copyOf("demo")
+        git.initAndPush(pack, remote, "t", me).orFail()
+
+        git.createBranch(pack, "experiment").orFail()
+        pack.resolve("pakku.json").writeText(pack.resolve("pakku.json").readText().replace("Demo Pack", "Experiment"))
+        git.commit(pack, "Try something", me).orFail()
+        git.push(pack, "t").orFail()
+
+        // dirty tree blocks switching
+        pack.resolve("pakku.json").writeText(pack.resolve("pakku.json").readText() + " ")
+        assertIs<Outcome.Failure>(git.checkout(pack, "main"))
+        git.commit(pack, "wip", me).orFail()
+
+        git.checkout(pack, "main").orFail()
+        assertTrue("Experiment" !in pack.resolve("pakku.json").readText(), "main has the old name")
+        assertIs<Outcome.Failure>(git.deleteBranch(pack, "experiment"), "unmerged branch is protected")
+
+        git.mergeBranch(pack, "experiment", me).orFail()
+        assertTrue("Experiment" in pack.resolve("pakku.json").readText())
+        git.deleteBranch(pack, "experiment").orFail()
+        assertEquals(listOf("main"), git.branches(pack).orFail().local)
+
+        // a clone sees the pushed branch as remote-only and can check it out
+        val other = Files.createTempDirectory("clone").resolve("p")
+        git.clone(remote, other, null).orFail()
+        val info = git.branches(other).orFail()
+        assertTrue("experiment" in info.remoteOnly, info.toString())
+        git.checkout(other, "experiment").orFail()
+        assertEquals("experiment", git.status(other).orFail().branch)
+        assertTrue(git.status(other).orFail().hasUpstream)
+    }
 }

@@ -105,20 +105,87 @@ class PackGit {
             git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku("Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen."))
-            val merge = git.merge().include(upstream).setCommit(false).call()
-            when (merge.mergeStatus) {
-                MergeResult.MergeStatus.ALREADY_UP_TO_DATE -> Outcome.Ok("Bereits aktuell.")
-                MergeResult.MergeStatus.FAST_FORWARD -> Outcome.Ok("Änderungen geholt.")
-                MergeResult.MergeStatus.MERGED_NOT_COMMITTED -> {
-                    val id = who ?: Identity("Visual Pakku", "visual-pakku@localhost")
-                    git.commit().unsigned().setMessage("Merge origin/$branch").setAuthor(ident(id)).setCommitter(ident(id)).call()
-                    Outcome.Ok("Änderungen geholt und zusammengeführt.")
-                }
-                MergeResult.MergeStatus.CONFLICTING -> Outcome.Failure(
-                    CoreError.Pakku("Konflikt beim Pull in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Bitte in einem Git-Tool auflösen.")
-                )
-                else -> Outcome.Failure(CoreError.Pakku("Pull fehlgeschlagen (${merge.mergeStatus})."))
+            mergeInto(git, upstream, "origin/$branch", who)
+        }
+    }
+
+    // -- BRANCHES --
+
+    suspend fun branches(dir: Path): Outcome<BranchInfo> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val local = git.branchList().call().map { org.eclipse.jgit.lib.Repository.shortenRefName(it.name) }.sorted()
+            val remote = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
+                .map { it.name.removePrefix("refs/remotes/origin/") }
+                .filter { it != "HEAD" && !it.startsWith("refs/") }
+            Outcome.Ok(BranchInfo(git.repository.branch, local, (remote - local.toSet()).sorted()))
+        }
+    }
+
+    /** Switches branches. A branch that only exists on the remote is created locally and tracks it. */
+    suspend fun checkout(dir: Path, name: String): Outcome<Unit> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val s = git.status().call()
+            val dirty = s.added + s.changed + s.modified + s.removed + s.missing + s.conflicting
+            if (dirty.isNotEmpty()) {
+                return@use Outcome.Failure(CoreError.Pakku("Es gibt ungesicherte Änderungen (${dirty.size} Dateien). Erst committen, dann den Branch wechseln."))
             }
+            val exists = git.repository.findRef("refs/heads/$name") != null
+            val cmd = git.checkout().setName(name)
+            if (!exists) {
+                cmd.setCreateBranch(true).setStartPoint("origin/$name")
+                    .setUpstreamMode(org.eclipse.jgit.api.CreateBranchCommand.SetupUpstreamMode.TRACK)
+            }
+            cmd.call()
+            Outcome.Ok(Unit)
+        }
+    }
+
+    /** Creates [name] from the current commit and switches to it (uncommitted changes move along). */
+    suspend fun createBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
+        if (!org.eclipse.jgit.lib.Repository.isValidRefName("refs/heads/$name")) {
+            return@run Outcome.Failure(CoreError.Pakku("\"$name\" ist kein gültiger Branch-Name."))
+        }
+        Git.open(dir.toFile()).use { git ->
+            if (git.repository.findRef("refs/heads/$name") != null) return@use Outcome.Failure(CoreError.Pakku("Branch \"$name\" gibt es schon."))
+            git.checkout().setCreateBranch(true).setName(name).call()
+            Outcome.Ok(Unit)
+        }
+    }
+
+    /** Merges local branch [from] into the current branch. */
+    suspend fun mergeBranch(dir: Path, from: String, who: Identity?): Outcome<String> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val ref = git.repository.resolve("refs/heads/$from") ?: return@use Outcome.Failure(CoreError.Pakku("Branch \"$from\" nicht gefunden."))
+            mergeInto(git, ref, from, who)
+        }
+    }
+
+    suspend fun deleteBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            if (git.repository.branch == name) return@use Outcome.Failure(CoreError.Pakku("Der aktuelle Branch kann nicht gelöscht werden."))
+            try {
+                git.branchDelete().setBranchNames("refs/heads/$name").setForce(false).call()
+                Outcome.Ok(Unit)
+            } catch (e: org.eclipse.jgit.api.errors.NotMergedException) {
+                Outcome.Failure(CoreError.Pakku("\"$name\" enthält Commits, die noch nicht gemergt sind."))
+            }
+        }
+    }
+
+    private fun mergeInto(git: Git, commit: org.eclipse.jgit.lib.ObjectId, label: String, who: Identity?): Outcome<String> {
+        val merge = git.merge().include(commit).setCommit(false).call()
+        return when (merge.mergeStatus) {
+            MergeResult.MergeStatus.ALREADY_UP_TO_DATE -> Outcome.Ok("Bereits aktuell.")
+            MergeResult.MergeStatus.FAST_FORWARD -> Outcome.Ok("Änderungen aus $label übernommen.")
+            MergeResult.MergeStatus.MERGED_NOT_COMMITTED -> {
+                val id = who ?: Identity("Visual Pakku", "visual-pakku@localhost")
+                git.commit().unsigned().setMessage("Merge $label").setAuthor(ident(id)).setCommitter(ident(id)).call()
+                Outcome.Ok("$label zusammengeführt.")
+            }
+            MergeResult.MergeStatus.CONFLICTING -> Outcome.Failure(
+                CoreError.Pakku("Konflikt beim Zusammenführen in: ${merge.conflicts?.keys?.joinToString().orEmpty()}. Bitte in einem Git-Tool auflösen.")
+            )
+            else -> Outcome.Failure(CoreError.Pakku("Zusammenführen fehlgeschlagen (${merge.mergeStatus})."))
         }
     }
 

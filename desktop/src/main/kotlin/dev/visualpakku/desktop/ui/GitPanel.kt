@@ -174,8 +174,10 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             }
         }
 
-        // history
+        // branches + history
         Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Branches(vm, status, busy)
+            Spacer(Modifier.height(8.dp))
             Text("VERLAUF", style = MaterialTheme.typography.labelSmall, color = extra.muted)
             val fmt = remember { DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(ZoneId.systemDefault()) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -189,4 +191,49 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             }
         }
     }
+}
+
+
+@Composable
+private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
+    val info by vm.branches.collectAsState()
+    val extra = AppTheme.extra
+    var newName by remember { mutableStateOf("") }
+    val b = info ?: return
+    Text("BRANCHES", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+    for (name in b.local) {
+        val current = name == b.current
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                .background(if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else extra.card)
+                .then(if (!current && !busy) Modifier.hoverScale(1.01f).clickable { vm.checkout(name) } else Modifier)
+                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, Modifier.weight(1f), fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (current) Pill("aktuell", MaterialTheme.colorScheme.primary)
+            else {
+                IconAction(Icons.ArrowLeft, "In ${b.current} mergen", enabled = !busy) { vm.merge(name) }
+                IconAction(Icons.Trash2, "Löschen", enabled = !busy) { vm.deleteBranch(name) }
+            }
+        }
+    }
+    for (name in b.remoteOnly) {
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card)
+                .then(if (!busy) Modifier.hoverScale(1.01f).clickable { vm.checkout(name) } else Modifier)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, Modifier.weight(1f), color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Pill("nur auf GitHub", extra.subtle)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextInput(newName, { newName = it }, Modifier.weight(1f), placeholder = "neuer-branch")
+        IconAction(Icons.Plus, "Branch anlegen und wechseln", MaterialTheme.colorScheme.primary, enabled = !busy && newName.isNotBlank()) {
+            vm.createBranch(newName); newName = ""
+        }
+    }
+    if (status.changes.values.any { it != FileChange.UNTRACKED }) Text("Mit ungesicherten Änderungen ist kein Wechsel möglich.", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
 }

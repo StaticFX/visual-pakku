@@ -28,6 +28,9 @@ class GitViewModel(
     private val _state = MutableStateFlow<GitState>(GitState.Loading)
     val state: StateFlow<GitState> = _state.asStateFlow()
 
+    private val _branches = MutableStateFlow<dev.visualpakku.core.git.BranchInfo?>(null)
+    val branches: StateFlow<dev.visualpakku.core.git.BranchInfo?> = _branches.asStateFlow()
+
     private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
     val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
 
@@ -36,6 +39,7 @@ class GitViewModel(
     fun refresh(fetch: Boolean) {
         scope.launch {
             val r = git.status(pack.id.path, fetch, account.session.value?.token)
+            if (r is Outcome.Ok && r.value.isRepo) (git.branches(pack.id.path) as? Outcome.Ok)?.let { _branches.value = it.value }
             _state.value = when (r) {
                 is Outcome.Ok -> GitState.Ready(r.value)
                 is Outcome.Failure -> if (_state.value is GitState.Ready && fetch) {
@@ -82,6 +86,33 @@ class GitViewModel(
     }
 
     fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
+
+    // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.
+    fun checkout(name: String) = local("Wechsle zu $name") {
+        git.checkout(pack.id.path, name).also { if (it is Outcome.Ok) { events.toast("Branch $name"); onFilesChanged() } }
+    }
+
+    fun createBranch(name: String) = local("Lege Branch an") {
+        git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast("Branch ${name.trim()} angelegt.") }
+    }
+
+    fun merge(from: String) = local("Merge $from") {
+        git.mergeBranch(pack.id.path, from, account.session.value?.identity).also {
+            if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
+        }
+    }
+
+    fun deleteBranch(name: String) = local("Lösche $name") { git.deleteBranch(pack.id.path, name) }
+
+    private fun local(label: String, action: suspend () -> Outcome<*>) {
+        val current = _state.value as? GitState.Ready ?: return
+        if (current.working != null) return
+        _state.value = current.copy(working = label)
+        scope.launch {
+            (operations.track(label) { action() } as? Outcome.Failure)?.let { events.toast(it.error.message) }
+            refresh(fetch = false)
+        }
+    }
 
     private fun withSession(label: String, action: suspend (GitHubSession) -> Outcome<*>) {
         val s = account.session.value ?: run { events.toast("Bitte zuerst in den Einstellungen mit GitHub anmelden."); return }

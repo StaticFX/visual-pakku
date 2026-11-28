@@ -234,6 +234,7 @@ class ScreenshotTest {
             git.initAndPush(packDir, remote.toUri().toString(), "t", me)
             packDir.resolve("pakku.json").toFile().appendText("\n")
             git.commit(packDir, "Sodium aktualisiert", me)
+            git.createBranch(packDir, "shader-test"); git.checkout(packDir, "main")
             packDir.resolve("config").toFile().mkdirs(); packDir.resolve("config/sodium-options.json").toFile().writeText("{}")
         }
         val details = load(packDir)

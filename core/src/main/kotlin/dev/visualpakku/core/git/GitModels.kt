@@ -27,3 +27,10 @@ data class GitStatus(
 ) {
     val isClean: Boolean get() = changes.isEmpty()
 }
+
+data class BranchInfo(
+    val current: String,
+    val local: List<String>,
+    /** Branches that only exist on the remote (as of the last fetch). */
+    val remoteOnly: List<String>,
+)
