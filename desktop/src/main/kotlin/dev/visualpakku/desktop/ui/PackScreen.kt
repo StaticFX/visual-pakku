@@ -218,7 +218,7 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                 val conflicts = g.conflicts.size
                 if (missing > 0 || conflicts > 0) {
                     WarningText(buildList {
-                        if (missing > 0) add("$missing benötigte Abhängigkeit${if (missing == 1) "" else "en"} fehlt")
+                        if (missing > 0) add(if (missing == 1) "1 benötigte Abhängigkeit fehlt" else "$missing benötigte Abhängigkeiten fehlen")
                         if (conflicts > 0) add("$conflicts Konflikt${if (conflicts == 1) "" else "e"}")
                     }.joinToString(" · ") + " (Tab „Abhängigkeiten“)")
                 }

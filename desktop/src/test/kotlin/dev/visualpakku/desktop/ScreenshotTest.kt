@@ -248,6 +248,22 @@ class ScreenshotTest {
         vm.dispose(); account.dispose()
     }
 
+    /** Renders the graph for a real pack given via SCREENSHOT_PACK (read-only), e.g. a large imported pack. */
+    @Test
+    fun `graph of a large real pack`() {
+        val dir = System.getenv("SCREENSHOT_PACK") ?: return
+        if (!network) return
+        val details = load(Path.of(dir))
+        val (meta, graph) = runBlocking { metadata!!.metadata(details.projects) to metadata.dependencies(details.projects) }
+        render("big-overview.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, null))
+        }
+        val create = details.projects.firstOrNull { it.name.equals("Create", true) } ?: details.projects.maxBy { graph.of(it.id).size }
+        render("big-focus.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH", selection = PackSelection(graph, create.id))
+        }
+    }
+
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
         val listState = PackListState.Success(listOf(PackListItem.Loaded(details.summary)))
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {

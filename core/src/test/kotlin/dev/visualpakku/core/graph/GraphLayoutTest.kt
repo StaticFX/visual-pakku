@@ -32,4 +32,14 @@ class GraphLayoutTest {
         assertEquals(8, r.maxColumns)
         assertEquals(3, r.placements.getValue("lib").row, "20 roots wrap into 3 rows, lib below")
     }
+
+    @Test
+    fun `components are packed separately without overlap`() {
+        val nodes = listOf("a", "b", "c", "d", "e", "f")
+        val packed = GraphLayout.layoutComponents(nodes, listOf("a" to "b", "c" to "d", "e" to "f"), maxWidth = 3)
+        val cells = packed.positions.values.map { it.x to it.y }
+        assertEquals(cells.size, cells.toSet().size, "no two nodes share a cell")
+        assertTrue(packed.positions.getValue("b").y > packed.positions.getValue("a").y)
+        assertTrue(packed.width <= 3f, "respects max width: ${packed.width}")
+    }
 }

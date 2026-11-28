@@ -196,11 +196,12 @@ fun IconAction(
     tooltip: String,
     tint: Color = AppTheme.extra.muted,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     WithTooltip(tooltip) {
         Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+            modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
                 .androidxClickable(enabled, onClick),
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), 17.dp) }

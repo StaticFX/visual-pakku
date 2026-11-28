@@ -71,4 +71,52 @@ object GraphLayout {
         }
         return Result(placements, row, maxColumns, isolatedFrom)
     }
+
+    /** Absolute position in grid units: [x] in node columns (may be fractional for centering), [y] in rows. */
+    data class Positioned(val x: Float, val y: Int)
+
+    data class Packed(val positions: Map<String, Positioned>, val width: Float, val height: Int)
+
+    /**
+     * Lays out every connected component on its own (so unrelated groups never cross each other)
+     * and packs the components left to right into shelves of at most [maxWidth] columns.
+     */
+    fun layoutComponents(nodes: List<String>, edges: List<Pair<String, String>>, maxWidth: Int = 12, maxPerRow: Int = 8): Packed {
+        val nodeSet = nodes.toSet()
+        val valid = edges.filter { (a, b) -> a in nodeSet && b in nodeSet && a != b }
+        val adjacency = HashMap<String, MutableSet<String>>()
+        valid.forEach { (a, b) -> adjacency.getOrPut(a) { mutableSetOf() }.add(b); adjacency.getOrPut(b) { mutableSetOf() }.add(a) }
+
+        val seen = HashSet<String>()
+        val components = mutableListOf<List<String>>()
+        for (n in nodes) {
+            if (!seen.add(n)) continue
+            val comp = mutableListOf(n)
+            val queue = ArrayDeque(listOf(n))
+            while (queue.isNotEmpty()) for (m in adjacency[queue.removeFirst()].orEmpty()) if (seen.add(m)) { comp += m; queue += m }
+            components += comp
+        }
+
+        data class Block(val positions: Map<String, Positioned>, val w: Float, val h: Int)
+        val blocks = components.map { comp ->
+            val set = comp.toSet()
+            val r = layout(comp, valid.filter { it.first in set && it.second in set }, maxPerRow)
+            val rowSizes = r.placements.values.groupingBy { it.row }.eachCount()
+            val positions = r.placements.mapValues { (_, p) ->
+                Positioned(p.column + (r.maxColumns - rowSizes.getValue(p.row)) / 2f, p.row)
+            }
+            Block(positions, r.maxColumns.toFloat(), r.rows)
+        }.sortedWith(compareByDescending<Block> { it.h }.thenByDescending { it.w })
+
+        val out = HashMap<String, Positioned>()
+        var shelfX = 0f; var shelfY = 0; var shelfH = 0; var totalW = 0f
+        for (b in blocks) {
+            if (shelfX > 0 && shelfX + b.w > maxWidth) { shelfY += shelfH + 1; shelfX = 0f; shelfH = 0 }
+            b.positions.forEach { (id, p) -> out[id] = Positioned(p.x + shelfX, p.y + shelfY) }
+            shelfX += b.w + 0.5f
+            shelfH = maxOf(shelfH, b.h)
+            totalW = maxOf(totalW, shelfX - 0.5f)
+        }
+        return Packed(out, totalW, if (blocks.isEmpty()) 0 else shelfY + shelfH)
+    }
 }
