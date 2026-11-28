@@ -18,8 +18,15 @@ import org.eclipse.jgit.transport.CredentialsProvider
 import org.eclipse.jgit.transport.RemoteRefUpdate
 import org.eclipse.jgit.transport.URIish
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -109,6 +116,128 @@ class PackGit {
             pushAndTrack(it, token)
         }
         Outcome.Ok(Unit)
+    }
+
+    /**
+     * Looks at [remoteUrl] before linking [dir] to it: empty or not, and if it holds a pack, how that
+     * pack compares to the local one. Uses a throwaway clone; [dir] is not touched.
+     */
+    suspend fun inspectRemote(dir: Path, remoteUrl: String, token: String?): Outcome<RemotePack> = run(dir) {
+        val refs = Git.lsRemoteRepository().setRemote(remoteUrl).setHeads(true).setCredentialsProvider(creds(token)).call()
+        if (refs.isEmpty()) return@run Outcome.Ok(RemotePack(isEmpty = true, defaultBranch = null))
+        val branches = refs.map { it.name.removePrefix("refs/heads/") }.sorted()
+        val tmp = Files.createTempDirectory("vp-inspect")
+        try {
+            val clone = Git.cloneRepository().setURI(remoteUrl).setDirectory(tmp.toFile()).setCredentialsProvider(creds(token)).call()
+            val branch = clone.use { it.repository.branch }
+            val theirs = lockProjects(tmp.resolve(LOCK_FILE))
+            val mine = lockProjects(dir.resolve(LOCK_FILE))
+            fun matches(a: LockProject, list: List<LockProject>) = list.any { b -> a.slugs.any { it in b.slugs } }
+            val packName = runCatching {
+                (Json.parseToJsonElement(tmp.resolve("pakku.json").readText()).jsonObject["name"] as? JsonPrimitive)?.content
+            }.getOrNull()
+            Outcome.Ok(RemotePack(
+                isEmpty = false, defaultBranch = branch, packName = packName,
+                theirMods = theirs.size, myMods = mine.size, same = mine.count { matches(it, theirs) },
+                onlyTheirs = theirs.filterNot { matches(it, mine) }.map { it.name }.sorted(),
+                onlyMine = mine.filterNot { matches(it, theirs) }.map { it.name }.sorted(),
+                branches = branches,
+            ))
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /**
+     * Links [dir] to a repository that already has commits, keeping **my** version: the local files
+     * become one commit on a new branch [branch], based on the remote's default branch. Nothing on the
+     * remote's branches changes; the pack folder keeps its files. Pushes the branch if [push].
+     * Repo housekeeping files only the remote has (.gitignore, README, LICENSE, .github/) are kept.
+     */
+    suspend fun linkKeepingMine(dir: Path, remoteUrl: String, token: String?, who: Identity, branch: String, push: Boolean): Outcome<String> = run(dir) {
+        openOrInit(dir).use { git ->
+            val base = fetchRemote(git, remoteUrl, token)
+            val name = uniqueBranch(git, branch)
+            git.branchCreate().setName(name).setStartPoint("refs/remotes/origin/$base").setForce(true).call()
+            git.repository.updateRef(org.eclipse.jgit.lib.Constants.HEAD).link("refs/heads/$name")
+            // index = their commit, working tree = my files
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.MIXED).call()
+            val keep = git.status().call().missing.filter(::isRepoHousekeeping)
+            if (keep.isNotEmpty()) git.checkout().apply { keep.forEach { addPath(it) } }.call()
+            if (!dir.resolve(".gitignore").exists()) dir.resolve(".gitignore").writeText(PACK_GITIGNORE)
+            git.add().addFilepattern(".").call()
+            git.add().addFilepattern(".").setUpdate(true).call()
+            if (!git.status().call().isClean) {
+                git.commit().unsigned().setMessage("My version of the pack (linked with Visual Pakku)").setAuthor(ident(who)).setCommitter(ident(who)).call()
+            }
+            if (push) pushAndTrack(git, token ?: "")
+            Outcome.Ok(name)
+        }
+    }
+
+    /**
+     * Links [dir] to a repository that already has commits, taking **their** version: the folder is
+     * replaced by the remote's default branch. Copy the folder away first; local-only files are deleted.
+     */
+    suspend fun linkTakingTheirs(dir: Path, remoteUrl: String, token: String?): Outcome<String> = run(dir) {
+        openOrInit(dir).use { git ->
+            val base = fetchRemote(git, remoteUrl, token)
+            git.branchCreate().setName(base).setStartPoint("refs/remotes/origin/$base").setForce(true).call()
+            git.repository.updateRef(org.eclipse.jgit.lib.Constants.HEAD).link("refs/heads/$base")
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).call()
+            git.clean().setCleanDirectories(true).call() // leaves ignored files (build/) alone
+            git.repository.config.apply {
+                setString("branch", base, "remote", "origin")
+                setString("branch", base, "merge", "refs/heads/$base")
+                save()
+            }
+            Outcome.Ok(base)
+        }
+    }
+
+    private fun openOrInit(dir: Path): Git =
+        if (dir.resolve(".git").exists()) Git.open(dir.toFile()) else Git.init().setDirectory(dir.toFile()).setInitialBranch("main").call()
+
+    /** Sets origin to [url], fetches all branches, returns the remote's default branch. */
+    private fun fetchRemote(git: Git, url: String, token: String?): String {
+        val config = git.repository.config
+        if (config.getString("remote", "origin", "url") == null) git.remoteAdd().setName("origin").setUri(URIish(url)).call()
+        else git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(url)).call()
+        git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).call()
+        val head = Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
+        val default = head?.target?.name?.takeIf { head.isSymbolic }?.removePrefix("refs/heads/")
+        val remoteBranches = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
+            .map { it.name.removePrefix("refs/remotes/origin/") }
+        return default?.takeIf { it in remoteBranches }
+            ?: listOf("main", "master").firstOrNull { it in remoteBranches }
+            ?: remoteBranches.firstOrNull { it != "HEAD" }
+            ?: throw IllegalStateException(tr("The repository has no branches.", "Das Repository hat keine Branches."))
+    }
+
+    private fun uniqueBranch(git: Git, wanted: String): String {
+        val taken = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.ALL).call()
+            .map { it.name.removePrefix("refs/heads/").removePrefix("refs/remotes/origin/") }.toSet()
+        return generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted-$it" }.first { it !in taken }
+    }
+
+    private fun isRepoHousekeeping(path: String): Boolean {
+        val p = path.lowercase()
+        return p == ".gitignore" || p == ".gitattributes" || p.startsWith(".github/") ||
+            p.startsWith("readme") || p.startsWith("license") || p.startsWith("licence")
+    }
+
+    private data class LockProject(val name: String, val slugs: Set<String>)
+
+    private fun lockProjects(lock: Path): List<LockProject> {
+        if (!lock.exists()) return emptyList()
+        val projects = runCatching { Json.parseToJsonElement(lock.readText()).jsonObject["projects"] as? JsonArray }.getOrNull() ?: return emptyList()
+        return projects.mapNotNull { p ->
+            val o = p as? JsonObject ?: return@mapNotNull null
+            fun values(key: String) = (o[key] as? JsonObject)?.values?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+            val slugs = values("slug").map { it.lowercase() }.toSet()
+            val name = values("name").firstOrNull() ?: slugs.firstOrNull() ?: return@mapNotNull null
+            LockProject(name, slugs.ifEmpty { setOf(name.lowercase()) })
+        }
     }
 
     suspend fun clone(url: String, into: Path, token: String?): Outcome<Path> = run(into) {

@@ -7,7 +7,9 @@ import dev.visualpakku.core.orFail
 import kotlinx.coroutines.test.runTest
 import org.eclipse.jgit.api.Git
 import java.nio.file.Files
+import kotlin.io.path.exists
 import kotlin.io.path.readText
+import kotlinx.serialization.json.jsonObject
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -143,5 +145,75 @@ class PackGitTest {
         dev.visualpakku.core.library.PackIcon.remove(pack)
         kotlin.test.assertNull(dev.visualpakku.core.library.PackIcon.of(pack))
         assertTrue(!dev.visualpakku.core.library.PackIcon.isSupported(java.nio.file.Path.of("x.exe")))
+    }
+
+    /** A friend's repo that already holds a version of the pack (one mod less, plus a README). */
+    private suspend fun friendsRepo(): String {
+        val remote = bareRemote()
+        val theirs = Fixtures.copyOf("demo")
+        val lock = theirs.resolve("pakku-lock.json")
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(lock.readText()).jsonObject
+        val projects = json["projects"] as kotlinx.serialization.json.JsonArray
+        lock.writeText(kotlinx.serialization.json.JsonObject(json + ("projects" to kotlinx.serialization.json.JsonArray(projects.drop(1)))).toString())
+        theirs.resolve("README.md").writeText("# Our pack")
+        git.initAndPush(theirs, remote, "t", PackGit.Identity("Friend", "friend@example.com")).orFail()
+        return remote
+    }
+
+    @Test
+    fun `inspecting a repo compares its pack with mine`() = runTest {
+        val empty = bareRemote()
+        assertTrue(git.inspectRemote(Fixtures.copyOf("demo"), empty, null).orFail().isEmpty)
+
+        val remote = friendsRepo()
+        val mine = Fixtures.copyOf("demo")
+        val info = git.inspectRemote(mine, remote, null).orFail()
+        assertEquals(false, info.isEmpty)
+        assertEquals("main", info.defaultBranch)
+        assertEquals(info.myMods - 1, info.theirMods)
+        assertEquals(info.theirMods, info.same)
+        assertEquals(1, info.onlyMine.size)
+        assertTrue(info.onlyTheirs.isEmpty())
+        assertEquals(false, mine.resolve(".git").toFile().exists(), "inspect never touches the pack")
+    }
+
+    @Test
+    fun `linking keeps my version on a branch on top of theirs`() = runTest {
+        val remote = friendsRepo()
+        val mine = Fixtures.copyOf("demo")
+        mine.resolve("my-notes.txt").writeText("mine")
+        val before = mine.resolve("pakku-lock.json").readText()
+
+        val branch = git.linkKeepingMine(mine, remote, "t", me, "me/local", push = true).orFail()
+        assertEquals("me/local", branch)
+        assertEquals(before, mine.resolve("pakku-lock.json").readText(), "my files stay")
+        assertTrue(mine.resolve("README.md").exists(), "their README is kept, not deleted")
+        val s = git.status(mine).orFail()
+        assertTrue(s.isClean && s.hasUpstream && s.branch == "me/local", s.toString())
+        // history: my commit sits on top of theirs; main on the remote is unchanged
+        Git.open(mine.toFile()).use { g ->
+            val log = g.log().call().toList()
+            assertEquals(2, log.size)
+            assertTrue(log.first().fullMessage.startsWith("My version"))
+        }
+        val check = Files.createTempDirectory("check").resolve("p")
+        git.clone(remote, check, null).orFail()
+        assertTrue(!check.resolve("my-notes.txt").exists(), "their main is untouched")
+        Git.open(check.toFile()).use { g ->
+            assertTrue(g.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call().any { it.name.endsWith("me/local") })
+        }
+    }
+
+    @Test
+    fun `linking can take their version instead`() = runTest {
+        val remote = friendsRepo()
+        val mine = Fixtures.copyOf("demo")
+        mine.resolve("my-notes.txt").writeText("mine")
+        assertEquals("main", git.linkTakingTheirs(mine, remote, "t").orFail())
+        assertTrue(mine.resolve("README.md").exists())
+        assertTrue(!mine.resolve("my-notes.txt").exists(), "local-only files go (the app backs them up first)")
+        val s = git.status(mine).orFail()
+        assertTrue(s.isClean && s.hasUpstream && s.branch == "main", s.toString())
+        assertEquals(0, s.ahead)
     }
 }

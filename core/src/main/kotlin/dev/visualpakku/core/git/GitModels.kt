@@ -5,7 +5,27 @@ data class GitHubUser(val login: String, val id: Long, val name: String?, val av
     val noreplyEmail: String get() = "$id+$login@users.noreply.github.com"
 }
 
-data class GitHubRepo(val fullName: String, val cloneUrl: String, val htmlUrl: String, val isPrivate: Boolean, val description: String?)
+data class GitHubRepo(
+    val fullName: String, val cloneUrl: String, val htmlUrl: String, val isPrivate: Boolean, val description: String?,
+    /** Whether the signed-in user may push (owner, collaborator, org member with write access). */
+    val canPush: Boolean = true,
+)
+
+/**
+ * What's in a repository before linking a local pack to it, and how its pack compares to the local one.
+ * Projects are matched by their Modrinth/CurseForge slugs (Pakku ids differ between separately made packs).
+ */
+data class RemotePack(
+    val isEmpty: Boolean,
+    val defaultBranch: String?,
+    val packName: String? = null,
+    val theirMods: Int = 0,
+    val myMods: Int = 0,
+    val same: Int = 0,
+    val onlyTheirs: List<String> = emptyList(),
+    val onlyMine: List<String> = emptyList(),
+    val branches: List<String> = emptyList(),
+)
 
 /** First step of the device flow: the user enters [userCode] at [verificationUri]. */
 data class DeviceCode(val deviceCode: String, val userCode: String, val verificationUri: String, val intervalSeconds: Int, val expiresInSeconds: Int)

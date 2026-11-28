@@ -11,6 +11,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** Linking the local pack to a repo that may already hold a pack. */
+sealed interface LinkPlan {
+    val repo: GitHubRepo
+    data class Checking(override val repo: GitHubRepo) : LinkPlan
+    /** The repo has commits: the user picks whose version wins. */
+    data class Choose(override val repo: GitHubRepo, val remote: dev.visualpakku.core.git.RemotePack) : LinkPlan
+}
+
 sealed interface GitState {
     data object Loading : GitState
     data class Ready(val status: GitStatus, val working: String? = null) : GitState
@@ -23,6 +31,8 @@ class GitViewModel(
     private val account: GitHubAccount,
     private val events: AppEvents,
     private val operations: Operations,
+    /** Where "use the repo's version" copies the local pack first. */
+    private val backupRoot: java.nio.file.Path = dev.visualpakku.core.config.AppDirs.dataDir().resolve("backups"),
     /** Reload the pack after a pull changed files. */
     private val onFilesChanged: () -> Unit,
 ) : ViewModel() {
@@ -68,9 +78,95 @@ class GitViewModel(
         }
     }
 
-    fun connectExisting(repo: GitHubRepo) = withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}")) { s ->
-        git.initAndPush(pack.id.path, repo.cloneUrl, s.token, s.identity)
-            .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.fullName}.", "Mit ${repo.fullName} verknüpft.")) }
+    private val _link = MutableStateFlow<LinkPlan?>(null)
+    val link: StateFlow<LinkPlan?> = _link.asStateFlow()
+
+    /** Lookup errors for the "owner/name or link" field. */
+    private val _lookupError = MutableStateFlow<String?>(null)
+    val lookupError: StateFlow<String?> = _lookupError.asStateFlow()
+
+    /** Any repo by "owner/name" or GitHub link, also someone else's. */
+    fun lookUp(input: String) {
+        val s = account.session.value ?: return
+        val fullName = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)?.let(dev.visualpakku.core.git.GitHubClient::fullNameOf)
+            ?: run { _lookupError.value = tr("Enter owner/name or a GitHub link.", "owner/name oder einen GitHub-Link eingeben."); return }
+        _lookupError.value = null
+        scope.launch {
+            when (val r = account.client.repo(s.token, fullName)) {
+                is Outcome.Ok -> connectExisting(r.value)
+                is Outcome.Failure -> _lookupError.value = tr("$fullName wasn't found, or you have no access to it.", "$fullName wurde nicht gefunden, oder du hast keinen Zugriff.")
+            }
+        }
+    }
+
+    /** Empty repo: push straight away. Repo with commits: ask whose version to use. */
+    fun connectExisting(repo: GitHubRepo) {
+        val s = account.session.value ?: run { events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden.")); return }
+        if (_link.value is LinkPlan.Checking) return
+        _link.value = LinkPlan.Checking(repo)
+        scope.launch {
+            val info = git.inspectRemote(pack.id.path, repo.cloneUrl, s.token)
+            _link.value = null
+            when {
+                info is Outcome.Failure -> events.toast(info.error.message)
+                info is Outcome.Ok && !info.value.isEmpty -> _link.value = LinkPlan.Choose(repo, info.value)
+                !repo.canPush -> events.toast(tr("${repo.fullName} is empty and you can't push to it. Ask the owner to invite you.",
+                    "${repo.fullName} ist leer und du darfst nicht pushen. Bitte den Besitzer um eine Einladung."))
+                else -> withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}")) { s2 ->
+                    git.initAndPush(pack.id.path, repo.cloneUrl, s2.token, s2.identity)
+                        .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.fullName}.", "Mit ${repo.fullName} verknüpft.")) }
+                }
+            }
+        }
+    }
+
+    fun cancelLink() { _link.value = null }
+
+    /** My files become a branch on top of theirs; nothing of theirs changes. */
+    fun linkKeepingMine() {
+        val plan = _link.value as? LinkPlan.Choose ?: return
+        _link.value = null
+        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}")) { s ->
+            git.linkKeepingMine(pack.id.path, plan.repo.cloneUrl, s.token, s.identity, "${s.login}/local", push = plan.repo.canPush).also { r ->
+                if (r is Outcome.Ok) events.toast(
+                    if (plan.repo.canPush) tr("Linked. Your version is on the branch ${r.value} in ${plan.repo.fullName}; merge it into ${plan.remote.defaultBranch} when you're ready.",
+                        "Verknüpft. Deine Version liegt im Branch ${r.value} in ${plan.repo.fullName}; merge sie in ${plan.remote.defaultBranch}, wenn du so weit bist.")
+                    else tr("Linked read-only. Your version is on the local branch ${r.value}. To push, ask the owner of ${plan.repo.fullName} to invite you.",
+                        "Nur lesend verknüpft. Deine Version liegt im lokalen Branch ${r.value}. Zum Pushen bitte den Besitzer von ${plan.repo.fullName} um eine Einladung.")
+                )
+            }
+        }
+    }
+
+    /** The repo's version replaces the folder; the current files are copied to a backup first. */
+    fun linkTakingTheirs() {
+        val plan = _link.value as? LinkPlan.Choose ?: return
+        _link.value = null
+        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}")) { s ->
+            val backup = backupRoot.resolve("${pack.id.path.fileName}-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}")
+            val copied = runCatching { copyPack(pack.id.path, backup) }
+            if (copied.isFailure) return@withSession Outcome.Failure(dev.visualpakku.core.CoreError.Pakku(
+                tr("Couldn't back up the pack, nothing was changed: ${copied.exceptionOrNull()?.message}", "Backup fehlgeschlagen, nichts wurde geändert: ${copied.exceptionOrNull()?.message}")))
+            git.linkTakingTheirs(pack.id.path, plan.repo.cloneUrl, s.token).also { r ->
+                if (r is Outcome.Ok) {
+                    onFilesChanged()
+                    events.toast(tr("Now using ${plan.repo.fullName}. Your previous version is in $backup", "Jetzt mit ${plan.repo.fullName}. Deine vorherige Version liegt in $backup"))
+                }
+            }
+        }
+    }
+
+    private fun copyPack(from: java.nio.file.Path, to: java.nio.file.Path) {
+        java.nio.file.Files.walk(from).use { paths ->
+            paths.forEach { p ->
+                val rel = from.relativize(p)
+                val first = rel.firstOrNull()?.toString()
+                if (first == ".git" || first == "build") return@forEach
+                val target = to.resolve(rel.toString())
+                if (java.nio.file.Files.isDirectory(p)) java.nio.file.Files.createDirectories(target)
+                else java.nio.file.Files.copy(p, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
+            }
+        }
     }
 
     fun commit(message: String, andPush: Boolean) = withSession(if (andPush) "Commit & Push" else "Commit") { s ->

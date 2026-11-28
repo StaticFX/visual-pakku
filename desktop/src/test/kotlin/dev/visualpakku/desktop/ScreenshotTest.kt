@@ -312,7 +312,29 @@ class ScreenshotTest {
         val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             gitTab = { GitPanel(vm, account.session.value) {} })
         render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
-        vm.dispose(); account.dispose()
+        vm.dispose()
+
+        // an unversioned pack: connect to a new, own or someone else's repo
+        val plainDir = Files.createTempDirectory("plain").resolve("demo-pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(plainDir.toFile())
+        val plain = load(plainDir)
+        val vm2 = dev.visualpakku.desktop.state.GitViewModel(plain.summary, git, account, AppEvents(), Operations()) {}
+        runBlocking { withTimeout(5_000) { while (vm2.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
+        val actions2 = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
+            gitTab = { GitPanel(vm2, account.session.value) {} })
+        render("git-connect.png", plain) { PackScreen(PackState.Success(plain), UpdatesState.NotChecked, emptySet(), actions2, initialTab = "GIT") }
+        val friend = dev.visualpakku.core.git.GitHubRepo("friend/our-pack", "https://github.com/friend/our-pack.git", "https://github.com/friend/our-pack", true, null)
+        val friendsPack = dev.visualpakku.core.git.RemotePack(false, "main", "Our Pack", theirMods = 52, myMods = 57, same = 49,
+            onlyTheirs = listOf("Iris Shaders", "Zoomify", "Mod Menu"),
+            onlyMine = listOf("Create", "Create: Steam 'n' Rails", "Farmer's Delight", "JEI", "Jade", "Xaero's Minimap", "Xaero's World Map", "Waystones"))
+        render("git-link-choice.png", plain) {
+            PackScreen(PackState.Success(plain), UpdatesState.NotChecked, emptySet(), actions2, initialTab = "GIT")
+            LinkChoice(dev.visualpakku.desktop.state.LinkPlan.Choose(friend, friendsPack), {}, {}, {})
+        }
+        render("git-link-choice-readonly.png", plain) {
+            LinkChoice(dev.visualpakku.desktop.state.LinkPlan.Choose(friend.copy(canPush = false), friendsPack), {}, {}, {})
+        }
+        vm2.dispose(); account.dispose()
     }
 
     /** Renders the graph for a real pack given via SCREENSHOT_PACK (read-only), e.g. a large imported pack. */

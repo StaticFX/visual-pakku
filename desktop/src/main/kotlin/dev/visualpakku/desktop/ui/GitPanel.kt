@@ -36,7 +36,79 @@ fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
         is GitState.Error -> CenteredMessage(tr("Git error", "Git-Fehler"), s.message, icon = Icons.TriangleAlert) {
             BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
         }
-        is GitState.Ready -> if (!s.status.isRepo) Connect(vm, session, onLogin) else Repo(vm, s.status, s.working, session, onLogin)
+        is GitState.Ready -> if (!s.status.isRepo) Box(Modifier.fillMaxSize()) {
+            Connect(vm, session, onLogin, s.working)
+            val plan by vm.link.collectAsState()
+            (plan as? dev.visualpakku.desktop.state.LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
+        } else Repo(vm, s.status, s.working, session, onLogin)
+    }
+}
+
+/** The repo already holds a pack: whose version should the folder use? */
+@Composable
+internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onMine: () -> Unit, onTheirs: () -> Unit, onCancel: () -> Unit) {
+    val extra = AppTheme.extra
+    val r = plan.remote
+    val branch = r.defaultBranch ?: "main"
+    Modal(onCancel, width = 640.dp) {
+        Text(tr("${plan.repo.fullName} already has a pack", "${plan.repo.fullName} enthält schon ein Pack"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            listOfNotNull(
+                r.packName?.let { "\"$it\"" },
+                tr("${r.theirMods} projects there, ${r.myMods} here, ${r.same} in both", "${r.theirMods} Projekte dort, ${r.myMods} hier, ${r.same} in beiden"),
+            ).joinToString(" · "),
+            color = extra.muted,
+        )
+        if (r.onlyMine.isNotEmpty() || r.onlyTheirs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DiffList(tr("Only in yours", "Nur bei dir"), r.onlyMine, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+            DiffList(tr("Only in the repo", "Nur im Repo"), r.onlyTheirs, extra.warning, Modifier.weight(1f))
+        }
+        if (!plan.repo.canPush) WarningText(tr("You can't push to this repo. It's linked read-only; ask the owner to invite you to push.",
+            "Du darfst in dieses Repo nicht pushen. Es wird nur lesend verknüpft; bitte den Besitzer um eine Einladung."))
+        LinkOption(
+            Icons.GitBranch, tr("Keep my version, as a new branch", "Meine Version behalten, als neuen Branch"),
+            if (plan.repo.canPush) tr("Your files become a commit on top of $branch, on your own branch, and get pushed. Nothing of theirs changes. Merge it into $branch in the Git tab when you're ready.",
+                "Deine Dateien werden ein Commit auf $branch, in einem eigenen Branch, und werden gepusht. An ihrem Stand ändert sich nichts. Später im Git-Tab in $branch mergen.")
+            else tr("Your files become a commit on top of $branch on a local branch. Nothing is pushed.", "Deine Dateien werden ein Commit auf $branch in einem lokalen Branch. Es wird nichts gepusht."),
+            recommended = true, onClick = onMine,
+        )
+        LinkOption(
+            Icons.Download, tr("Use the repo's version", "Die Version aus dem Repo nehmen"),
+            tr("This folder is replaced by $branch from the repo. Your current files are copied to a backup first.",
+                "Dieser Ordner wird durch $branch aus dem Repo ersetzt. Deine aktuellen Dateien werden vorher in ein Backup kopiert."),
+            recommended = false, onClick = onTheirs,
+        )
+        Row { Spacer(Modifier.weight(1f)); TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) } }
+    }
+}
+
+@Composable
+private fun DiffList(title: String, names: List<String>, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier.clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("$title (${names.size})", style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.muted)
+        names.take(6).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (names.size > 6) Text(tr("and ${names.size - 6} more", "und ${names.size - 6} weitere"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+        if (names.isEmpty()) Text("–", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+    }
+}
+
+@Composable
+private fun LinkOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, recommended: Boolean, onClick: () -> Unit) {
+    val extra = AppTheme.extra
+    Row(
+        Modifier.fillMaxWidth().hoverScale(1.01f).clip(MaterialTheme.shapes.large).background(extra.card)
+            .clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppIcon(icon, if (recommended) MaterialTheme.colorScheme.primary else extra.muted, 20.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                if (recommended) Pill(tr("recommended", "empfohlen"), MaterialTheme.colorScheme.primary)
+            }
+            Text(body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        AppIcon(Icons.ChevronRight, extra.muted)
     }
 }
 
@@ -55,8 +127,11 @@ private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
 }
 
 @Composable
-private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
+private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, working: String? = null) {
     val repos by vm.repos.collectAsState()
+    val link by vm.link.collectAsState()
+    val lookupError by vm.lookupError.collectAsState()
+    var other by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(dev.visualpakku.desktop.state.NewPackViewModel.folderNameFor(vm.pack.name)) }
     var private by remember { mutableStateOf(true) }
     LaunchedEffect(session) { if (session != null) vm.loadRepos() }
@@ -82,21 +157,44 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
             }
         }
 
+        val busy = working ?: (link as? dev.visualpakku.desktop.state.LinkPlan.Checking)?.let { tr("Looking at ${it.repo.fullName} …", "Schaue mir ${it.repo.fullName} an …") }
+        busy?.let { label ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text(label, color = extra.muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
         if (session != null) {
-            Text(tr("Or connect an existing, empty repo", "Oder ein bestehendes, leeres Repo verknüpfen"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(tr("Link to an existing repo", "Mit einem bestehenden Repo verknüpfen"), fontWeight = FontWeight.SemiBold)
+                Text(tr("Also someone else's, e.g. a friend's pack. If it already has a pack, you choose whose version to keep.",
+                    "Auch fremde, z. B. das Pack von Freunden. Enthält es schon ein Pack, wählst du, welche Version bleibt."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextInput(other, { other = it }, Modifier.weight(1f), placeholder = tr("owner/name or GitHub link", "owner/name oder GitHub-Link"), enabled = busy == null)
+                    BlockButton(enabled = other.isNotBlank() && busy == null, onClick = { vm.lookUp(other) }) { IconLabel(Icons.Link2, tr("Link", "Verknüpfen")) }
+                }
+                lookupError?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
+            }
+            Text(tr("Or pick one of yours", "Oder eins von deinen auswählen"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
             when (val list = repos) {
                 null -> Text(tr("Loading repos …", "Lade Repos …"), color = extra.subtle, style = MaterialTheme.typography.bodySmall)
                 else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(list, key = { it.fullName }) { repo ->
                         Row(
                             Modifier.fillMaxWidth().hoverScale(1.006f).clip(MaterialTheme.shapes.medium).background(extra.card)
-                                .clickable { vm.connectExisting(repo) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                                .clickable(enabled = busy == null) { vm.connectExisting(repo) }.padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(repo.fullName, fontWeight = FontWeight.Medium)
                                 repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
+                            if (!repo.canPush) { Pill(tr("read-only", "nur lesen"), extra.warning); Spacer(Modifier.width(6.dp)) }
                             if (repo.isPrivate) Pill(tr("private", "privat"), extra.muted)
                             Spacer(Modifier.width(6.dp))
                             AppIcon(Icons.ChevronRight, extra.muted)

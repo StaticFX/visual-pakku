@@ -48,7 +48,11 @@ class GitHubClient(private val clientId: () -> String?) {
         @SerialName("html_url") val htmlUrl: String,
         val private: Boolean = false,
         val description: String? = null,
-    )
+        val permissions: Permissions? = null,
+    ) {
+        fun toModel() = GitHubRepo(fullName, cloneUrl, htmlUrl, private, description, canPush = permissions?.push ?: true)
+    }
+    @Serializable private data class Permissions(val push: Boolean = false)
     @Serializable private data class CreateRepo(val name: String, val private: Boolean, val description: String, @SerialName("auto_init") val autoInit: Boolean = false)
 
     val isConfigured: Boolean get() = !clientId().isNullOrBlank()
@@ -92,20 +96,18 @@ class GitHubClient(private val clientId: () -> String?) {
     }
 
     suspend fun repos(token: String): Outcome<List<GitHubRepo>> = net {
-        val list = json.decodeFromString<List<RepoResponse>>(api("GET", "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator", token))
-        Outcome.Ok(list.map { GitHubRepo(it.fullName, it.cloneUrl, it.htmlUrl, it.private, it.description) })
+        val list = json.decodeFromString<List<RepoResponse>>(api("GET", "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member", token))
+        Outcome.Ok(list.map { it.toModel() })
     }
 
     suspend fun createRepo(token: String, name: String, private: Boolean, description: String): Outcome<GitHubRepo> = net {
         val body = json.encodeToString(CreateRepo(name, private, description))
-        val r = json.decodeFromString<RepoResponse>(api("POST", "/user/repos", token, body))
-        Outcome.Ok(GitHubRepo(r.fullName, r.cloneUrl, r.htmlUrl, r.private, r.description))
+        Outcome.Ok(json.decodeFromString<RepoResponse>(api("POST", "/user/repos", token, body)).toModel())
     }
 
     /** One repository ("owner/name"), e.g. to see whether it is private before sharing. */
     suspend fun repo(token: String, fullName: String): Outcome<GitHubRepo> = net {
-        val r = json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token))
-        Outcome.Ok(GitHubRepo(r.fullName, r.cloneUrl, r.htmlUrl, r.private, r.description))
+        Outcome.Ok(json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token)).toModel())
     }
 
     /** Invites a GitHub user to the repository with write access (they get an email/notification). */
