@@ -1,0 +1,61 @@
+package dev.visualpakku.core.changes
+
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.SearchHit
+import dev.visualpakku.core.model.Side
+import java.nio.file.Path
+import java.util.UUID
+
+/**
+ * One staged modification of a pack ("an item in the cart"). Nothing touches the pack until the
+ * whole changeset is reviewed and applied.
+ */
+sealed interface Change {
+    val key: String
+    /** Project this change is about, if any (to mark it as pending in lists). */
+    val projectId: String? get() = null
+
+    data class Add(val hit: SearchHit, val kind: ProjectKind, override val key: String = UUID.randomUUID().toString()) : Change
+    /** [ids] = the project plus orphaned dependencies the user chose to remove too. */
+    data class Remove(override val projectId: String, val name: String, val ids: Set<String>, override val key: String = "remove:$projectId") : Change
+    data class Update(override val projectId: String, val name: String, val toFile: String?, override val key: String = "update:$projectId") : Change
+    data class SetSide(override val projectId: String, val name: String, val side: Side, override val key: String = "side:$projectId") : Change
+    data class Pin(override val projectId: String, val name: String, val pinned: Boolean, override val key: String = "pin:$projectId") : Change
+    data class AddLocalFile(val file: Path, val kind: ProjectKind, val side: Side, override val key: String = "local:$file") : Change
+    data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
+}
+
+enum class StepState { PENDING, RUNNING, DONE, FAILED, SKIPPED }
+
+/** One line in the live progress log. */
+data class Step(val label: String, val state: StepState, val detail: String? = null)
+
+// -- diff --
+
+enum class ProjectChangeKind { ADDED, REMOVED, UPDATED, SIDE_CHANGED, PINNED, UNPINNED }
+
+data class ProjectChange(
+    val kind: ProjectChangeKind,
+    val name: String,
+    val before: String? = null,
+    val after: String? = null,
+    /** Pulled in as a dependency rather than chosen by the user. */
+    val asDependency: Boolean = false,
+)
+
+enum class LineKind { CONTEXT, ADDED, REMOVED }
+data class DiffLine(val kind: LineKind, val text: String, val oldLine: Int?, val newLine: Int?)
+data class Hunk(val header: String, val lines: List<DiffLine>)
+data class FileDiff(val path: String, val hunks: List<Hunk>, val added: Int, val removed: Int, val isNew: Boolean = false, val isDeleted: Boolean = false)
+
+data class ChangesetDiff(
+    val projects: List<ProjectChange>,
+    /** e.g. "Version" to ("0.1.0" to "0.2.0") */
+    val info: List<Triple<String, String, String>>,
+    val files: List<FileDiff>,
+) {
+    val isEmpty: Boolean get() = projects.isEmpty() && info.isEmpty() && files.isEmpty()
+}
+
+/** Result of a dry run: the exact outcome, ready to apply. */
+data class StagedChangeset(val token: String, val diff: ChangesetDiff, val warnings: List<String>, val steps: List<Step>)

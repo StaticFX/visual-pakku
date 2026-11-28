@@ -157,4 +157,28 @@ class NetworkIntegrationTest {
         editor.setPinned(id, sodium.id, true).orFail()
         assertTrue(editor.checkUpdates(id).orFail().none { it.projectId == sodium.id }, "pinned sodium is not offered")
     }
+
+    @Test
+    fun `changeset with add and update is staged and applied`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        val dir = Fixtures.copyOf("demo")
+        val lockPath = dir.resolve("pakku-lock.json")
+        Files.writeString(lockPath, Regex("\"sodium-fabric-[^\"]+\\.jar\"").replace(Files.readString(lockPath), "\"sodium-OLD.jar\""))
+        val id = PackId.of(dir)
+        val repo = PakkuPackRepository()
+        val runner = dev.visualpakku.core.changes.ChangesetRunner(repo, PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller())
+        val sodium = repo.loadDetails(id).orFail().projects.first { it.name == "Sodium" }
+        val emi = dev.visualpakku.core.model.SearchHit("fRiHVvU7", "EMI", "", "", null, 0, mapOf(dev.visualpakku.core.model.Platform.MODRINTH to "emi"), null, emptyList())
+
+        val staged = runner.stage(id, listOf(
+            dev.visualpakku.core.changes.Change.Add(emi, dev.visualpakku.core.model.ProjectKind.MOD),
+            dev.visualpakku.core.changes.Change.Update(sodium.id, sodium.name, null),
+        )) { steps -> println("steps: " + steps.joinToString { it.state.name.take(4) + ":" + it.label }) }.orFail()
+        println("diff: " + staged.diff.projects)
+        assertTrue(staged.diff.projects.any { it.kind == dev.visualpakku.core.changes.ProjectChangeKind.ADDED && it.name == "EMI" && !it.asDependency })
+        assertTrue(staged.diff.projects.any { it.kind == dev.visualpakku.core.changes.ProjectChangeKind.UPDATED && it.name == "Sodium" })
+        runner.apply(staged.token).orFail()
+        assertTrue(repo.loadDetails(id).orFail().projects.any { it.name == "EMI" })
+    }
 }
