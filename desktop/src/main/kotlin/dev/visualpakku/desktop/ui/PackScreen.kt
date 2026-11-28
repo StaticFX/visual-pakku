@@ -233,7 +233,7 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
             )
 
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
                 val worst = list.minOf { it.severity }
                 val color = severityColor(worst)

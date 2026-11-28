@@ -219,7 +219,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
             Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = vm::back) { Text(tr("Back", "Zurück")) }
                 Spacer(Modifier.width(8.dp))
                 BlockButton(onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {

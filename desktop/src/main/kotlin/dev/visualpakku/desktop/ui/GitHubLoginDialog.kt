@@ -44,7 +44,7 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
                     Text(state.code.userCode, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp,
                         color = MaterialTheme.colorScheme.primary)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BlockButton(variant = BlockVariant.Secondary, onClick = {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(state.code.userCode), null)
                     }) { IconLabel(Icons.Check, tr("Copy code", "Code kopieren")) }
@@ -64,7 +64,7 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
             }
             LoginState.Idle -> Unit
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
         }
     }

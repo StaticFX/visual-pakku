@@ -234,7 +234,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
                 }
                 items(diff.projects, key = { it.kind.name + it.name }) { SummaryRow(it) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Edit changes", "Änderungen bearbeiten")) }
                 BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply changes", "Anwenden")) }
             }
@@ -395,7 +395,7 @@ private fun Done(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Sync to launcher …", "Mit Launcher synchronisieren …")) }
             BlockButton(onClick = onClose) { IconLabel(Icons.Check, tr("Back to pack", "Zurück zum Pack")) }
         }

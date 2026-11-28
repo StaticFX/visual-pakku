@@ -164,7 +164,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                     }
                 }
                 TextInput(message, { message = it }, placeholder = tr("What did you change? (e.g. \"Updated Sodium\")", "Was hast du geändert? (z. B. „Sodium aktualisiert“)"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BlockButton(variant = BlockVariant.Secondary, enabled = !busy && message.isNotBlank() && session != null,
                         onClick = { vm.commit(message, andPush = false); message = "" }) { IconLabel(Icons.Check, "Commit") }
                     BlockButton(enabled = !busy && message.isNotBlank() && session != null,
