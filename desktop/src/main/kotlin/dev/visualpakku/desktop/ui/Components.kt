@@ -94,6 +94,54 @@ fun PlatformBadge(platform: Platform) {
 }
 
 @Composable
+fun originColor(origin: dev.visualpakku.core.model.Origin): Color = when (origin) {
+    dev.visualpakku.core.model.Origin.MODRINTH -> AppTheme.extra.modrinth
+    dev.visualpakku.core.model.Origin.CURSEFORGE -> AppTheme.extra.curseForge
+    dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> AppTheme.extra.warning
+    dev.visualpakku.core.model.Origin.LOCAL_FILE -> AppTheme.extra.muted
+    dev.visualpakku.core.model.Origin.PACK_CONFIG -> AppTheme.extra.subtle
+}
+
+fun originLabel(origin: dev.visualpakku.core.model.Origin): String = when (origin) {
+    dev.visualpakku.core.model.Origin.MODRINTH -> "Modrinth"
+    dev.visualpakku.core.model.Origin.CURSEFORGE -> "CurseForge"
+    dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge · browser", "CurseForge · Browser")
+    dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("Local file", "Lokale Datei")
+    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Pack config", "Pack-Config")
+}
+
+private fun originHelp(origin: dev.visualpakku.core.model.Origin): String = when (origin) {
+    dev.visualpakku.core.model.Origin.MODRINTH -> tr("Downloaded from Modrinth", "Wird von Modrinth geladen")
+    dev.visualpakku.core.model.Origin.CURSEFORGE -> tr("Downloaded from CurseForge", "Wird von CurseForge geladen")
+    dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge file whose author blocks other apps: downloaded by you in the browser", "CurseForge-Datei, deren Autor andere Apps sperrt: von dir im Browser geladen")
+    dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("A file stored in the pack itself (no platform)", "Eine Datei, die im Pack selbst liegt (keine Plattform)")
+    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Config or other file the pack ships", "Config oder andere Datei, die das Pack mitbringt")
+}
+
+/** Where a file comes from (Modrinth, CurseForge, local, …). Same look everywhere mods are listed. */
+@Composable
+fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
+    val color = originColor(origin)
+    WithTooltip(originHelp(origin)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            Text(originLabel(origin), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun OriginBadges(origins: List<dev.visualpakku.core.model.Origin>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        origins.distinct().forEach { OriginBadge(it) }
+    }
+}
+
+@Composable
 fun SideChip(side: Side?) {
     val extra = AppTheme.extra
     when (side) {

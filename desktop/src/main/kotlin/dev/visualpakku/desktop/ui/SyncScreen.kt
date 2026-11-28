@@ -170,6 +170,7 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        change.desired?.origin?.let { Box(Modifier.padding(horizontal = 8.dp)) { OriginBadge(it) } }
         if (change.kind == ChangeKind.CONFLICT) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(overwrite, { onToggle() }, Modifier.size(28.dp))

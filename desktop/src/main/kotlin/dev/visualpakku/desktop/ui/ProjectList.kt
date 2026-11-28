@@ -163,9 +163,8 @@ private fun ProjectCard(
                 }
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
                 project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
-                if (project.isLocal) Pill(tr("Local", "Lokal"), extra.muted, filled = true)
                 if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 13.dp) }
-                project.platforms.sortedBy { it.ordinal }.forEach { PlatformDot(it) }
+                OriginBadges(dev.visualpakku.core.model.Origin.of(project))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 meta?.versionNumber?.let {
@@ -224,13 +223,6 @@ private fun ProjectCard(
 }
 
 /** Compact platform marker; full name in the tooltip. */
-@Composable
-private fun PlatformDot(platform: dev.visualpakku.core.model.Platform) {
-    WithTooltip(platform.displayName) {
-        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(platformColor(platform)))
-    }
-}
-
 @Composable
 private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectActions, pendingSide: Side? = null) {
     val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK

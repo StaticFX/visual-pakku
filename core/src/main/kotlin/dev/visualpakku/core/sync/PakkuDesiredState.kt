@@ -4,6 +4,7 @@ import com.github.michaelbull.result.get
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.model.Origin
 import dev.visualpakku.core.pakku.PakkuMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,9 +72,15 @@ internal object PakkuDesiredState {
                 file.url == null -> FileSource.Manual(name)
                 else -> FileSource.Remote(dev.visualpakku.core.curseforge.CurseForgeCdn.mirror(file.url!!), sha1, file.hashes?.get("sha512"), file.size.toLong())
             }
+            val origin = when {
+                isCurseForge && !project.redistributable -> Origin.BROWSER_DOWNLOAD
+                isCurseForge -> Origin.CURSEFORGE
+                file.type == "modrinth" -> Origin.MODRINTH
+                else -> Origin.LOCAL_FILE
+            }
             files += DesiredFile(
                 relPath = rel, group = project.pakkuId ?: name, label = name, category = category,
-                sha1 = sha1, source = source,
+                sha1 = sha1, source = source, origin = origin,
             )
         }
 
@@ -82,7 +89,7 @@ internal object PakkuDesiredState {
             val base = packDir.resolve(".pakku").resolve(folder)
             for (f in walkFiles(base)) {
                 val rel = base.relativize(f).invariantSeparatorsPathString
-                files += DesiredFile(rel, "local:$rel", f.name, categoryOf(rel), Hashing.sha1(f), FileSource.Local(f))
+                files += DesiredFile(rel, "local:$rel", f.name, categoryOf(rel), Hashing.sha1(f), FileSource.Local(f), Origin.LOCAL_FILE)
             }
         }
 
@@ -94,7 +101,7 @@ internal object PakkuDesiredState {
             val sources = if (src.isDirectory()) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile() })
             for (f in sources) {
                 val rel = packDir.relativize(f).invariantSeparatorsPathString
-                files += DesiredFile(rel, "config:$rel", rel, SyncCategory.CONFIG, Hashing.sha1(f), FileSource.Local(f))
+                files += DesiredFile(rel, "config:$rel", rel, SyncCategory.CONFIG, Hashing.sha1(f), FileSource.Local(f), Origin.PACK_CONFIG)
             }
         }
 

@@ -78,7 +78,7 @@ fun ChangesScreen(
 
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
-                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix)
+                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details)
                 is ReviewState.Staging -> LiveSteps(tr("Preparing a dry run …", "Bereite einen Probelauf vor …"),
                     tr("Your pack is copied to a sandbox and every change runs there first. Nothing is written yet.",
                         "Dein Pack wird in eine Sandbox kopiert und jede Änderung läuft dort zuerst. Noch wird nichts geschrieben."), r.steps)
@@ -116,7 +116,8 @@ private fun ProgressSteps(labels: List<String>, current: Int) {
 
 @Composable
 private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit,
-                 issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {}) {
+                 issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
+                 details: PackDetails? = null) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
         CenteredMessage(
@@ -149,11 +150,19 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                         Text(changeTitle(c), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         changeDetail(c)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
+                    details?.let { changeOrigins(c, it) }?.takeIf { it.isNotEmpty() }?.let { Box(Modifier.padding(horizontal = 8.dp)) { OriginBadges(it) } }
                     IconAction(Icons.Undo2, tr("Remove from changes", "Aus den Änderungen nehmen")) { onRemove(c.key) }
                 }
             }
         }
     }
+}
+
+/** Where the project of a change comes from. */
+private fun changeOrigins(c: Change, details: PackDetails): List<dev.visualpakku.core.model.Origin> = when (c) {
+    is Change.Add -> c.hit.slugs.keys.sortedBy { it.ordinal }.map(dev.visualpakku.core.model.Origin::of)
+    is Change.AddLocalFile -> listOf(dev.visualpakku.core.model.Origin.LOCAL_FILE)
+    else -> c.projectId?.let(details::projectById)?.let(dev.visualpakku.core.model.Origin::of).orEmpty()
 }
 
 @Composable

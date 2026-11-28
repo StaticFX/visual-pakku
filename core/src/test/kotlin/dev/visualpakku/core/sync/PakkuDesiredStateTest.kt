@@ -46,6 +46,9 @@ class PakkuDesiredStateTest {
         // blocked on CurseForge but on Modrinth: the Modrinth file is used
         val dual = files.values.single { it.relPath.endsWith("dual-1.2.jar") }
         assertTrue((dual.source as FileSource.Remote).url.startsWith("https://cdn.modrinth.com/"))
+        // origins: what the user sees next to each file
+        assertEquals(dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD, blocked.origin)
+        assertEquals(dev.visualpakku.core.model.Origin.MODRINTH, dual.origin)
 
         // after the user downloaded it in the browser, the verified copy is used
         val downloads = java.nio.file.Files.createTempDirectory("dl")

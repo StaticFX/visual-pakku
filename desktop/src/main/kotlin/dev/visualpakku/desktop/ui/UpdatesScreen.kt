@@ -97,6 +97,7 @@ fun UpdatesScreen(
                                 onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
                                 onPin = { onPin(u.projectId, true) },
                                 modifier = Modifier.animateItem(),
+                                origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
                             )
                         }
                     }
@@ -138,6 +139,7 @@ private fun UpdateRow(
     onExpand: () -> Unit,
     onPin: () -> Unit,
     modifier: Modifier,
+    origins: List<dev.visualpakku.core.model.Origin> = emptyList(),
 ) {
     val extra = AppTheme.extra
     Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)) {
@@ -148,6 +150,7 @@ private fun UpdateRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(u.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    OriginBadges(origins)
                     when (u.releaseType) {
                         "beta" -> Pill("Beta", extra.warning, filled = true)
                         "alpha" -> Pill("Alpha", MaterialTheme.colorScheme.error, filled = true)

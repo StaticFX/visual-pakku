@@ -252,7 +252,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                             Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(r.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        r.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.padding(start = 4.dp)) { PlatformBadge(it) } }
+                        Box(Modifier.padding(start = 4.dp)) { OriginBadges(r.platforms.sortedBy { it.ordinal }.map(dev.visualpakku.core.model.Origin::of)) }
                         Spacer(Modifier.width(6.dp))
                         SideChip(r.side)
                     }
@@ -267,7 +267,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(f.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Pill(tr("Local", "Lokal"), extra.muted, filled = true)
+                        OriginBadge(dev.visualpakku.core.model.Origin.LOCAL_FILE)
                     }
                 }
             }

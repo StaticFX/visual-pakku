@@ -259,3 +259,26 @@ data class DependencyGraph(val edges: Map<String, List<DependencyEdge>>) {
     val conflicts: List<Pair<String, DependencyEdge>>
         get() = edges.flatMap { (from, list) -> list.filter { it.type == DependencyType.INCOMPATIBLE && it.installedEntryId != null }.map { from to it } }
 }
+
+/** Where a file in a pack comes from; shown wherever mods are listed. */
+enum class Origin {
+    MODRINTH,
+    CURSEFORGE,
+    /** CurseForge file whose author blocks other apps: downloaded by hand in the browser. */
+    BROWSER_DOWNLOAD,
+    /** A file added to the pack by hand (no platform). */
+    LOCAL_FILE,
+    /** Config and other files the pack ships from its own folders. */
+    PACK_CONFIG;
+
+    companion object {
+        fun of(platform: Platform) = if (platform == Platform.MODRINTH) MODRINTH else CURSEFORGE
+
+        /** Origins of a pack entry: local file, or its platforms (blocked CurseForge files count as browser downloads). */
+        fun of(entry: ProjectEntry): List<Origin> =
+            if (entry.localFile != null) listOf(LOCAL_FILE)
+            else entry.platforms.sortedBy { it.ordinal }.map { p ->
+                if (p == Platform.CURSEFORGE && entry.blockedOnCurseForge) BROWSER_DOWNLOAD else of(p)
+            }
+    }
+}

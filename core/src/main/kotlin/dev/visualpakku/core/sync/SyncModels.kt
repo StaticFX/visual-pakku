@@ -22,6 +22,7 @@ data class DesiredFile(
     val category: SyncCategory,
     val sha1: String?,
     val source: FileSource,
+    val origin: dev.visualpakku.core.model.Origin = dev.visualpakku.core.model.Origin.LOCAL_FILE,
 )
 
 /** Files Visual Pakku put into an instance, persisted in `<gameDir>/.visualpakku/sync.json`. */

@@ -51,8 +51,7 @@ fun ProjectDetailPanel(
             IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            project.platforms.sortedBy { it.ordinal }.forEach { PlatformBadge(it) }
-            if (project.isLocal) Pill(tr("Local", "Lokal"), extra.muted, filled = true)
+            OriginBadges(dev.visualpakku.core.model.Origin.of(project))
             Pill(kindLabel(project.kind), extra.muted)
             SideChip(project.side)
         }
