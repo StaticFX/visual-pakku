@@ -1,0 +1,12 @@
+.gradle/
+build/
+.kotlin/
+out/
+.idea/
+*.iml
+.DS_Store
+
+# Local secrets (CurseForge API key etc.)
+local.properties
+modmanager.local.properties
+.env

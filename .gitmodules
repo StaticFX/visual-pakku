@@ -1,0 +1,3 @@
+[submodule "pakku"]
+	path = pakku
+	url = https://github.com/juraj-hrivnak/Pakku.git

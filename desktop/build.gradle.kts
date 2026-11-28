@@ -1,0 +1,43 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose)
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(libs.kotlinx.coroutines.swing)
+}
+
+compose.desktop {
+    application {
+        mainClass = "dev.modmanager.desktop.MainKt"
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
+            packageName = "ModManager"
+            packageVersion = "1.0.0" // jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
+            description = "Minecraft mod and modpack manager built on Pakku"
+            // Bundled runtime: keep it lean but include what ktor/okhttp/jgit need.
+            modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported")
+
+            macOS {
+                bundleID = "dev.modmanager.desktop"
+                // Signing/notarization will be configured here later (see README).
+            }
+            windows {
+                menuGroup = "ModManager"
+                // Fixed upgrade UUID so newer MSIs replace older installs.
+                upgradeUuid = "8f1d6c2a-3b7e-4e55-9a51-2c7d0e4b9f13"
+            }
+        }
+    }
+}
