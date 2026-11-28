@@ -394,6 +394,11 @@ class ScreenshotTest {
             HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
             GitHubLoginDialog(dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), browserAvailable = false), {}, {}, {})
         }
+        val cfg = dev.visualpakku.core.config.AppConfig("k", Path.of("/Users/me/Library/Application Support/Visual Pakku"), dev.visualpakku.core.config.AppConfig.KeySource.PAKKU_CLI)
+        render("settings.png", details, home = true) {
+            HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
+            SettingsDialog(cfg, "", {}, {}, githubSection = { GitHubSettings("StaticFX", "GitHub CLI", {}, {}) })
+        }
         render("github-login-none.png", details, home = true) {
             HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
             GitHubLoginDialog(dev.visualpakku.desktop.state.LoginState.Choosing(emptyList(), browserAvailable = false), {}, {}, {})

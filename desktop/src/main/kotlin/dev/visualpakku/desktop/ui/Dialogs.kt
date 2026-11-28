@@ -1,5 +1,8 @@
 package dev.visualpakku.desktop.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import dev.visualpakku.core.config.CurseForgeKey
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -198,37 +201,73 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
     githubSection: @Composable () -> Unit = {},
     languageSection: @Composable () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
 ) {
     var key by remember { mutableStateOf(currentKey) }
     var reveal by remember { mutableStateOf(false) }
-    val editable = config.keySource == AppConfig.KeySource.NONE || config.keySource == AppConfig.KeySource.SETTINGS
+    // A key from the Pakku CLI can be overridden by entering one here.
+    val editable = config.keySource in setOf(AppConfig.KeySource.NONE, AppConfig.KeySource.SETTINGS, AppConfig.KeySource.PAKKU_CLI)
+    var test by remember { mutableStateOf<KeyTest>(KeyTest.Idle) }
+    val scope = rememberCoroutineScope()
+    val extra = AppTheme.extra
 
     Modal(onDismiss) {
-        DialogTitle(dev.visualpakku.desktop.i18n.tr("Settings", "Einstellungen"))
+        DialogTitle(tr("Settings", "Einstellungen"))
         languageSection()
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        FieldLabel(tr("CurseForge API key (optional)", "CurseForge-API-Key (optional)"))
-        if (editable) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextInput(key, { key = it }, Modifier.weight(1f), placeholder = tr("No key: Modrinth only", "Kein Key: nur Modrinth"), secret = !reveal)
-                TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) tr("Hide", "Verbergen") else tr("Show", "Anzeigen")) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FieldLabel(tr("CurseForge API key (optional)", "CurseForge-API-Key (optional)"), Modifier.weight(1f))
+            TextButton(onClick = { onOpenUrl(CurseForgeKey.CONSOLE_URL) }) {
+                IconLabel(Icons.ExternalLink, tr("Get a key", "Key holen"))
             }
+        }
+        if (editable) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextInput(key, { key = it; test = KeyTest.Idle }, Modifier.weight(1f),
+                    placeholder = if (config.keySource == AppConfig.KeySource.PAKKU_CLI) tr("Using the Pakku CLI key", "Nutzt den Key der Pakku CLI")
+                    else tr("No key: Modrinth only", "Kein Key: nur Modrinth"),
+                    secret = !reveal)
+                TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) tr("Hide", "Verbergen") else tr("Show", "Anzeigen")) }
+                val toTest = key.trim().ifBlank { if (config.keySource == AppConfig.KeySource.PAKKU_CLI) config.curseForgeApiKey.orEmpty() else "" }
+                BlockButton(variant = BlockVariant.Secondary, enabled = toTest.isNotBlank() && test != KeyTest.Running, onClick = {
+                    test = KeyTest.Running
+                    scope.launch { test = CurseForgeKey.verify(toTest)?.let(KeyTest::Failed) ?: KeyTest.Ok }
+                }) { Text(tr("Test", "Testen")) }
+            }
+            when (val t = test) {
+                KeyTest.Idle -> Unit
+                KeyTest.Running -> Text(tr("Checking …", "Prüfe …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                KeyTest.Ok -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
+                    Text(tr("The key works.", "Der Key funktioniert."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                is KeyTest.Failed -> WarningText(t.message, color = MaterialTheme.colorScheme.error)
+            }
+            if (config.keySource == AppConfig.KeySource.PAKKU_CLI && key.isBlank()) Text(
+                tr("Found your Pakku CLI key (~/.pakku/credentials) and using it.", "Dein Key aus der Pakku CLI (~/.pakku/credentials) wird verwendet."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
             Text(
-                config.dataDir.resolve("settings.json").let { p ->
-                    tr("Stored locally only ($p). Get a key at console.curseforge.com.",
-                        "Wird nur lokal gespeichert ($p). Einen Key gibt es auf console.curseforge.com.")
-                },
-                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle,
+                tr("Sign in at console.curseforge.com, open \"API keys\" and copy your key. It's stored only on this computer (${config.dataDir.resolve("settings.json")}).",
+                    "Auf console.curseforge.com anmelden, \"API keys\" öffnen und den Key kopieren. Er wird nur auf diesem Computer gespeichert (${config.dataDir.resolve("settings.json")})."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle,
             )
         } else {
             val source = if (config.keySource == AppConfig.KeySource.ENVIRONMENT)
-                tr("the environment variable ${AppConfig.ENV_CURSEFORGE_KEY}", "der Umgebungsvariable ${AppConfig.ENV_CURSEFORGE_KEY}") else "${AppConfig.LOCAL_PROPERTIES}"
-            Text(tr("A key is set and comes from $source.", "Ein Key ist gesetzt und kommt aus $source."), style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
+                tr("the environment variable ${AppConfig.ENV_CURSEFORGE_KEY}", "der Umgebungsvariable ${AppConfig.ENV_CURSEFORGE_KEY}") else AppConfig.LOCAL_PROPERTIES
+            Text(tr("A key is set and comes from $source.", "Ein Key ist gesetzt und kommt aus $source."), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         githubSection()
         DialogButtons(tr("Save", "Speichern"), { onSave(key.trim()) }, onDismiss, enabled = editable)
     }
+}
+
+private sealed interface KeyTest {
+    data object Idle : KeyTest
+    data object Running : KeyTest
+    data object Ok : KeyTest
+    data class Failed(val message: String) : KeyTest
 }
 
 

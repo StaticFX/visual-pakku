@@ -54,8 +54,8 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
 }
 
 @Composable
-fun FieldLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.muted)
+fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.muted)
 }
 
 @Composable

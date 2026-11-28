@@ -28,7 +28,7 @@ class AppConfigTest {
     @Test
     fun `no key configured`() {
         val wd = Files.createTempDirectory("wd")
-        assertNull(AppConfig.load(dataDir = wd, workingDir = wd, env = noEnv).curseForgeApiKey)
+        assertNull(AppConfig.load(dataDir = wd, workingDir = wd, env = noEnv, pakkuCredentials = null).curseForgeApiKey)
     }
 
     @Test
@@ -45,5 +45,21 @@ class AppConfigTest {
     fun `os specific data dirs`() {
         assertEquals(Path.of("/Users/x/Library/Application Support/Visual Pakku"), AppDirs.dataDir("Mac OS X", "/Users/x") { null })
         assertEquals(Path.of("/home/x/.config/visual-pakku"), AppDirs.dataDir("Linux", "/home/x") { null })
+    }
+
+    @Test
+    fun `falls back to the Pakku CLI credentials`() {
+        val data = java.nio.file.Files.createTempDirectory("data")
+        val creds = java.nio.file.Files.createTempDirectory("home").resolve("credentials")
+        java.nio.file.Files.writeString(creds, """{"curseforge_api_key": "pakku-key", "github_access_token": null}""")
+        val c = AppConfig.load(data, data, env = { null }, pakkuCredentials = creds)
+        kotlin.test.assertEquals("pakku-key" to AppConfig.KeySource.PAKKU_CLI, c.curseForgeApiKey to c.keySource)
+        // a key entered in the app wins
+        kotlinx.coroutines.runBlocking { SettingsStore(data).write(SettingsStore(data).read().copy(curseForgeApiKey = "mine")) }
+        kotlin.test.assertEquals(AppConfig.KeySource.SETTINGS, AppConfig.load(data, data, env = { null }, pakkuCredentials = creds).keySource)
+        // broken or missing files are ignored
+        java.nio.file.Files.writeString(creds, "not json")
+        kotlin.test.assertNull(AppConfig.readPakkuKey(creds))
+        kotlin.test.assertNull(AppConfig.readPakkuKey(creds.resolveSibling("missing")))
     }
 }

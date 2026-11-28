@@ -406,6 +406,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
             if (settingsOpen) {
                 SettingsDialog(
+                    onOpenUrl = openBrowser,
                     config = config,
                     currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
                     onSave = { key ->
