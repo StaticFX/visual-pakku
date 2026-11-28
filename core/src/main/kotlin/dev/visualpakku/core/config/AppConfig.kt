@@ -29,7 +29,14 @@ data class AppConfig(
         const val ENV_GITHUB_CLIENT_ID = "VISUALPAKKU_GITHUB_CLIENT_ID"
         const val PROP_GITHUB_CLIENT_ID = "github.clientId"
 
-        /** Client id of the GitHub OAuth App used for the device flow (env > local properties > settings). */
+        /**
+         * Client id of Visual Pakku's GitHub OAuth App, shipped with the app so users can just click
+         * "Sign in with GitHub". It is public by design (device flow, no client secret), like the
+         * GitHub CLI's own. Empty until the OAuth app is registered.
+         */
+        const val BUILT_IN_GITHUB_CLIENT_ID = ""
+
+        /** Client id for the device flow (env > local properties > settings > built-in). */
         fun githubClientId(
             dataDir: Path = AppDirs.dataDir(),
             workingDir: Path = Path.of("").toAbsolutePath(),
@@ -37,6 +44,7 @@ data class AppConfig(
         ): String? = env(ENV_GITHUB_CLIENT_ID)?.takeIf { it.isNotBlank() }
             ?: listOf(workingDir, dataDir).map { it.resolve(LOCAL_PROPERTIES) }.firstNotNullOfOrNull { readProp(it, PROP_GITHUB_CLIENT_ID) }
             ?: SettingsStore(dataDir).read().githubClientId?.takeIf { it.isNotBlank() }
+            ?: BUILT_IN_GITHUB_CLIENT_ID.takeIf { it.isNotBlank() }
 
         fun load(
             dataDir: Path = AppDirs.dataDir(),

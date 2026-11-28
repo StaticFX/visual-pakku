@@ -386,6 +386,21 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `github sign-in choices`() {
+        val details = demoWithLocalFile()
+        val user = dev.visualpakku.core.git.GitHubUser("StaticFX", 1, null, null)
+        val found = dev.visualpakku.desktop.state.FoundAccount(dev.visualpakku.core.git.FoundLogin(dev.visualpakku.core.git.LoginSource.GH_CLI, "gho_x"), user)
+        render("github-login-found.png", details, home = true) {
+            HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
+            GitHubLoginDialog(dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), browserAvailable = false), {}, {}, {})
+        }
+        render("github-login-none.png", details, home = true) {
+            HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
+            GitHubLoginDialog(dev.visualpakku.desktop.state.LoginState.Choosing(emptyList(), browserAvailable = false), {}, {}, {})
+        }
+    }
+
+    @Test
     fun `language switch`() {
         val details = demoWithLocalFile()
         val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(details.projects.first { it.name == "Sodium" }.id to Side.BOTH))

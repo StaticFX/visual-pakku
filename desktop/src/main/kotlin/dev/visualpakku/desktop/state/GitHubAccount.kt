@@ -4,6 +4,10 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.git.DeviceCode
+import dev.visualpakku.core.git.ExistingLogins
+import dev.visualpakku.core.git.FoundLogin
+import dev.visualpakku.core.git.GitHubUser
+import dev.visualpakku.core.git.LoginSource
 import dev.visualpakku.core.git.GitHubClient
 import dev.visualpakku.core.git.PackGit
 import kotlinx.coroutines.Job
@@ -12,12 +16,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class GitHubSession(val token: String, val login: String, val userId: Long) {
+data class GitHubSession(val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW) {
     val identity get() = PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
 }
 
+/** A login found on this computer, already verified against the GitHub API. */
+data class FoundAccount(val login: FoundLogin, val user: GitHubUser)
+
 sealed interface LoginState {
     data object Idle : LoginState
+    /** First screen: existing logins ([found] null while detecting) and, if configured, browser sign-in. */
+    data class Choosing(val found: List<FoundAccount>?, val browserAvailable: Boolean) : LoginState
     data object Starting : LoginState
     data class WaitingForUser(val code: DeviceCode) : LoginState
     data class Failed(val message: String) : LoginState
@@ -28,10 +37,12 @@ class GitHubAccount(
     private val settings: SettingsStore,
     val client: GitHubClient,
     private val events: AppEvents,
+    private val existing: ExistingLogins = ExistingLogins(),
 ) : ViewModel() {
     private val _session = MutableStateFlow(settings.read().let { s ->
         val token = s.githubToken; val login = s.githubLogin; val id = s.githubUserId
-        if (token != null && login != null && id != null) GitHubSession(token, login, id) else null
+        val source = s.githubSource?.let { n -> LoginSource.entries.firstOrNull { it.name == n } } ?: LoginSource.DEVICE_FLOW
+        if (token != null && login != null && id != null) GitHubSession(token, login, id, source) else null
     })
     val session: StateFlow<GitHubSession?> = _session.asStateFlow()
 
@@ -39,7 +50,32 @@ class GitHubAccount(
     val login: StateFlow<LoginState> = _login.asStateFlow()
     private var loginJob: Job? = null
 
-    fun startLogin(openBrowser: (String) -> Unit) {
+    /** Opens the sign-in dialog: looks for logins that already exist on this computer (GitHub CLI, git credentials). */
+    fun startLogin() {
+        loginJob?.cancel()
+        _login.value = LoginState.Choosing(null, client.isConfigured)
+        loginJob = scope.launch {
+            val found = existing.detect().mapNotNull { f ->
+                (client.user(f.token) as? Outcome.Ok)?.value?.let { FoundAccount(f, it) }
+            }.distinctBy { it.user.id to it.login.source }
+            if (_login.value is LoginState.Choosing) _login.value = LoginState.Choosing(found, client.isConfigured)
+        }
+    }
+
+    fun useExisting(account: FoundAccount) {
+        loginJob?.cancel()
+        _login.value = LoginState.Idle
+        scope.launch { save(account.login.token, account.user, account.login.source) }
+    }
+
+    private suspend fun save(token: String, user: GitHubUser, source: LoginSource) {
+        settings.write(settings.read().copy(githubToken = token, githubLogin = user.login, githubUserId = user.id, githubSource = source.name))
+        _session.value = GitHubSession(token, user.login, user.id, source)
+        events.toast(tr("Signed in as @${user.login}.", "Angemeldet als @${user.login}."))
+    }
+
+    /** Device flow in the browser; needs the app's OAuth client id. */
+    fun startBrowserLogin(openBrowser: (String) -> Unit) {
         loginJob?.cancel()
         _login.value = LoginState.Starting
         loginJob = scope.launch {
@@ -55,10 +91,8 @@ class GitHubAccount(
             }
             when (val u = client.user(token)) {
                 is Outcome.Ok -> {
-                    settings.write(settings.read().copy(githubToken = token, githubLogin = u.value.login, githubUserId = u.value.id))
-                    _session.value = GitHubSession(token, u.value.login, u.value.id)
                     _login.value = LoginState.Idle
-                    events.toast(tr("Signed in as @${u.value.login}.", "Angemeldet als @${u.value.login}."))
+                    save(token, u.value, LoginSource.DEVICE_FLOW)
                 }
                 is Outcome.Failure -> _login.value = LoginState.Failed(u.error.message)
             }
@@ -72,15 +106,9 @@ class GitHubAccount(
 
     fun logout() {
         scope.launch {
-            settings.write(settings.read().copy(githubToken = null, githubLogin = null, githubUserId = null))
+            settings.write(settings.read().copy(githubToken = null, githubLogin = null, githubUserId = null, githubSource = null))
             _session.value = null
             events.toast(tr("Signed out of GitHub.", "Von GitHub abgemeldet."))
         }
     }
-
-    fun saveClientId(id: String) {
-        scope.launch { settings.write(settings.read().copy(githubClientId = id.trim().ifBlank { null })) }
-    }
-
-    val clientIdFromSettings: String get() = settings.read().githubClientId.orEmpty()
 }

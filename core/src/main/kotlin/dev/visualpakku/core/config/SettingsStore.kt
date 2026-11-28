@@ -25,6 +25,8 @@ data class Settings(
     @SerialName("github_login") val githubLogin: String? = null,
     @SerialName("github_user_id") val githubUserId: Long? = null,
     @SerialName("github_client_id") val githubClientId: String? = null,
+    /** How the token was obtained (LoginSource name). */
+    @SerialName("github_source") val githubSource: String? = null,
     /** UI language code ("en", "de"). */
     val language: String = "en",
 )

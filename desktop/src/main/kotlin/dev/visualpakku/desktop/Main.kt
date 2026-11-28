@@ -193,7 +193,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val openBrowser: (String) -> Unit = { url -> runCatching { Desktop.getDesktop().browse(java.net.URI(url)) } }
-    val startLogin: () -> Unit = { account.startLogin(openBrowser) }
+    val startLogin: () -> Unit = { account.startLogin() }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     var localFile by remember { mutableStateOf<Path?>(null) }
@@ -424,12 +424,9 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         })
                     },
                     githubSection = {
-                        var clientId by remember { mutableStateOf(account.clientIdFromSettings) }
                         GitHubSettings(
                             login = githubSession?.login,
-                            clientId = clientId,
-                            onClientIdChange = { clientId = it; account.saveClientId(it) },
-                            configured = container.github.isConfigured || clientId.isNotBlank(),
+                            source = githubSession?.source?.displayName,
                             onLogin = startLogin,
                             onLogout = account::logout,
                         )
@@ -437,7 +434,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
             }
 
-            GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin)
+            GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
+                onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }

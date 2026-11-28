@@ -236,31 +236,23 @@ fun SettingsDialog(
 @Composable
 fun GitHubSettings(
     login: String?,
-    clientId: String,
-    onClientIdChange: (String) -> Unit,
-    configured: Boolean,
+    source: String?,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
 ) {
     FieldLabel("GitHub")
     if (login != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Signed in as @$login", "Angemeldet als @$login"), Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(tr("Signed in as @$login", "Angemeldet als @$login"))
+                source?.let { Text(tr("via $it", "über $it"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle) }
+            }
             TextButton(onClick = onLogout) { Text(tr("Sign out", "Abmelden")) }
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Not signed in", "Nicht angemeldet"), Modifier.weight(1f), color = AppTheme.extra.muted)
-            BlockButton(enabled = configured, onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
+            BlockButton(onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
         }
     }
-    FieldLabel(tr("Client ID of the GitHub OAuth app", "Client-ID der GitHub OAuth App"))
-    TextInput(clientId, onClientIdChange, placeholder = "Ov23li…")
-    Text(
-        tr("Create an app on github.com → Settings → Developer settings → OAuth Apps and turn on \"Enable Device Flow\". " +
-            "The client ID is not a secret; no client secret is needed.",
-            "Auf github.com → Settings → Developer settings → OAuth Apps eine App anlegen und „Enable Device Flow“ aktivieren. " +
-            "Die Client-ID ist kein Geheimnis; ein Client-Secret wird nicht gebraucht."),
-        style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle,
-    )
 }
