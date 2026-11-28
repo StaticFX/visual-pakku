@@ -58,11 +58,11 @@ fun UpdatesScreen(
             Spacer(Modifier.width(8.dp))
             Text("Updates", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            OutlinedButton(modifier = Modifier.hoverScale(1.03f), enabled = updates != UpdatesState.Checking, onClick = onCheck) {
+            BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
                 IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) "Prüfe …" else "Erneut prüfen")
             }
             Spacer(Modifier.width(8.dp))
-            Button(modifier = Modifier.hoverScale(1.03f), enabled = selected.isNotEmpty() && busy.isEmpty(), onClick = { onApply(selected) }) {
+            BlockButton(enabled = selected.isNotEmpty() && busy.isEmpty(), onClick = { onApply(selected) }) {
                 IconLabel(Icons.ArrowUp, "Ausgewählte aktualisieren (${selected.size})")
             }
         }

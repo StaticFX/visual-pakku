@@ -112,8 +112,8 @@ private fun IssueCard(
                     is IssueFix.AddLocalFile -> Icons.FilePlus
                     is IssueFix.Inspect -> Icons.ChevronRight
                 }
-                if (i == 0) Button(modifier = Modifier.hoverScale(1.03f), onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
-                else OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
+                if (i == 0) BlockButton(onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
+                else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
             }
         }
     }

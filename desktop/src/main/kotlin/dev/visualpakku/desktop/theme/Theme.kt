@@ -16,7 +16,10 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** App-specific colors that Material's scheme has no slot for. */
+/**
+ * Visual Pakku's own "subtle Minecraft" look: deepslate greys, grass green accent, ore colours for
+ * status, bevelled block buttons and a pixel font (Monocraft) for headings. No Mojang assets.
+ */
 @Immutable
 data class ExtraColors(
     val sidebar: Color,
@@ -31,58 +34,77 @@ data class ExtraColors(
     val sideServer: Color,
     val sideBoth: Color,
     val warning: Color,
+    /** Top/left and bottom/right edges of bevelled blocks. */
+    val bevelLight: Color,
+    val bevelDark: Color,
+    /** Pending (staged, not yet applied) changes. */
+    val pending: Color,
 )
 
-private val Ink = Color(0xFF0E1014)
-private val Slate = Color(0xFF14171D)
-private val Card = Color(0xFF1A1E26)
-private val CardHover = Color(0xFF20252F)
-private val Line = Color(0xFF2A303B)
-private val Text = Color(0xFFE6E8EE)
-private val Muted = Color(0xFF9AA1AF)
-private val Subtle = Color(0xFF6B7280)
-private val Violet = Color(0xFFB49CFF)
+// Deepslate
+private val Deep0 = Color(0xFF141417)
+private val Deep1 = Color(0xFF1B1B20)
+private val Deep2 = Color(0xFF232329)
+private val Deep3 = Color(0xFF2C2C33)
+private val Line = Color(0xFF3A3A43)
+private val Text = Color(0xFFE9E7E1)
+private val Muted = Color(0xFFA8A59C)
+private val Subtle = Color(0xFF75736C)
+// Ores / blocks
+private val Grass = Color(0xFF7BC74D)
+private val Diamond = Color(0xFF5FD8DA)
+private val Gold = Color(0xFFF2C53D)
+private val Redstone = Color(0xFFE8574F)
+private val Lapis = Color(0xFF6C93F0)
+private val Copper = Color(0xFFE0894A)
+private val Amethyst = Color(0xFFB792F2)
 
 private val DarkScheme = darkColorScheme(
-    primary = Violet,
-    onPrimary = Color(0xFF1B1235),
-    primaryContainer = Color(0xFF2E2552),
-    onPrimaryContainer = Color(0xFFE4DBFF),
-    secondary = Color(0xFF7FD1C3),
-    background = Ink,
+    primary = Grass,
+    onPrimary = Color(0xFF13200B),
+    primaryContainer = Color(0xFF2E4321),
+    onPrimaryContainer = Color(0xFFD5F2C2),
+    secondary = Diamond,
+    tertiary = Gold,
+    background = Deep0,
     onBackground = Text,
-    surface = Slate,
+    surface = Deep1,
     onSurface = Text,
-    surfaceVariant = Card,
+    surfaceVariant = Deep2,
     onSurfaceVariant = Muted,
     outline = Line,
     outlineVariant = Line,
-    error = Color(0xFFFF8A80),
-    errorContainer = Color(0xFF3B1D1D),
+    error = Redstone,
+    errorContainer = Color(0xFF3E1C1A),
     onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE6E8EE),
-    inverseOnSurface = Ink,
+    inverseSurface = Text,
+    inverseOnSurface = Deep0,
 )
 
 private val DarkExtras = ExtraColors(
-    sidebar = Slate,
-    card = Card,
-    cardHover = CardHover,
+    sidebar = Deep1,
+    card = Deep2,
+    cardHover = Deep3,
     muted = Muted,
     subtle = Subtle,
-    modrinth = Color(0xFF5CC9A7),
-    curseForge = Color(0xFFF08A6C),
-    github = Color(0xFFB8C0CC),
-    sideClient = Color(0xFF7DB4FF),
-    sideServer = Color(0xFFF2C46D),
-    sideBoth = Color(0xFFB9A8FF),
-    warning = Color(0xFFF2C46D),
+    modrinth = Color(0xFF4FCB94),
+    curseForge = Color(0xFFF0865C),
+    github = Color(0xFFC3C1BA),
+    sideClient = Lapis,
+    sideServer = Copper,
+    sideBoth = Amethyst,
+    warning = Gold,
+    bevelLight = Color(0x33FFFFFF),
+    bevelDark = Color(0x66000000),
+    pending = Gold,
 )
 
 val LocalExtraColors = staticCompositionLocalOf { DarkExtras }
 
 object AppTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
+    /** Window background as AWT colour, so native window paints never flash white. */
+    val windowBackground = java.awt.Color(0x14, 0x14, 0x17)
 }
 
 private val Inter = FontFamily(
@@ -92,27 +114,34 @@ private val Inter = FontFamily(
     Font("fonts/inter-700.ttf", FontWeight.Bold),
 )
 
+/** Pixel font for headings, tabs and buttons. Body text stays Inter for readability. */
+val Pixel = FontFamily(
+    Font("fonts/monocraft-regular.ttf", FontWeight.Normal),
+    Font("fonts/monocraft-bold.ttf", FontWeight.Bold),
+)
+
 private fun TextStyle.inter() = copy(fontFamily = Inter)
+private fun TextStyle.pixel(size: Int) = copy(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = size.sp, letterSpacing = 0.sp)
 
 private val AppTypography = Typography().run {
     Typography(
-        displayLarge = displayLarge.inter(), displayMedium = displayMedium.inter(), displaySmall = displaySmall.inter(),
-        headlineLarge = headlineLarge.inter(), headlineMedium = headlineMedium.inter(),
-        titleLarge = titleLarge.inter().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
-        labelLarge = labelLarge.inter().copy(fontWeight = FontWeight.Medium), labelMedium = labelMedium.inter(),
-    ).copy(
-        headlineSmall = headlineSmall.inter().copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.3).sp),
+        displayLarge = displayLarge.pixel(40), displayMedium = displayMedium.pixel(32), displaySmall = displaySmall.pixel(26),
+        headlineLarge = headlineLarge.pixel(26), headlineMedium = headlineMedium.pixel(22), headlineSmall = headlineSmall.pixel(19),
+        titleLarge = titleLarge.pixel(17),
         titleMedium = titleMedium.inter().copy(fontWeight = FontWeight.SemiBold),
         titleSmall = titleSmall.inter().copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
+        labelLarge = labelLarge.pixel(13),
+        labelMedium = labelMedium.inter().copy(fontWeight = FontWeight.Medium),
         labelSmall = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
     )
 }
 
+/** Blockier corners than Material's defaults. */
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
 )
 
 @Composable

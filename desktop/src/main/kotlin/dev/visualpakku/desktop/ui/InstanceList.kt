@@ -36,7 +36,7 @@ fun InstanceList(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hint, color = extra.muted, modifier = Modifier.weight(1f))
-            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
                 IconLabel(Icons.FolderOpen, "Anderer Ordner …")
             }
         }

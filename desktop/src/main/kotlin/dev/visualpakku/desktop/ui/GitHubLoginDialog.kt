@@ -41,10 +41,10 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
                         color = MaterialTheme.colorScheme.primary)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = {
+                    BlockButton(variant = BlockVariant.Secondary, onClick = {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(state.code.userCode), null)
                     }) { IconLabel(Icons.Check, "Code kopieren") }
-                    Button(modifier = Modifier.hoverScale(1.03f), onClick = { onOpen(state.code.verificationUri) }) {
+                    BlockButton(onClick = { onOpen(state.code.verificationUri) }) {
                         IconLabel(Icons.ChevronRight, "GitHub öffnen")
                     }
                 }
@@ -56,7 +56,7 @@ fun GitHubLoginDialog(state: LoginState, onOpen: (String) -> Unit, onRetry: () -
             }
             is LoginState.Failed -> {
                 WarningText(state.message)
-                Button(modifier = Modifier.hoverScale(1.03f), onClick = onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+                BlockButton(onClick = onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
             }
             LoginState.Idle -> Unit
         }

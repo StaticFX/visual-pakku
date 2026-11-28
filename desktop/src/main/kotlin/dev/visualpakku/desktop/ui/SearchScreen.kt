@@ -138,7 +138,7 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
             when {
                 installed -> Pill("Im Pack", MaterialTheme.colorScheme.secondary, filled = true)
                 !available -> WithTooltip("Nicht auf der Plattform dieses Packs verfügbar") { Pill("Nicht verfügbar", extra.subtle) }
-                else -> Button(modifier = Modifier.hoverScale(1.03f), onClick = onAdd, enabled = !adding, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                else -> BlockButton(onClick = onAdd, enabled = !adding) {
                     if (adding) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     IconLabel(Icons.Plus, "Hinzufügen")
                 }
@@ -172,7 +172,7 @@ fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit,
             TextButton(onClick = onDismiss) { Text(if (plan.newProjectCount == 0) "Schließen" else "Abbrechen") }
             if (plan.newProjectCount > 0) {
                 Spacer(Modifier.width(8.dp))
-                Button(modifier = Modifier.hoverScale(1.03f), onClick = onConfirm, enabled = !applying) {
+                BlockButton(onClick = onConfirm, enabled = !applying) {
                     if (applying) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text(if (plan.newProjectCount == 1) "Hinzufügen" else "${plan.newProjectCount} Projekte hinzufügen")
                 }

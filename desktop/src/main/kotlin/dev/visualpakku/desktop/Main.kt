@@ -1,6 +1,7 @@
 package dev.visualpakku.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -105,6 +106,8 @@ fun main() {
             title = "Visual Pakku",
             state = rememberWindowState(size = DpSize(1320.dp, 860.dp)),
         ) {
+            // Native window background: without it, resizes and screen transitions flash white.
+            LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
             App(container, window)
         }
     }
@@ -251,7 +254,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
 
     VisualPakkuTheme {
       CompositionLocalProvider(LocalMetadata provides container.metadata) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(
                     state = listState,
@@ -275,7 +278,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     targetState = screen,
                     transitionSpec = { with(Motion) { slide(forward = targetState != MainScreen) } },
                     contentKey = { it::class },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.background),
                 ) { s ->
                     when (s) {
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })

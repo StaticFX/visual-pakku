@@ -41,11 +41,9 @@ private fun DialogButtons(
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onCancel) { Text("Abbrechen") }
         Spacer(Modifier.width(8.dp))
-        Button(
+        BlockButton(
             onClick = onConfirm, enabled = enabled && !busy,
-            colors = if (destructive) ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.errorContainer,
-            ) else ButtonDefaults.buttonColors(),
+            variant = if (destructive) BlockVariant.Danger else BlockVariant.Primary,
         ) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -242,7 +240,7 @@ fun GitHubSettings(
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Nicht angemeldet", Modifier.weight(1f), color = AppTheme.extra.muted)
-            Button(modifier = Modifier.hoverScale(1.03f), enabled = configured, onClick = onLogin) { Text("Mit GitHub anmelden") }
+            BlockButton(enabled = configured, onClick = onLogin) { Text("Mit GitHub anmelden") }
         }
     }
     FieldLabel("Client-ID der GitHub OAuth App")

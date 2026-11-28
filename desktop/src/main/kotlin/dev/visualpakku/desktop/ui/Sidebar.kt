@@ -81,11 +81,11 @@ fun Sidebar(
         }
 
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onNewPack, modifier = Modifier.fillMaxWidth().hoverScale(1.02f), shape = MaterialTheme.shapes.medium) {
+        BlockButton(onClick = onNewPack, modifier = Modifier.fillMaxWidth()) {
             IconLabel(Icons.Plus, "Neues Pack")
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth().hoverScale(1.02f), shape = MaterialTheme.shapes.medium) {
+        BlockButton(variant = BlockVariant.Secondary, onClick = onImport, modifier = Modifier.fillMaxWidth()) {
             IconLabel(Icons.FolderInput, "Importieren …")
         }
         Spacer(Modifier.height(10.dp))

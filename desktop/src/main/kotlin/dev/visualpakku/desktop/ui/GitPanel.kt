@@ -30,7 +30,7 @@ fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
     when (val s = state) {
         GitState.Loading -> CenteredMessage("Lese Git-Status …", icon = Icons.Link2)
         is GitState.Error -> CenteredMessage("Git-Fehler", s.message, icon = Icons.TriangleAlert) {
-            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+            BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
         }
         is GitState.Ready -> if (!s.status.isRepo) Connect(vm, session, onLogin) else Repo(vm, s.status, s.working, session, onLogin)
     }
@@ -46,7 +46,7 @@ private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
         AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
         Spacer(Modifier.width(10.dp))
         Text("Für Pull, Push und neue Repos mit GitHub anmelden.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Button(modifier = Modifier.hoverScale(1.03f), onClick = onLogin) { Text("Mit GitHub anmelden") }
+        BlockButton(onClick = onLogin) { Text("Mit GitHub anmelden") }
     }
 }
 
@@ -71,7 +71,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
                 Segmented(listOf(true, false), private, { if (it) "Privat" else "Öffentlich" }, { private = it }, enabled = { session != null })
-                Button(
+                BlockButton(
                     modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
                     onClick = { vm.createAndConnect(name.trim(), private) },
                 ) { IconLabel(Icons.Plus, "Anlegen & pushen") }
@@ -128,10 +128,10 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 if (status.behind > 0) Pill("↓ ${status.behind} zu holen", MaterialTheme.colorScheme.secondary, filled = true)
                 if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill("synchron", extra.muted)
                 IconAction(Icons.RefreshCw, "Mit GitHub abgleichen (fetch)", enabled = !busy) { vm.refresh(fetch = true) }
-                OutlinedButton(modifier = Modifier.hoverScale(1.03f), enabled = !busy && session != null, onClick = vm::pull) {
+                BlockButton(variant = BlockVariant.Secondary, enabled = !busy && session != null, onClick = vm::pull) {
                     IconLabel(Icons.Download, "Pull")
                 }
-                Button(modifier = Modifier.hoverScale(1.03f), enabled = !busy && session != null && status.ahead > 0, onClick = vm::push) {
+                BlockButton(enabled = !busy && session != null && status.ahead > 0, onClick = vm::push) {
                     IconLabel(Icons.Upload, "Push")
                 }
             }
@@ -161,9 +161,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 }
                 TextInput(message, { message = it }, placeholder = "Was hast du geändert? (z. B. „Sodium aktualisiert“)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), enabled = !busy && message.isNotBlank() && session != null,
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy && message.isNotBlank() && session != null,
                         onClick = { vm.commit(message, andPush = false); message = "" }) { IconLabel(Icons.Check, "Commit") }
-                    Button(modifier = Modifier.hoverScale(1.03f), enabled = !busy && message.isNotBlank() && session != null,
+                    BlockButton(enabled = !busy && message.isNotBlank() && session != null,
                         onClick = { vm.commit(message, andPush = true); message = "" }) { IconLabel(Icons.Upload, "Commit & Push") }
                     working?.let {
                         Spacer(Modifier.width(6.dp))

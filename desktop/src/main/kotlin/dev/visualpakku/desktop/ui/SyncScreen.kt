@@ -55,16 +55,16 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                     },
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        r.backupDir?.let { dir -> OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { onReveal(dir) }) { Text("Backup öffnen") } }
-                        OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { onReveal(s.instance.gameDir) }) { Text("Instanz öffnen") }
-                        Button(modifier = Modifier.hoverScale(1.03f), onClick = onClose) { Text("Fertig") }
+                        r.backupDir?.let { dir -> BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(dir) }) { Text("Backup öffnen") } }
+                        BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.instance.gameDir) }) { Text("Instanz öffnen") }
+                        BlockButton(onClick = onClose) { Text("Fertig") }
                     }
                 }
             }
             is SyncStep.Failed -> CenteredMessage("Synchronisieren fehlgeschlagen", s.message) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = vm::chooseOther) { Text("Andere Instanz") }
-                    if (s.instance != null) Button(modifier = Modifier.hoverScale(1.03f), onClick = vm::replan) { Text("Erneut versuchen") }
+                    BlockButton(variant = BlockVariant.Secondary, onClick = vm::chooseOther) { Text("Andere Instanz") }
+                    if (s.instance != null) BlockButton(onClick = vm::replan) { Text("Erneut versuchen") }
                 }
             }
         }
@@ -129,7 +129,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 "Ersetzte und entfernte Dateien werden nach .visualpakku/backup verschoben.",
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
-            Button(modifier = Modifier.hoverScale(1.03f), onClick = vm::apply, enabled = plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty()) {
+            BlockButton(onClick = vm::apply, enabled = plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty()) {
                 IconLabel(Icons.RefreshCw, "Synchronisieren")
             }
         }

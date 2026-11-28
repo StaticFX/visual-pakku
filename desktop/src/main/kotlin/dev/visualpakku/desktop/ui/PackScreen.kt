@@ -72,7 +72,7 @@ fun PackScreen(
             is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
             is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message, icon = Icons.TriangleAlert) {
-                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
             }
 
             is PackState.Success -> androidx.compose.animation.AnimatedContent(
@@ -144,13 +144,13 @@ private fun PackContentMain(
                 SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp), leadingIcon = Icons.Search)
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
-                    Button(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, "${available.size} Updates ansehen") }
+                    BlockButton(onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, "${available.size} Updates ansehen") }
                 } else {
-                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenUpdates) {
+                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenUpdates) {
                         IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates")
                     }
                 }
-                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -223,14 +223,13 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
             issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
                 val worst = list.minOf { it.severity }
                 val color = severityColor(worst)
-                OutlinedButton(
-                    modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenIssues,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.6f)),
+                BlockButton(
+                    variant = if (worst == dev.visualpakku.core.issues.IssueSeverity.ERROR) BlockVariant.Danger else BlockVariant.Secondary,
+                    onClick = actions.onOpenIssues,
                 ) { IconLabel(Icons.TriangleAlert, "${list.size} Problem${if (list.size == 1) "" else "e"}") }
             }
-            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
-            Button(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
+            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
+            BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
         }
     }
 }
@@ -258,7 +257,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
             }
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            Button(modifier = Modifier.hoverScale(1.03f), onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
+            BlockButton(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
