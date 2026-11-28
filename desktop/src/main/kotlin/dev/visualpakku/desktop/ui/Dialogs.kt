@@ -204,6 +204,7 @@ fun SettingsDialog(
     languageSection: @Composable () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onShowTour: (() -> Unit)? = null,
+    updateSection: @Composable () -> Unit = {},
 ) {
     var key by remember { mutableStateOf(currentKey) }
     var reveal by remember { mutableStateOf(false) }
@@ -261,6 +262,8 @@ fun SettingsDialog(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         githubSection()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        updateSection()
         onShowTour?.let {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,0 +1,121 @@
+# Builds the installers and attaches them to a DRAFT GitHub release.
+#
+#   1. bump appVersion in gradle.properties, commit
+#   2. git tag v<appVersion> && git push origin v<appVersion>
+#   3. review the draft release on GitHub (notes!) and publish it
+#
+# Only published releases reach the in-app updater (it reads /releases/latest, which skips drafts
+# and pre-releases). Installer names are what the updater matches on: keep the -mac-arm64 /
+# -mac-x64 / -windows-x64 suffixes.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tag matches appVersion
+        shell: bash
+        run: |
+          version=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG doesn't match appVersion=$version in gradle.properties"
+            exit 1
+          fi
+      - name: Core tests
+        run: ./gradlew :core:test --console=plain
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest      # Apple silicon
+            task: packageDmg
+            dir: dmg
+            suffix: mac-arm64
+          - os: macos-15-intel    # Intel Macs
+            task: packageDmg
+            dir: dmg
+            suffix: mac-x64
+          - os: windows-latest
+            task: packageMsi
+            dir: msi
+            suffix: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build installer
+        run: ./gradlew :desktop:${{ matrix.task }} --console=plain
+      - name: Name it for the updater
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          src=$(ls desktop/build/compose/binaries/main/${{ matrix.dir }}/*.${{ matrix.dir }} | head -1)
+          mkdir -p out
+          cp "$src" "out/Visual-Pakku-${version}-${{ matrix.suffix }}.${{ matrix.dir }}"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.suffix }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        working-directory: out
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" out/* \
+            --repo "${{ github.repository }}" \
+            --draft --generate-notes \
+            --title "Visual Pakku ${TAG#v}"

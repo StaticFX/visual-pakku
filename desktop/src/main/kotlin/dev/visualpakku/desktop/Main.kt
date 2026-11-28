@@ -104,6 +104,11 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val library = PackLibrary(initial.dataDir)
     val events = AppEvents()
     val operations = Operations()
+    val updater = dev.visualpakku.core.update.Updater()
+    /** Downloaded installers; cleared at the next start (by then the update is installed or abandoned). */
+    val updateDir: Path = initial.dataDir.resolve("updates").also { dir ->
+        runCatching { if (java.nio.file.Files.isDirectory(dir)) java.nio.file.Files.list(dir).use { s -> s.forEach { java.nio.file.Files.deleteIfExists(it) } } }
+    }
 
     fun defaultPackDir(): Path = settings.read().defaultPackDir?.let(Path::of)
         ?: Path.of(System.getProperty("user.home"), "Visual Pakku")
@@ -133,13 +138,13 @@ fun main() {
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
             LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
-            App(container, window)
+            App(container, window, onQuit = ::exitApplication)
         }
     }
 }
 
 @Composable
-fun App(container: AppContainer, window: ComposeWindow) {
+fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {}) {
     // Language from settings (English first).
     remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
 
@@ -157,6 +162,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
             onSummaryChanged = { packList.reload() })
     }
     packRef = pack
+    val appUpdate = remember { dev.visualpakku.desktop.state.UpdateViewModel(container.updater, container.settings, container.updateDir) }
+    LaunchedEffect(Unit) { appUpdate.checkOnStartup() }
+    DisposableEffect(Unit) { onDispose { appUpdate.dispose() } }
+    val updateState by appUpdate.state.collectAsState()
+    val updateBannerHidden by appUpdate.bannerHidden.collectAsState()
+    val updateAutoCheck by appUpdate.autoCheck.collectAsState()
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose(); changes.dispose(); account.dispose() } }
 
     val config by container.config.collectAsState()
@@ -445,6 +456,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     onSettings = { settingsOpen = true },
                     accountLabel = githubSession?.login,
                 )
+                androidx.compose.animation.AnimatedVisibility(!updateBannerHidden && appUpdate.pending != null) {
+                    dev.visualpakku.desktop.ui.UpdateBanner(
+                        updateState, onDownload = appUpdate::download, onCancel = appUpdate::cancelDownload,
+                        onInstall = { appUpdate.install(onQuit) }, onLater = appUpdate::later, onSkip = appUpdate::skip, onOpenUrl = openBrowser,
+                    )
+                }
                 // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
                 val screen: Any = importVm ?: when {
                     selected == null -> HomeKey
@@ -508,7 +525,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     }
                     }
                 }
-                Footer(onOpenUrl = openBrowser)
+                Footer(onOpenUrl = openBrowser, update = appUpdate.pending?.version.takeIf { updateBannerHidden }, onUpdate = { appUpdate.check() })
             }
 
             // -- first-run guide, over the whole window --
@@ -574,6 +591,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 SettingsDialog(
                     onOpenUrl = openBrowser,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
+                    updateSection = { dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() }) },
                     config = config,
                     currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
                     onSave = { key ->

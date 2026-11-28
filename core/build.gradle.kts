@@ -18,6 +18,16 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+// The app version, readable at runtime (AppVersion.current).
+val generateVersion by tasks.registering {
+    val version = project.version.toString()
+    val out = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", version)
+    outputs.dir(out)
+    doLast { out.get().file("dev/visualpakku/core/version.properties").asFile.apply { parentFile.mkdirs(); writeText("version=$version\n") } }
+}
+sourceSets.main { resources.srcDir(generateVersion) }
+
 tasks.test {
     useJUnitPlatform()
 }

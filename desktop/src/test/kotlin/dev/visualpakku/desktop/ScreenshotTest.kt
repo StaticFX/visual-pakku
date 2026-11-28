@@ -362,7 +362,7 @@ class ScreenshotTest {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
                     TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin")
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                    Footer {}
+                    Footer(onOpenUrl = {})
                 }
             }
           }
@@ -443,7 +443,25 @@ class ScreenshotTest {
         val cfg = dev.visualpakku.core.config.AppConfig("k", Path.of("/Users/me/Library/Application Support/Visual Pakku"), dev.visualpakku.core.config.AppConfig.KeySource.PAKKU_CLI)
         render("settings.png", details, home = true) {
             HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
-            SettingsDialog(cfg, "", {}, {}, githubSection = { GitHubSettings("StaticFX", "GitHub CLI", {}, {}) })
+            SettingsDialog(cfg, "", {}, {}, githubSection = { GitHubSettings("StaticFX", "GitHub CLI", {}, {}) },
+                updateSection = { dev.visualpakku.desktop.ui.UpdateSettings(dev.visualpakku.desktop.state.UpdateState.UpToDate, true, {}, {}) })
+        }
+        // update banner states over the home page
+        val update = dev.visualpakku.core.update.AvailableUpdate("1.1.0", "Visual Pakku 1.1.0",
+            "## New\n- Pack templates\n- **Faster** imports\n\n## Fixed\n- Crash when a launcher folder is missing",
+            "https://github.com/StaticFX/visual-pakku/releases/tag/v1.1.0",
+            dev.visualpakku.core.update.UpdateAsset("Visual-Pakku-1.1.0-mac-arm64.dmg", "https://example.invalid", 1, null))
+        listOf(
+            "update-available.png" to dev.visualpakku.desktop.state.UpdateState.Available(update),
+            "update-downloading.png" to dev.visualpakku.desktop.state.UpdateState.Downloading(update, 0.42f),
+            "update-ready.png" to dev.visualpakku.desktop.state.UpdateState.Ready(update, Path.of("/tmp/x.dmg")),
+        ).forEach { (file, state) ->
+            render(file, details, home = true) {
+                androidx.compose.foundation.layout.Column {
+                    dev.visualpakku.desktop.ui.UpdateBanner(state, {}, {}, {}, {}, {}, {})
+                    HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
+                }
+            }
         }
         render("github-login-none.png", details, home = true) {
             HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})

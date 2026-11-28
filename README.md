@@ -1,118 +1,275 @@
 # Visual Pakku
 
-Desktop-App (macOS/Windows) zum Verwalten von Minecraft-Mods und -Modpacks – **kein Launcher**.
-GUI auf Basis von [Pakku](https://github.com/juraj-hrivnak/Pakku), unterstützt Modrinth und CurseForge.
+A desktop app for macOS and Windows that manages Minecraft modpacks visually. It's a graphical home for
+[Pakku](https://github.com/juraj-hrivnak/Pakku) packs. It is **not a launcher**: it works with Prism Launcher,
+the CurseForge app, the Modrinth App and GDLauncher.
 
-## Struktur
+- **Import from anywhere**: instances from your launchers, `.mrpack` and CurseForge `.zip` files, modpacks
+  from Modrinth and CurseForge, or packs from a GitHub repository.
+- **Change manager**: collect changes first, see the exact file diff, then apply them in one go.
+- **Problems caught early**: missing dependencies, client/server side conflicts and duplicates show up
+  before you apply anything, usually with a one-click fix.
+- **Export to your launcher**: into Prism, CurseForge, Modrinth App or GDLauncher, or as `.mrpack`,
+  CurseForge `.zip` or server pack.
+- **Git built in**: every pack has a history. Commit, pull, push and share packs on GitHub.
+- **Modrinth first**: works fully without any account or API key. CurseForge is optional.
 
-```
-pakku/    Git-Submodule, per Gradle Composite Build eingebunden (includeBuild)
-core/     Kapselt Pakku vollständig (die UI sieht keine Pakku-Typen)
-desktop/  Compose-Multiplatform-Desktop-App
-samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
-```
+Packs stay plain Pakku files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the
+Pakku CLI and fit nicely into git.
 
-### Hinweise zur Architektur
+## Installation
 
-- Pakku arbeitet mit einem **globalen** Working Directory (`workingPath`). Alle schreibenden
-  Pakku-Operationen laufen deshalb über `PakkuSession.withPack(dir) { … }` (Mutex, nacheinander).
-  Lesen nutzt Pakkus pfadexplizite Reader und braucht die Sperre nicht.
-- Pakku hat keine Suche: `PlatformSearch` fragt Modrinth (öffentlich) und CurseForge (nur mit Key)
-  direkt ab. Hinzugefügt wird danach über Pakku, mit einer Vorschau inkl. Abhängigkeiten
-  (`PakkuProjectInstaller`: erst planen, dann exakt diesen Plan schreiben).
-- **Import-Wizard**: neue Packs aus einer Launcher-Instanz (Mods per Hash über Pakkus `detectProjects`,
-  unbekannte Jars werden lokale Dateien) oder aus `.mrpack`/CurseForge-`.zip` (Pakkus Import, Overrides werden entpackt).
-- **Änderungen laufen über einen Warenkorb**: auswählen → Review (Probelauf auf einer Kopie des Packs,
-  exakter Datei-Diff) → Apply mit Live-Fortschritt → Commit & Push. Geschrieben werden genau die geprüften Dateien.
-- **Sprache**: Englisch zuerst (`tr("English", "Deutsch")` direkt im Code), Deutsch in den Einstellungen umschaltbar.
-- UI: subtiles Block-Game-Theme, Überschriften in Monocraft, Fließtext in Inter, Icons von Lucide (als ImageVectors in `theme/Icons.kt`), Lizenzen in `THIRD_PARTY_NOTICES.md`.
-- Icons und Versionsnummern kommen aus der Modrinth-API und werden im App-Datenordner gecacht.
-- **Pakku läuft auf einem eigenen Thread** (`PakkuSession`). Pakku ist für `runBlocking` in der CLI
-  gebaut; seine Export-Regeln sind nicht thread-safe. Auf einem Multi-Thread-Dispatcher gingen beim
-  `.mrpack`-Export Einträge verloren (Regressionstest: `SyncExportIntegrationTest`).
-- **Sync** in Prism Launcher, CurseForge-App, Modrinth App, GDLauncher (Carbon und Legacy) oder einen beliebigen Ordner: erst Diff,
-  dann schreiben. Visual Pakku merkt sich in `<Instanz>/.visualpakku/sync.json`, welche Dateien
-  er verwaltet; fremde Dateien fasst er nie an. Ersetzte/entfernte Dateien landen in
-  `.visualpakku/backup/<Zeit>/`. In der Instanz geänderte Configs werden nur auf Wunsch überschrieben.
-- **Export** über Pakkus Profile (`.mrpack`, CurseForge `.zip`, Server-Pack). Im `.mrpack` steht pro
-  Datei `env.client`/`env.server`, im Server-Pack fehlen Client-only-Mods, Resource Packs und Shader.
-- Die Liste der geöffneten Packs liegt in `packs.json` im App-Datenordner
-  (macOS: `~/Library/Application Support/Visual Pakku`, Windows: `%APPDATA%\Visual Pakku`).
+Download the installer for your system from the
+[latest release](https://github.com/StaticFX/visual-pakku/releases/latest):
 
-## Voraussetzungen
+| System | File |
+| --- | --- |
+| macOS, Apple silicon (M1 and newer) | `Visual-Pakku-<version>-mac-arm64.dmg` |
+| macOS, Intel | `Visual-Pakku-<version>-mac-x64.dmg` |
+| Windows 10/11 (64-bit) | `Visual-Pakku-<version>-windows-x64.msi` |
 
-- JDK 17 oder neuer (zum Bauen; Endnutzer brauchen kein Java, die Installer bündeln eine JRE)
-- Git
+The installers include their own Java runtime. You don't need to install Java.
 
-## Klonen
+`SHA256SUMS.txt` in the release lists the checksums if you want to verify a download.
 
-```bash
-git clone --recurse-submodules <repo-url>
-# oder nachträglich:
-git submodule update --init
-```
+### macOS
 
-## Bauen & Starten
+1. Open the `.dmg` and drag **Visual Pakku** into **Applications**.
+2. Start it from Applications.
 
-```bash
-./gradlew :desktop:run          # App starten
-./gradlew :core:test            # Tests der core-Schicht
-./gradlew :desktop:test         # rendert die UI offscreen nach desktop/build/screenshots/
-NETWORK_TESTS=1 ./gradlew :core:test   # zusätzlich Tests gegen echte APIs inkl. Sync und Export
-LOCAL_DISCOVERY=1 ./gradlew :core:test --tests '*LocalDiscoveryCheck*'  # zeigt gefundene Launcher-Instanzen
-./gradlew :desktop:packageDmg   # macOS-Installer (nur auf macOS)
-./gradlew :desktop:packageMsi   # Windows-Installer (nur auf Windows, braucht WiX – lädt das Compose-Plugin selbst)
-```
+The app isn't signed with an Apple Developer certificate yet, so on the first start macOS says it
+"cannot be opened" or comes from an unidentified developer. To allow it once:
 
-Installer landen unter `desktop/build/compose/binaries/main/`.
+- open **System Settings → Privacy & Security**, scroll down to the message about Visual Pakku and click
+  **Open Anyway**, then confirm, or
+- run this in Terminal:
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Visual Pakku.app"
+  ```
 
-## CurseForge-API-Key (optional)
+After that, it starts normally.
 
-Die App ist **Modrinth-first** und funktioniert ohne Key vollständig für Modrinth-Packs.
-Mods, die es nur auf CurseForge gibt, kommen als „Lokale Datei“ ins Pack (`.pakku/*-overrides/`).
-Mit Key werden CurseForge- und Multiplatform-Packs freigeschaltet.
+### Windows
 
-Der Key wird **nie** ins Repo committet. Reihenfolge:
+1. Run the `.msi` and follow the installer.
+2. Start **Visual Pakku** from the Start menu.
 
-1. Umgebungsvariable `CURSEFORGE_API_KEY`
-2. `visualpakku.local.properties` im Projektroot oder App-Datenordner (steht in `.gitignore`):
+The installer isn't code-signed yet, so Windows SmartScreen may warn about an unrecognized app.
+Click **More info → Run anyway**.
+
+### Linux
+
+There's no Linux installer yet. Linux users can run Visual Pakku from source (see
+[Building from source](#building-from-source)). Launcher detection and export work there too.
+
+## Updates
+
+Visual Pakku checks GitHub for a new release when it starts, at most about once a day. When there is
+one, a bar at the top offers it:
+
+- **What's new** shows the release notes.
+- **Update** downloads the installer for your system and verifies its size and checksum.
+- **Install & restart** (on macOS: **Quit & open installer**) closes Visual Pakku and opens the installer.
+  - On Windows, the installer replaces the old version.
+  - On macOS, drag Visual Pakku into Applications again and choose **Replace**.
+- **Skip this version** hides that release. A newer one shows up again.
+
+Your packs and settings are never touched by an update. You can turn off the automatic check or check
+manually in **Settings → Updates**. The check only asks the public GitHub API for the latest release.
+It sends no account or personal data.
+
+## First steps
+
+On the first start, a short guide walks you through the app. You can open it again any time in
+**Settings → Show again**.
+
+1. **Bring in your instances**: Visual Pakku finds instances of Prism Launcher, the CurseForge app, the
+   Modrinth App and GDLauncher and turns the ones you pick into packs.
+   - Mods are matched on Modrinth (and on CurseForge where possible).
+   - Anything else stays a local file, and configs come along.
+   - Your launchers aren't changed.
+2. **Connect accounts** (both optional):
+   - **GitHub**: Visual Pakku finds an existing login from the GitHub CLI (`gh`) or your git credentials.
+   - **CurseForge**: paste an API key to search CurseForge too (see below).
+3. **Open a pack**:
+   - Add mods, change their side (client/server) or remove them.
+   - Review the changes in **Changes** and apply them.
+   - Use **Export to launcher** to play.
+
+Packs are saved in `~/Visual Pakku` by default. You can change the folder in the guide.
+
+## CurseForge API key (optional)
+
+Without a key, Visual Pakku searches and adds from Modrinth. CurseForge files in imported packs still
+work:
+
+- Files that may be redistributed are downloaded from CurseForge's CDN.
+- For mods whose authors block third-party downloads, Visual Pakku opens the download page in your
+  browser and picks the file up from your Downloads folder. It works like Prism Launcher does.
+
+With a key you can also search and add CurseForge mods and modpacks. Keys come from
+[console.curseforge.com](https://console.curseforge.com) under **API keys**. Visual Pakku looks for a key
+in this order:
+
+1. the environment variable `CURSEFORGE_API_KEY`
+2. `visualpakku.local.properties` in the working directory or the app data folder:
    ```properties
    curseforge.apiKey=...
    ```
-3. In der App unter *Einstellungen* (gespeichert in `settings.json` im App-Datenordner)
+3. **Settings → CurseForge API key**, or the key from the Pakku CLI (`~/.pakku/credentials`)
 
-## Git / GitHub
+The key is stored only on your computer and never committed anywhere.
 
-Jedes Pack kann mit einem GitHub-Repo verknüpft werden (Tab **Git**): neues Repo anlegen oder ein
-leeres bestehendes verknüpfen, Änderungen committen, pullen und pushen. Über den Import-Wizard lassen
-sich Packs aus GitHub klonen. Git läuft über JGit (kommt mit Pakku), ein installiertes Git ist nicht nötig.
-Commits werden nie signiert (die gebündelte JGit-Version versteht z. B. `gpg.format = ssh` nicht).
+## GitHub
 
-Der Login nutzt den **GitHub Device Flow**. Dafür einmalig eine OAuth App anlegen:
+Every pack can be linked to a GitHub repository (the **Git** tab):
 
-1. github.com → Settings → Developer settings → OAuth Apps → *New OAuth App*
-   (Homepage/Callback-URL beliebig, z. B. `http://localhost`)
-2. In der App **Enable Device Flow** aktivieren
-3. Die **Client-ID** (kein Secret nötig) in Visual Pakku unter *Einstellungen → GitHub* eintragen,
-   oder per `VISUALPAKKU_GITHUB_CLIENT_ID` bzw. `github.clientId` in `visualpakku.local.properties`
+- create a new repository or link an existing empty one
+- commit, pull and push
+- invite friends
 
-Das Token liegt nur lokal in `settings.json` im App-Datenordner.
+The import wizard can also clone packs from GitHub. Public repositories need no login.
 
-## Beispiel-Pack
+Git runs through JGit, so no installed git is required. Commits are not signed.
 
-`samples/demo-pack` ist ein echtes Pakku-Pack (Fabric 1.21.1, Modrinth) mit Client-, Server- und
-Beide-Mods, Abhängigkeiten, einem Resource Pack und einem Shader. In der App über „Pack öffnen …“
-auswählen.
+To sign in, Visual Pakku reuses an existing login:
 
-## Lizenz
+- the GitHub CLI: `gh auth login`
+- your git credential helper
 
-EUPL-1.2, wie Pakku. Siehe [LICENSE](LICENSE).
+Alternatively, you can use the GitHub device flow with your own OAuth app. Create an OAuth app on GitHub
+(**Settings → Developer settings → OAuth Apps**), enable **Device Flow**, then enter its client ID in one
+of these places:
 
-## Pakku aktualisieren
+- **Settings → GitHub**
+- the `VISUALPAKKU_GITHUB_CLIENT_ID` environment variable
+- `github.clientId` in `visualpakku.local.properties`
+
+The token is stored only locally.
+
+## Where things are stored
+
+App data (settings, the list of open packs, caches) lives in:
+
+- macOS: `~/Library/Application Support/Visual Pakku`
+- Windows: `%APPDATA%\Visual Pakku`
+- Linux: `~/.config/visual-pakku`
+
+When Visual Pakku exports into a launcher instance, it remembers in `<instance>/.visualpakku/sync.json`
+which files it manages. It never touches other files. Files it replaces or removes are backed up to
+`<instance>/.visualpakku/backup/<time>/`.
+
+## Building from source
+
+Requirements:
+
+- a JDK 17 or newer (a non-Homebrew JDK such as Temurin or Corretto is needed to build installers)
+- git
 
 ```bash
-cd pakku && git fetch && git checkout <tag-oder-commit> && cd ..
+git clone --recurse-submodules https://github.com/StaticFX/visual-pakku.git
+cd visual-pakku
+# if you cloned without --recurse-submodules:
+git submodule update --init
+```
+
+```bash
+./gradlew :desktop:run          # start the app
+./gradlew :core:test            # core tests
+./gradlew :desktop:test         # renders the UI offscreen into desktop/build/screenshots/
+NETWORK_TESTS=1 ./gradlew :core:test    # also tests against the real APIs (sync, export, import)
+./gradlew :desktop:packageDmg   # macOS installer (on macOS)
+./gradlew :desktop:packageMsi   # Windows installer (on Windows; the Compose plugin fetches WiX itself)
+```
+
+Installers end up in `desktop/build/compose/binaries/main/`.
+
+### Releasing
+
+The version lives in one place: `appVersion` in `gradle.properties`.
+
+1. Bump `appVersion`, commit and push.
+2. Tag and push the tag:
+   ```bash
+   git tag v1.1.0 && git push origin v1.1.0
+   ```
+3. The [release workflow](.github/workflows/release.yml) runs the tests and then:
+   - builds the macOS (Apple silicon and Intel) and Windows installers
+   - writes `SHA256SUMS.txt`
+   - creates a **draft** release with generated notes
+4. Edit the notes on GitHub and publish the release.
+
+Only a published release reaches the in-app updater.
+
+## Project structure
+
+```
+pakku/     Git submodule, included as a Gradle composite build
+core/      Wraps Pakku completely (the UI never sees Pakku types): packs, import, export, sync, git, updates
+desktop/   Compose Multiplatform desktop app
+samples/   An example pack (made with the Pakku CLI) to try things out
+tools/     Icon generator (tools/icons/make_icons.py builds the app icons from the logo grid)
+```
+
+### Architecture notes
+
+- **Pakku has a global working directory** (`workingPath`). All Pakku operations that write go through
+  `PakkuSession.withPack(dir) { … }`, which runs them one after another. Reading uses Pakku's path-explicit
+  readers and needs no lock.
+- **Pakku runs on its own thread** (`PakkuSession`). Pakku is built for `runBlocking` in the CLI, and its
+  export rules aren't thread-safe: on a multi-threaded dispatcher, `.mrpack` exports lost entries
+  (regression test: `SyncExportIntegrationTest`).
+- **Search**: Pakku has none. `PlatformSearch` queries Modrinth (public) and CurseForge (with a key)
+  directly. Adding then goes through Pakku with a preview including dependencies: `PakkuProjectInstaller`
+  plans first, then writes exactly that plan.
+- **Import**:
+  - From a launcher instance, mods are recognized by hash through Pakku's `detectProjects`. Unknown jars
+    become local files. For CurseForge app instances, its own metadata links files to CurseForge projects.
+  - `.mrpack` and CurseForge `.zip` files go through Pakku's import, and overrides are unpacked.
+- **Changes go through a cart**:
+  1. pick changes
+  2. review: a dry run on a copy of the pack, with the exact file diff
+  3. apply, with live progress
+  4. commit and push
+
+  Exactly the reviewed files are written.
+- **Export** uses Pakku's profiles (`.mrpack`, CurseForge `.zip`, server pack).
+  - Each `.mrpack` file entry carries `env.client` / `env.server`.
+  - Server packs leave out client-only mods, resource packs and shaders.
+  - CurseForge files that may not be redistributed stay local files, so server packs still contain them.
+- **Language**: English first, written as `tr("English", "Deutsch")` right in the code. German can be
+  chosen in Settings and in the first-run guide.
+- **UI**: a subtle block-game theme.
+  - Headings use Monocraft and body text uses Inter.
+  - Icons come from Lucide (as ImageVectors in `theme/Icons.kt`).
+  - The licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Updates**: `core/update/Updater` reads `/releases/latest` of this repository, picks the installer by
+  its name suffix (`-mac-arm64.dmg`, `-mac-x64.dmg`, `-windows-x64.msi`) and verifies it against GitHub's
+  asset digest or `SHA256SUMS.txt`.
+
+### Updating Pakku
+
+```bash
+cd pakku && git fetch && git checkout <tag-or-commit> && cd ..
 git add pakku && git commit -m "Bump Pakku"
 ```
 
-Die Kotlin-Version in `gradle/libs.versions.toml` muss zu der in `pakku/gradle/libs.versions.toml` passen.
+The Kotlin version in `gradle/libs.versions.toml` has to match the one in
+`pakku/gradle/libs.versions.toml`.
+
+### Example pack
+
+`samples/demo-pack` is a real Pakku pack (Fabric 1.21.1, Modrinth) with:
+
+- client, server and both-sides mods
+- dependencies
+- a resource pack and a shader
+
+Open it in the app via **Create / Import → Pakku folder**.
+
+## License
+
+[EUPL-1.2](LICENSE), like Pakku. Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Visual Pakku is not affiliated with Mojang, Microsoft, Modrinth, CurseForge/Overwolf, GitHub or the
+launchers it works with.

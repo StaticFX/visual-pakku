@@ -11,7 +11,7 @@ object PakkuBootstrap {
     const val PAKKU_URL = "https://github.com/juraj-hrivnak/Pakku"
 
     /** Deliberately generic: no personal contact data is sent to Modrinth/CurseForge. */
-    const val USER_AGENT = "VisualPakku/0.1.0 (desktop modpack manager built on Pakku)"
+    val USER_AGENT = "VisualPakku/${dev.visualpakku.core.update.AppVersion.current} (desktop modpack manager built on Pakku)"
 
     fun configure(config: AppConfig) {
         pakku {

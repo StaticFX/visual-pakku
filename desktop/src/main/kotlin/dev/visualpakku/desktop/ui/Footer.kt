@@ -20,7 +20,7 @@ import dev.visualpakku.desktop.theme.Icons
 
 /** Permanent credit line: Visual Pakku is a GUI for Pakku. */
 @Composable
-fun Footer(onOpenUrl: (String) -> Unit) {
+fun Footer(onOpenUrl: (String) -> Unit, update: String? = null, onUpdate: () -> Unit = {}) {
     val extra = AppTheme.extra
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -39,7 +39,19 @@ fun Footer(onOpenUrl: (String) -> Unit) {
                 AppIcon(Icons.ExternalLink, MaterialTheme.colorScheme.primary, 11.dp)
             }
             Spacer(Modifier.weight(1f))
-            Text("Visual Pakku 0.1.0 · EUPL-1.2", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+            update?.let { v ->
+                Row(
+                    Modifier.clip(MaterialTheme.shapes.small).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onUpdate)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(Icons.Sparkles, MaterialTheme.colorScheme.primary, 11.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(tr("Update to $v", "Update auf $v"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("Visual Pakku ${dev.visualpakku.core.update.AppVersion.current} · EUPL-1.2", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
         }
     }
 }

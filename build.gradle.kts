@@ -7,5 +7,5 @@ plugins {
 
 allprojects {
     group = "dev.visualpakku"
-    version = "0.1.0"
+    version = providers.gradleProperty("appVersion").get()
 }

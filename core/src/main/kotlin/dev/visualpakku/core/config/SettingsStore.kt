@@ -31,6 +31,12 @@ data class Settings(
     @SerialName("setup_dismissed") val setupDismissed: Boolean = false,
     /** UI language code ("en", "de"). */
     val language: String = "en",
+    /** Look for a new Visual Pakku release at startup (at most about once a day). */
+    @SerialName("check_updates") val checkUpdates: Boolean = true,
+    /** Epoch millis of the last automatic check. */
+    @SerialName("last_update_check") val lastUpdateCheck: Long? = null,
+    /** A version the user chose to skip: no banner for it, a newer one shows again. */
+    @SerialName("skipped_update") val skippedUpdate: String? = null,
 )
 
 class SettingsStore(private val dataDir: Path) {

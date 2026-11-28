@@ -26,7 +26,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "Visual Pakku"
-            packageVersion = "1.0.0" // jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
+            packageVersion = project.version.toString() // from gradle.properties; jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
             description = "Visual Pakku: Minecraft modpack manager built on Pakku"
             // Bundled runtime: keep it lean but include what ktor/okhttp/jgit need.
             modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported")
