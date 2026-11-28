@@ -87,6 +87,8 @@ class PackHistoryTest {
         assertTrue("config/x.toml" in side.changes.otherFiles)
         assertEquals(listOf(ProjectChangeKind.REMOVED to removedName), removed.changes.projects.map { it.kind to it.name })
         assertEquals(total, first.changes.createdWith)
+        assertTrue(removed.changes.projects.single().entryId != null, "changes carry the Pakku id to open the project")
+        assertTrue(side.changes.projects.single().slug != null)
         assertTrue(side.isHead && "main" in side.branches)
         assertTrue(!side.pushed && !removed.pushed, "two local commits")
         assertTrue(first.pushed && "origin/main" in first.remoteBranches)

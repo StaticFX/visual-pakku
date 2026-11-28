@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -48,7 +49,11 @@ private fun laneColor(i: Int) = laneColors[i % laneColors.size]
  * commit did to the pack. Click a commit for the details.
  */
 @Composable
-fun GitHistory(history: List<HistoryEntry>?, modifier: Modifier = Modifier, initiallyExpanded: String? = null) {
+fun GitHistory(
+    history: List<HistoryEntry>?, modifier: Modifier = Modifier, initiallyExpanded: String? = null,
+    /** Opens a changed project: its page in the pack, or a search if it's gone. */
+    onOpenProject: (ProjectChange) -> Unit = {},
+) {
     val extra = AppTheme.extra
     when {
         history == null -> Row(modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -61,7 +66,7 @@ fun GitHistory(history: List<HistoryEntry>?, modifier: Modifier = Modifier, init
             var expanded by remember { mutableStateOf(initiallyExpanded) }
             LazyColumn(modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(history, key = { it.id }) { e ->
-                    HistoryRow(e, graphWidth, expanded == e.id) { expanded = if (expanded == e.id) null else e.id }
+                    HistoryRow(e, graphWidth, expanded == e.id, onOpenProject) { expanded = if (expanded == e.id) null else e.id }
                 }
             }
         }
@@ -69,7 +74,7 @@ fun GitHistory(history: List<HistoryEntry>?, modifier: Modifier = Modifier, init
 }
 
 @Composable
-private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onClick: () -> Unit) {
+private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpenProject: (ProjectChange) -> Unit, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
@@ -99,7 +104,7 @@ private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onCli
                 Spacer(Modifier.weight(1f))
                 Text(e.shortId, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle)
             }
-            if (expanded) Details(e)
+            if (expanded) Details(e, onOpenProject)
         }
     }
 }
@@ -185,11 +190,11 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: St
 }
 
 @Composable
-private fun Details(e: HistoryEntry) {
+private fun Details(e: HistoryEntry, onOpenProject: (ProjectChange) -> Unit) {
     val extra = AppTheme.extra
     Column(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (e.body.isNotBlank()) Text(e.body, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 4.dp))
-        e.changes.projects.take(40).forEach { ChangeLine(it) }
+        e.changes.projects.take(40).forEach { ChangeLine(it, onOpenProject) }
         if (e.changes.projects.size > 40) Text(tr("and ${e.changes.projects.size - 40} more", "und ${e.changes.projects.size - 40} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         if (e.changes.otherFiles.isNotEmpty()) {
             Text(tr("Files", "Dateien"), style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
@@ -201,7 +206,7 @@ private fun Details(e: HistoryEntry) {
 }
 
 @Composable
-private fun ChangeLine(c: ProjectChange) {
+private fun ChangeLine(c: ProjectChange, onOpen: (ProjectChange) -> Unit) {
     val extra = AppTheme.extra
     val (icon, color) = when (c.kind) {
         ProjectChangeKind.ADDED -> Icons.Plus to MaterialTheme.colorScheme.primary
@@ -212,7 +217,16 @@ private fun ChangeLine(c: ProjectChange) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppIcon(icon, color, 12.dp)
-        Text(c.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1)
+        // the name opens the project's page
+        Row(
+            Modifier.clip(MaterialTheme.shapes.small).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+                .clickable { onOpen(c) }.padding(horizontal = 4.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(c.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurface, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+            AppIcon(Icons.ChevronRight, extra.subtle, 12.dp)
+        }
         val detail = when (c.kind) {
             ProjectChangeKind.UPDATED -> "${c.before} → ${c.after}"
             ProjectChangeKind.SIDE_CHANGED -> "${sideWord(c.before)} → ${sideWord(c.after)}"

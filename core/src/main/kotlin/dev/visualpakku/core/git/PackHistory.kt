@@ -144,16 +144,16 @@ internal object PackHistory {
         for ((key, p) in after) {
             val o = before[key]
             when {
-                o == null -> out += ProjectChange(ProjectChangeKind.ADDED, p.name, after = p.file)
-                o.file != p.file -> out += ProjectChange(ProjectChangeKind.UPDATED, p.name, o.file, p.file)
-                o.side != p.side -> out += ProjectChange(ProjectChangeKind.SIDE_CHANGED, p.name, o.side, p.side)
+                o == null -> out += ProjectChange(ProjectChangeKind.ADDED, p.name, after = p.file, entryId = key, slug = p.slug)
+                o.file != p.file -> out += ProjectChange(ProjectChangeKind.UPDATED, p.name, o.file, p.file, entryId = key, slug = p.slug)
+                o.side != p.side -> out += ProjectChange(ProjectChangeKind.SIDE_CHANGED, p.name, o.side, p.side, entryId = key, slug = p.slug)
             }
         }
-        for ((key, o) in before) if (key !in after) out += ProjectChange(ProjectChangeKind.REMOVED, o.name, before = o.file)
+        for ((key, o) in before) if (key !in after) out += ProjectChange(ProjectChangeKind.REMOVED, o.name, before = o.file, entryId = key, slug = o.slug)
         return CommitChanges(out.sortedWith(compareBy({ it.kind.ordinal }, { it.name.lowercase() })), files.filter { it != LOCK })
     }
 
-    private data class LockEntry(val name: String, val file: String?, val side: String?)
+    private data class LockEntry(val name: String, val file: String?, val side: String?, val slug: String?)
 
     /** pakku-lock.json at a commit, by Pakku id (stable within a pack's history), else slug. */
     private fun lockOf(repo: Repository, c: RevCommit): Map<String, LockEntry> {
@@ -164,7 +164,8 @@ internal object PackHistory {
             fun first(key: String) = (o[key] as? JsonObject)?.values?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.content }
             val key = (o["pakku_id"] as? JsonPrimitive)?.content ?: first("slug") ?: return@mapNotNull null
             val file = ((o["files"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("file_name")?.let { (it as? JsonPrimitive)?.content }
-            key to LockEntry(first("name") ?: first("slug") ?: key, file, (o["side"] as? JsonPrimitive)?.content)
+            key to LockEntry(first("name") ?: first("slug") ?: key, file, (o["side"] as? JsonPrimitive)?.content,
+                (o["slug"] as? JsonObject)?.let { s -> ((s["modrinth"] ?: s.values.firstOrNull()) as? JsonPrimitive)?.content })
         }.toMap()
     }
 }

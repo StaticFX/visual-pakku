@@ -29,7 +29,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
+fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {}) {
     val state by vm.state.collectAsState()
     when (val s = state) {
         GitState.Loading -> CenteredMessage(tr("Reading Git status …", "Lese Git-Status …"), icon = Icons.Link2)
@@ -40,7 +40,7 @@ fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
             Connect(vm, session, onLogin, s.working)
             val plan by vm.link.collectAsState()
             (plan as? dev.visualpakku.desktop.state.LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
-        } else Repo(vm, s.status, s.working, session, onLogin)
+        } else Repo(vm, s.status, s.working, session, onLogin, onOpenProject)
     }
 }
 
@@ -262,7 +262,8 @@ internal fun StuckCommits(
 }
 
 @Composable
-private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit) {
+private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
+                 onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit) {
     val extra = AppTheme.extra
     var message by remember { mutableStateOf("") }
     val busy = working != null
@@ -312,7 +313,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 ViewTab(tr("Changes", "Änderungen"), status.changes.size.takeIf { it > 0 }, !showHistory) { showHistory = false }
                 ViewTab(tr("History", "Verlauf"), history?.size, showHistory) { showHistory = true }
             }
-            if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth())
+            if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject)
             else if (status.isClean) Text(tr("Nothing to commit. Everything is saved in the history.", "Nichts zu committen. Alles ist im Verlauf gesichert."),
                 color = extra.muted, style = MaterialTheme.typography.bodySmall)
             else {

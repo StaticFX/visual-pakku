@@ -310,7 +310,7 @@ class ScreenshotTest {
         val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
         runBlocking { withTimeout(5_000) { while (vm.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
         val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
-            gitTab = { GitPanel(vm, account.session.value) {} })
+            gitTab = { GitPanel(vm, account.session.value, onLogin = {}) })
         render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
         vm.dispose()
 
@@ -321,7 +321,7 @@ class ScreenshotTest {
         val vm2 = dev.visualpakku.desktop.state.GitViewModel(plain.summary, git, account, AppEvents(), Operations()) {}
         runBlocking { withTimeout(5_000) { while (vm2.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
         val actions2 = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
-            gitTab = { GitPanel(vm2, account.session.value) {} })
+            gitTab = { GitPanel(vm2, account.session.value, onLogin = {}) })
         render("git-connect.png", plain) { PackScreen(PackState.Success(plain), UpdatesState.NotChecked, emptySet(), actions2, initialTab = "GIT") }
         val friend = dev.visualpakku.core.git.GitHubRepo("friend/our-pack", "https://github.com/friend/our-pack.git", "https://github.com/friend/our-pack", true, null)
         val friendsPack = dev.visualpakku.core.git.RemotePack(false, "main", "Our Pack", theirMods = 52, myMods = 57, same = 49,
@@ -754,11 +754,16 @@ class ScreenshotTest {
         val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
         runBlocking { withTimeout(10_000) { while (vm.history.value == null) delay(20) } }
         val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
-            gitTab = { GitPanel(vm, account.session.value) {} })
+            gitTab = { GitPanel(vm, account.session.value, onLogin = {}) })
         render("git-history.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
         val h = vm.history.value!!
         render("git-history-expanded.png", details) {
             GitHistory(h, Modifier.padding(28.dp), initiallyExpanded = h.first().id)
+        }
+        val lithium = h.first().changes.projects.first()
+        val target = details.projects.first { it.id == lithium.entryId }
+        render("git-history-open-mod.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT", selection = PackSelection(selected = target.id))
         }
         vm.dispose(); account.dispose()
     }

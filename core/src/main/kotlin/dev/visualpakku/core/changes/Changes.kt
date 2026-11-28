@@ -43,6 +43,10 @@ data class ProjectChange(
     val after: String? = null,
     /** Pulled in as a dependency rather than chosen by the user. */
     val asDependency: Boolean = false,
+    /** The project's id in the pack (Pakku id), to open it; null if unknown. */
+    val entryId: String? = null,
+    /** A slug to look the project up when it isn't in the pack (anymore). */
+    val slug: String? = null,
 )
 
 enum class LineKind { CONTEXT, ADDED, REMOVED }

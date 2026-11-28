@@ -451,6 +451,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             )
         }
     }
+    /** A project from the git history: its page in the pack, or a search when it isn't in the pack anymore. */
+    val openChangedProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = { c ->
+        val d = currentDetails
+        val inPack = d?.let { details ->
+            c.entryId?.takeIf { details.projectById(it) != null }
+                ?: details.projects.firstOrNull { p -> (c.slug != null && c.slug in p.slugs.values) || p.name.equals(c.name, ignoreCase = true) }?.id
+        }
+        if (inPack != null) pack.select(inPack) else openSearch(c.slug ?: c.name)
+    }
 
     val actions = PackScreenActions(
         onRetry = { pack.refresh(); packList.reload() },
@@ -477,7 +486,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenIssues = { closeScreens(); issuesOpen = true },
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
-        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin) } },
+        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
         onChangeIcon = {
