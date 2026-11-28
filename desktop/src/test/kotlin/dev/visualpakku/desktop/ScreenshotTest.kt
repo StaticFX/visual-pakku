@@ -815,7 +815,20 @@ class ScreenshotTest {
     fun `instance check`() {
         val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
         val dir = Files.createTempDirectory("inst")
-        val vm = dev.visualpakku.desktop.state.InstanceCheckViewModel(details.summary, dev.visualpakku.core.instances.InstanceDiscovery(), null, null)
+        val repo = dev.visualpakku.core.pakku.PakkuPackRepository()
+        val account = dev.visualpakku.desktop.state.GitHubAccount(dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("s")), dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
+        val changes = dev.visualpakku.desktop.state.ChangesViewModel(
+            dev.visualpakku.core.changes.ChangesetRunner(repo, dev.visualpakku.core.pakku.PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller()),
+            dev.visualpakku.core.git.PackGit(), account, AppEvents(),
+        ) {}
+        // a real instance folder: two files that aren't in the pack
+        dir.resolve("mods").toFile().mkdirs()
+        java.util.zip.ZipOutputStream(Files.newOutputStream(dir.resolve("mods/compact_additions-2.3.0.jar"))).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("META-INF/neoforge.mods.toml")); z.write("[[mods]]\nmodId=\"compact_additions\"".toByteArray()); z.closeEntry()
+        }
+        Files.writeString(dir.resolve("mods/old-minimap-2.0.jar.disabled"), "x")
+        val vm = dev.visualpakku.desktop.state.InstanceCheckViewModel(details.summary, dev.visualpakku.core.instances.InstanceDiscovery(), null, null,
+            changes = changes, stagingDir = Files.createTempDirectory("adopt"))
         runBlocking { withTimeout(10_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.CheckStep.Choose)?.instances == null) delay(20) } }
         render("instance-check-choose.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
@@ -831,13 +844,36 @@ class ScreenshotTest {
             f("Create: Colored", "create_colored-1.1.4+1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING, browser = true),
             f("Sodium", "sodium-neoforge-0.6.13+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.OTHER_VERSION, "sodium-neoforge-0.6.9+mc1.21.1.jar"),
             f("Iris", "iris-neoforge-1.8.12+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.DISABLED),
-        ) + (1..286).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) }, listOf("mods/old-minimap-2.0.jar", "mods/sodium-neoforge-0.6.9+mc1.21.1.jar.bak"))
+        ) + (1..286).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
+            listOf("mods/Terralith_1.21.x_v2.6.2.jar", "mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
         val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, "Willy Brandtmeister", dir, dir)
+        // take one file into the pack for real (not on Modrinth: local file)
+        val reportOnDisk = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir, emptyList(), listOf("mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
+        runBlocking {
+            val f = vm.javaClass.getDeclaredField("_step").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (f.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<dev.visualpakku.desktop.state.CheckStep>).value = dev.visualpakku.desktop.state.CheckStep.Done(inst, reportOnDisk)
+            vm.adopt("mods/compact_additions-2.3.0.jar")
+            withTimeout(20_000) { while (vm.adopted.value.values.none { it !is dev.visualpakku.desktop.state.AdoptState.Working }) delay(50) }
+        }
+        println("ADOPT ${vm.adopted.value} cart=${changes.changes.value[details.summary.id]}")
         render("instance-check-report.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 androidx.compose.foundation.layout.Column(Modifier.width(760.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
                     Report(vm, inst, report, {}, {})
+                }
+            }
+        }
+        val onlyExtras = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir,
+            listOf(f("Terralith", "Terralith_1.21.1_v2.6.2_Neoforge.jar", dev.visualpakku.core.sync.CheckState.MISSING)) +
+                (1..292).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
+            listOf("mods/Terralith_1.21.x_v2.6.2.jar", "mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
+        render("instance-check-extra.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                androidx.compose.foundation.layout.Column(Modifier.width(760.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+                    Report(vm, inst, onlyExtras, {}, {})
                 }
             }
         }

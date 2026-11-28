@@ -303,6 +303,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     // The launcher instance this pack was exported to last, and how many changes it's missing.
     var launcherLink by remember { mutableStateOf<LauncherLink?>(null) }
+    var linkedInstance by remember { mutableStateOf<dev.visualpakku.core.instances.GameInstance?>(null) }
     LaunchedEffect(selected, packState, syncVm == null) {
         launcherLink = null
         val d = (packState as? PackState.Success)?.details ?: return@LaunchedEffect
@@ -310,9 +311,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         val root = container.settings.read().syncTargets[d.summary.id.value] ?: return@LaunchedEffect
         val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: return@LaunchedEffect
         launcherLink = LauncherLink(inst.launcher, inst.name, null)
+        linkedInstance = inst
         val plan = (container.syncer.plan(d.summary, inst) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
         container.syncer.discard(plan.token)
-        launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT })
+        launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT },
+            untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") })
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
@@ -410,11 +413,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val openSync: () -> Unit = { openExport(false) }
     // "Check an instance": which files of the pack are missing in a launcher instance
     var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
-    val openInstanceCheck: () -> Unit = {
+    fun openInstanceCheck(startWith: dev.visualpakku.core.instances.GameInstance? = null) {
         currentDetails?.let { d ->
             checkVm?.dispose()
             checkVm = dev.visualpakku.desktop.state.InstanceCheckViewModel(d.summary, container.discovery, container.manualDownloads,
-                container.settings.read().syncTargets[d.summary.id.value]?.let { Path.of(it) })
+                container.settings.read().syncTargets[d.summary.id.value]?.let { Path.of(it) },
+                startWith = startWith, changes = changes, stagingDir = config.dataDir.resolve("adopted-files"))
         }
     }
     val exportTo: (dev.visualpakku.core.instances.GameInstance) -> Unit = { inst ->
@@ -519,7 +523,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         onBrowseCurseForge = openCurseForgeBrowse,
-        onCheckInstance = openInstanceCheck,
+        onCheckInstance = { openInstanceCheck() },
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
@@ -586,6 +590,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             trn(packChanges.size, "1 change not applied", "${packChanges.size} changes not applied", "1 Änderung nicht angewendet", "${packChanges.size} Änderungen nicht angewendet"),
             tr("Review", "Prüfen"), onClick = { closeScreens(); changesOpen = true }))
         launcherLink?.let { link ->
+            if (link.untracked.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.FilePlus,
+                trn(link.untracked.size, "1 file in ${link.instanceName} isn't in the pack", "${link.untracked.size} files in ${link.instanceName} aren't in the pack",
+                    "1 Datei in ${link.instanceName} ist nicht im Pack", "${link.untracked.size} Dateien in ${link.instanceName} sind nicht im Pack"),
+                tr("Review", "Prüfen"), onClick = { openInstanceCheck(linkedInstance) }))
             val n = link.pending ?: 0
             if (n > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
                 trn(n, "${link.instanceName} (${link.launcher.displayName}) is 1 file behind", "${link.instanceName} (${link.launcher.displayName}) is $n files behind",
@@ -690,6 +698,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 dev.visualpakku.desktop.ui.InstanceCheckModal(c, window,
                     onFix = { inst -> c.dispose(); checkVm = null; exportTo(inst) },
                     onReveal = reveal,
+                    onReview = { c.dispose(); checkVm = null; closeScreens(); changesOpen = true },
                     onClose = { c.dispose(); checkVm = null })
             }
 

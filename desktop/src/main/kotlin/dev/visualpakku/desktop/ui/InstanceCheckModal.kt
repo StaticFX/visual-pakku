@@ -47,6 +47,8 @@ import dev.visualpakku.desktop.theme.Pixel
 fun InstanceCheckModal(
     vm: InstanceCheckViewModel, window: java.awt.Frame?,
     onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit, onClose: () -> Unit,
+    /** Open the changes (after files were taken into the pack). */
+    onReview: () -> Unit = {},
 ) {
     val step by vm.step.collectAsState()
     Box(
@@ -69,7 +71,7 @@ fun InstanceCheckModal(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text(tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"), color = AppTheme.extra.muted)
                 }
-                is CheckStep.Done -> Report(vm, s.instance, s.report, onFix, onReveal)
+                is CheckStep.Done -> Report(vm, s.instance, s.report, onFix, onReveal, onReview)
                 is CheckStep.Failed -> WarningText(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(22.dp))
             }
         }
@@ -113,7 +115,9 @@ private fun Chooser(vm: InstanceCheckViewModel, instances: List<GameInstance>?, 
 }
 
 @Composable
-internal fun Report(vm: InstanceCheckViewModel, instance: GameInstance, r: InstanceCheckReport, onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit) {
+internal fun Report(vm: InstanceCheckViewModel, instance: GameInstance, r: InstanceCheckReport, onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit,
+                    onReview: () -> Unit = {}) {
+    val adopted by vm.adopted.collectAsState()
     val extra = AppTheme.extra
     val missing = r.of(CheckState.MISSING) + r.of(CheckState.OTHER_VERSION) + r.of(CheckState.DIFFERENT)
     val allGood = r.problems.isEmpty()
@@ -145,8 +149,22 @@ internal fun Report(vm: InstanceCheckViewModel, instance: GameInstance, r: Insta
             section(CheckState.DIFFERENT, r, tr("Different file content", "Anderer Dateiinhalt"), extra.warning)
             section(CheckState.DISABLED, r, tr("Disabled in the launcher", "Im Launcher deaktiviert"), extra.muted)
             if (r.extra.isNotEmpty()) {
-                item(key = "extra-h") { SectionHeader(tr("Not part of the pack", "Nicht Teil des Packs"), r.extra.size, extra.subtle) }
-                items(r.extra, key = { "extra:$it" }) { p -> FileLine(p.substringAfterLast('/'), null, extra.subtle) }
+                val active = r.extra.filterNot { it.endsWith(".disabled") }
+                item(key = "extra-h") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SectionHeader(tr("In the instance, not in the pack", "In der Instanz, nicht im Pack"), r.extra.size, extra.warning) }
+                        val open = active.filter { adopted[it] == null }
+                        if (vm.canAdopt && open.size > 1) TextButton(onClick = vm::adoptAll) {
+                            IconLabel(Icons.Plus, tr("Add all ${open.size} to the pack", "Alle ${open.size} zum Pack hinzufügen"))
+                        }
+                    }
+                }
+                if (active.isNotEmpty()) item(key = "extra-hint") {
+                    Text(tr("Players who install the pack won't get these. If the server has them, they can't join.",
+                        "Wer das Pack installiert, bekommt diese nicht. Hat der Server sie, kann man nicht joinen."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+                }
+                items(r.extra, key = { "extra:$it" }) { p -> ExtraLine(vm, p, adopted[p]) }
             }
             if (allGood && r.extra.isEmpty()) item(key = "ok") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(6.dp)) {
@@ -158,15 +176,19 @@ internal fun Report(vm: InstanceCheckViewModel, instance: GameInstance, r: Insta
         // actions
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(r.asText(vm.pack.name))); copied = true }) {
-                IconLabel(if (copied) Icons.Check else Icons.ListChecks, if (copied) tr("Copied", "Kopiert") else tr("Copy as text", "Als Text kopieren"))
+            IconAction(if (copied) Icons.Check else Icons.ListChecks, if (copied) tr("Copied", "Kopiert") else tr("Copy the report as text (to send it)", "Bericht als Text kopieren (zum Verschicken)")) {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(r.asText(vm.pack.name))); copied = true
             }
-            TextButton(onClick = { onReveal(instance.gameDir.resolve("mods").takeIf { java.nio.file.Files.isDirectory(it) } ?: instance.gameDir) }) {
-                IconLabel(Icons.FolderOpen, tr("Open mods folder", "Mods-Ordner öffnen"))
+            IconAction(Icons.FolderOpen, tr("Open the mods folder", "Mods-Ordner öffnen")) {
+                onReveal(instance.gameDir.resolve("mods").takeIf { java.nio.file.Files.isDirectory(it) } ?: instance.gameDir)
             }
             Spacer(Modifier.weight(1f))
+            val taken = adopted.values.count { it is dev.visualpakku.desktop.state.AdoptState.Added }
+            if (taken > 0) BlockButton(variant = if (missing.isEmpty()) BlockVariant.Primary else BlockVariant.Secondary, onClick = onReview) {
+                IconLabel(Icons.ShoppingBasket, trn(taken, "Review 1 change", "Review $taken changes", "1 Änderung prüfen", "$taken Änderungen prüfen"))
+            }
             if (missing.isNotEmpty()) BlockButton(onClick = { onFix(instance) }) {
-                IconLabel(Icons.Download, trn(missing.size, "Install the missing file", "Install the ${missing.size} missing files", "Fehlende Datei installieren", "Die ${missing.size} fehlenden Dateien installieren"))
+                IconLabel(Icons.Download, tr("Install missing (${missing.size})", "Fehlende installieren (${missing.size})"))
             }
         }
     }
@@ -203,6 +225,32 @@ private fun CheckLine(f: CheckedFile, color: Color) {
         f.otherFile?.let { Text(tr("has $it", "hat $it"), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp)) }
         if (f.needsBrowser) Pill(tr("download in browser", "im Browser laden"), extra.curseForge)
         if (f.state == CheckState.DISABLED) Text(tr("enable it in the launcher", "im Launcher aktivieren"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+    }
+}
+
+/** A file only the instance has: "Add to pack", then what it was added as. */
+@Composable
+private fun ExtraLine(vm: InstanceCheckViewModel, relPath: String, state: dev.visualpakku.desktop.state.AdoptState?) {
+    val extra = AppTheme.extra
+    val disabled = relPath.endsWith(".disabled")
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(relPath.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+            color = if (disabled) extra.subtle else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        when {
+            disabled -> Text(tr("disabled", "deaktiviert"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(end = 8.dp, top = 6.dp, bottom = 6.dp))
+            state is dev.visualpakku.desktop.state.AdoptState.Working -> CircularProgressIndicator(Modifier.size(14.dp).padding(end = 6.dp), strokeWidth = 2.dp)
+            state is dev.visualpakku.desktop.state.AdoptState.Added -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+                AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
+                Text(if (state.asModrinth) tr("${state.name} (Modrinth) in your changes", "${state.name} (Modrinth) in deinen Änderungen")
+                    else tr("in your changes as a local file", "als lokale Datei in deinen Änderungen"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            }
+            state is dev.visualpakku.desktop.state.AdoptState.Failed -> WarningText(state.message, color = MaterialTheme.colorScheme.error)
+            vm.canAdopt -> TextButton(onClick = { vm.adopt(relPath) }) { IconLabel(Icons.Plus, tr("Add to pack", "Zum Pack hinzufügen")) }
+        }
     }
 }
 

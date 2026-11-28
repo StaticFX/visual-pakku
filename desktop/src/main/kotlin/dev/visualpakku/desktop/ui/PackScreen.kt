@@ -82,7 +82,11 @@ data class PlayTodo(
 )
 
 /** "Linked to Prism: Willy Brandtmeister · 3 changes not exported". [pending] null while comparing. */
-data class LauncherLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val pending: Int?)
+data class LauncherLink(
+    val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val pending: Int?,
+    /** Mods, resource packs and shaders in the instance that aren't part of the pack (not disabled ones). */
+    val untracked: List<String> = emptyList(),
+)
 
 /** Pack-level callbacks wired to the PackViewModel. */
 class PackScreenActions(
