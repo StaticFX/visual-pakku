@@ -90,8 +90,12 @@ class ImportIntegrationTest {
         if (!enabled) return@runBlocking
         PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
         val browser = ModpackBrowser()
-        val hit = browser.search("fabulously optimized").orFail().first.first { it.slugs.values.contains("fabulously-optimized") }
-        val version = browser.versions(hit.key).orFail().first { it.releaseType == "release" && "1.21.1" in it.gameVersions }
+        val page = dev.visualpakku.core.search.PlatformSearch { null }.search(
+            dev.visualpakku.core.model.SearchQuery("fabulously optimized", dev.visualpakku.core.model.ProjectKind.MODPACK, null, null),
+            setOf(dev.visualpakku.core.model.Platform.MODRINTH),
+        ).orFail()
+        val hit = page.hits.first { it.slugs.values.contains("fabulously-optimized") }
+        val version = browser.versions(hit).orFail().first { it.releaseType == "release" && "1.21.1" in it.gameVersions }
         println("modpack: ${hit.name} ${version.versionNumber} ${version.fileName}")
         val file = browser.download(version).orFail()
 

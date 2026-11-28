@@ -264,4 +264,5 @@ fun kindLabel(kind: ProjectKind): String = when (kind) {
     ProjectKind.DATA_PACK -> tr("Data pack", "Data Pack")
     ProjectKind.SHADER -> tr("Shader", "Shader")
     ProjectKind.WORLD -> tr("World", "Welt")
+    ProjectKind.MODPACK -> tr("Modpack", "Modpack")
 }

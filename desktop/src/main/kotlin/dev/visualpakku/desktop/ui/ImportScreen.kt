@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +41,15 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink(tr("Cancel", "Abbrechen"), onClose)
+            if (vm.canGoBack) BackLink(tr("Back", "Zurück"), vm::back) else BackLink(tr("Cancel", "Abbrechen"), onClose)
             Spacer(Modifier.width(8.dp))
             Text(tr("Create or import a pack", "Pack erstellen oder importieren"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index)
+            Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index, onStep = { if (it == 0) vm.toSource() else if (it < index) vm.back() })
+            if (vm.canGoBack) {
+                Spacer(Modifier.width(12.dp))
+                TextButton(onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
+            }
         }
         Spacer(Modifier.height(20.dp))
 
@@ -75,11 +81,16 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 }
 
 @Composable
-private fun Stepper(steps: List<String>, current: Int) {
+private fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { i, label ->
             val active = i <= current
             val color = if (active) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle
+            // Finished steps can be clicked to go back.
+            Row(
+                Modifier.clip(MaterialTheme.shapes.small).then(if (i < current) Modifier.hoverScale(1.05f).clickable { onStep(i) } else Modifier).padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             Box(
                 Modifier.size(22.dp).clip(CircleShape)
                     .background(if (i == current) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background)
@@ -87,6 +98,7 @@ private fun Stepper(steps: List<String>, current: Int) {
                 contentAlignment = Alignment.Center,
             ) { Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = color) }
             Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+            }
             if (i < steps.lastIndex) Box(Modifier.width(18.dp).height(1.dp).background(AppTheme.extra.subtle.copy(alpha = 0.4f)))
         }
     }
@@ -94,66 +106,58 @@ private fun Stepper(steps: List<String>, current: Int) {
 
 @Composable
 private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder: () -> Unit, onNewPack: () -> Unit) {
-    Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SourceCard(
-            Icons.Plus,
-            tr("New empty pack", "Neues leeres Pack"),
-            tr("Start from scratch: pick Minecraft version, loader and platform.", "Von Grund auf: Minecraft-Version, Loader und Plattform wählen."),
-            onClick = onNewPack,
-        )
-        SourceCard(
-            Icons.Search,
-            tr("Search Modrinth modpacks", "Modrinth-Modpacks suchen"),
-            tr("Find a public modpack (e.g. Fabulously Optimized), pick a version and turn it into your own Pakku pack.",
-                "Such dir ein öffentliches Modpack (z. B. Fabulously Optimized), wähle eine Version und mach daraus dein eigenes Pakku-Pack."),
-            onClick = vm::chooseModpackSearch,
-        )
-        SourceCard(
-            Icons.Monitor,
-            tr("From a launcher instance", "Aus einer Launcher-Instanz"),
-            tr("Prism, CurseForge, GDLauncher, Modrinth App or a folder. Mods are recognized on Modrinth by checksum, unknown files are kept as local files.", "Prism, CurseForge, GDLauncher, Modrinth App oder ein Ordner. Mods werden per Prüfsumme auf Modrinth erkannt, unbekannte Dateien bleiben als lokale Dateien erhalten."),
-            onClick = vm::chooseInstanceSource,
-        )
-        SourceCard(
-            Icons.FilePlus,
-            tr("From a modpack file", "Aus einer Modpack-Datei"),
-            tr("An .mrpack file or a CurseForge modpack (.zip)", "Eine .mrpack-Datei oder ein CurseForge-Modpack (.zip)") +
-                if (vm.hasCurseForgeKey) "." else tr(". CurseForge zips need an API key.", ". CurseForge-Zips brauchen einen API-Key."),
-            onClick = { FolderPicker.pickFile(tr("Choose modpack file", "Modpack-Datei wählen"), window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) },
-        )
-        SourceCard(
-            Icons.Link2,
-            tr("Clone from GitHub", "Von GitHub klonen"),
-            if (vm.canClone) tr("Get a Pakku pack from one of your GitHub repos. It stays connected to the repo.", "Ein Pakku-Pack aus einem deiner GitHub-Repos holen. Danach ist es direkt mit dem Repo verknüpft.")
-            else tr("Sign in with GitHub in Settings first.", "Zuerst in den Einstellungen mit GitHub anmelden."),
-            onClick = { if (vm.canClone) vm.chooseGitHubSource() },
-        )
-        SourceCard(
-            Icons.FolderOpen,
-            tr("Open existing Pakku folder", "Bestehenden Pakku-Ordner öffnen"),
-            tr("A folder with pakku.json and pakku-lock.json is used directly, without copying.", "Ein Ordner mit pakku.json und pakku-lock.json wird direkt übernommen, ohne Kopie."),
-            onClick = onOpenPakkuFolder,
-        )
+    Column(Modifier.centered(860.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        SourceGroup(tr("Start fresh", "Neu anfangen")) {
+            SourceCard(Icons.Plus, tr("New empty pack", "Neues leeres Pack"),
+                tr("Pick Minecraft version, loader and platform.", "Minecraft-Version, Loader und Plattform wählen."), onClick = onNewPack)
+        }
+        SourceGroup(tr("From the internet", "Aus dem Internet")) {
+            SourceCard(Icons.Search, tr("Search modpacks", "Modpacks suchen"),
+                if (vm.hasCurseForgeKey) tr("Modrinth and CurseForge.", "Modrinth und CurseForge.")
+                else tr("Modrinth. CurseForge with an API key.", "Modrinth. CurseForge mit API-Key."),
+                onClick = vm::chooseModpackSearch)
+            SourceCard(Icons.Link2, tr("Clone from GitHub", "Von GitHub klonen"),
+                if (vm.canClone) tr("A Pakku pack in one of your repos.", "Ein Pakku-Pack aus deinen Repos.")
+                else tr("Sign in with GitHub first (Settings).", "Zuerst mit GitHub anmelden (Einstellungen)."),
+                enabled = vm.canClone, onClick = vm::chooseGitHubSource)
+        }
+        SourceGroup(tr("From your computer", "Von deinem Computer")) {
+            SourceCard(Icons.Monitor, tr("Launcher instance", "Launcher-Instanz"),
+                tr("Prism, CurseForge, GDLauncher, Modrinth App.", "Prism, CurseForge, GDLauncher, Modrinth App."), onClick = vm::chooseInstanceSource)
+            SourceCard(Icons.FilePlus, tr("Modpack file", "Modpack-Datei"),
+                tr(".mrpack or CurseForge .zip", ".mrpack oder CurseForge-.zip"),
+                onClick = { FolderPicker.pickFile(tr("Choose modpack file", "Modpack-Datei wählen"), window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) })
+            SourceCard(Icons.FolderOpen, tr("Pakku folder", "Pakku-Ordner"),
+                tr("Open an existing pack as is.", "Ein bestehendes Pack direkt öffnen."), onClick = onOpenPakkuFolder)
+        }
+    }
+}
+
+/** A labelled row of source tiles. */
+@Composable
+private fun SourceGroup(title: String, content: @Composable RowScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
 @Composable
-private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().hoverScale(1.01f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
-            .clickable(onClick = onClick).padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun RowScope.SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().then(if (enabled) Modifier.hoverScale(1.02f) else Modifier)
+            .clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .alpha(if (enabled) 1f else 0.5f)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+            Modifier.size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center,
-        ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp) }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-        }
-        AppIcon(Icons.ChevronRight, MaterialTheme.colorScheme.primary, 20.dp)
+        ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 20.dp) }
+        Text(title, fontWeight = FontWeight.SemiBold)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
     }
 }
 
@@ -171,6 +175,11 @@ private fun TargetChoice(vm: ImportViewModel) {
 
 @Composable
 private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Frame?) {
+    val metadata = LocalMetadata.current
+    val icons by produceState(emptyMap<String, String?>(), s.preview.token) {
+        val ids = s.preview.recognized.mapNotNull { it.platformIds[dev.visualpakku.core.model.Platform.MODRINTH] }
+        if (metadata != null && ids.isNotEmpty()) value = metadata.projectIcons(ids)
+    }
     val p = s.preview
     val extra = AppTheme.extra
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -233,6 +242,8 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ProjectIcon(r.platformIds[dev.visualpakku.core.model.Platform.MODRINTH]?.let { icons[it] }, r.name, 30.dp, 7.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(r.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -293,30 +304,24 @@ private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.centered(900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SearchField(s.query, { vm.searchModpacks(it) }, tr("Search modpacks on Modrinth …", "Modpacks auf Modrinth suchen …"),
-            Modifier.fillMaxWidth().focusRequester(focus), leadingIcon = Icons.Search)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SearchField(s.query, vm::searchModpacks, tr("Search modpacks …", "Modpacks suchen …"),
+                Modifier.weight(1f).focusRequester(focus), leadingIcon = Icons.Search)
+            vm.modpackPlatforms.sortedBy { it.ordinal }.forEach { PlatformBadge(it) }
+        }
+        if (!vm.hasCurseForgeKey) Text(
+            tr("Showing Modrinth only. Add a CurseForge API key in Settings to search CurseForge too.",
+                "Nur Modrinth. Mit einem CurseForge-API-Key (Einstellungen) wird auch CurseForge durchsucht."),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle,
+        )
         s.error?.let { WarningText(it) }
         when (val hits = s.hits) {
             null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else -> if (hits.isEmpty()) Text(tr("No modpacks found.", "Keine Modpacks gefunden."), color = extra.muted)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(hits, key = { it.key }) { hit ->
-                    Row(
-                        Modifier.fillMaxWidth().animateItem().hoverScale(1.006f).clip(MaterialTheme.shapes.large).background(extra.card)
-                            .clickable { vm.pickModpack(hit) }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProjectIcon(hit.iconUrl, hit.name, 48.dp, 10.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(hit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (hit.author.isNotBlank()) Text(tr("by ${hit.author}", "von ${hit.author}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                            }
-                            Text(hit.summary, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(tr("${compactCount(hit.downloads)} downloads", "${compactCount(hit.downloads)} Downloads"), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
-                        }
-                        AppIcon(Icons.ChevronRight, MaterialTheme.colorScheme.primary, 20.dp)
+                    SearchResultCard(hit, Modifier.animateItem(), onClick = { vm.pickModpack(hit) }) {
+                        BlockButton(variant = BlockVariant.Secondary, onClick = { vm.pickModpack(hit) }) { IconLabel(Icons.ChevronRight, tr("Versions", "Versionen")) }
                     }
                 }
             }
@@ -336,7 +341,7 @@ private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVers
                 Text(s.pack.name, style = MaterialTheme.typography.titleLarge)
                 Text(tr("Pick the version to import", "Wähle die Version zum Importieren"), color = extra.muted)
             }
-            TextButton(onClick = { vm.searchModpacks("", debounce = false) }) { Text(tr("Other modpack", "Anderes Modpack")) }
+            TextButton(onClick = vm::back) { Text(tr("Other modpack", "Anderes Modpack")) }
         }
         s.error?.let { WarningText(it) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,6 +358,7 @@ private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVers
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(v.versionNumber, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PlatformBadge(v.platform)
                         if (v.releaseType != "release") Pill(v.releaseType, extra.warning, filled = true)
                         v.gameVersions.lastOrNull()?.let { Pill(tr("Minecraft $it", "Minecraft $it"), MaterialTheme.colorScheme.onSurface) }
                         v.loaders.firstOrNull()?.let { Pill(dev.visualpakku.core.model.Loader(it, "").displayName, MaterialTheme.colorScheme.primary) }

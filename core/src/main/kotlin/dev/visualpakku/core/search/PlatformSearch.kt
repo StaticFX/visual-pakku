@@ -184,6 +184,7 @@ class PlatformSearch(private val curseForgeKey: () -> String?) : ProjectSearch {
             ProjectKind.SHADER -> "shader"
             ProjectKind.DATA_PACK -> "datapack"
             ProjectKind.WORLD -> "mod"
+            ProjectKind.MODPACK -> "modpack"
         }
 
         private fun curseForgeClass(kind: ProjectKind) = when (kind) {
@@ -192,6 +193,7 @@ class PlatformSearch(private val curseForgeKey: () -> String?) : ProjectSearch {
             ProjectKind.SHADER -> 6552
             ProjectKind.DATA_PACK -> 6945
             ProjectKind.WORLD -> 17
+            ProjectKind.MODPACK -> 4471
         }
 
         private fun curseForgeLoader(loader: String) = when (loader.lowercase()) {

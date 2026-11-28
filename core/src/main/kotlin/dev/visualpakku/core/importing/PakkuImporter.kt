@@ -244,6 +244,7 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
         fileName = project.getLatestFile(platforms)?.fileName,
         side = PakkuMapper.sideOf(project.side),
         platforms = project.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet(),
+        platformIds = project.id.mapNotNull { (k, v) -> PakkuMapper.platformOf(k)?.let { it to v } }.toMap(),
     )
 
     private fun platformsFor(target: PackTarget): List<Platform> = when (target) {

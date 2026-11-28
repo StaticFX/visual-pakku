@@ -175,6 +175,7 @@ class PakkuProjectInstaller : ProjectInstaller {
         ProjectKind.DATA_PACK -> ProjectType.DATA_PACK
         ProjectKind.SHADER -> ProjectType.SHADER
         ProjectKind.WORLD -> ProjectType.WORLD
+        ProjectKind.MODPACK -> error("Modpacks can't be added to a pack")
     }
 
     private fun fail(error: ActionError) = Outcome.Failure(CoreError.Pakku(error.rawMessage))

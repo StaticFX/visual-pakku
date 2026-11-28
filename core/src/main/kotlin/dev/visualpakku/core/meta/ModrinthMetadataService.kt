@@ -78,6 +78,13 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
         }.also { if (now != d) save() }
     }
 
+    override suspend fun projectIcons(modrinthIds: List<String>): Map<String, String?> = mutex.withLock {
+        load()
+        fetchProjects(modrinthIds)
+        save()
+        modrinthIds.associateWith { disk!!.projects[it]?.icon }
+    }
+
     override suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph = mutex.withLock {
         load()
         fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })

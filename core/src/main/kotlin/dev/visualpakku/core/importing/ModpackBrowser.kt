@@ -39,10 +39,24 @@ data class ModpackVersion(
     val url: String,
     val sha512: String?,
     val size: Long,
+    val platform: Platform = Platform.MODRINTH,
+    val sha1: String? = null,
 )
 
-/** Finds public modpacks on Modrinth and downloads their .mrpack for the import wizard. */
-class ModpackBrowser {
+/**
+ * Versions and downloads of public modpacks for the import wizard. Searching goes through the
+ * shared PlatformSearch (ProjectKind.MODPACK); CurseForge needs the API key, like everywhere else.
+ */
+class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
+    @Serializable private data class CfFiles(val data: List<CfFile>)
+    @Serializable private data class CfHash(val value: String, val algo: Int)
+    @Serializable private data class CfFile(
+        val id: Long, val displayName: String = "", val fileName: String, val releaseType: Int = 1,
+        val fileDate: String = "", val downloadUrl: String? = null, val gameVersions: List<String> = emptyList(),
+        val hashes: List<CfHash> = emptyList(), val fileLength: Long = 0, val isServerPack: Boolean = false,
+    )
+    private val cfLoaders = setOf("forge", "neoforge", "fabric", "quilt")
+
     @Serializable private data class MrSearch(val hits: List<MrHit>, @SerialName("total_hits") val totalHits: Int)
     @Serializable private data class MrHit(
         @SerialName("project_id") val id: String, val slug: String, val title: String,
@@ -59,18 +73,29 @@ class ModpackBrowser {
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
 
-    suspend fun search(query: String, offset: Int = 0): Outcome<Pair<List<SearchHit>, Int>> = net {
-        val facets = Json.encodeToString(listOf(listOf("project_type:modpack")))
-        val url = "https://api.modrinth.com/v2/search?query=" + enc(query) + "&facets=" + enc(facets) +
-            "&limit=20&offset=$offset&index=" + (if (query.isBlank()) "downloads" else "relevance")
-        val page = HttpJson.getJson<MrSearch>(url)
-        Outcome.Ok(page.hits.map {
-            SearchHit(it.id, it.title, it.description, it.author, it.iconUrl, it.downloads, mapOf(Platform.MODRINTH to it.slug), null, it.categories)
-        } to page.totalHits)
+    /** Versions newest first, only those that ship an .mrpack. */
+    suspend fun versions(hit: SearchHit): Outcome<List<ModpackVersion>> {
+        val cfId = hit.key.removePrefix("cf:").takeIf { hit.key.startsWith("cf:") }
+        return if (cfId != null) curseForgeVersions(cfId) else versions(hit.key)
     }
 
-    /** Versions newest first, only those that ship an .mrpack. */
-    suspend fun versions(projectId: String): Outcome<List<ModpackVersion>> = net {
+    private suspend fun curseForgeVersions(modId: String): Outcome<List<ModpackVersion>> = net {
+        val key = curseForgeKey()?.takeIf { it.isNotBlank() }
+            ?: return@net Outcome.Failure(CoreError.Network(tr("CurseForge needs an API key (Settings).", "CurseForge braucht einen API-Key (Einstellungen).")))
+        val files = HttpJson.getJson<CfFiles>("https://api.curseforge.com/v1/mods/${enc(modId)}/files?pageSize=50", mapOf("x-api-key" to key)).data
+        Outcome.Ok(files.filter { !it.isServerPack }.sortedByDescending { it.fileDate }.map { f ->
+            ModpackVersion(
+                id = f.id.toString(), versionNumber = f.displayName.ifBlank { f.fileName },
+                gameVersions = f.gameVersions.filter { v -> v.firstOrNull()?.isDigit() == true },
+                loaders = f.gameVersions.map { it.lowercase() }.filter { it in cfLoaders },
+                published = f.fileDate, releaseType = when (f.releaseType) { 2 -> "beta"; 3 -> "alpha"; else -> "release" },
+                fileName = f.fileName, url = f.downloadUrl.orEmpty(), sha512 = null, size = f.fileLength,
+                platform = Platform.CURSEFORGE, sha1 = f.hashes.firstOrNull { it.algo == 1 }?.value,
+            )
+        })
+    }
+
+    private suspend fun versions(projectId: String): Outcome<List<ModpackVersion>> = net {
         val list = HttpJson.getJson<List<MrVersion>>("https://api.modrinth.com/v2/project/${enc(projectId)}/version")
         Outcome.Ok(list.mapNotNull { v ->
             val f = v.files.firstOrNull { it.primary && it.filename.endsWith(".mrpack") } ?: v.files.firstOrNull { it.filename.endsWith(".mrpack") }
@@ -81,6 +106,9 @@ class ModpackBrowser {
 
     /** Downloads the .mrpack into a temp folder, verifying its sha512. */
     suspend fun download(version: ModpackVersion, onProgress: suspend (Long, Long) -> Unit = { _, _ -> }): Outcome<Path> = net {
+        if (version.url.isBlank()) return@net Outcome.Failure(CoreError.Network(tr(
+            "The author doesn't allow downloads through other apps. Download it on curseforge.com and import the file.",
+            "Der Autor erlaubt keine Downloads über andere Apps. Lade es auf curseforge.com herunter und importiere die Datei.")))
         withContext(Dispatchers.IO) {
             val target = Files.createTempDirectory("visual-pakku-modpack").resolve(version.fileName)
             val res = http.send(
@@ -88,7 +116,7 @@ class ModpackBrowser {
                 HttpResponse.BodyHandlers.ofInputStream(),
             )
             if (res.statusCode() !in 200..299) return@withContext Outcome.Failure(CoreError.Network("HTTP ${res.statusCode()}"))
-            val md = MessageDigest.getInstance("SHA-512")
+            val md = MessageDigest.getInstance(if (version.sha512 != null) "SHA-512" else "SHA-1")
             var done = 0L
             res.body().use { input ->
                 DigestOutputStream(target.outputStream(), md).use { out ->
@@ -99,7 +127,8 @@ class ModpackBrowser {
                     }
                 }
             }
-            if (version.sha512 != null && version.sha512 != md.digest().hex()) {
+            val expected = version.sha512 ?: version.sha1
+            if (expected != null && !expected.equals(md.digest().hex(), ignoreCase = true)) {
                 target.deleteIfExists()
                 return@withContext Outcome.Failure(CoreError.Network(tr("The download is corrupted (checksum mismatch).", "Der Download ist beschädigt (Prüfsumme stimmt nicht).")))
             }

@@ -36,7 +36,7 @@ object LocalFiles {
         ProjectKind.RESOURCE_PACK -> "resourcepacks"
         ProjectKind.SHADER -> "shaderpacks"
         ProjectKind.DATA_PACK -> "datapacks"
-        ProjectKind.WORLD -> null
+        ProjectKind.WORLD, ProjectKind.MODPACK -> null
     }
 
     private val kindFolders = ProjectKind.entries.mapNotNull { k -> kindFolder(k)?.let { it to k } }.toMap()

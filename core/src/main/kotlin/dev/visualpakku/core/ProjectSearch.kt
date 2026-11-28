@@ -28,6 +28,9 @@ interface ProjectInstaller {
 /** Display metadata (icons, human version numbers) not stored in the lockfile. */
 interface MetadataService {
     suspend fun metadata(entries: List<ProjectEntry>): Map<String, ProjectMeta>
+    /** Icon URLs for Modrinth project ids. */
+    suspend fun projectIcons(modrinthIds: List<String>): Map<String, String?>
+
     /** Raw image bytes, cached on disk. */
     suspend fun icon(url: String): ByteArray?
 

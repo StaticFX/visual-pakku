@@ -89,6 +89,7 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val syncer = InstanceSyncer()
     val exporter = PackExporter()
     val importer = PakkuImporter { _config.value.hasCurseForgeKey }
+    val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
     val packGit = dev.visualpakku.core.git.PackGit()
     val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
@@ -219,7 +220,10 @@ fun App(container: AppContainer, window: ComposeWindow) {
         closeScreens()
         val dir = container.defaultPackDir()
         runCatching { dir.createDirectories() }
-        importVm = ImportViewModel(container.importer, container.packGit, account, container.discovery, dir, config.hasCurseForgeKey, container.operations) { id ->
+        importVm = ImportViewModel(
+            container.importer, container.packGit, account, container.discovery, dir, config.hasCurseForgeKey, container.operations,
+            search = container.search, browser = container.modpacks,
+        ) { id ->
             importVm?.dispose(); importVm = null
             packList.addCreated(id)
             container.events.toast(tr("Pack imported.", "Pack importiert."))

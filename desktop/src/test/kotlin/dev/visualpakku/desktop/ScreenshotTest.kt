@@ -321,6 +321,7 @@ class ScreenshotTest {
         val vm = dev.visualpakku.desktop.state.ImportViewModel(
             dev.visualpakku.core.importing.PakkuImporter { false }, discovery = dev.visualpakku.core.instances.InstanceDiscovery(),
             defaultParentDir = Path.of("/Users/me/Visual Pakku"), hasCurseForgeKey = false, operations = Operations(),
+            search = dev.visualpakku.core.search.PlatformSearch { null },
         ) {}
         render("import-sources.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
         if (System.getenv("LOCAL_DISCOVERY") == "1") {
@@ -336,6 +337,33 @@ class ScreenshotTest {
         vm.pickModpack(hit)
         runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.ChooseModpackVersion)?.versions == null) delay(50) } }
         render("import-modpack-versions.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+
+        // Back goes step by step: versions -> search (results kept) -> sources
+        vm.back()
+        kotlin.test.assertTrue(vm.step.value is dev.visualpakku.desktop.state.ImportStep.SearchModpacks)
+        kotlin.test.assertTrue((vm.step.value as dev.visualpakku.desktop.state.ImportStep.SearchModpacks).hits!!.isNotEmpty(), "results kept")
+        vm.back()
+        kotlin.test.assertEquals(dev.visualpakku.desktop.state.ImportStep.ChooseSource, vm.step.value)
+        kotlin.test.assertFalse(vm.canGoBack)
+
+        // preview with icons: import a modpack version
+        vm.chooseModpackSearch()
+        runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.SearchModpacks)?.hits == null) delay(50) } }
+        val fo = (vm.step.value as dev.visualpakku.desktop.state.ImportStep.SearchModpacks).hits!!.first { it.slugs.values.contains("fabulously-optimized") }
+        vm.pickModpack(fo)
+        runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.ChooseModpackVersion)?.versions == null) delay(50) } }
+        val v = (vm.step.value as dev.visualpakku.desktop.state.ImportStep.ChooseModpackVersion).versions!!.first { it.releaseType == "release" && "1.21.1" in it.gameVersions }
+        dev.visualpakku.core.pakku.PakkuBootstrap.configure(dev.visualpakku.core.config.AppConfig(null, Files.createTempDirectory("d")))
+        vm.pickModpackVersion(fo, v)
+        runBlocking { withTimeout(60_000) { while (vm.step.value !is dev.visualpakku.desktop.state.ImportStep.Preview) delay(50) } }
+        val pv = (vm.step.value as dev.visualpakku.desktop.state.ImportStep.Preview).preview
+        val ids = pv.recognized.mapNotNull { it.platformIds[Platform.MODRINTH] }
+        val icons = runBlocking { metadata!!.projectIcons(ids) }
+        println("ICONS ids=${ids.size} withIcon=${icons.values.count { it != null }}")
+        runBlocking { icons.values.filterNotNull().take(20).forEach { metadata!!.icon(it) } } // warm the icon cache
+        render("import-preview-modpack.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        vm.back()
+        kotlin.test.assertTrue(vm.step.value is dev.visualpakku.desktop.state.ImportStep.ChooseModpackVersion, "back from preview returns to versions")
         vm.dispose()
     }
 

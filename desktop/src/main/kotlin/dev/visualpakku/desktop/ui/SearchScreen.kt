@@ -111,37 +111,13 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 
 @Composable
 private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, onAdd: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
-    val bg by androidx.compose.animation.animateColorAsState(if (hovered) extra.cardHover else extra.card, androidx.compose.animation.core.tween(Motion.SHORT))
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(bg)
-            .hoverable(interaction).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ProjectIcon(hit.iconUrl, hit.name, 52.dp, 14.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (hit.author.isNotBlank()) Text(tr("by ${hit.author}", "von ${hit.author}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
-            }
-            Text(hit.summary, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("${formatDownloads(hit.downloads)} downloads", "${formatDownloads(hit.downloads)} Downloads"), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
-                hit.categories.take(4).forEach { Pill(prettyCategory(it), extra.muted) }
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { hit.slugs.keys.sortedBy { it.ordinal }.forEach { PlatformBadge(it) } }
-            when {
-                installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
-                !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.subtle) }
-                inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
-                else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
-            }
+    SearchResultCard(hit) {
+        when {
+            installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
+            !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.subtle) }
+            inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
+            else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
         }
     }
 }
@@ -200,9 +176,9 @@ private fun PlannedRow(p: PlannedProject) {
     }
 }
 
-private fun prettyCategory(id: String) = id.replace('-', ' ').replaceFirstChar { it.uppercase() }
+internal fun prettyCategory(id: String) = id.replace('-', ' ').replaceFirstChar { it.uppercase() }
 
-private fun formatDownloads(n: Long): String = when {
+internal fun formatDownloads(n: Long): String = when {
     n >= 1_000_000 -> tr("%.1fM", "%.1f Mio.").format(n / 1_000_000.0)
     n >= 1_000 -> tr("%.0fk", "%.0f Tsd.").format(n / 1_000.0)
     else -> n.toString()

@@ -27,6 +27,8 @@ enum class ProjectKind {
     DATA_PACK,
     SHADER,
     WORLD,
+    /** Only used for searching: whole modpacks (import wizard). Never part of a pack. */
+    MODPACK,
 }
 
 /** Stable identifier of a pack: its normalized absolute directory. */
@@ -204,6 +206,8 @@ data class PlannedProject(
     val replacesFile: String? = null,
     /** Pakku advises against it, e.g. versions differ across platforms. */
     val notRecommended: Boolean = false,
+    /** Platform project ids (for icons). */
+    val platformIds: Map<Platform, String> = emptyMap(),
 )
 
 /** Preview of an addition including dependencies. Nothing is written until it's applied. */

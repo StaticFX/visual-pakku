@@ -45,6 +45,8 @@ class ImportViewModel(
     private val defaultParentDir: Path,
     val hasCurseForgeKey: Boolean,
     private val operations: Operations,
+    /** Shared platform search (the same one the mod search uses). */
+    private val search: dev.visualpakku.core.ProjectSearch? = null,
     private val browser: dev.visualpakku.core.importing.ModpackBrowser = dev.visualpakku.core.importing.ModpackBrowser(),
     private val onImported: (PackId) -> Unit,
 ) : ViewModel() {
@@ -56,13 +58,35 @@ class ImportViewModel(
     val target: StateFlow<PackTarget> = _target.asStateFlow()
     fun setTarget(t: PackTarget) { _target.value = t }
 
+    // -- navigation: every real step is remembered, so "Back" returns to where you came from --
+
+    private val history = ArrayDeque<ImportStep>()
+
+    private fun isTransient(s: ImportStep) = s is ImportStep.Analyzing || s is ImportStep.Failed
+
+    /** Moves to [next], remembering the current step for [back]. */
+    private fun go(next: ImportStep) {
+        val current = _step.value
+        if (!isTransient(current) && current != next) history.addLast(current)
+        _step.value = next
+    }
+
+    val canGoBack: Boolean get() = _step.value != ImportStep.ChooseSource
+
     fun back() {
         discardPreview()
+        _step.value = history.removeLastOrNull() ?: ImportStep.ChooseSource
+    }
+
+    /** Jump back to the first step (step indicator). */
+    fun toSource() {
+        discardPreview()
+        history.clear()
         _step.value = ImportStep.ChooseSource
     }
 
     fun chooseInstanceSource() {
-        _step.value = ImportStep.ChooseInstance(null)
+        go(ImportStep.ChooseInstance(null))
         scope.launch {
             val found = withContext(Dispatchers.IO) { discovery.discover() }
             if (_step.value is ImportStep.ChooseInstance) _step.value = ImportStep.ChooseInstance(found)
@@ -73,7 +97,7 @@ class ImportViewModel(
 
     fun chooseGitHubSource() {
         val s = github?.session?.value ?: return
-        _step.value = ImportStep.ChooseRepo(null)
+        go(ImportStep.ChooseRepo(null))
         scope.launch {
             when (val r = github.client.repos(s.token)) {
                 is Outcome.Ok -> if (_step.value is ImportStep.ChooseRepo) _step.value = ImportStep.ChooseRepo(r.value)
@@ -86,7 +110,7 @@ class ImportViewModel(
         val s = github?.session?.value ?: return
         val g = git ?: return
         val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
-        _step.value = ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …"))
+        go(ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …")))
         scope.launch {
             if (java.nio.file.Files.exists(target)) {
                 _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
@@ -99,46 +123,62 @@ class ImportViewModel(
         }
     }
 
-    // -- Modrinth modpacks --
+    // -- modpacks (Modrinth, and CurseForge with an API key) --
 
     private var searchJob: kotlinx.coroutines.Job? = null
 
-    fun chooseModpackSearch() = searchModpacks("", debounce = false)
+    /** Platforms modpacks are searched on. CurseForge only works with an API key. */
+    val modpackPlatforms: Set<dev.visualpakku.core.model.Platform> get() = buildSet {
+        add(dev.visualpakku.core.model.Platform.MODRINTH)
+        if (hasCurseForgeKey) add(dev.visualpakku.core.model.Platform.CURSEFORGE)
+    }
 
-    fun searchModpacks(query: String, debounce: Boolean = true) {
-        _step.value = ImportStep.SearchModpacks(query, (_step.value as? ImportStep.SearchModpacks)?.hits)
+    fun chooseModpackSearch() {
+        go(ImportStep.SearchModpacks("", null))
+        runModpackSearch("", debounce = false)
+    }
+
+    fun searchModpacks(query: String) {
+        val current = _step.value as? ImportStep.SearchModpacks ?: return
+        _step.value = current.copy(query = query)
+        runModpackSearch(query, debounce = true)
+    }
+
+    private fun runModpackSearch(query: String, debounce: Boolean) {
+        val s = search ?: return
         searchJob?.cancel()
         searchJob = scope.launch {
             if (debounce) kotlinx.coroutines.delay(350)
-            val r = browser.search(query)
+            val r = s.search(dev.visualpakku.core.model.SearchQuery(query, dev.visualpakku.core.model.ProjectKind.MODPACK, null, null), modpackPlatforms)
             val current = _step.value as? ImportStep.SearchModpacks ?: return@launch
             if (current.query != query) return@launch
             _step.value = when (r) {
-                is Outcome.Ok -> current.copy(hits = r.value.first, error = null)
+                is Outcome.Ok -> current.copy(hits = r.value.hits, error = r.value.warnings.firstOrNull())
                 is Outcome.Failure -> current.copy(hits = emptyList(), error = r.error.message)
             }
         }
     }
 
     fun pickModpack(hit: dev.visualpakku.core.model.SearchHit) {
-        _step.value = ImportStep.ChooseModpackVersion(hit, null)
+        go(ImportStep.ChooseModpackVersion(hit, null))
         scope.launch {
-            _step.value = when (val r = browser.versions(hit.key)) {
-                is Outcome.Ok -> ImportStep.ChooseModpackVersion(hit, r.value)
-                is Outcome.Failure -> ImportStep.ChooseModpackVersion(hit, emptyList(), r.error.message)
+            val r = browser.versions(hit)
+            val current = _step.value as? ImportStep.ChooseModpackVersion ?: return@launch
+            if (current.pack != hit) return@launch
+            _step.value = when (r) {
+                is Outcome.Ok -> current.copy(versions = r.value)
+                is Outcome.Failure -> current.copy(versions = emptyList(), error = r.error.message)
             }
         }
     }
 
     fun pickModpackVersion(hit: dev.visualpakku.core.model.SearchHit, version: dev.visualpakku.core.importing.ModpackVersion) {
-        val label = dev.visualpakku.desktop.i18n.tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
-        _step.value = ImportStep.Analyzing(label)
+        val label = tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
+        go(ImportStep.Analyzing(label))
         scope.launch {
             when (val d = operations.track(label.removeSuffix(" …")) { browser.download(version) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(d.error.message)
-                is Outcome.Ok -> analyze(dev.visualpakku.desktop.i18n.tr("Reading ${version.fileName} …", "Lese ${version.fileName} …")) {
-                    importer.analyzeFile(d.value)
-                }
+                is Outcome.Ok -> analyze(tr("Reading ${version.fileName} …", "Lese ${version.fileName} …")) { importer.analyzeFile(d.value) }
             }
         }
     }
@@ -157,7 +197,7 @@ class ImportViewModel(
     fun analyzeFile(file: Path) = analyze(tr("Reading ${file.fileName} …", "Lese ${file.fileName} …")) { importer.analyzeFile(file) }
 
     private fun analyze(label: String, block: suspend () -> Outcome<ImportPreview>) {
-        _step.value = ImportStep.Analyzing(label)
+        go(ImportStep.Analyzing(label))
         scope.launch {
             _step.value = when (val r = operations.track(label.removeSuffix(" …")) { block() }) {
                 is Outcome.Ok -> ImportStep.Preview(
