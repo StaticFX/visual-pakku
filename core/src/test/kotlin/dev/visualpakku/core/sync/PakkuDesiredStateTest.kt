@@ -30,4 +30,29 @@ class PakkuDesiredStateTest {
         assertTrue("mods/server-local.jar" !in files)
         assertTrue(files.values.filter { it.category == SyncCategory.MOD && it.source is FileSource.Remote }.all { it.sha1 != null })
     }
+
+    @Test
+    fun `curseforge files use the mirror, blocked ones need the browser until downloaded`() = runTest {
+        val dir = Fixtures.copyOf("multiplatform")
+        val cache = java.nio.file.Files.createTempDirectory("cache")
+        val manual = dev.visualpakku.core.curseforge.ManualDownloads(cache)
+        val files = PakkuDesiredState.clientFiles(dir, manual).orFail().associateBy { it.label.lowercase() }
+
+        // only on CurseForge and blocked: browser download with the right page
+        val blocked = files.values.single { (it.source as? FileSource.Manual)?.blocked != null }
+        val info = (blocked.source as FileSource.Manual).blocked!!
+        assertEquals("blocked-mod-1.0.jar", info.fileName)
+        assertEquals("https://www.curseforge.com/minecraft/mc-mods/blocked-mod/download/9001", info.pageUrl)
+        // blocked on CurseForge but on Modrinth: the Modrinth file is used
+        val dual = files.values.single { it.relPath.endsWith("dual-1.2.jar") }
+        assertTrue((dual.source as FileSource.Remote).url.startsWith("https://cdn.modrinth.com/"))
+
+        // after the user downloaded it in the browser, the verified copy is used
+        val downloads = java.nio.file.Files.createTempDirectory("dl")
+        val jar = downloads.resolve("blocked-mod-1.0.jar")
+        java.nio.file.Files.write(jar, ByteArray(info.size.toInt()))
+        assertEquals(setOf(info), manual.collect(listOf(info), listOf(downloads)))
+        val again = PakkuDesiredState.clientFiles(dir, manual).orFail().single { it.relPath.endsWith("blocked-mod-1.0.jar") }
+        assertTrue(again.source is FileSource.Local, "collected copy is used: ${again.source}")
+    }
 }

@@ -52,7 +52,10 @@ import kotlin.io.path.writeText
  * [apply] executes a plan. Replaced and removed files are moved to `<gameDir>/.visualpakku/backup/<time>/`,
  * never deleted.
  */
-class InstanceSyncer {
+class InstanceSyncer(
+    /** Copies of CurseForge files the user downloaded in the browser (blocked for third parties). */
+    val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+) {
     private class Pending(val pack: PackSummary, val instance: GameInstance, val desired: List<DesiredFile>, val plan: SyncPlan)
 
     private val pending = ConcurrentHashMap<String, Pending>()
@@ -61,7 +64,7 @@ class InstanceSyncer {
         .followRedirects(HttpClient.Redirect.NORMAL).build()
 
     suspend fun plan(pack: PackSummary, instance: GameInstance): Outcome<SyncPlan> = withContext(Dispatchers.IO) {
-        val desired = when (val r = PakkuDesiredState.clientFiles(pack.id.path)) {
+        val desired = when (val r = PakkuDesiredState.clientFiles(pack.id.path, manual)) {
             is Outcome.Ok -> r.value
             is Outcome.Failure -> return@withContext r
         }

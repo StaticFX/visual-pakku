@@ -176,6 +176,16 @@ class ScreenshotTest {
         render("sync-review.png", details) { SyncScreen(vm, null, {}, {}) }
         vm.dispose()
 
+        // A pack with a CurseForge file whose author blocks third-party downloads.
+        val mp = load(Path.of(System.getProperty("coreFixturesDir"), "multiplatform"))
+        val mpVm = dev.visualpakku.desktop.state.SyncViewModel(mp.summary, discovery,
+            dev.visualpakku.core.sync.InstanceSyncer(dev.visualpakku.core.curseforge.ManualDownloads(Files.createTempDirectory("cfdl"))), settings, Operations())
+        runBlocking { withTimeout(5_000) { while (mpVm.step.value !is dev.visualpakku.desktop.state.SyncStep.ChooseInstance) delay(20) } }
+        mpVm.select(prism)
+        runBlocking { withTimeout(10_000) { while (mpVm.step.value !is dev.visualpakku.desktop.state.SyncStep.Review) delay(20) } }
+        render("sync-blocked.png", mp) { SyncScreen(mpVm, null, {}, {}) }
+        mpVm.dispose()
+
         val exportVm = dev.visualpakku.desktop.state.ExportViewModel(details.summary, dev.visualpakku.core.export.PackExporter(), settings, Operations())
         val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             exportTab = { ExportPanel(exportVm, null) {} })

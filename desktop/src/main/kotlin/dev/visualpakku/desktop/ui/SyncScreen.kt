@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.border
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -31,7 +33,7 @@ import java.awt.Frame
 import java.nio.file.Path
 
 @Composable
-fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal: (Path) -> Unit) {
+fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal: (Path) -> Unit, onOpenUrl: (String) -> Unit = {}) {
     val step by vm.step.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -45,7 +47,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
             SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
             is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
-            is SyncStep.Review -> Review(vm, s.instance, s.plan, s.overwrite)
+            is SyncStep.Review -> Review(vm, s.instance, s.plan, s.overwrite, onOpenUrl)
             is SyncStep.Applying -> Applying(s)
             is SyncStep.Done -> {
                 val r = s.result
@@ -98,7 +100,7 @@ private fun InstancePicker(vm: SyncViewModel, instances: List<GameInstance>, win
 }
 
 @Composable
-private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, overwrite: Set<String>) {
+private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, overwrite: Set<String>, onOpenUrl: (String) -> Unit) {
     val extra = AppTheme.extra
     val visible = plan.changes.filter { it.kind != ChangeKind.UNCHANGED }
     Column {
@@ -119,6 +121,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
             Pill(plan.count(ChangeKind.UNCHANGED).let { tr("$it unchanged", "$it unverändert") }, extra.muted)
         }
         plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
+        vm.blockedFiles(plan).takeIf { it.isNotEmpty() }?.let { BlockedDownloads(it, onOpenUrl) }
         Spacer(Modifier.height(12.dp))
 
         Box(Modifier.weight(1f)) {
@@ -162,7 +165,7 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
                 change.kind == ChangeKind.UPDATED && change.oldRelPath != null && change.oldRelPath != change.relPath ->
                     "${change.oldRelPath.orEmpty().substringAfterLast('/')} → ${change.relPath.substringAfterLast('/')}"
                 change.kind == ChangeKind.CONFLICT -> tr("Changed in the instance. Only overwritten if selected.", "In der Instanz geändert. Wird nur überschrieben, wenn ausgewählt.")
-                change.kind == ChangeKind.MANUAL -> tr("Blocked for third parties by CurseForge: put it in ${change.relPath} manually.", "Von CurseForge für Drittanbieter gesperrt: manuell nach ${change.relPath} legen.")
+                change.kind == ChangeKind.MANUAL -> tr("Download in the browser (see above)", "Im Browser herunterladen (siehe oben)")
                 else -> change.relPath
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -185,6 +188,48 @@ private fun Applying(s: SyncStep.Applying) {
             Text("%.1f / %.1f MB".format(s.done / 1e6, s.total / 1e6), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
         } else {
             LinearProgressIndicator(Modifier.width(420.dp))
+        }
+    }
+}
+
+/** Prism-style: files the author only allows to download on curseforge.com. */
+@Composable
+private fun BlockedDownloads(files: List<dev.visualpakku.core.curseforge.BlockedFile>, onOpenUrl: (String) -> Unit) {
+    val extra = AppTheme.extra
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)
+            .background(extra.warning.copy(alpha = 0.08f)).border(1.dp, extra.warning.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppIcon(Icons.Download, extra.warning, 18.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    trn(files.size, "1 file has to be downloaded in the browser", "${files.size} files have to be downloaded in the browser",
+                        "1 Datei muss im Browser heruntergeladen werden", "${files.size} Dateien müssen im Browser heruntergeladen werden"),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    tr("Their authors don't allow downloads through other apps. Click download on each page; Visual Pakku picks the files up from your Downloads folder automatically.",
+                        "Die Autoren erlauben keine Downloads über andere Apps. Klicke auf jeder Seite auf Download; Visual Pakku holt die Dateien automatisch aus deinem Downloads-Ordner."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                )
+            }
+            BlockButton(onClick = { files.forEach { onOpenUrl(it.pageUrl) } }) { IconLabel(Icons.ExternalLink, tr("Open all", "Alle öffnen")) }
+        }
+        files.forEach { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(f.projectName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.fileName, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { onOpenUrl(f.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Open", "Öffnen")) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+            Text(tr("Watching your Downloads folder …", "Beobachte deinen Downloads-Ordner …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
     }
 }

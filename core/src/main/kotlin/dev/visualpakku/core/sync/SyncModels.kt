@@ -9,8 +9,8 @@ enum class SyncCategory { MOD, RESOURCE, CONFIG }
 sealed interface FileSource {
     data class Remote(val url: String, val sha1: String?, val sha512: String?, val size: Long) : FileSource
     data class Local(val path: Path) : FileSource
-    /** Must be downloaded by hand (CurseForge blocks third-party downloads). */
-    data class Manual(val projectName: String) : FileSource
+    /** Must be downloaded by hand (CurseForge blocks third-party downloads); [blocked] says where. */
+    data class Manual(val projectName: String, val blocked: dev.visualpakku.core.curseforge.BlockedFile? = null) : FileSource
 }
 
 /** A file the instance should contain according to the pack. Paths use '/' and are relative to the game dir. */

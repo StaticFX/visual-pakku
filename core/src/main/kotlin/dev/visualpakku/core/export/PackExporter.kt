@@ -87,6 +87,12 @@ class PackExporter {
                 lockFile = migratedLock,
                 configFile = migratedConfig,
                 platforms = platforms,
+                // CurseForge's edge CDN needs a key since July 2026; the mirror doesn't.
+                deps = teksturepako.pakku.api.actions.export.ExportDeps(resolveContent = { file ->
+                    teksturepako.pakku.api.actions.export.resolveExportContentFromRemote(
+                        file.copy(url = file.url?.let(dev.visualpakku.core.curseforge.CurseForgeCdn::mirror)),
+                    )
+                }),
             ).joinAll()
 
             fatal?.let { return@withPack fail(it) }

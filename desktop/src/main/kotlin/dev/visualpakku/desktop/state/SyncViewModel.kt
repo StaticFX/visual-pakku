@@ -68,9 +68,38 @@ class SyncViewModel(
             _step.value = when (val r = operations.track(tr("Comparing with ${instance.name}", "Vergleiche mit ${instance.name}")) { syncer.plan(pack, instance) }) {
                 is Outcome.Ok -> {
                     settings.write(settings.read().let { it.copy(syncTargets = it.syncTargets + (pack.id.value to instance.root.toString())) })
-                    SyncStep.Review(instance, r.value)
+                    SyncStep.Review(instance, r.value).also { watchDownloads(instance, it) }
                 }
                 is Outcome.Failure -> SyncStep.Failed(r.error.message, instance)
+            }
+        }
+    }
+
+    // -- files the author only allows to download in the browser (Prism-style) --
+
+    private var watchJob: kotlinx.coroutines.Job? = null
+
+    /** Blocked CurseForge files of the current comparison that still have to be downloaded by hand. */
+    fun blockedFiles(plan: dev.visualpakku.core.sync.SyncPlan): List<dev.visualpakku.core.curseforge.BlockedFile> =
+        plan.changes.mapNotNull { (it.desired?.source as? dev.visualpakku.core.sync.FileSource.Manual)?.blocked }
+
+    /** Watches the Downloads folder; once files show up they are verified, kept, and the comparison refreshes. */
+    private fun watchDownloads(instance: GameInstance, review: SyncStep.Review) {
+        watchJob?.cancel()
+        val manual = syncer.manual ?: return
+        val wanted = blockedFiles(review.plan)
+        if (wanted.isEmpty()) return
+        watchJob = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(2000)
+                val current = _step.value as? SyncStep.Review ?: return@launch
+                if (current.plan.token != review.plan.token) return@launch
+                val found = withContext(Dispatchers.IO) { manual.collect(wanted) }
+                if (found.isNotEmpty()) {
+                    syncer.discard(review.plan.token)
+                    select(instance)
+                    return@launch
+                }
             }
         }
     }

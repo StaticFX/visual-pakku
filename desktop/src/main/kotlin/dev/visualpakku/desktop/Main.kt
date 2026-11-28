@@ -86,7 +86,7 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val installer: ProjectInstaller = PakkuProjectInstaller()
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
-    val syncer = InstanceSyncer()
+    val syncer = InstanceSyncer(dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads")))
     val exporter = PackExporter()
     val importer = PakkuImporter { _config.value.hasCurseForgeKey }
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
@@ -385,7 +385,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         )
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
-                        is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal)
+                        is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal, onOpenUrl = openBrowser)
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } })
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(

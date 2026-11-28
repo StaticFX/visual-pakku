@@ -27,7 +27,10 @@ import kotlin.io.path.walk
  */
 internal object PakkuDesiredState {
 
-    suspend fun clientFiles(packDir: Path): Outcome<List<DesiredFile>> = withContext(Dispatchers.IO) {
+    suspend fun clientFiles(
+        packDir: Path,
+        manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    ): Outcome<List<DesiredFile>> = withContext(Dispatchers.IO) {
         val lockPath = packDir.resolve(LockFile.FILE_NAME)
         val lock = LockFile.readToResultFrom(lockPath, inheritConfig = true).getOrElse {
             return@withContext Outcome.Failure(CoreError.InvalidPack(packDir, it.rawMessage))
@@ -47,16 +50,30 @@ internal object PakkuDesiredState {
         for (project in lock.getAllProjects()) {
             if (project.export == false) continue
             if (OverrideType.fromProject(project) !in allowed) continue
-            val file = project.getLatestFile(platforms) ?: continue
+            // A project CurseForge won't let us download may still be on another platform: prefer that file.
+            val file = (if (!project.redistributable) project.getLatestFile(platforms.filter { it.serialName != "curseforge" }) else null)
+                ?: project.getLatestFile(platforms) ?: continue
             val rel = file.getRelativePathString(project, config) ?: continue
             val name = PakkuMapper.preferredName(project)
             val category = if (rel.startsWith("mods/")) SyncCategory.MOD else SyncCategory.RESOURCE
-            val url = file.url
+            val sha1 = file.hashes?.get("sha1")
+            val isCurseForge = file.type == "curseforge"
+            val source = when {
+                // The author only allows downloads on curseforge.com: take the copy the user downloaded, if any.
+                isCurseForge && !project.redistributable -> {
+                    val blocked = dev.visualpakku.core.curseforge.BlockedFile(
+                        name, file.fileName,
+                        dev.visualpakku.core.curseforge.CurseForgeCdn.downloadPage(project.slug["curseforge"] ?: project.id["curseforge"].orEmpty(), file.id, project.type.serialName),
+                        sha1, file.size.toLong(),
+                    )
+                    manual?.cached(blocked)?.let { FileSource.Local(it) } ?: FileSource.Manual(name, blocked)
+                }
+                file.url == null -> FileSource.Manual(name)
+                else -> FileSource.Remote(dev.visualpakku.core.curseforge.CurseForgeCdn.mirror(file.url!!), sha1, file.hashes?.get("sha512"), file.size.toLong())
+            }
             files += DesiredFile(
                 relPath = rel, group = project.pakkuId ?: name, label = name, category = category,
-                sha1 = file.hashes?.get("sha1"),
-                source = if (url == null) FileSource.Manual(name)
-                else FileSource.Remote(url, file.hashes?.get("sha1"), file.hashes?.get("sha512"), file.size.toLong()),
+                sha1 = sha1, source = source,
             )
         }
 
