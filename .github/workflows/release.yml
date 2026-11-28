@@ -1,12 +1,12 @@
-# Builds the installers and attaches them to a DRAFT GitHub release.
+# Builds, smoke-tests and publishes a release.
 #
-#   1. bump appVersion in gradle.properties, commit
+#   1. bump appVersion in gradle.properties and write release-notes/<appVersion>.md, commit
 #   2. git tag v<appVersion> && git push origin v<appVersion>
-#   3. review the draft release on GitHub (notes!) and publish it
 #
-# Only published releases reach the in-app updater (it reads /releases/latest, which skips drafts
-# and pre-releases). Installer names are what the updater matches on: keep the -mac-arm64 /
-# -mac-x64 / -windows-x64 suffixes.
+# Every installer is installed and started on its own OS (`--smoke-test`) before anything is
+# published; a failing one stops the release. The release is then published right away with the
+# notes file (or GitHub's generated notes if there is none) and reaches the in-app updater.
+# Installer names are what the updater matches on: keep the -mac-arm64 / -mac-x64 / -windows-x64 suffixes.
 name: Release
 
 on:
@@ -83,6 +83,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build installer
         run: ./gradlew :desktop:${{ matrix.task }} --console=plain
+      - name: Smoke test the installed app (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dmg=$(ls desktop/build/compose/binaries/main/dmg/*.dmg | head -1)
+          mount=$(hdiutil attach -nobrowse -readonly "$dmg" | tail -1 | cut -f3)
+          status=0
+          "$mount/Visual Pakku.app/Contents/MacOS/Visual Pakku" --smoke-test || status=$?
+          hdiutil detach -quiet "$mount" || true
+          cat "$HOME/Library/Application Support/Visual Pakku/logs/visual-pakku.log" || true
+          exit $status
+      - name: Smoke test the installed app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName
+          $install = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', 'msi-install.log' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; throw "MSI install failed: $($install.ExitCode)" }
+          $exe = Get-ChildItem -Path "$env:ProgramFiles\Visual Pakku", "$env:LOCALAPPDATA\Programs\Visual Pakku" -Filter 'Visual Pakku.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Get-Content msi-install.log -Tail 60; throw "Installed Visual Pakku.exe not found" }
+          $run = Start-Process $exe.FullName -ArgumentList '--smoke-test' -Wait -PassThru
+          Get-Content "$env:APPDATA\Visual Pakku\logs\visual-pakku.log" -ErrorAction SilentlyContinue
+          if ($run.ExitCode -ne 0) { throw "Installed app failed to start: exit $($run.ExitCode)" }
       - name: Name it for the updater
         shell: bash
         run: |
@@ -103,6 +126,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          sparse-checkout: release-notes
       - uses: actions/download-artifact@v4
         with:
           pattern: installer-*
@@ -111,11 +138,13 @@ jobs:
       - name: Checksums
         working-directory: out
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create draft release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          notes="release-notes/${TAG#v}.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           gh release create "$TAG" out/* \
             --repo "${{ github.repository }}" \
-            --draft --generate-notes \
-            --title "Visual Pakku ${TAG#v}"
+            --title "Visual Pakku ${TAG#v}" \
+            --latest "$@"

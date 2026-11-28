@@ -147,6 +147,18 @@ of these places:
 
 The token is stored only locally.
 
+## Troubleshooting
+
+Visual Pakku writes a log file. Open it under **Settings → Open logs folder**, or go to:
+
+- macOS: `~/Library/Application Support/Visual Pakku/logs/visual-pakku.log`
+- Windows: `%APPDATA%\Visual Pakku\logs\visual-pakku.log` (paste this into the Explorer address bar)
+- Linux: `~/.config/visual-pakku/logs/visual-pakku.log`
+
+The logs of the three runs before are kept as `visual-pakku.1.log` to `visual-pakku.3.log`. If Visual
+Pakku can't start at all, it shows an error with the log location. Please attach the log when you
+[open an issue](https://github.com/StaticFX/visual-pakku/issues).
+
 ## Where things are stored
 
 App data (settings, the list of open packs, caches) lives in:
@@ -188,18 +200,21 @@ Installers end up in `desktop/build/compose/binaries/main/`.
 
 The version lives in one place: `appVersion` in `gradle.properties`.
 
-1. Bump `appVersion`, commit and push.
+1. Bump `appVersion` and write the notes to `release-notes/<version>.md` (for example
+   `release-notes/1.1.0.md`). Commit and push.
 2. Tag and push the tag:
    ```bash
    git tag v1.1.0 && git push origin v1.1.0
    ```
-3. The [release workflow](.github/workflows/release.yml) runs the tests and then:
-   - builds the macOS (Apple silicon and Intel) and Windows installers
-   - writes `SHA256SUMS.txt`
-   - creates a **draft** release with generated notes
-4. Edit the notes on GitHub and publish the release.
+3. The [release workflow](.github/workflows/release.yml) does the rest:
+   - it runs the tests and checks that the tag matches `appVersion`
+   - it builds the macOS (Apple silicon and Intel) and Windows installers
+   - it installs each one on its own OS and starts it with `--smoke-test`; a failure stops the release
+   - it writes `SHA256SUMS.txt` and **publishes** the release with your notes file (or GitHub's
+     generated notes if there is none)
 
-Only a published release reaches the in-app updater.
+Users get the new version through the in-app updater right away. Don't create the release on GitHub
+by hand; the workflow does that.
 
 ## Project structure
 

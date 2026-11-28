@@ -121,11 +121,16 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
     // Before AWT starts: the name macOS shows in the menu bar and dock (also when not packaged).
     System.setProperty("apple.awt.application.name", "Visual Pakku")
     dev.visualpakku.core.config.AppDirs.migrateLegacy()
-    val container = AppContainer()
+    AppLog.install(dev.visualpakku.core.config.AppDirs.dataDir())
+    val container = try {
+        AppContainer().also { if ("--smoke-test" in args) smokeTest() }
+    } catch (e: Throwable) {
+        startupFailed(e)
+    }
     // Dock/taskbar icon also when running unpackaged (gradle run); packaged builds get it from the installer.
     val appIcon = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/app-512.png")?.use { javax.imageio.ImageIO.read(it) }
     runCatching { if (appIcon != null && java.awt.Taskbar.isTaskbarSupported()) java.awt.Taskbar.getTaskbar().iconImage = appIcon }
@@ -141,6 +146,34 @@ fun main() {
             App(container, window, onQuit = ::exitApplication)
         }
     }
+}
+
+/**
+ * `--smoke-test`: start everything up to the first frame (config, Pakku, Skia's native library,
+ * fonts), then exit 0. The release workflow runs the packaged app this way on every OS.
+ */
+private fun smokeTest(): Nothing {
+    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(16, 16)
+    surface.canvas.drawRect(org.jetbrains.skia.Rect.makeWH(8f, 8f), org.jetbrains.skia.Paint())
+    surface.close()
+    println("SMOKE TEST OK (Visual Pakku ${dev.visualpakku.core.update.AppVersion.current})")
+    System.out.flush()
+    kotlin.system.exitProcess(0)
+}
+
+/** The app couldn't start: log it and tell the user where the log is, instead of vanishing. */
+private fun startupFailed(e: Throwable): Nothing {
+    System.err.println("Startup failed:")
+    e.printStackTrace()
+    System.err.flush()
+    if (!java.awt.GraphicsEnvironment.isHeadless()) runCatching {
+        javax.swing.JOptionPane.showMessageDialog(
+            null,
+            "Visual Pakku couldn't start:\n${e.javaClass.simpleName}: ${e.message}\n\nDetails are in the log:\n${AppLog.file ?: "(no log file)"}",
+            "Visual Pakku", javax.swing.JOptionPane.ERROR_MESSAGE,
+        )
+    }
+    kotlin.system.exitProcess(1)
 }
 
 @Composable
@@ -591,7 +624,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 SettingsDialog(
                     onOpenUrl = openBrowser,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
-                    updateSection = { dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() }) },
+                    updateSection = {
+                        dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() })
+                        AppLog.dir?.let { logs ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Text(tr("Log files, in case something goes wrong", "Log-Dateien, falls etwas schiefgeht"), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall, color = dev.visualpakku.desktop.theme.AppTheme.extra.muted)
+                                androidx.compose.material3.TextButton(onClick = { reveal(logs) }) { androidx.compose.material3.Text(tr("Open logs folder", "Log-Ordner öffnen")) }
+                            }
+                        }
+                    },
                     config = config,
                     currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
                     onSave = { key ->

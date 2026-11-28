@@ -21,7 +21,11 @@ compose.desktop {
     application {
         mainClass = "dev.visualpakku.desktop.MainKt"
         // macOS shows the app as "java" when run unpackaged; name it like the packaged app.
-        jvmArgs += listOf("-Xdock:name=Visual Pakku", "-Dapple.awt.application.name=Visual Pakku")
+        // -Xdock is a macOS-only JVM option: anywhere else the JVM refuses to start (that broke the 1.0.0 Windows build).
+        // Each installer is built on its own OS, so the host decides.
+        if (System.getProperty("os.name").lowercase().contains("mac")) {
+            jvmArgs += listOf("-Xdock:name=Visual Pakku", "-Dapple.awt.application.name=Visual Pakku")
+        }
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
