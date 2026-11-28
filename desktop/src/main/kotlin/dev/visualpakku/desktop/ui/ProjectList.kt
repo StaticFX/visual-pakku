@@ -163,7 +163,7 @@ private fun ProjectCard(
                     }
                     willRemove -> Pill(tr("will be removed", "wird entfernt"), extra.pending, filled = true)
                     willUpdate -> Pill(tr("will update", "wird aktualisiert"), extra.pending, filled = true)
-                    pendingSide != null -> Pill(tr("side → ${sideLabel(pendingSide)}", "Seite → ${sideLabel(pendingSide)}"), extra.pending, filled = true)
+                    pendingSide != null -> Pill(tr("Side → ${sideLabel(pendingSide)}", "Wird: ${sideLabel(pendingSide)}"), extra.pending, filled = true)
                     pendingPin != null -> Pill(if (pendingPin) tr("will be pinned", "wird festgehalten") else tr("will be unpinned", "wird freigegeben"), extra.pending, filled = true)
                 }
                 if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)

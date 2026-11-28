@@ -64,13 +64,13 @@ fun ChangesScreen(
         is ReviewState.Applying -> 2
         is ReviewState.Done -> 3
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 22.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(details.summary.name, onClose)
             Spacer(Modifier.width(8.dp))
             Text(tr("Changes", "Änderungen"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            ProgressSteps(
+            Stepper(
                 listOf(tr("Select", "Auswählen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Done", "Fertig")), stage,
             )
         }
@@ -95,24 +95,6 @@ fun ChangesScreen(
         }
     }
 }
-
-@Composable
-private fun ProgressSteps(labels: List<String>, current: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i, label ->
-            val color = if (i <= current) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle
-            Box(
-                Modifier.size(22.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
-                    .background(if (i == current) color.copy(alpha = 0.25f) else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) { Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = color) }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = color)
-            if (i < labels.lastIndex) Box(Modifier.width(16.dp).height(1.dp).background(AppTheme.extra.subtle.copy(alpha = 0.4f)))
-        }
-    }
-}
-
-// -- 1. CART --
 
 @Composable
 private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit,
@@ -422,7 +404,11 @@ private fun Done(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Sync to launcher …", "Mit Launcher synchronisieren …")) }
-            BlockButton(onClick = onClose) { IconLabel(Icons.Check, tr("Back to pack", "Zurück zum Pack")) }
+            // only one primary action at a time: committing comes first if the pack has git
+            val commitPending = r.git?.isRepo == true && !r.committed
+            BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
+                IconLabel(Icons.Check, tr("Back to pack", "Zurück zum Pack"))
+            }
         }
     }
 }

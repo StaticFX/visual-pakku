@@ -42,15 +42,15 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (vm.canGoBack) BackLink(tr("Back", "Zurück"), vm::back) else BackLink(tr("Cancel", "Abbrechen"), onClose)
-            Spacer(Modifier.width(8.dp))
+            // Fixed slots on every step, so title and stepper never move.
+            Box(Modifier.widthIn(min = 110.dp)) {
+                if (vm.canGoBack) BackLink(tr("Back", "Zurück"), vm::back) else BackLink(tr("Home", "Start"), onClose)
+            }
             Text(tr("Create or import a pack", "Pack erstellen oder importieren"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
             Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index, onStep = { if (it == 0) vm.toSource() else if (it < index) vm.back() })
-            if (vm.canGoBack) {
-                Spacer(Modifier.width(12.dp))
-                TextButton(onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
-            }
+            Spacer(Modifier.width(12.dp))
+            TextButton(onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
         }
         Spacer(Modifier.height(20.dp))
 
@@ -149,15 +149,15 @@ private fun RowScope.SourceCard(icon: androidx.compose.ui.graphics.vector.ImageV
         Modifier.weight(1f).fillMaxHeight().then(if (enabled) Modifier.hoverScale(1.02f) else Modifier)
             .clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .alpha(if (enabled) 1f else 0.5f)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // disabled: dim icon and title only; the hint stays readable (it says what to do)
         Box(
-            Modifier.size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+            Modifier.alpha(if (enabled) 1f else 0.45f).size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 20.dp) }
-        Text(title, fontWeight = FontWeight.SemiBold)
+        Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.alpha(if (enabled) 1f else 0.45f))
         Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
     }
 }
@@ -194,13 +194,14 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             }
             FieldLabel(tr("Name", "Name"))
             TextInput(s.name, vm::setName)
+            FieldLabel(tr("Folder name", "Ordnername"))
+            TextInput(s.folderName, vm::setFolderName)
             FieldLabel(tr("Location", "Speicherort"))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.parentDir.resolve(s.folderName.ifBlank { "…" }).toString(), Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { FolderPicker.pick(tr("Choose location", "Speicherort wählen"), window, s.parentDir)?.let(vm::setParentDir) }) { Text(tr("Change …", "Ändern …")) }
             }
-            TextInput(s.folderName, vm::setFolderName)
 
             if (p.folders.isNotEmpty()) {
                 FieldLabel(tr("Take over folders", "Ordner übernehmen"))
@@ -219,10 +220,8 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             p.warnings.forEach { WarningText(it) }
             s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = vm::back) { Text(tr("Back", "Zurück")) }
-                Spacer(Modifier.width(8.dp))
                 BlockButton(onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {
                     if (s.importing) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text(tr("Create pack", "Pack anlegen"))
@@ -254,7 +253,8 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         }
                         Box(Modifier.padding(start = 4.dp)) { OriginBadges(r.platforms.sortedBy { it.ordinal }.map(dev.visualpakku.core.model.Origin::of)) }
                         Spacer(Modifier.width(6.dp))
-                        SideChip(r.side)
+                        // fixed slot: badges to the left line up whatever the side label says
+                        Box(Modifier.width(112.dp), contentAlignment = Alignment.CenterEnd) { SideChip(r.side) }
                     }
                 }
                 if (p.localFiles.isNotEmpty()) item(key = "local-header") {
@@ -362,12 +362,13 @@ private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVers
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(v.versionNumber, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        PlatformBadge(v.platform)
-                        if (v.releaseType != "release") Pill(v.releaseType, extra.warning, filled = true)
-                        v.gameVersions.lastOrNull()?.let { Pill(tr("Minecraft $it", "Minecraft $it"), MaterialTheme.colorScheme.onSurface) }
-                        v.loaders.firstOrNull()?.let { Pill(dev.visualpakku.core.model.Loader(it, "").displayName, MaterialTheme.colorScheme.primary) }
-                        Text(v.published.take(10), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                        AppIcon(Icons.Download, MaterialTheme.colorScheme.primary, 16.dp)
+                        // fixed, left-aligned columns so each chip type lines up from row to row
+                        Box(Modifier.width(60.dp)) { if (v.releaseType != "release") Pill(v.releaseType, extra.warning, filled = true) }
+                        Box(Modifier.width(110.dp)) { PlatformBadge(v.platform) }
+                        Box(Modifier.width(120.dp)) { v.gameVersions.lastOrNull()?.let { Pill(tr("Minecraft $it", "Minecraft $it"), MaterialTheme.colorScheme.onSurface) } }
+                        Box(Modifier.width(90.dp)) { v.loaders.firstOrNull()?.let { Pill(dev.visualpakku.core.model.Loader(it, "").displayName, MaterialTheme.colorScheme.primary) } }
+                        Text(v.published.take(10), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.width(76.dp))
+                        BlockButton(variant = BlockVariant.Secondary, onClick = { vm.pickModpackVersion(s.pack, v) }) { IconLabel(Icons.Download, tr("Import", "Importieren")) }
                     }
                 }
             }
@@ -420,8 +421,9 @@ internal fun CurseForgeOnly(
             }
         }
         files.forEach { f ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(f.fileName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // one row height in every state (button, "Downloaded", or nothing)
+            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(f.fileName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {
                     automatic -> Unit
                     f.fileName in collected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

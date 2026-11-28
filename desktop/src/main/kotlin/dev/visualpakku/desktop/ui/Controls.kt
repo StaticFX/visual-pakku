@@ -117,7 +117,9 @@ fun <T> Segmented(
     compact: Boolean = false,
 ) {
     Row(
-        Modifier.clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.background).padding(2.dp),
+        // outline keeps the track visible on page backgrounds too, not just inside cards
+        Modifier.clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.background)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(9.dp)).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { option ->

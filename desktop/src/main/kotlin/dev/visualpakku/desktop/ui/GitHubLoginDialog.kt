@@ -30,7 +30,7 @@ fun GitHubLoginDialog(
     if (state == LoginState.Idle) return
     Modal(onCancel, width = 460.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 22.dp)
+            PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.width(10.dp))
             Text(tr("Sign in with GitHub", "Mit GitHub anmelden"), style = MaterialTheme.typography.titleLarge)
         }
@@ -70,7 +70,7 @@ fun GitHubLoginDialog(
             LoginState.Idle -> Unit
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
         }
     }
 }
@@ -123,6 +123,6 @@ internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Un
     Text(
         tr("Visual Pakku uses the login for your pack repositories (list, clone, push). The token stays on this computer.",
             "Visual Pakku nutzt die Anmeldung für deine Pack-Repositories (auflisten, klonen, pushen). Das Token bleibt auf diesem Computer."),
-        style = MaterialTheme.typography.bodySmall, color = extra.subtle,
+        style = MaterialTheme.typography.bodySmall, color = extra.muted,
     )
 }

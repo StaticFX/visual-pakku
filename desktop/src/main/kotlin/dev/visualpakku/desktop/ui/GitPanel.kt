@@ -138,7 +138,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                         IconLabel(Icons.ExternalLink, if ("github.com" in web) tr("Open on GitHub", "Auf GitHub öffnen") else tr("Open in browser", "Im Browser öffnen"))
                     }
                 }
-                IconAction(Icons.RefreshCw, tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)"), enabled = !busy) { vm.refresh(fetch = true) }
+                WithTooltip(tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)")) {
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { vm.refresh(fetch = true) }) { AppIcon(Icons.RefreshCw, size = 16.dp) }
+                }
                 BlockButton(variant = BlockVariant.Secondary, enabled = !busy && session != null, onClick = vm::pull) {
                     IconLabel(Icons.Download, "Pull")
                 }
@@ -242,8 +244,10 @@ private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextInput(newName, { newName = it }, Modifier.weight(1f), placeholder = tr("new-branch", "neuer-branch"))
-        IconAction(Icons.Plus, tr("Create branch and switch", "Branch anlegen und wechseln"), MaterialTheme.colorScheme.primary, enabled = !busy && newName.isNotBlank()) {
-            vm.createBranch(newName); newName = ""
+        WithTooltip(tr("Create branch and switch", "Branch anlegen und wechseln")) {
+            BlockButton(variant = BlockVariant.Secondary, enabled = !busy && newName.isNotBlank(), onClick = { vm.createBranch(newName); newName = "" }) {
+                AppIcon(Icons.Plus, size = 16.dp)
+            }
         }
     }
     if (status.changes.values.any { it != FileChange.UNTRACKED }) Text(tr("Can't switch with uncommitted changes.", "Mit ungesicherten Änderungen ist kein Wechsel möglich."), style = MaterialTheme.typography.labelSmall, color = extra.subtle)

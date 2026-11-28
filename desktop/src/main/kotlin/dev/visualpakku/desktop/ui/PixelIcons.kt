@@ -46,8 +46,8 @@ object PixelIcons {
         listOf(
             ".....XXXXXX.....",
             "...XXXXXXXXXX...",
-            "..XXXXXXXXXXXX..",
-            ".XXX.XXXXXX.XXX.",
+            "..XXX.XXXX.XXX..",
+            ".XXX..XXXX..XXX.",
             ".XXX........XXX.",
             "XXXX........XXXX",
             "XXX..........XXX",

@@ -62,7 +62,7 @@ private data class GNode(val id: String, val name: String, val entryId: String?,
 private data class GEdge(val from: String, val to: String, val type: DependencyType)
 private data class NodeSize(val w: Dp, val h: Dp, val gapX: Dp, val gapY: Dp, val compact: Boolean)
 
-private val FocusSize = NodeSize(184.dp, 44.dp, 28.dp, 70.dp, compact = false)
+private val FocusSize = NodeSize(204.dp, 44.dp, 28.dp, 70.dp, compact = false)
 private val OverviewSize = NodeSize(150.dp, 28.dp, 14.dp, 40.dp, compact = true)
 private const val MAX_SHOWN_DEPENDENTS = 12
 
@@ -147,7 +147,7 @@ fun GraphView(
                         edges.filter { it.type == DependencyType.INCOMPATIBLE && (it.from == center || it.to == center) }.flatMap { listOf(it.from, it.to) }
                     val summaryId = "summary:$center"
                     val visible = nodes.filter { it.id in keep } +
-                        if (collapse) listOf(GNode(summaryId, tr("${dependents.size} mods need this", "${dependents.size} Mods brauchen das"), null, null)) else emptyList()
+                        if (collapse) listOf(GNode(summaryId, tr("Needed by ${dependents.size}", "Gebraucht von ${dependents.size}"), null, null)) else emptyList()
                     val shownEdges = edges.filter { it.from in keep && it.to in keep } +
                         if (collapse) listOf(GEdge(summaryId, center, DependencyType.REQUIRED)) else emptyList()
                     GraphCanvas(visible, shownEdges, FocusSize, selected = center, onSelect = { id ->
@@ -207,7 +207,8 @@ private fun NodeChip(n: GNode, count: Int?, modifier: Modifier = Modifier, onCli
     ) {
         ProjectIcon(n.iconUrl, n.name, 20.dp, 5.dp)
         Spacer(Modifier.width(6.dp))
-        Text(n.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+        // mod names in the body font, like everywhere else
+        Text(n.name, style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
         if (count != null && count > 0) {
             Spacer(Modifier.width(6.dp))
             Pill("$count", AppTheme.extra.muted, filled = true)
@@ -348,8 +349,8 @@ private fun GraphNode(n: GNode, size: NodeSize, selected: Boolean, dimmed: Boole
         else ProjectIcon(n.iconUrl, n.name, if (size.compact) 16.dp else 26.dp, if (size.compact) 4.dp else 7.dp)
         Spacer(Modifier.width(if (size.compact) 5.dp else 8.dp))
         Column(Modifier.weight(1f)) {
-            Text(n.name, style = if (size.compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(n.name, style = if (size.compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (missing && !size.compact) Text(tr("missing from pack", "fehlt im Pack"), style = MaterialTheme.typography.labelSmall, color = extra.warning)
         }
     }

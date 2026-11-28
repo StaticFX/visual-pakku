@@ -33,7 +33,7 @@ fun Footer(onOpenUrl: (String) -> Unit) {
                     .clickable { onOpenUrl(PakkuBootstrap.PAKKU_URL) }.padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tr("Powered by ", "Powered by "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                Text(tr("Powered by ", "Basiert auf "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                 Text("Pakku ${PakkuBootstrap.PAKKU_VERSION}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
                 AppIcon(Icons.ExternalLink, MaterialTheme.colorScheme.primary, 11.dp)

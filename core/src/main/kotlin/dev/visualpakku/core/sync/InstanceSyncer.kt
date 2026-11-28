@@ -86,7 +86,10 @@ class InstanceSyncer(
                 add(tr("The instance uses Minecraft ${instance.mcVersion}, the pack $packMc.", "Die Instanz nutzt Minecraft ${instance.mcVersion}, das Pack $packMc."))
             val packLoader = pack.loaders.firstOrNull()?.name
             if (instance.loader != null && packLoader != null && instance.loader != packLoader)
-                add(tr("The instance uses ${instance.loader}, the pack $packLoader.", "Die Instanz nutzt ${instance.loader}, das Pack $packLoader."))
+                add(dev.visualpakku.core.model.Loader(instance.loader, "").displayName.let { inst ->
+                    val pk = pack.loaders.first().displayName
+                    tr("The instance uses $inst, the pack $pk.", "Die Instanz nutzt $inst, das Pack $pk.")
+                })
             if (manifest.packId != null && manifest.packId != pack.id.value)
                 add(tr("This instance was last synced with a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId})."))
             if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER))

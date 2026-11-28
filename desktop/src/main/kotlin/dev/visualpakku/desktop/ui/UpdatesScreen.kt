@@ -87,7 +87,8 @@ fun UpdatesScreen(
                         TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text(tr("Stable only", "Nur stabile")) }
                         TextButton(onClick = { selected = emptySet() }) { Text(tr("None", "Keine")) }
                     }
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    // fill = false: the pinned section follows the list instead of sticking to the window bottom
+                    LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                         items(available, key = { it.projectId }) { u ->
                             val entry = details.projectById(u.projectId)
                             UpdateRow(
@@ -152,17 +153,22 @@ private fun UpdateRow(
                     Text(u.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     OriginBadges(origins)
                     when (u.releaseType) {
-                        "beta" -> Pill("Beta", extra.warning, filled = true)
-                        "alpha" -> Pill("Alpha", MaterialTheme.colorScheme.error, filled = true)
+                        "beta" -> Pill("beta", extra.warning, filled = true)
+                        "alpha" -> Pill("alpha", MaterialTheme.colorScheme.error, filled = true)
                         else -> Unit
                     }
                     age(u.published ?: info?.published)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = extra.subtle) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(meta?.versionNumber ?: u.currentFile.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                    // Version numbers when they differ; otherwise the file names (which always differ for an update).
+                    val fromVersion = meta?.versionNumber; val toVersion = info?.versionNumber
+                    val useVersions = fromVersion != null && toVersion != null && fromVersion != toVersion
+                    val from = if (useVersions) fromVersion!! else u.currentFile ?: fromVersion.orEmpty()
+                    val to = if (useVersions) toVersion!! else u.newFile ?: toVersion.orEmpty()
+                    Text(from, style = MaterialTheme.typography.bodySmall, color = extra.muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(6.dp)); AppIcon(Icons.ChevronRight, extra.subtle, 12.dp); Spacer(Modifier.width(6.dp))
-                    Text(info?.versionNumber ?: u.newFile.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
+                    Text(to, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }

@@ -158,9 +158,9 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(96.dp)) { Pill(label, color, filled = true) }
+        Box(Modifier.width(84.dp)) { Pill(label, color, filled = true) }
         Column(Modifier.weight(1f)) {
-            Text(change.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(change.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = when {
                 change.kind == ChangeKind.UPDATED && change.oldRelPath != null && change.oldRelPath != change.relPath ->
                     "${change.oldRelPath.orEmpty().substringAfterLast('/')} → ${change.relPath.substringAfterLast('/')}"
@@ -220,7 +220,7 @@ private fun BlockedDownloads(files: List<dev.visualpakku.core.curseforge.Blocked
             BlockButton(onClick = { files.forEach { onOpenUrl(it.pageUrl) } }) { IconLabel(Icons.ExternalLink, tr("Open all", "Alle öffnen")) }
         }
         files.forEach { f ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(f.projectName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(f.fileName, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -228,7 +228,7 @@ private fun BlockedDownloads(files: List<dev.visualpakku.core.curseforge.Blocked
                 TextButton(onClick = { onOpenUrl(f.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Open", "Öffnen")) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
             Text(tr("Watching your Downloads folder …", "Beobachte deinen Downloads-Ordner …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }

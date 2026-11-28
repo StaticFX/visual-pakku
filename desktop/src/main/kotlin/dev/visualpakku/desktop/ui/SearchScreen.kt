@@ -115,7 +115,7 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
     SearchResultCard(hit) {
         when {
             installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
-            !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.subtle) }
+            !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
             inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
             else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
         }
@@ -144,7 +144,7 @@ fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit,
         plan.warnings.forEach { WarningText(it) }
 
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onDismiss) { Text(if (plan.newProjectCount == 0) tr("Close", "Schließen") else tr("Cancel", "Abbrechen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(if (plan.newProjectCount == 0) tr("Close", "Schließen") else tr("Cancel", "Abbrechen")) }
             if (plan.newProjectCount > 0) {
                 Spacer(Modifier.width(8.dp))
                 BlockButton(onClick = onConfirm, enabled = !applying) {

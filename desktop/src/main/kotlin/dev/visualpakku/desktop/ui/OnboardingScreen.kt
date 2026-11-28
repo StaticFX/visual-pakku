@@ -54,6 +54,9 @@ import dev.visualpakku.desktop.theme.Pixel
 import kotlin.math.max
 import kotlin.math.min
 
+/** One content width for every tour step, so they share a left edge. */
+private val TourWidth = 940.dp
+
 /** Waits [ms] on the frame clock (not wall time), so animations are deterministic and testable. */
 private suspend fun frameDelay(ms: Long) {
     val start = withFrameNanos { it }
@@ -175,7 +178,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit) {
                     Spacer(Modifier.height(30.dp))
                     BlockButton(onClick = onStart, enabled = showRest) { IconLabel(Icons.ChevronRight, tr("Get started", "Los geht's")) }
                     Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Skip the tour", "Tour überspringen"), color = AppTheme.extra.subtle) }
+                    TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Skip tour", "Tour überspringen"), color = AppTheme.extra.muted) }
                 }
             }
         }
@@ -266,16 +269,17 @@ private fun Features(animate: Boolean) {
     var shown by remember { mutableStateOf(if (animate) 0 else features.size) }
     LaunchedEffect(Unit) { while (shown < features.size) { frameDelay(110); shown++ } }
 
-    Column(Modifier.centered(980.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"),
             tr("A visual home for your Pakku modpacks. Everything stays plain files you can put in git.",
                 "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien, die du in git ablegen kannst."))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                features.filterIndexed { i, _ -> i % 2 == 0 }.forEachIndexed { k, f -> FeatureCard(f, visible = k * 2 < shown) }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                features.filterIndexed { i, _ -> i % 2 == 1 }.forEachIndexed { k, f -> FeatureCard(f, visible = k * 2 + 1 < shown) }
+        // rows of two with equal heights, so the grid ends on one line
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            features.chunked(2).forEachIndexed { r, pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    pair.forEachIndexed { c, f -> Box(Modifier.weight(1f).fillMaxHeight()) { FeatureCard(f, visible = r * 2 + c < shown) } }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -286,7 +290,7 @@ private fun FeatureCard(f: Feature, visible: Boolean) {
     val extra = AppTheme.extra
     AnimatedVisibility(visible, enter = fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 4 }) {
         Column(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
+            Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -315,8 +319,9 @@ private fun MiniDiff(animate: Boolean) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         lines.take(n).forEach { (sign, text, color) ->
-            Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Text(sign, fontFamily = Pixel, color = color, modifier = Modifier.width(16.dp))
+            Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(sign, style = MaterialTheme.typography.bodySmall, fontFamily = Pixel, color = color, modifier = Modifier.width(16.dp))
                 Text(text, style = MaterialTheme.typography.bodySmall, color = color)
             }
         }
@@ -333,7 +338,7 @@ private fun Instances(vm: OnboardingViewModel) {
     val selected by vm.selected.collectAsState()
     val progress by vm.progress.collectAsState()
     val running by vm.running.collectAsState()
-    Column(Modifier.centered(900.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StepTitle(tr("Your launcher instances", "Deine Launcher-Instanzen"),
             tr("Pick the ones you want as Visual Pakku packs. Mods are matched on Modrinth, everything else is kept as a local file, configs come along.",
                 "Wähle die aus, die Visual-Pakku-Packs werden sollen. Mods werden auf Modrinth erkannt, der Rest bleibt als lokale Datei, Configs kommen mit."))
@@ -346,7 +351,7 @@ private fun Instances(vm: OnboardingViewModel) {
             list.isEmpty() -> Text(tr("No launcher instances found. You can import or create packs any time from the home page.",
                 "Keine Launcher-Instanzen gefunden. Packs kannst du jederzeit auf der Startseite importieren oder erstellen."), color = extra.muted)
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val selectable = list.filter { it.root !in progress }
                     Checkbox(selectable.isNotEmpty() && selectable.all { it.root in selected }, { vm.selectAll(it) }, enabled = !running && selectable.isNotEmpty())
                     Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
@@ -375,12 +380,13 @@ private fun Instances(vm: OnboardingViewModel) {
                                 Text(listOfNotNull(inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName)).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                             }
-                            Pill(inst.launcher.displayName, launcherColor(inst.launcher))
-                            Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state) }
+                            Box(Modifier.width(130.dp)) { Pill(inst.launcher.displayName, launcherColor(inst.launcher)) }
+                            // one status column for all rows once any import ran, so the chips stay in line
+                            if (progress.isNotEmpty()) Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state) }
                         }
                     }
                 }
-                Text(tr("New packs go to ${vm.packDir}", "Neue Packs landen in ${vm.packDir}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                Text(tr("New packs go to ${vm.packDir}", "Neue Packs landen in ${vm.packDir}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
     }
@@ -417,9 +423,9 @@ private fun GitHubStep(
     login: String?, source: String?, loginState: LoginState,
     onDetect: () -> Unit, onUse: (FoundAccount) -> Unit, onBrowser: () -> Unit,
 ) {
-    Column(Modifier.centered(640.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            PixelSlot(76.dp) { PixelIcon(PixelIcons.GitHub, 52.dp, color = MaterialTheme.colorScheme.secondary) }
+            PixelSlot(76.dp) { PixelIcon(PixelIcons.GitHub, 52.dp, color = MaterialTheme.colorScheme.onSurface) }
             StepTitle(tr("Connect GitHub", "GitHub verbinden"),
                 tr("Optional. Keep your packs in a repository: a backup with full history, easy to share and to work on together.",
                     "Optional. Leg deine Packs in einem Repository ab: Backup mit kompletter Historie, leicht zu teilen und gemeinsam zu bearbeiten."))
@@ -437,7 +443,7 @@ private fun GitHubStep(
         }
         Text(tr("A CurseForge API key is optional too; you can add one any time in Settings.",
             "Ein CurseForge-API-Key ist ebenfalls optional; du kannst ihn jederzeit in den Einstellungen hinterlegen."),
-            style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+            style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
     }
 }
 

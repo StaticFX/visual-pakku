@@ -103,14 +103,15 @@ private fun IssueCard(
                             Spacer(Modifier.width(6.dp))
                             ProjectIcon(meta[p.id]?.iconUrl, p.name, 18.dp, 4.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(p.name + (if (p.isLocal) tr(" (local)", " (lokal)") else ""), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text(p.name + (if (p.isLocal) tr(" (local)", " (lokal)") else ""), style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
                             IconAction(Icons.ChevronRight, tr("Details", "Details")) { onInspect(p.id) }
                         }
                     }
                 }
             }
         }
-        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // stacked actions share the widest button's width, so their edges line up
+        Column(Modifier.padding(14.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             issue.fixes.filter { it !is IssueFix.Inspect }.forEachIndexed { i, fix ->
                 val icon = when (fix) {
                     is IssueFix.Remove -> Icons.Trash2
@@ -120,8 +121,8 @@ private fun IssueCard(
                     is IssueFix.Inspect -> Icons.ChevronRight
                     is IssueFix.SetSide -> Icons.Monitor
                 }
-                if (i == 0) BlockButton(onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
-                else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, fix.label) }
+                if (i == 0) BlockButton(onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
+                else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
             }
         }
     }

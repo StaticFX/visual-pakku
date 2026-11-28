@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -219,9 +221,10 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         modifier = modifier,
         decorationBox = { inner ->
             Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(extra.card)
+                // Same height as BlockButton, so fields and buttons line up in toolbars.
+                Modifier.height(ControlHeight).clip(RoundedCornerShape(10.dp)).background(extra.card)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -288,5 +291,8 @@ fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Stri
 /** Back link used at the top of full-area screens. */
 @Composable
 fun BackLink(label: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick) { IconLabel(dev.visualpakku.desktop.theme.Icons.ArrowLeft, label) }
+    // No leading inset: the arrow lines up with the content below.
+    androidx.compose.material3.TextButton(onClick = onClick, contentPadding = PaddingValues(start = 0.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+        IconLabel(dev.visualpakku.desktop.theme.Icons.ArrowLeft, label)
+    }
 }

@@ -117,6 +117,14 @@ private fun PackContent(
     // The detail panel is a drawer over the content, so the list keeps its width.
     Box(Modifier.fillMaxSize()) {
     PackContentMain(details, updates, busy, actions, meta, initialTab, selection, initialFilter)
+    // Dim the list behind the drawer; clicking it closes the drawer.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = selectedProject != null,
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+    ) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { selection.onSelect(null) })
+    }
     androidx.compose.animation.AnimatedVisibility(
         visible = selectedProject != null,
         modifier = Modifier.align(Alignment.CenterEnd),

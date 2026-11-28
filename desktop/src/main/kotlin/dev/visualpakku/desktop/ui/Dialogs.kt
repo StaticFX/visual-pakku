@@ -46,7 +46,7 @@ private fun DialogButtons(
     busy: Boolean = false,
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
+        BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
         Spacer(Modifier.width(8.dp))
         BlockButton(
             onClick = onConfirm, enabled = enabled && !busy,
@@ -72,6 +72,8 @@ fun NewPackDialog(vm: NewPackViewModel, window: Frame?, onDismiss: () -> Unit) {
         FieldLabel(tr("Name", "Name"))
         TextInput(f.name, vm::setName, placeholder = tr("My modpack", "Mein Modpack"))
 
+        FieldLabel(tr("Folder name", "Ordnername"))
+        TextInput(f.folderName, vm::setFolderName, placeholder = tr("folder-name", "ordner-name"))
         FieldLabel(tr("Location", "Speicherort"))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -82,7 +84,6 @@ fun NewPackDialog(vm: NewPackViewModel, window: Frame?, onDismiss: () -> Unit) {
                 Text(tr("Change …", "Ändern …"))
             }
         }
-        TextInput(f.folderName, vm::setFolderName, placeholder = tr("folder-name", "ordner-name"))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

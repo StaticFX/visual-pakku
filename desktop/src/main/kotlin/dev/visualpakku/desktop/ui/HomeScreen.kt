@@ -92,8 +92,9 @@ fun HomeScreen(
                                 Spacer(Modifier.height(10.dp))
                                 Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.height(4.dp))
-                                Text(tr("New pack, modpack, launcher instance …", "Neues Pack, Modpack, Launcher-Instanz …"),
-                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tr("New pack, modpack or launcher instance", "Neues Pack, Modpack oder Launcher-Instanz"),
+                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
@@ -138,6 +139,8 @@ private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onCli
     Column(
         modifier.height(150.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
             .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
+            // outline keeps the rounded shape visible where the dark bevel meets the background
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), MaterialTheme.shapes.large)
             .clickable(onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -146,7 +149,9 @@ private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onCli
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                item.lastOpened?.let { Text(tr("Opened ", "Geöffnet ") + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1) }
+                // always a second line, so titles line up across cards
+                Text(item.lastOpened?.let { tr("Opened ", "Geöffnet ") + ago(it) } ?: tr("Not opened yet", "Noch nicht geöffnet"),
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
             }
             if (pending > 0) Pill("$pending", extra.pending, filled = true)
         }

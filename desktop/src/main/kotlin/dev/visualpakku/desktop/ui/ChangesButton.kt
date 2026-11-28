@@ -61,7 +61,7 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
             delta = count - lastCount
             plusOne.snapTo(0f)
             kotlinx.coroutines.coroutineScope {
-                launch { badgeScale.snapTo(1.4f); badgeScale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f)) }
+                launch { badgeScale.snapTo(1.15f); badgeScale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 500f)) }
                 launch { swing.snapTo(-35f); swing.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = 400f)) }
                 launch { plusOne.animateTo(1f, tween(900, easing = LinearEasing)) }
             }
@@ -104,7 +104,8 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = extra.pending,
                 modifier = Modifier.align(Alignment.TopEnd)
-                    .offset { IntOffset(0, (-8 - plusOne.value * 26).dp.toPx().roundToInt()) }
+                    // starts above the button so it never crosses the border
+                    .offset { IntOffset(0, (-26 - plusOne.value * 18).dp.toPx().roundToInt()) }
                     .graphicsLayer { alpha = 1f - plusOne.value },
             )
         }

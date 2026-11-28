@@ -51,6 +51,9 @@ fun DrawScope.bevel(light: Color, dark: Color, pressed: Boolean, width: Float) {
     drawRect(bottom, Offset(size.width - width, 0f), androidx.compose.ui.geometry.Size(width, size.height))
 }
 
+/** Height shared by block buttons and text inputs, so they line up side by side. */
+val ControlHeight = 36.dp
+
 @Composable
 fun BlockButton(
     onClick: () -> Unit,
@@ -81,7 +84,7 @@ fun BlockButton(
     Row(
         modifier
             .alpha(if (enabled) 1f else 0.4f)
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = ControlHeight)
             .border(1.dp, Color.Black.copy(alpha = 0.55f), shape)
             .clip(shape)
             .background(bg)
