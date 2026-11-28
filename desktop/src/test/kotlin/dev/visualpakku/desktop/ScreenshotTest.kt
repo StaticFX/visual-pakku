@@ -503,7 +503,7 @@ class ScreenshotTest {
         }
         render("pixel-icons.png", details, home = true) {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(40.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
-                PixelSlot(300.dp) { PixelIcon(PixelIcons.GitBranch, 256.dp) }; PixelSlot(300.dp) { PixelIcon(PixelIcons.Anvil, 256.dp) }
+                listOf(PixelIcons.GitHub, PixelIcons.CurseForge, PixelIcons.Modrinth).forEach { PixelSlot(300.dp) { PixelIcon(it, 256.dp, color = androidx.compose.ui.graphics.Color(0xFF5FD8DA)) } }
             }
         }
 

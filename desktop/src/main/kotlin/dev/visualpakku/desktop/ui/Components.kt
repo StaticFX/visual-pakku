@@ -88,7 +88,7 @@ fun PlatformBadge(platform: Platform) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(platformColor(platform)))
+        PixelIcon(PixelIcons.of(platform), 12.dp, color = platformColor(platform))
         Text(platform.displayName, color = platformColor(platform), style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -128,7 +128,11 @@ fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            when (origin) {
+                dev.visualpakku.core.model.Origin.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = color)
+                dev.visualpakku.core.model.Origin.CURSEFORGE, dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> PixelIcon(PixelIcons.CurseForge, 12.dp, color = color)
+                else -> Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            }
             Text(originLabel(origin), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }

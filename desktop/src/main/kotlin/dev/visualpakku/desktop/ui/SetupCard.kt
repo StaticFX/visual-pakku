@@ -32,8 +32,8 @@ fun SetupBanner(onStart: () -> Unit, onSkip: () -> Unit, modifier: Modifier = Mo
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PixelSlot(40.dp) { PixelIcon(PixelIcons.GitBranch, 26.dp, color = accent) }
-        PixelSlot(40.dp) { PixelIcon(PixelIcons.Anvil, 26.dp, color = accent) }
+        PixelSlot(40.dp) { PixelIcon(PixelIcons.GitHub, 26.dp, color = accent) }
+        PixelSlot(40.dp) { PixelIcon(PixelIcons.CurseForge, 26.dp, color = accent) }
         Column(Modifier.weight(1f)) {
             Text(tr("Finish setting up Visual Pakku", "Visual Pakku fertig einrichten"), fontWeight = FontWeight.SemiBold, color = accent)
             Text(tr("Connect GitHub and CurseForge. Both are optional.", "GitHub und CurseForge verbinden. Beides ist optional."),
@@ -83,7 +83,7 @@ fun SetupWizard(
             Column(Modifier.centered(620.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 when (s) {
                     0 -> {
-                        StepIntro(PixelIcons.GitBranch, "GitHub",
+                        StepIntro(PixelIcons.GitHub, "GitHub",
                             tr("Keep your packs in a GitHub repository: a backup with full history, easy to share and to work on together.",
                                 "Lege deine Packs in einem GitHub-Repository ab: Backup mit kompletter Historie, leicht zu teilen und gemeinsam zu bearbeiten."))
                         if (githubLogin != null) DoneLine(tr("Connected as @$githubLogin", "Verbunden als @$githubLogin") + (githubSource?.let { tr(" via $it", " über $it") } ?: ""))
@@ -97,7 +97,7 @@ fun SetupWizard(
                         StepButtons(done = githubLogin != null) { step = 1 }
                     }
                     1 -> {
-                        StepIntro(PixelIcons.Anvil, "CurseForge",
+                        StepIntro(PixelIcons.CurseForge, "CurseForge",
                             tr("With a CurseForge API key you can also search and add mods and modpacks from CurseForge. Without one, Visual Pakku uses Modrinth.",
                                 "Mit einem CurseForge-API-Key kannst du auch Mods und Modpacks von CurseForge suchen und hinzufügen. Ohne Key nutzt Visual Pakku Modrinth."))
                         if (curseForgeSource != null) DoneLine(tr("Key set ($curseForgeSource)", "Key gesetzt ($curseForgeSource)"))
@@ -113,8 +113,8 @@ fun SetupWizard(
                     }
                     else -> {
                         Text(tr("That's it", "Das war's"), style = MaterialTheme.typography.headlineSmall)
-                        SummaryLine(PixelIcons.GitBranch, "GitHub", githubLogin?.let { "@$it" })
-                        SummaryLine(PixelIcons.Anvil, "CurseForge", curseForgeSource?.let { tr("Key set", "Key gesetzt") })
+                        SummaryLine(PixelIcons.GitHub, "GitHub", githubLogin?.let { "@$it" })
+                        SummaryLine(PixelIcons.CurseForge, "CurseForge", curseForgeSource?.let { tr("Key set", "Key gesetzt") })
                         Text(tr("You can change both any time in Settings.", "Beides kannst du jederzeit in den Einstellungen ändern."),
                             style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

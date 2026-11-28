@@ -122,7 +122,8 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
+                if ("github.com" in status.remoteUrl.orEmpty()) PixelIcon(PixelIcons.GitHub, 18.dp, color = MaterialTheme.colorScheme.primary)
+                else AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
                 Column(Modifier.weight(1f)) {
                     Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

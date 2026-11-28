@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawBehind
 
 /**
- * Minecraft-style pixel art drawn from a character grid, rendered monochrome. Original artwork: generic symbols
+ * Minecraft-style pixel art drawn from a character grid, rendered monochrome.
+ * Includes small 16x16 renditions of the GitHub, CurseForge and Modrinth logos (used to point to those services). Original artwork: generic symbols
  * (a git branch, an anvil), deliberately not the GitHub or CurseForge logos.
  */
 /** Grid of characters: '.' empty, 'K' outline (not drawn), anything else is the shape. */
@@ -21,66 +22,98 @@ class PixelArt(val rows: List<String>) {
 }
 
 /** Draws [art] in a single [color]; outline pixels ('K') are left out, so only the shape remains. */
+/**
+ * Draws [art] in a single [color]; outline pixels ('K') are left out, so only the shape remains.
+ * Each grid cell gets a whole number of device pixels (centered), so small icons stay crisp.
+ */
 @Composable
 fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier, color: Color = androidx.compose.material3.LocalContentColor.current) {
     Canvas(modifier.size(size)) {
         val w = art.rows.first().length
-        val px = this.size.width / w
+        val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / w))
+        val offset = kotlin.math.floor((this.size.width - px * w) / 2)
         art.rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
-                if (c != '.' && c != 'K') {
-                    // +0.5 closes hairline gaps between pixels at fractional scales
-                    drawRect(color, Offset(x * px, y * px), Size(px + 0.5f, px + 0.5f))
-                }
+                if (c != '.' && c != 'K') drawRect(color, Offset(offset + x * px, offset + y * px), Size(px, px))
             }
         }
     }
 }
 
 object PixelIcons {
-    /** Version control: three commits and a branch. */
-    val GitBranch = PixelArt(
+    /** GitHub mark (Octocat), 16x16 monochrome. */
+    val GitHub = PixelArt(
         listOf(
-            ".KKKK...........",
-            "KWWGGK....KKKK..",
-            "KWGGDK...KWWGGK.",
-            "KGGDDK...KWGGDK.",
-            ".KLLK....KGGDDK.",
-            ".KLLK.....KLLK..",
-            ".KLLK.....KLLK..",
-            ".KLLKKKKKKLLLK..",
-            ".KLLLLLLLLLLK...",
-            ".KLLLLLLLLLK....",
-            ".KLLKKKKKKK.....",
-            "KWWGGK..........",
-            "KWGGDK..........",
-            "KGGDDK..........",
-            ".KKKK...........",
+            ".....XXXXXX.....",
+            "...XXXXXXXXXX...",
+            "..XXXXXXXXXXXX..",
+            ".XXX.XXXXXX.XXX.",
+            ".XXX........XXX.",
+            "XXXX........XXXX",
+            "XXX..........XXX",
+            "XXX..........XXX",
+            "XXX..........XXX",
+            "XXXX........XXXX",
+            ".XXXX......XXXX.",
+            ".XX.XXX....XXXX.",
+            "..XX.......XXX..",
+            "...XXX.....XX...",
+            ".....X.....X....",
             "................",
         ),
     )
 
-    /** Forging: an iron anvil with a glowing edge. */
-    val Anvil = PixelArt(
+    /** CurseForge anvil, 16x16 monochrome. */
+    val CurseForge = PixelArt(
         listOf(
             "................",
             "................",
             "................",
-            "KKKKKKKKKKKKKKKK",
-            "KOOHHHHHHHHHHHHK",
-            "KMMMMMMMMMMMMMMK",
-            ".KKKMMMMMMMMMKK.",
-            "....KKMMMMMMK...",
-            "......KMMMMK....",
-            "......KMMMMK....",
-            "......KMMDDK....",
-            ".....KMMMMDDK...",
-            "....KHHMMMMDDK..",
-            "...KMMMMMMMMDDK.",
-            "...KKKKKKKKKKKK.",
+            "XXXXXXXXXXXXXXXX",
+            ".XXXXXXXXXXXXXXX",
+            "...XXXXXXXXXXXXX",
+            ".....XXXXXXXXXX.",
+            ".......XXXXXXX..",
+            "........XXXXX...",
+            "........XXXXX...",
+            ".......XXXXXXX..",
+            "......XXXXXXXXX.",
+            ".....XXXXXXXXXXX",
+            "................",
+            "................",
             "................",
         ),
     )
+
+    /** Modrinth logo, 16x16 monochrome. */
+    val Modrinth = PixelArt(
+        listOf(
+            "......XXX.......",
+            "....XXXXX.......",
+            "..XXXX..........",
+            "..XX.........X..",
+            ".XX...XXXX...XX.",
+            ".XX..XX..XX..XX.",
+            "XX..XX....XX..XX",
+            "XX..X...X.....XX",
+            "XX..X...XX....XX",
+            "XX..XX..XXX...XX",
+            ".XX..XX..XXX.XX.",
+            ".XX...XXX.XXXXX.",
+            "..XX.......XXX..",
+            "..XXXX....XXXX..",
+            "....XXXXXXXX....",
+            "......XXXX......",
+        ),
+    )
+
+    fun of(platform: dev.visualpakku.core.model.Platform): PixelArt = when (platform) {
+        dev.visualpakku.core.model.Platform.MODRINTH -> Modrinth
+        dev.visualpakku.core.model.Platform.CURSEFORGE -> CurseForge
+        dev.visualpakku.core.model.Platform.GITHUB -> GitHub
+    }
+
+
 }
 
 /** A recessed inventory-style slot (inset bevel) that pixel icons sit in. */
