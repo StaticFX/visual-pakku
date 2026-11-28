@@ -27,7 +27,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
     val step by vm.step.collectAsState()
     val index = when (step) {
         ImportStep.ChooseSource -> 0
-        is ImportStep.ChooseInstance -> 1
+        is ImportStep.ChooseInstance, is ImportStep.ChooseRepo -> 1
         is ImportStep.Analyzing, is ImportStep.Failed -> 1
         is ImportStep.Preview -> 2
     }
@@ -53,6 +53,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
                     onPickFolder = vm::pickInstanceFolder, onSelect = vm::analyzeInstance,
                 )
             }
+            is ImportStep.ChooseRepo -> RepoChoice(vm, s.repos)
             is ImportStep.Analyzing -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
@@ -99,6 +100,13 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
             "Eine .mrpack-Datei oder ein CurseForge-Modpack (.zip)" +
                 if (vm.hasCurseForgeKey) "." else ". CurseForge-Zips brauchen einen API-Key.",
             onClick = { FolderPicker.pickFile("Modpack-Datei wählen", window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) },
+        )
+        SourceCard(
+            Icons.Link2,
+            "Von GitHub klonen",
+            if (vm.canClone) "Ein Pakku-Pack aus einem deiner GitHub-Repos holen. Danach ist es direkt mit dem Repo verknüpft."
+            else "Zuerst in den Einstellungen mit GitHub anmelden.",
+            onClick = { if (vm.canClone) vm.chooseGitHubSource() },
         )
         SourceCard(
             Icons.FolderOpen,
@@ -227,6 +235,32 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         Pill("Lokal", extra.muted, filled = true)
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git.GitHubRepo>?) {
+    val extra = AppTheme.extra
+    if (repos == null) {
+        Text("Lade Repos …", color = extra.muted); return
+    }
+    LazyColumn(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(repos, key = { it.fullName }) { repo ->
+            Row(
+                Modifier.fillMaxWidth().hoverScale(1.008f).clip(MaterialTheme.shapes.large).background(extra.card)
+                    .clickable { vm.cloneRepo(repo) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(repo.fullName, fontWeight = FontWeight.Medium)
+                    repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                if (repo.isPrivate) Pill("privat", extra.muted)
+                Spacer(Modifier.width(6.dp))
+                AppIcon(Icons.ChevronRight, extra.muted)
             }
         }
     }

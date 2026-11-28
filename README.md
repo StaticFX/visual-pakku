@@ -78,6 +78,23 @@ Der Key wird **nie** ins Repo committet. Reihenfolge:
    ```
 3. In der App unter *Einstellungen* (gespeichert in `settings.json` im App-Datenordner)
 
+## Git / GitHub
+
+Jedes Pack kann mit einem GitHub-Repo verknüpft werden (Tab **Git**): neues Repo anlegen oder ein
+leeres bestehendes verknüpfen, Änderungen committen, pullen und pushen. Über den Import-Wizard lassen
+sich Packs aus GitHub klonen. Git läuft über JGit (kommt mit Pakku), ein installiertes Git ist nicht nötig.
+Commits werden nie signiert (die gebündelte JGit-Version versteht z. B. `gpg.format = ssh` nicht).
+
+Der Login nutzt den **GitHub Device Flow**. Dafür einmalig eine OAuth App anlegen:
+
+1. github.com → Settings → Developer settings → OAuth Apps → *New OAuth App*
+   (Homepage/Callback-URL beliebig, z. B. `http://localhost`)
+2. In der App **Enable Device Flow** aktivieren
+3. Die **Client-ID** (kein Secret nötig) in Visual Pakku unter *Einstellungen → GitHub* eintragen,
+   oder per `VISUALPAKKU_GITHUB_CLIENT_ID` bzw. `github.clientId` in `visualpakku.local.properties`
+
+Das Token liegt nur lokal in `settings.json` im App-Datenordner.
+
 ## Beispiel-Pack
 
 `samples/demo-pack` ist ein echtes Pakku-Pack (Fabric 1.21.1, Modrinth) mit Client-, Server- und

@@ -44,6 +44,7 @@ compose.desktop {
 
 dependencies {
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.pakku.core) // JGit for test repos
 }
 
 tasks.test {

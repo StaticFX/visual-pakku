@@ -26,6 +26,17 @@ data class AppConfig(
         const val ENV_CURSEFORGE_KEY = "CURSEFORGE_API_KEY"
         const val LOCAL_PROPERTIES = "visualpakku.local.properties"
         const val PROP_CURSEFORGE_KEY = "curseforge.apiKey"
+        const val ENV_GITHUB_CLIENT_ID = "VISUALPAKKU_GITHUB_CLIENT_ID"
+        const val PROP_GITHUB_CLIENT_ID = "github.clientId"
+
+        /** Client id of the GitHub OAuth App used for the device flow (env > local properties > settings). */
+        fun githubClientId(
+            dataDir: Path = AppDirs.dataDir(),
+            workingDir: Path = Path.of("").toAbsolutePath(),
+            env: (String) -> String? = System::getenv,
+        ): String? = env(ENV_GITHUB_CLIENT_ID)?.takeIf { it.isNotBlank() }
+            ?: listOf(workingDir, dataDir).map { it.resolve(LOCAL_PROPERTIES) }.firstNotNullOfOrNull { readProp(it, PROP_GITHUB_CLIENT_ID) }
+            ?: SettingsStore(dataDir).read().githubClientId?.takeIf { it.isNotBlank() }
 
         fun load(
             dataDir: Path = AppDirs.dataDir(),
@@ -41,10 +52,12 @@ data class AppConfig(
             return AppConfig(null, dataDir)
         }
 
-        private fun readKey(file: Path): String? {
+        private fun readKey(file: Path): String? = readProp(file, PROP_CURSEFORGE_KEY)
+
+        private fun readProp(file: Path, key: String): String? {
             if (!file.exists()) return null
             val props = Properties().apply { file.inputStream().use { load(it) } }
-            return props.getProperty(PROP_CURSEFORGE_KEY)?.trim()?.takeIf { it.isNotBlank() }
+            return props.getProperty(key)?.trim()?.takeIf { it.isNotBlank() }
         }
     }
 }

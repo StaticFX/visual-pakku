@@ -1,0 +1,145 @@
+package dev.visualpakku.core.git
+
+import dev.visualpakku.core.CoreError
+import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.pakku.PakkuBootstrap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+/**
+ * GitHub login via the OAuth device flow (no client secret needed) plus the few REST calls the
+ * app uses. The OAuth App's client id is configuration, not a secret, but still not hardcoded.
+ */
+class GitHubClient(private val clientId: () -> String?) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+
+    @Serializable private data class DeviceCodeResponse(
+        @SerialName("device_code") val deviceCode: String,
+        @SerialName("user_code") val userCode: String,
+        @SerialName("verification_uri") val verificationUri: String,
+        val interval: Int = 5,
+        @SerialName("expires_in") val expiresIn: Int = 900,
+    )
+    @Serializable private data class TokenResponse(
+        @SerialName("access_token") val accessToken: String? = null,
+        val error: String? = null,
+        val interval: Int? = null,
+    )
+    @Serializable private data class UserResponse(val login: String, val id: Long, val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null)
+    @Serializable private data class RepoResponse(
+        @SerialName("full_name") val fullName: String,
+        @SerialName("clone_url") val cloneUrl: String,
+        @SerialName("html_url") val htmlUrl: String,
+        val private: Boolean = false,
+        val description: String? = null,
+    )
+    @Serializable private data class CreateRepo(val name: String, val private: Boolean, val description: String, @SerialName("auto_init") val autoInit: Boolean = false)
+
+    val isConfigured: Boolean get() = !clientId().isNullOrBlank()
+
+    suspend fun startDeviceFlow(): Outcome<DeviceCode> = net {
+        val id = clientId()?.takeIf { it.isNotBlank() } ?: return@net Outcome.Failure(CoreError.Pakku(NO_CLIENT_ID))
+        val r = json.decodeFromString<DeviceCodeResponse>(
+            postForm("https://github.com/login/device/code", mapOf("client_id" to id, "scope" to "repo"))
+        )
+        Outcome.Ok(DeviceCode(r.deviceCode, r.userCode, r.verificationUri, r.interval, r.expiresIn))
+    }
+
+    /** Polls until the user confirmed the code (returns the token), denied it, or it expired. */
+    suspend fun awaitToken(code: DeviceCode): Outcome<String> = net {
+        val id = clientId() ?: return@net Outcome.Failure(CoreError.Pakku(NO_CLIENT_ID))
+        var interval = code.intervalSeconds.coerceAtLeast(1)
+        val deadline = System.currentTimeMillis() + code.expiresInSeconds * 1000L
+        while (System.currentTimeMillis() < deadline) {
+            delay(interval * 1000L)
+            val r = json.decodeFromString<TokenResponse>(
+                postForm(
+                    "https://github.com/login/oauth/access_token",
+                    mapOf("client_id" to id, "device_code" to code.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"),
+                )
+            )
+            when {
+                r.accessToken != null -> return@net Outcome.Ok(r.accessToken)
+                r.error == "authorization_pending" -> Unit
+                r.error == "slow_down" -> interval = r.interval ?: (interval + 5)
+                r.error == "access_denied" -> return@net Outcome.Failure(CoreError.Pakku("Anmeldung auf GitHub abgelehnt."))
+                r.error == "expired_token" -> break
+                else -> return@net Outcome.Failure(CoreError.Pakku("GitHub: ${r.error}"))
+            }
+        }
+        Outcome.Failure(CoreError.Pakku("Der Code ist abgelaufen. Bitte erneut anmelden."))
+    }
+
+    suspend fun user(token: String): Outcome<GitHubUser> = net {
+        val u = json.decodeFromString<UserResponse>(api("GET", "/user", token))
+        Outcome.Ok(GitHubUser(u.login, u.id, u.name, u.avatarUrl))
+    }
+
+    suspend fun repos(token: String): Outcome<List<GitHubRepo>> = net {
+        val list = json.decodeFromString<List<RepoResponse>>(api("GET", "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator", token))
+        Outcome.Ok(list.map { GitHubRepo(it.fullName, it.cloneUrl, it.htmlUrl, it.private, it.description) })
+    }
+
+    suspend fun createRepo(token: String, name: String, private: Boolean, description: String): Outcome<GitHubRepo> = net {
+        val body = json.encodeToString(CreateRepo(name, private, description))
+        val r = json.decodeFromString<RepoResponse>(api("POST", "/user/repos", token, body))
+        Outcome.Ok(GitHubRepo(r.fullName, r.cloneUrl, r.htmlUrl, r.private, r.description))
+    }
+
+    // -- HTTP --
+
+    private suspend fun postForm(url: String, form: Map<String, String>): String {
+        val body = form.entries.joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }
+        val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20))
+            .header("Accept", "application/json").header("Content-Type", "application/x-www-form-urlencoded")
+            .header("User-Agent", PakkuBootstrap.USER_AGENT)
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build()
+        return send(req)
+    }
+
+    private suspend fun api(method: String, path: String, token: String, body: String? = null): String {
+        val req = HttpRequest.newBuilder(URI.create("https://api.github.com$path")).timeout(Duration.ofSeconds(20))
+            .header("Accept", "application/vnd.github+json").header("Authorization", "Bearer $token")
+            .header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", PakkuBootstrap.USER_AGENT)
+            .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
+            .apply { if (body != null) header("Content-Type", "application/json") }
+            .build()
+        return send(req)
+    }
+
+    private suspend fun send(req: HttpRequest): String = withContext(Dispatchers.IO) {
+        val res = http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).await()
+        when (res.statusCode()) {
+            in 200..299 -> res.body()
+            401 -> throw IllegalStateException("GitHub-Anmeldung ungültig oder abgelaufen. Bitte neu anmelden.")
+            422 -> throw IllegalStateException("GitHub hat die Anfrage abgelehnt (z. B. Repo-Name existiert schon).")
+            else -> throw IllegalStateException("GitHub antwortet mit HTTP ${res.statusCode()}")
+        }
+    }
+
+    private suspend fun <T> net(block: suspend () -> Outcome<T>): Outcome<T> = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
+    }
+
+    companion object {
+        const val NO_CLIENT_ID = "Für den GitHub-Login fehlt die Client-ID einer GitHub OAuth App (siehe README)."
+    }
+}

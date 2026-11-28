@@ -79,6 +79,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val syncer = InstanceSyncer()
     val exporter = PackExporter()
     val importer = PakkuImporter { _config.value.hasCurseForgeKey }
+    val packGit = dev.visualpakku.core.git.PackGit()
+    val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
     val events = AppEvents()
     val operations = Operations()
@@ -142,6 +144,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events) }
+    DisposableEffect(Unit) { onDispose { account.dispose() } }
+    val githubSession by account.session.collectAsState()
+    val loginState by account.login.collectAsState()
+    val openBrowser: (String) -> Unit = { url -> runCatching { Desktop.getDesktop().browse(java.net.URI(url)) } }
+    val startLogin: () -> Unit = { account.startLogin(openBrowser) }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     var localFile by remember { mutableStateOf<Path?>(null) }
@@ -172,7 +180,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         closeSearch()
         val dir = container.defaultPackDir()
         runCatching { dir.createDirectories() }
-        importVm = ImportViewModel(container.importer, container.discovery, dir, config.hasCurseForgeKey, container.operations) { id ->
+        importVm = ImportViewModel(container.importer, container.packGit, account, container.discovery, dir, config.hasCurseForgeKey, container.operations) { id ->
             importVm?.dispose(); importVm = null
             packList.addCreated(id)
             container.events.toast("Pack importiert.")
@@ -182,6 +190,14 @@ fun App(container: AppContainer, window: ComposeWindow) {
         currentDetails?.summary?.let { ExportViewModel(it, container.exporter, container.settings, container.operations) }
     }
     DisposableEffect(exportVm) { onDispose { exportVm?.dispose() } }
+    val gitVm = remember(currentDetails?.summary?.id) {
+        currentDetails?.summary?.let {
+            dev.visualpakku.desktop.state.GitViewModel(it, container.packGit, account, container.events, container.operations) { pack.refresh() }
+        }
+    }
+    DisposableEffect(gitVm) { onDispose { gitVm?.dispose() } }
+    // Pack changes (add/remove/update) change files: refresh the local git status.
+    LaunchedEffect(currentDetails) { gitVm?.refresh(fetch = false) }
 
     val actions = PackScreenActions(
         onRetry = { pack.refresh(); packList.reload() },
@@ -210,6 +226,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
         },
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
+        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
         project = ProjectActions(
@@ -282,9 +299,21 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         }
                     },
                     onDismiss = { settingsOpen = false },
+                    githubSection = {
+                        var clientId by remember { mutableStateOf(account.clientIdFromSettings) }
+                        GitHubSettings(
+                            login = githubSession?.login,
+                            clientId = clientId,
+                            onClientIdChange = { clientId = it; account.saveClientId(it) },
+                            configured = container.github.isConfigured || clientId.isNotBlank(),
+                            onLogin = startLogin,
+                            onLogout = account::logout,
+                        )
+                    },
                 )
             }
 
+            GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin)
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }

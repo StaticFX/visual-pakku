@@ -1,0 +1,99 @@
+package dev.visualpakku.desktop.state
+
+import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.git.GitHubRepo
+import dev.visualpakku.core.git.GitStatus
+import dev.visualpakku.core.git.PackGit
+import dev.visualpakku.core.model.PackSummary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed interface GitState {
+    data object Loading : GitState
+    data class Ready(val status: GitStatus, val working: String? = null) : GitState
+    data class Error(val message: String) : GitState
+}
+
+class GitViewModel(
+    val pack: PackSummary,
+    private val git: PackGit,
+    private val account: GitHubAccount,
+    private val events: AppEvents,
+    private val operations: Operations,
+    /** Reload the pack after a pull changed files. */
+    private val onFilesChanged: () -> Unit,
+) : ViewModel() {
+    private val _state = MutableStateFlow<GitState>(GitState.Loading)
+    val state: StateFlow<GitState> = _state.asStateFlow()
+
+    private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
+    val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
+
+    init { refresh(fetch = false) }
+
+    fun refresh(fetch: Boolean) {
+        scope.launch {
+            val r = git.status(pack.id.path, fetch, account.session.value?.token)
+            _state.value = when (r) {
+                is Outcome.Ok -> GitState.Ready(r.value)
+                is Outcome.Failure -> if (_state.value is GitState.Ready && fetch) {
+                    events.toast(r.error.message); _state.value
+                } else GitState.Error(r.error.message)
+            }
+        }
+    }
+
+    fun loadRepos() {
+        val s = account.session.value ?: return
+        scope.launch {
+            when (val r = account.client.repos(s.token)) {
+                is Outcome.Ok -> _repos.value = r.value
+                is Outcome.Failure -> events.toast(r.error.message)
+            }
+        }
+    }
+
+    fun createAndConnect(name: String, private: Boolean) = withSession("Lege GitHub-Repo an") { s ->
+        when (val repo = account.client.createRepo(s.token, name, private, "Minecraft-Modpack (Pakku), verwaltet mit Visual Pakku")) {
+            is Outcome.Failure -> repo
+            is Outcome.Ok -> git.initAndPush(pack.id.path, repo.value.cloneUrl, s.token, s.identity)
+                .also { if (it is Outcome.Ok) events.toast("Mit ${repo.value.fullName} verknüpft.") }
+        }
+    }
+
+    fun connectExisting(repo: GitHubRepo) = withSession("Verknüpfe ${repo.fullName}") { s ->
+        git.initAndPush(pack.id.path, repo.cloneUrl, s.token, s.identity)
+            .also { if (it is Outcome.Ok) events.toast("Mit ${repo.fullName} verknüpft.") }
+    }
+
+    fun commit(message: String, andPush: Boolean) = withSession(if (andPush) "Commit & Push" else "Commit") { s ->
+        when (val c = git.commit(pack.id.path, message, s.identity)) {
+            is Outcome.Failure -> c
+            is Outcome.Ok -> if (andPush) git.push(pack.id.path, s.token) else c
+        }
+    }
+
+    fun pull() = withSession("Pull") { s ->
+        git.pull(pack.id.path, s.token, s.identity).also {
+            if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
+        }
+    }
+
+    fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
+
+    private fun withSession(label: String, action: suspend (GitHubSession) -> Outcome<*>) {
+        val s = account.session.value ?: run { events.toast("Bitte zuerst in den Einstellungen mit GitHub anmelden."); return }
+        val current = _state.value as? GitState.Ready
+        if (current?.working != null) return
+        if (current != null) _state.value = current.copy(working = label)
+        scope.launch {
+            when (val r = operations.track(label) { action(s) }) {
+                is Outcome.Failure -> events.toast(r.error.message)
+                is Outcome.Ok -> Unit
+            }
+            refresh(fetch = false)
+        }
+    }
+}

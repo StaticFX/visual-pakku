@@ -26,7 +26,7 @@ import dev.visualpakku.desktop.state.UpdatesState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
-private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), GRAPH("Abhängigkeiten"), EXPORT("Export"), SETTINGS("Einstellungen") }
+private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), GRAPH("Abhängigkeiten"), GIT("Git"), EXPORT("Export"), SETTINGS("Einstellungen") }
 
 /** Dependency data and selection for the pack screen. */
 class PackSelection(
@@ -51,6 +51,7 @@ class PackScreenActions(
     val onNewPack: () -> Unit = {},
     val onImport: () -> Unit = {},
     val exportTab: @Composable () -> Unit = {},
+    val gitTab: @Composable () -> Unit = {},
 )
 
 @Composable
@@ -170,6 +171,7 @@ private fun PackContentMain(
                 available, busy, actions.project, meta, selection.selected,
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
+            PackTab.GIT -> actions.gitTab()
             PackTab.EXPORT -> actions.exportTab()
             PackTab.SETTINGS -> PackSettings(details, actions)
         }

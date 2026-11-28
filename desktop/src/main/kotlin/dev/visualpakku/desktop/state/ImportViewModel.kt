@@ -20,6 +20,7 @@ import java.nio.file.Path
 sealed interface ImportStep {
     data object ChooseSource : ImportStep
     data class ChooseInstance(val instances: List<GameInstance>?) : ImportStep
+    data class ChooseRepo(val repos: List<dev.visualpakku.core.git.GitHubRepo>?) : ImportStep
     data class Analyzing(val label: String) : ImportStep
     data class Preview(
         val preview: ImportPreview,
@@ -35,6 +36,8 @@ sealed interface ImportStep {
 
 class ImportViewModel(
     private val importer: PakkuImporter,
+    private val git: dev.visualpakku.core.git.PackGit? = null,
+    private val github: GitHubAccount? = null,
     private val discovery: InstanceDiscovery,
     private val defaultParentDir: Path,
     val hasCurseForgeKey: Boolean,
@@ -59,6 +62,36 @@ class ImportViewModel(
         scope.launch {
             val found = withContext(Dispatchers.IO) { discovery.discover() }
             if (_step.value is ImportStep.ChooseInstance) _step.value = ImportStep.ChooseInstance(found)
+        }
+    }
+
+    val canClone: Boolean get() = github?.session?.value != null && git != null
+
+    fun chooseGitHubSource() {
+        val s = github?.session?.value ?: return
+        _step.value = ImportStep.ChooseRepo(null)
+        scope.launch {
+            when (val r = github.client.repos(s.token)) {
+                is Outcome.Ok -> if (_step.value is ImportStep.ChooseRepo) _step.value = ImportStep.ChooseRepo(r.value)
+                is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
+            }
+        }
+    }
+
+    fun cloneRepo(repo: dev.visualpakku.core.git.GitHubRepo) {
+        val s = github?.session?.value ?: return
+        val g = git ?: return
+        val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
+        _step.value = ImportStep.Analyzing("Klone ${repo.fullName} …")
+        scope.launch {
+            if (java.nio.file.Files.exists(target)) {
+                _step.value = ImportStep.Failed("\"$target\" existiert bereits."); return@launch
+            }
+            when (val r = operations.track("Klone ${repo.fullName}") { g.clone(repo.cloneUrl, target, s.token) }) {
+                is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
+                is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
+                else _step.value = ImportStep.Failed("${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json.")
+            }
         }
     }
 

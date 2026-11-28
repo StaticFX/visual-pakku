@@ -1,0 +1,192 @@
+package dev.visualpakku.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.visualpakku.core.git.FileChange
+import dev.visualpakku.core.git.GitStatus
+import dev.visualpakku.desktop.state.GitHubSession
+import dev.visualpakku.desktop.state.GitState
+import dev.visualpakku.desktop.state.GitViewModel
+import dev.visualpakku.desktop.theme.AppTheme
+import dev.visualpakku.desktop.theme.Icons
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
+    val state by vm.state.collectAsState()
+    when (val s = state) {
+        GitState.Loading -> CenteredMessage("Lese Git-Status …", icon = Icons.Link2)
+        is GitState.Error -> CenteredMessage("Git-Fehler", s.message, icon = Icons.TriangleAlert) {
+            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+        }
+        is GitState.Ready -> if (!s.status.isRepo) Connect(vm, session, onLogin) else Repo(vm, s.status, s.working, session, onLogin)
+    }
+}
+
+@Composable
+private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
+    if (session != null) return
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
+        Spacer(Modifier.width(10.dp))
+        Text("Für Pull, Push und neue Repos mit GitHub anmelden.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Button(modifier = Modifier.hoverScale(1.03f), onClick = onLogin) { Text("Mit GitHub anmelden") }
+    }
+}
+
+@Composable
+private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit) {
+    val repos by vm.repos.collectAsState()
+    var name by remember { mutableStateOf(dev.visualpakku.desktop.state.NewPackViewModel.folderNameFor(vm.pack.name)) }
+    var private by remember { mutableStateOf(true) }
+    LaunchedEffect(session) { if (session != null) vm.loadRepos() }
+    val extra = AppTheme.extra
+
+    Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Dieses Pack ist noch nicht versioniert. Verknüpfe es mit GitHub, um Änderungen zu sichern und auf anderen Rechnern zu holen.",
+            color = extra.muted)
+        LoginHint(session, onLogin)
+
+        Column(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Neues Repo auf GitHub", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
+                Segmented(listOf(true, false), private, { if (it) "Privat" else "Öffentlich" }, { private = it }, enabled = { session != null })
+                Button(
+                    modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
+                    onClick = { vm.createAndConnect(name.trim(), private) },
+                ) { IconLabel(Icons.Plus, "Anlegen & pushen") }
+            }
+        }
+
+        if (session != null) {
+            Text("Oder ein bestehendes, leeres Repo verknüpfen", style = MaterialTheme.typography.labelMedium, color = extra.muted)
+            when (val list = repos) {
+                null -> Text("Lade Repos …", color = extra.subtle, style = MaterialTheme.typography.bodySmall)
+                else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(list, key = { it.fullName }) { repo ->
+                        Row(
+                            Modifier.fillMaxWidth().hoverScale(1.006f).clip(MaterialTheme.shapes.medium).background(extra.card)
+                                .clickable { vm.connectExisting(repo) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(repo.fullName, fontWeight = FontWeight.Medium)
+                                repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            }
+                            if (repo.isPrivate) Pill("privat", extra.muted)
+                            Spacer(Modifier.width(6.dp))
+                            AppIcon(Icons.ChevronRight, extra.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit) {
+    val extra = AppTheme.extra
+    var message by remember { mutableStateOf("") }
+    val busy = working != null
+
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LoginHint(session, onLogin)
+            // status bar
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: "Kein Remote", fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                }
+                if (status.ahead > 0) Pill("↑ ${status.ahead} zu pushen", MaterialTheme.colorScheme.primary, filled = true)
+                if (status.behind > 0) Pill("↓ ${status.behind} zu holen", MaterialTheme.colorScheme.secondary, filled = true)
+                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill("synchron", extra.muted)
+                IconAction(Icons.RefreshCw, "Mit GitHub abgleichen (fetch)", enabled = !busy) { vm.refresh(fetch = true) }
+                OutlinedButton(modifier = Modifier.hoverScale(1.03f), enabled = !busy && session != null, onClick = vm::pull) {
+                    IconLabel(Icons.Download, "Pull")
+                }
+                Button(modifier = Modifier.hoverScale(1.03f), enabled = !busy && session != null && status.ahead > 0, onClick = vm::push) {
+                    IconLabel(Icons.Upload, "Push")
+                }
+            }
+
+            // changes + commit
+            Text(
+                if (status.isClean) "KEINE ÄNDERUNGEN" else "ÄNDERUNGEN  ${status.changes.size}",
+                style = MaterialTheme.typography.labelSmall, color = extra.muted,
+            )
+            if (!status.isClean) {
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    items(status.changes.entries.sortedBy { it.key }, key = { it.key }) { (path, change) ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val (label, color) = when (change) {
+                                FileChange.ADDED, FileChange.UNTRACKED -> "neu" to MaterialTheme.colorScheme.secondary
+                                FileChange.MODIFIED -> "geändert" to MaterialTheme.colorScheme.primary
+                                FileChange.REMOVED -> "gelöscht" to MaterialTheme.colorScheme.error
+                                FileChange.CONFLICT -> "Konflikt" to extra.warning
+                            }
+                            Box(Modifier.width(76.dp)) { Pill(label, color, filled = true) }
+                            Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                TextInput(message, { message = it }, placeholder = "Was hast du geändert? (z. B. „Sodium aktualisiert“)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(modifier = Modifier.hoverScale(1.03f), enabled = !busy && message.isNotBlank() && session != null,
+                        onClick = { vm.commit(message, andPush = false); message = "" }) { IconLabel(Icons.Check, "Commit") }
+                    Button(modifier = Modifier.hoverScale(1.03f), enabled = !busy && message.isNotBlank() && session != null,
+                        onClick = { vm.commit(message, andPush = true); message = "" }) { IconLabel(Icons.Upload, "Commit & Push") }
+                    working?.let {
+                        Spacer(Modifier.width(6.dp))
+                        CircularProgressIndicator(Modifier.size(16.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
+                        Text("$it …", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    }
+                }
+            }
+        }
+
+        // history
+        Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("VERLAUF", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            val fmt = remember { DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(ZoneId.systemDefault()) }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(status.recent, key = { it.id }) { c ->
+                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                        Text(c.message, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        Text("${c.author} · ${fmt.format(Instant.ofEpochSecond(c.timeEpochSeconds))} · ${c.id}",
+                            style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                    }
+                }
+            }
+        }
+    }
+}

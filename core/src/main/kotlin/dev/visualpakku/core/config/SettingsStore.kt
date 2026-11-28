@@ -21,6 +21,10 @@ data class Settings(
     /** Pack id -> instance root the user last synced it to. */
     @SerialName("sync_targets") val syncTargets: Map<String, String> = emptyMap(),
     @SerialName("last_export_dir") val lastExportDir: String? = null,
+    @SerialName("github_token") val githubToken: String? = null,
+    @SerialName("github_login") val githubLogin: String? = null,
+    @SerialName("github_user_id") val githubUserId: Long? = null,
+    @SerialName("github_client_id") val githubClientId: String? = null,
 )
 
 class SettingsStore(private val dataDir: Path) {

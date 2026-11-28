@@ -184,7 +184,7 @@ class ScreenshotTest {
         render("welcome.png", details) { PackScreen(PackState.NoSelection, UpdatesState.NotChecked, emptySet(), noActions) }
 
         val importer = dev.visualpakku.core.importing.PakkuImporter { false }
-        val vm = dev.visualpakku.desktop.state.ImportViewModel(importer, dev.visualpakku.core.instances.InstanceDiscovery(), Path.of("/Users/me/Visual Pakku"), false, Operations()) {}
+        val vm = dev.visualpakku.desktop.state.ImportViewModel(importer, discovery = dev.visualpakku.core.instances.InstanceDiscovery(), defaultParentDir = Path.of("/Users/me/Visual Pakku"), hasCurseForgeKey = false, operations = Operations()) {}
         render("import-source.png", details) { ImportScreen(vm, null, {}, {}) }
 
         if (network) {
@@ -220,6 +220,32 @@ class ScreenshotTest {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, meta,
                 selection = PackSelection(graph, modMenu.id))
         }
+    }
+
+    @Test
+    fun `git tab with changes`() {
+        val packDir = Files.createTempDirectory("pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(packDir.toFile())
+        val remote = Files.createTempDirectory("remote.git")
+        org.eclipse.jgit.api.Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch("main").call().close()
+        val git = dev.visualpakku.core.git.PackGit()
+        val me = dev.visualpakku.core.git.PackGit.Identity("devin", "x@users.noreply.github.com")
+        runBlocking {
+            git.initAndPush(packDir, remote.toUri().toString(), "t", me)
+            packDir.resolve("pakku.json").toFile().appendText("\n")
+            git.commit(packDir, "Sodium aktualisiert", me)
+            packDir.resolve("config").toFile().mkdirs(); packDir.resolve("config/sodium-options.json").toFile().writeText("{}")
+        }
+        val details = load(packDir)
+        val settings = dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("s"))
+        runBlocking { settings.write(dev.visualpakku.core.config.Settings(githubToken = "t", githubLogin = "devin", githubUserId = 1)) }
+        val account = dev.visualpakku.desktop.state.GitHubAccount(settings, dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
+        val vm = dev.visualpakku.desktop.state.GitViewModel(details.summary, git, account, AppEvents(), Operations()) {}
+        runBlocking { withTimeout(5_000) { while (vm.state.value !is dev.visualpakku.desktop.state.GitState.Ready) delay(20) } }
+        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+            gitTab = { GitPanel(vm, account.session.value) {} })
+        render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
+        vm.dispose(); account.dispose()
     }
 
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {

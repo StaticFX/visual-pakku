@@ -192,6 +192,7 @@ fun SettingsDialog(
     currentKey: String,
     onSave: (apiKey: String) -> Unit,
     onDismiss: () -> Unit,
+    githubSection: @Composable () -> Unit = {},
 ) {
     var key by remember { mutableStateOf(currentKey) }
     var reveal by remember { mutableStateOf(false) }
@@ -215,6 +216,40 @@ fun SettingsDialog(
                 "der Umgebungsvariable ${AppConfig.ENV_CURSEFORGE_KEY}" else "${AppConfig.LOCAL_PROPERTIES}"
             Text("Ein Key ist gesetzt und kommt aus $source.", style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        githubSection()
         DialogButtons("Speichern", { onSave(key.trim()) }, onDismiss, enabled = editable)
     }
+}
+
+
+/** GitHub account block for the settings dialog. */
+@Composable
+fun GitHubSettings(
+    login: String?,
+    clientId: String,
+    onClientIdChange: (String) -> Unit,
+    configured: Boolean,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    FieldLabel("GitHub")
+    if (login != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Angemeldet als @$login", Modifier.weight(1f))
+            TextButton(onClick = onLogout) { Text("Abmelden") }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Nicht angemeldet", Modifier.weight(1f), color = AppTheme.extra.muted)
+            Button(modifier = Modifier.hoverScale(1.03f), enabled = configured, onClick = onLogin) { Text("Mit GitHub anmelden") }
+        }
+    }
+    FieldLabel("Client-ID der GitHub OAuth App")
+    TextInput(clientId, onClientIdChange, placeholder = "Ov23li…")
+    Text(
+        "Auf github.com → Settings → Developer settings → OAuth Apps eine App anlegen und „Enable Device Flow“ aktivieren. " +
+            "Die Client-ID ist kein Geheimnis; ein Client-Secret wird nicht gebraucht.",
+        style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle,
+    )
 }
