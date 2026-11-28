@@ -24,6 +24,16 @@ internal object HttpJson {
 
     class HttpError(val status: Int, url: String) : Exception(tr("HTTP $status for $url", "HTTP $status für $url"))
 
+    /** Streams [url] into [target] (via a temp file, so a failed download leaves nothing behind). */
+    suspend fun download(url: String, target: java.nio.file.Path) = withContext(Dispatchers.IO) {
+        val request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(5))
+            .header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build()
+        val part = target.resolveSibling(target.fileName.toString() + ".part")
+        val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part)).await()
+        if (response.statusCode() !in 200..299) { java.nio.file.Files.deleteIfExists(part); throw HttpError(response.statusCode(), url) }
+        java.nio.file.Files.move(part, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val request = HttpRequest.newBuilder(URI.create(url))
             .timeout(Duration.ofSeconds(30))

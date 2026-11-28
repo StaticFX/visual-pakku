@@ -23,6 +23,8 @@ data class ImportPreview(
     /** Number of override files inside an imported .mrpack/.zip. */
     val overrideFiles: Int,
     val warnings: List<String>,
+    /** CurseForge modpack without a key: files only CurseForge has. The user decides how they get into the pack. */
+    val curseForgeOnly: List<dev.visualpakku.core.curseforge.BlockedFile> = emptyList(),
 )
 
 data class ImportFolder(val name: String, val fileCount: Int, val selectedByDefault: Boolean)
@@ -33,4 +35,6 @@ data class ImportRequest(
     val folderName: String,
     val name: String,
     val includeFolders: Set<String>,
+    /** Files only on CurseForge: take the automatic download (true) or only what the user downloaded in the browser. */
+    val curseForgeAutomatic: Boolean = false,
 )

@@ -419,6 +419,21 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `curseforge only files in the import preview`() {
+        val details = demoWithLocalFile()
+        val files = listOf("create-big-cannons-5.9.jar", "some-cf-only-lib-1.2.jar", "rare-addon-0.3.jar").map {
+            dev.visualpakku.core.curseforge.BlockedFile(it.removeSuffix(".jar"), it, "https://www.curseforge.com/projects/1", null, 1)
+        }
+        listOf(false, true).forEach { auto ->
+            render("import-cf-only-${if (auto) "auto" else "browser"}.png", details, home = true) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(40.dp)) {
+                    CurseForgeOnly(files, auto, setOf("create-big-cannons-5.9.jar"), {}, {})
+                }
+            }
+        }
+    }
+
+    @Test
     fun `language switch`() {
         val details = demoWithLocalFile()
         val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(details.projects.first { it.name == "Sodium" }.id to Side.BOTH))

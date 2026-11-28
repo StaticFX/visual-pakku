@@ -86,9 +86,11 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val installer: ProjectInstaller = PakkuProjectInstaller()
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
-    val syncer = InstanceSyncer(dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads")))
+    /** CurseForge files the user downloaded in the browser (authors who block other apps). */
+    val manualDownloads = dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
+    val syncer = InstanceSyncer(manualDownloads)
     val exporter = PackExporter()
-    val importer = PakkuImporter { _config.value.hasCurseForgeKey }
+    val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
     val packGit = dev.visualpakku.core.git.PackGit()
     val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
@@ -245,7 +247,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
         runCatching { dir.createDirectories() }
         importVm = ImportViewModel(
             container.importer, container.packGit, account, container.discovery, dir, config.hasCurseForgeKey, container.operations,
-            search = container.search, browser = container.modpacks,
+            search = container.search, browser = container.modpacks, manual = container.manualDownloads,
         ) { id ->
             importVm?.dispose(); importVm = null
             packList.addCreated(id)
@@ -330,7 +332,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     }
 
     VisualPakkuTheme {
-      CompositionLocalProvider(LocalMetadata provides container.metadata) {
+      CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize()) {
                 TopBar(

@@ -33,6 +33,10 @@ sealed interface ImportStep {
         val folders: Set<String>,
         val importing: Boolean = false,
         val error: String? = null,
+        /** Files only on CurseForge: use the automatic download instead of the browser. */
+        val curseForgeAutomatic: Boolean = false,
+        /** File names of CurseForge-only files the user already downloaded in the browser. */
+        val collected: Set<String> = emptySet(),
     ) : ImportStep
     data class Failed(val message: String) : ImportStep
 }
@@ -48,6 +52,7 @@ class ImportViewModel(
     /** Shared platform search (the same one the mod search uses). */
     private val search: dev.visualpakku.core.ProjectSearch? = null,
     private val browser: dev.visualpakku.core.importing.ModpackBrowser = dev.visualpakku.core.importing.ModpackBrowser(),
+    private val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
     private val onImported: (PackId) -> Unit,
 ) : ViewModel() {
     private val _step = MutableStateFlow<ImportStep>(ImportStep.ChooseSource)
@@ -206,7 +211,7 @@ class ImportViewModel(
                     folderName = NewPackViewModel.folderNameFor(r.value.suggestedName),
                     parentDir = defaultParentDir,
                     folders = r.value.folders.filter { it.selectedByDefault }.map { it.name }.toSet(),
-                )
+                ).also { watchDownloads(it.preview.token) }
                 is Outcome.Failure -> ImportStep.Failed(r.error.message)
             }
         }
@@ -221,6 +226,29 @@ class ImportViewModel(
     }
     fun setFolderName(f: String) = updatePreview { it.copy(folderName = f) }
     fun setParentDir(d: Path) = updatePreview { it.copy(parentDir = d) }
+    fun setCurseForgeAutomatic(on: Boolean) = updatePreview { it.copy(curseForgeAutomatic = on) }
+
+    private var watchJob: kotlinx.coroutines.Job? = null
+
+    /** Prism-style: picks CurseForge-only files up from the Downloads folder while the preview is open. */
+    private fun watchDownloads(token: String) {
+        watchJob?.cancel()
+        val m = manual ?: return
+        watchJob = scope.launch {
+            while (true) {
+                val p = _step.value as? ImportStep.Preview ?: return@launch
+                if (p.preview.token != token) return@launch
+                val wanted = p.preview.curseForgeOnly
+                if (wanted.isEmpty()) return@launch
+                if (!p.curseForgeAutomatic) {
+                    val found = withContext(Dispatchers.IO) { m.collect(wanted) }.map { it.fileName }.toSet()
+                    if (found != p.collected) updatePreview { if (it.preview.token == token) it.copy(collected = found) else it }
+                }
+                kotlinx.coroutines.delay(2000)
+            }
+        }
+    }
+
     fun toggleFolder(name: String) = updatePreview { it.copy(folders = if (name in it.folders) it.folders - name else it.folders + name) }
 
     fun import() {
@@ -229,7 +257,7 @@ class ImportViewModel(
         _step.value = p.copy(importing = true, error = null)
         scope.launch {
             val r = operations.track(tr("Importing ${p.name}", "Importiere ${p.name}")) {
-                importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders))
+                importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders, p.curseForgeAutomatic))
             }
             when (r) {
                 is Outcome.Ok -> onImported(r.value)

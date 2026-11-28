@@ -18,6 +18,9 @@ import java.util.Collections
 /** Provides icon bytes; null in previews/tests, where initials are shown instead. */
 val LocalMetadata = staticCompositionLocalOf<MetadataService?> { null }
 
+/** Opens a URL in the system browser (provided by the app; no-op in previews and tests). */
+val LocalOpenUrl = staticCompositionLocalOf<(String) -> Unit> { {} }
+
 private val decoded: MutableMap<String, ImageBitmap?> = Collections.synchronizedMap(object : LinkedHashMap<String, ImageBitmap?>(256, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap?>?) = size > 400
 })

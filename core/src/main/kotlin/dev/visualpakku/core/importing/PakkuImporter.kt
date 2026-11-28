@@ -6,6 +6,10 @@ import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.instances.GameInstance
+import dev.visualpakku.core.instances.LauncherKind
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import dev.visualpakku.core.local.LocalFiles
 import dev.visualpakku.core.model.Loader
 import dev.visualpakku.core.model.PackId
@@ -48,11 +52,21 @@ import kotlin.io.path.walk
  * Creates new packs from an existing launcher instance (projects detected by file hash, like
  * `pakku sync`) or from a .mrpack / CurseForge .zip (like `pakku import`). Two steps: analyze, then import.
  */
-class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
+class PakkuImporter(
+    /** Files downloaded in the browser (CurseForge-only files of keyless imports). */
+    private val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    private val hasCurseForgeKey: () -> Boolean,
+) {
 
     private sealed interface Extra {
         /** Instance import: copy unknown files and chosen folders from the game dir. */
-        data class FromInstance(val gameDir: Path, val localFiles: List<Path>) : Extra
+        data class FromInstance(
+            val gameDir: Path,
+            val localFiles: List<Path>,
+            /** Keyless CurseForge import: downloaded files only CurseForge has, and the temp dir to clean up. */
+            val curseForgeOnly: Map<Path, dev.visualpakku.core.curseforge.BlockedFile> = emptyMap(),
+            val tempDir: Path? = null,
+        ) : Extra
         /** File import: extract overrides from the archive. */
         data class FromArchive(val archive: Path, val overridesDir: String) : Extra
     }
@@ -115,7 +129,13 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
 
     // -- ANALYZE: .MRPACK / CURSEFORGE ZIP --
 
-    suspend fun analyzeFile(file: Path): Outcome<ImportPreview> = guarded(file.parent) {
+    suspend fun analyzeFile(file: Path): Outcome<ImportPreview> {
+        // CurseForge .zip without a key: resolved outside the Pakku session (the instance analysis takes it itself).
+        if (!hasCurseForgeKey()) readCurseForgeManifest(file)?.let { return analyzeCurseForgeWithoutKey(file, it) }
+        return analyzeArchive(file)
+    }
+
+    private suspend fun analyzeArchive(file: Path): Outcome<ImportPreview> = guarded(file.parent) {
         val model: ModpackModel = importModpackModel(file).getOrElse {
             return@guarded fail(tr("Not a .mrpack or CurseForge modpack file: ${it.rawMessage}", "Keine .mrpack- oder CurseForge-Modpack-Datei: ${it.rawMessage}"))
         }
@@ -177,8 +197,12 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
                         src.toFile().copyRecursively(dir.resolve(folder).toFile(), overwrite = true)
                         overrides += folder
                     }
-                    for (f in extra.localFiles) {
-                        val kind = when (f.parent.name) {
+                    for (src in extra.localFiles) {
+                        // Only-on-CurseForge files: the automatic download, or what the user got in the browser.
+                        val f = extra.curseForgeOnly[src]?.let { blocked ->
+                            if (request.curseForgeAutomatic) src else manual?.cached(blocked)
+                        } ?: src.takeIf { it !in extra.curseForgeOnly } ?: continue
+                        val kind = when (src.parent.name) {
                             "resourcepacks" -> ProjectKind.RESOURCE_PACK
                             "shaderpacks" -> ProjectKind.SHADER
                             else -> ProjectKind.MOD
@@ -199,11 +223,114 @@ class PakkuImporter(private val hasCurseForgeKey: () -> Boolean) {
             lock.write()?.let { return@guarded fail(it.rawMessage) }
             config.write()?.let { return@guarded fail(it.rawMessage) }
             pending.remove(request.token)
+            cleanup(p)
             Outcome.Ok(PackId.of(dir))
         }
     }
 
-    fun discard(token: String) { pending.remove(token) }
+    fun discard(token: String) { pending.remove(token)?.let(::cleanup) }
+
+    private fun cleanup(p: Pending) {
+        ((p.extra as? Extra.FromInstance)?.tempDir)?.let { runCatching { it.toFile().deleteRecursively() } }
+    }
+
+    // -- ANALYZE: CURSEFORGE .ZIP WITHOUT A KEY --
+
+    @kotlinx.serialization.Serializable
+    private data class CfManifest(
+        val minecraft: Mc, val name: String = "", val version: String = "", val files: List<F> = emptyList(), val overrides: String = "overrides",
+    ) {
+        @kotlinx.serialization.Serializable data class Mc(val version: String, val modLoaders: List<L> = emptyList())
+        @kotlinx.serialization.Serializable data class L(val id: String, val primary: Boolean = false)
+        @kotlinx.serialization.Serializable data class F(val projectID: Long, val fileID: Long, val required: Boolean = true)
+    }
+
+    private val lenientJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    private fun readCurseForgeManifest(file: Path): CfManifest? = runCatching {
+        ZipFile(file.toFile()).use { zip ->
+            val entry = zip.getEntry("manifest.json") ?: return null
+            lenientJson.decodeFromString<CfManifest>(zip.getInputStream(entry).bufferedReader().readText())
+        }
+    }.getOrNull()
+
+    /**
+     * Without a key the official API is closed, so the pack is rebuilt like a launcher instance:
+     * overrides are unpacked and the listed files downloaded (curseforge.com file details + CDN mirror),
+     * then the usual instance analysis matches them against Modrinth by hash. Whatever only CurseForge
+     * has is offered separately; the user decides whether to take the automatic download.
+     */
+    private suspend fun analyzeCurseForgeWithoutKey(file: Path, manifest: CfManifest): Outcome<ImportPreview> {
+        val tmp = kotlin.io.path.createTempDirectory("visualpakku-cf-import")
+        val warnings = mutableListOf<String>()
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ZipFile(file.toFile()).use { zip ->
+                    for (entry in zip.entries()) {
+                        if (entry.isDirectory) continue
+                        val rel = listOf("${manifest.overrides}/", "client-overrides/").firstOrNull { entry.name.startsWith(it) }
+                            ?.let { entry.name.removePrefix(it) } ?: continue
+                        val target = tmp.resolve(rel).normalize()
+                        if (rel.isBlank() || !target.startsWith(tmp)) continue // zip-slip protection
+                        target.parent.createDirectories()
+                        zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                    }
+                }
+            }
+            val downloaded = java.util.concurrent.ConcurrentHashMap<Path, dev.visualpakku.core.curseforge.BlockedFile>()
+            val limiter = kotlinx.coroutines.sync.Semaphore(6)
+            kotlinx.coroutines.coroutineScope {
+                manifest.files.map { f ->
+                    async {
+                        limiter.withPermit {
+                            try {
+                                val info = dev.visualpakku.core.curseforge.CurseForgeWeb.file(f.projectID, f.fileID)
+                                val dir = tmp.resolve(if (info.fileName.endsWith(".jar")) "mods" else "resourcepacks").createDirectories()
+                                val target = dir.resolve(info.fileName)
+                                dev.visualpakku.core.net.HttpJson.download(dev.visualpakku.core.curseforge.CurseForgeCdn.fileUrl(f.fileID, info.fileName), target)
+                                downloaded[target] = dev.visualpakku.core.curseforge.BlockedFile(
+                                    info.fileName.removeSuffix(".jar"), info.fileName,
+                                    dev.visualpakku.core.curseforge.CurseForgeWeb.projectPage(f.projectID),
+                                    Hashing.sha1(target), java.nio.file.Files.size(target),
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                synchronized(warnings) { warnings += tr("CurseForge file ${f.fileID} could not be loaded: ${e.message}", "CurseForge-Datei ${f.fileID} konnte nicht geladen werden: ${e.message}") }
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            val loader = manifest.minecraft.modLoaders.firstOrNull { it.primary } ?: manifest.minecraft.modLoaders.firstOrNull()
+            val instance = GameInstance(
+                LauncherKind.FOLDER, manifest.name.ifBlank { file.nameWithoutExtension }, tmp, tmp, manifest.minecraft.version,
+                loader?.id?.substringBefore('-'), loader?.id?.substringAfter('-', ""),
+            )
+            val preview = when (val r = analyzeInstance(instance, PackTarget.MODRINTH)) {
+                is Outcome.Ok -> r.value
+                is Outcome.Failure -> { tmp.toFile().deleteRecursively(); return r }
+            }
+            val p = pending.getValue(preview.token)
+            val extra = p.extra as Extra.FromInstance
+            val cfOnly = extra.localFiles.filter { downloaded.containsKey(it) }.associateWith { downloaded.getValue(it) }
+            pending[preview.token] = Pending(p.lock, p.projects, manifest.version.ifBlank { "1.0.0" }, extra.copy(curseForgeOnly = cfOnly, tempDir = tmp))
+            return Outcome.Ok(preview.copy(
+                sourceLabel = file.name, suggestedName = manifest.name.ifBlank { file.nameWithoutExtension },
+                version = manifest.version.ifBlank { "1.0.0" },
+                localFiles = preview.localFiles.filter { lf -> cfOnly.keys.none { "${it.parent.name}/${it.name}" == lf } },
+                curseForgeOnly = cfOnly.values.sortedBy { it.fileName.lowercase() },
+                // Everything a modpack ships in its overrides belongs to it.
+                folders = preview.folders.map { it.copy(selectedByDefault = true) },
+                warnings = (preview.warnings + warnings).distinct(),
+            ))
+        } catch (e: CancellationException) {
+            tmp.toFile().deleteRecursively(); throw e
+        } catch (e: Exception) {
+            tmp.toFile().deleteRecursively()
+            return fail(e.message ?: e.toString())
+        }
+    }
 
     /**
      * Archive overrides → pack: `overrides/mods|resourcepacks|shaderpacks/…` become local files,

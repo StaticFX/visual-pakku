@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.material3.CircularProgressIndicator
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -237,6 +238,9 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             }
             Spacer(Modifier.height(10.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (p.curseForgeOnly.isNotEmpty()) item(key = "cf-only") {
+                    CurseForgeOnly(p.curseForgeOnly, s.curseForgeAutomatic, s.collected, vm::setCurseForgeAutomatic, LocalOpenUrl.current)
+                }
                 items(p.recognized, key = { "r:" + it.name + it.fileName }) { r ->
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -375,4 +379,62 @@ private fun compactCount(n: Long): String = when {
     n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0)
     n >= 1_000 -> "%.0fk".format(n / 1_000.0)
     else -> n.toString()
+}
+
+/**
+ * Files of a CurseForge modpack that only CurseForge has. Without a key we can't see whether their
+ * authors allow other apps, so the user decides: browser download (Prism-style) or automatic.
+ */
+@Composable
+internal fun CurseForgeOnly(
+    files: List<dev.visualpakku.core.curseforge.BlockedFile>, automatic: Boolean, collected: Set<String>,
+    onAutomatic: (Boolean) -> Unit, onOpenUrl: (String) -> Unit,
+) {
+    val extra = AppTheme.extra
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(MaterialTheme.shapes.medium)
+            .background(extra.warning.copy(alpha = 0.08f)).border(1.dp, extra.warning.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(trn(files.size, "1 file is only on CurseForge", "${files.size} files are only on CurseForge",
+            "1 Datei gibt es nur auf CurseForge", "${files.size} Dateien gibt es nur auf CurseForge"), fontWeight = FontWeight.SemiBold)
+        Text(
+            tr("Without a CurseForge key Visual Pakku can't see whether their authors allow downloads through other apps. Choose how they get into the pack:",
+                "Ohne CurseForge-Key sieht Visual Pakku nicht, ob die Autoren Downloads über andere Apps erlauben. Wähle, wie sie ins Pack kommen:"),
+            style = MaterialTheme.typography.bodySmall, color = extra.muted,
+        )
+        Segmented(listOf(false, true), automatic, { if (it) tr("Download automatically", "Automatisch laden") else tr("Download in the browser", "Im Browser laden") }, onAutomatic)
+        if (automatic) {
+            Text(tr("The files are taken from CurseForge's CDN and added to the pack as local files.",
+                "Die Dateien werden von CurseForges CDN geladen und als lokale Dateien ins Pack übernommen."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("${collected.size} of ${files.size} downloaded. Files still missing are left out of the pack.",
+                    "${collected.size} von ${files.size} heruntergeladen. Fehlende Dateien bleiben draußen."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f))
+                BlockButton(onClick = { files.filter { it.fileName !in collected }.map { it.pageUrl }.distinct().forEach(onOpenUrl) }, enabled = collected.size < files.size) {
+                    IconLabel(Icons.ExternalLink, tr("Open all", "Alle öffnen"))
+                }
+            }
+        }
+        files.forEach { f ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(f.fileName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when {
+                    automatic -> Unit
+                    f.fileName in collected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
+                        Text(tr("Downloaded", "Geladen"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    else -> TextButton(onClick = { onOpenUrl(f.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Open", "Öffnen")) }
+                }
+            }
+        }
+        if (!automatic && collected.size < files.size) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+            Text(tr("Watching your Downloads folder …", "Beobachte deinen Downloads-Ordner …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        }
+    }
 }

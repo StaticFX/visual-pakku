@@ -106,4 +106,39 @@ class ImportIntegrationTest {
         val id = importer.import(ImportRequest(preview.token, Files.createTempDirectory("packs"), "fo", hit.name, emptySet())).orFail()
         assertEquals(preview.recognized.size, repo.loadDetails(id).orFail().projects.count { !it.isLocal })
     }
+
+    @Test
+    fun `import a curseforge zip without an api key`() = runBlocking {
+        if (!enabled) return@runBlocking
+        PakkuBootstrap.configure(AppConfig(null, Files.createTempDirectory("data")))
+        // A minimal CurseForge export: JEI for NeoForge 1.21.1, a config override and a jar only the pack has.
+        val zip = Files.createTempDirectory("cfzip").resolve("Tiny Pack-1.0.zip")
+        java.util.zip.ZipOutputStream(Files.newOutputStream(zip)).use { z ->
+            fun put(name: String, text: String) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() }
+            put("manifest.json", """
+                {"minecraft":{"version":"1.21.1","modLoaders":[{"id":"neoforge-21.1.262","primary":true}]},
+                 "manifestType":"minecraftModpack","manifestVersion":1,"name":"Tiny Pack","version":"1.0","author":"me",
+                 "files":[{"projectID":238222,"fileID":9863867,"required":true}],"overrides":"overrides"}
+            """.trimIndent())
+            put("overrides/config/tiny.toml", "a=1")
+            put("overrides/mods/own-addon.jar", "not a real jar")
+        }
+        val cache = Files.createTempDirectory("manual")
+        val importer = PakkuImporter(dev.visualpakku.core.curseforge.ManualDownloads(cache)) { false }
+        val preview = importer.analyzeFile(zip).orFail()
+        println("CFIMPORT recognized=${preview.recognized.map { it.name to it.platforms }} local=${preview.localFiles} cfOnly=${preview.curseForgeOnly.map { it.fileName }} warnings=${preview.warnings}")
+
+        assertEquals("Tiny Pack", preview.suggestedName)
+        assertEquals("1.21.1", preview.mcVersion)
+        assertEquals("neoforge", preview.loader?.name)
+        kotlin.test.assertTrue(preview.recognized.any { it.name.contains("Just Enough Items") }, "JEI matched on Modrinth by hash")
+        kotlin.test.assertTrue("mods/own-addon.jar" in preview.localFiles, "jar from the overrides is a local file")
+        kotlin.test.assertTrue(preview.folders.single { it.name == "config" }.selectedByDefault)
+
+        val parent = Files.createTempDirectory("packs")
+        val id = importer.import(ImportRequest(preview.token, parent, "tiny", "Tiny Pack", preview.folders.map { it.name }.toSet())).orFail()
+        val details = repo.loadDetails(id).orFail()
+        kotlin.test.assertTrue(details.projects.any { it.name.contains("Just Enough Items") })
+        kotlin.test.assertTrue(id.path.resolve("config/tiny.toml").exists())
+    }
 }
