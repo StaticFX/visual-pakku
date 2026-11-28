@@ -98,11 +98,14 @@ class ImportViewModel(
         }
     }
 
-    val canClone: Boolean get() = github?.session?.value != null && git != null
+    /** Cloning works for everyone (public repos via link); the repo list needs a GitHub login. */
+    val canClone: Boolean get() = git != null
+    val signedIn: Boolean get() = github?.session?.value != null
 
     fun chooseGitHubSource() {
-        val s = github?.session?.value ?: return
         go(ImportStep.ChooseRepo(null))
+        val s = github?.session?.value
+        if (s == null) { _step.value = ImportStep.ChooseRepo(emptyList()); return }
         scope.launch {
             when (val r = github.client.repos(s.token)) {
                 is Outcome.Ok -> if (_step.value is ImportStep.ChooseRepo) _step.value = ImportStep.ChooseRepo(r.value)
@@ -111,8 +114,17 @@ class ImportViewModel(
         }
     }
 
+    /** Clone a pasted link ("https://github.com/owner/pack", "owner/pack", …), e.g. one a friend shared. */
+    fun cloneLink(input: String): String? {
+        val url = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)
+            ?: return tr("That doesn't look like a GitHub repository link.", "Das sieht nicht nach einem GitHub-Repo-Link aus.")
+        val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url)!!
+        cloneRepo(dev.visualpakku.core.git.GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
+        return null
+    }
+
     fun cloneRepo(repo: dev.visualpakku.core.git.GitHubRepo) {
-        val s = github?.session?.value ?: return
+        val s = github?.session?.value // null: public repo without login
         val g = git ?: return
         val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
         go(ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …")))
@@ -120,7 +132,7 @@ class ImportViewModel(
             if (java.nio.file.Files.exists(target)) {
                 _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
             }
-            when (val r = operations.track(tr("Cloning ${repo.fullName}", "Klone ${repo.fullName}")) { g.clone(repo.cloneUrl, target, s.token) }) {
+            when (val r = operations.track(tr("Cloning ${repo.fullName}", "Klone ${repo.fullName}")) { g.clone(repo.cloneUrl, target, s?.token) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
                 is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
                 else _step.value = ImportStep.Failed(tr("${repo.fullName} was cloned to $target but contains no pakku-lock.json.", "${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json."))

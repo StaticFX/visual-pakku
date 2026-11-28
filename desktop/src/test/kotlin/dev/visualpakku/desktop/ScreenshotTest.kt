@@ -518,6 +518,33 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `share and find sources`() {
+        val details = demoWithLocalFile()
+        val withShare = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}), onShare = {})
+        render("share-header.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare) }
+        val repo = dev.visualpakku.core.git.GitHubRepo("StaticFX/willy-brandtmeister", "https://github.com/StaticFX/willy-brandtmeister.git", "https://github.com/StaticFX/willy-brandtmeister", true, null)
+        render("share-dialog.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare)
+            ShareDialog("Willy Brandtmeister", repo.htmlUrl, repo, signedIn = true, onInvite = { null }, onOpenUrl = {}, onDismiss = {})
+        }
+        val findings = listOf(
+            dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("a", "FerriteCore", "local:x", "ferritecore-7.0.3-fabric.jar", setOf(Platform.MODRINTH)),
+            dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform("b", "Create: Big Cannons", "p1", Platform.MODRINTH, "Create Big Cannons"),
+        )
+        render("resync-dialog.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare)
+            ResyncDialog(ResyncState.Ready(dev.visualpakku.core.resync.ResyncResult(findings, listOf("CurseForge is skipped: it needs an API key (Settings)."))), {}, {})
+        }
+        val vm = dev.visualpakku.desktop.state.ImportViewModel(
+            dev.visualpakku.core.importing.PakkuImporter { false }, dev.visualpakku.core.git.PackGit(), null, dev.visualpakku.core.instances.InstanceDiscovery(),
+            Path.of("/Users/me/Visual Pakku"), false, Operations(),
+        ) {}
+        vm.chooseGitHubSource()
+        render("import-clone-link.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        vm.dispose()
+    }
+
+    @Test
     fun `language switch`() {
         val details = demoWithLocalFile()
         val pending = dev.visualpakku.desktop.state.Pending(sides = mapOf(details.projects.first { it.name == "Sodium" }.id to Side.BOTH))

@@ -55,6 +55,7 @@ import dev.visualpakku.core.model.SearchHit
 import dev.visualpakku.desktop.i18n.I18n
 import dev.visualpakku.desktop.i18n.Language
 import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.i18n.trn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import dev.visualpakku.desktop.state.SearchViewModel
@@ -85,6 +86,7 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val catalog: VersionCatalog = HttpVersionCatalog()
     val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
     val installer: ProjectInstaller = PakkuProjectInstaller()
+    val resync = dev.visualpakku.core.resync.PackResync { _config.value.hasCurseForgeKey }
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
@@ -136,7 +138,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
     lateinit var packRef: PackViewModel
     val changes = remember {
         ChangesViewModel(
-            ChangesetRunner(container.repository, container.editor, container.installer), container.packGit, account, container.events,
+            ChangesetRunner(container.repository, container.editor, container.installer, container.resync), container.packGit, account, container.events,
             onApplied = { packRef.reloadAfterApply() },
         )
     }
@@ -166,6 +168,11 @@ fun App(container: AppContainer, window: ComposeWindow) {
     // When each project was added, from the pack's git history (reloaded after changes and commits).
     val addedDates by produceState(emptyMap<String, Long>(), selected, packState, review::class) {
         value = selected?.let { (container.packGit.addedDates(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value }.orEmpty()
+    }
+
+    // The pack's git remote (for "Share"), refreshed when the pack or a commit changes.
+    val packRemote by produceState<String?>(null, selected, review::class) {
+        value = selected?.let { (container.packGit.status(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value?.remoteUrl }
     }
 
     // Issues are recomputed whenever pack data or the dependency graph changes.
@@ -218,6 +225,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
         scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
     }
     var localFile by remember { mutableStateOf<Path?>(null) }
+    var resyncState by remember { mutableStateOf<ResyncState?>(null) }
+    var shareOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(selected) {
         // Switching packs closes pack-specific screens.
@@ -320,6 +329,18 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     runCatching { dev.visualpakku.core.library.PackIcon.set(id.path, img) }
                         .onSuccess { PackIcons.changed() }
                         .onFailure { container.events.toast(tr("Couldn't set the icon: ", "Icon konnte nicht gesetzt werden: ") + it.message) }
+                }
+            }
+        },
+        onShare = packRemote?.let { remote -> dev.visualpakku.core.git.GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
+        onFindSources = {
+            selected?.let { id ->
+                resyncState = ResyncState.Searching
+                scope.launch {
+                    resyncState = when (val r = container.operations.track(tr("Finding sources", "Suche Quellen")) { container.resync.analyze(id) }) {
+                        is dev.visualpakku.core.Outcome.Ok -> ResyncState.Ready(r.value)
+                        is dev.visualpakku.core.Outcome.Failure -> ResyncState.Failed(r.error.message)
+                    }
                 }
             }
         },
@@ -438,6 +459,37 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
 
             // -- overlays --
+            resyncState?.let { st ->
+                ResyncDialog(st, onStage = { list ->
+                    selected?.let { id ->
+                        list.forEach { f ->
+                            changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f),
+                                projectId = (f as? dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform)?.projectId
+                                    ?: (f as? dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform)?.localId))
+                        }
+                        container.events.toast(trn(list.size, "1 link added to your changes.", "${list.size} links added to your changes.",
+                            "1 Verknüpfung zu deinen Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu deinen Änderungen hinzugefügt."))
+                    }
+                    resyncState = null
+                }, onDismiss = { resyncState = null })
+            }
+            if (shareOpen) currentDetails?.let { d ->
+                val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(packRemote)
+                if (full != null) {
+                    val repoInfo by produceState<dev.visualpakku.core.git.GitHubRepo?>(null, full, githubSession) {
+                        value = githubSession?.let { s -> (container.github.repo(s.token, full) as? dev.visualpakku.core.Outcome.Ok)?.value }
+                    }
+                    ShareDialog(
+                        d.summary.name, "https://github.com/$full", repoInfo, signedIn = githubSession != null,
+                        onInvite = { user ->
+                            val s = githubSession
+                            if (s == null) tr("Sign in first.", "Bitte zuerst anmelden.")
+                            else (container.github.invite(s.token, full, user) as? dev.visualpakku.core.Outcome.Failure)?.error?.message
+                        },
+                        onOpenUrl = openBrowser, onDismiss = { shareOpen = false },
+                    )
+                }
+            }
             newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
             when (val d = packDialog) {
                 is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)

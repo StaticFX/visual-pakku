@@ -34,6 +34,7 @@ class ChangesetRunner(
     private val repository: PackRepository,
     private val editor: PackEditor,
     private val installer: ProjectInstaller,
+    private val resync: dev.visualpakku.core.resync.PackResync? = null,
 ) {
     private class Staged(val pack: PackId, val dir: Path, val baseline: Map<String, String?>)
 
@@ -89,6 +90,8 @@ class ChangesetRunner(
                 is Change.Pin -> editor.setPinned(sandboxId, change.projectId, change.pinned)
                 is Change.AddLocalFile -> editor.addLocalFile(sandboxId, change.file, change.kind, change.side)
                 is Change.EditInfo -> editor.updatePackInfo(sandboxId, change.name, change.version, change.author)
+                is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
+                    ?: Outcome.Failure(CoreError.Stale(tr("Resync isn't available.", "Resync ist nicht verfügbar.")))
             }
             when (result) {
                 is Outcome.Ok -> set(i, StepState.DONE, result.value as? String)
@@ -177,6 +180,7 @@ class ChangesetRunner(
         is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
         is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
+        is Change.Resync -> c.label
     }
 
     private fun copyTracked(from: Path, to: Path) {

@@ -49,4 +49,13 @@ class ProjectFilterTest {
         assertNull(PackGit.webUrl(null))
         assertNull(PackGit.webUrl("/local/path/repo"))
     }
+
+    @Test
+    fun `github links are recognized for sharing and cloning`() {
+        assertEquals("me/pack", dev.visualpakku.core.git.GitHubClient.fullNameOf("https://github.com/me/pack.git"))
+        assertEquals("me/pack", dev.visualpakku.core.git.GitHubClient.fullNameOf("git@github.com:me/pack.git"))
+        assertEquals("https://github.com/me/pack.git", dev.visualpakku.core.git.GitHubClient.cloneUrlOf("https://github.com/me/pack"))
+        assertEquals("https://github.com/me/pack.git", dev.visualpakku.core.git.GitHubClient.cloneUrlOf("me/pack"))
+        assertNull(dev.visualpakku.core.git.GitHubClient.cloneUrlOf("not a link"))
+    }
 }

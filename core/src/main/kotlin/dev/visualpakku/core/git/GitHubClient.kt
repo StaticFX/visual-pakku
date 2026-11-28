@@ -102,6 +102,20 @@ class GitHubClient(private val clientId: () -> String?) {
         Outcome.Ok(GitHubRepo(r.fullName, r.cloneUrl, r.htmlUrl, r.private, r.description))
     }
 
+    /** One repository ("owner/name"), e.g. to see whether it is private before sharing. */
+    suspend fun repo(token: String, fullName: String): Outcome<GitHubRepo> = net {
+        val r = json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token))
+        Outcome.Ok(GitHubRepo(r.fullName, r.cloneUrl, r.htmlUrl, r.private, r.description))
+    }
+
+    /** Invites a GitHub user to the repository with write access (they get an email/notification). */
+    suspend fun invite(token: String, fullName: String, username: String): Outcome<Unit> = net {
+        val user = username.trim().removePrefix("@")
+        require(user.matches(Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))) { tr("\"$username\" isn't a valid GitHub username.", "\"$username\" ist kein gültiger GitHub-Name.") }
+        api("PUT", "/repos/$fullName/collaborators/$user", token, """{"permission":"push"}""")
+        Outcome.Ok(Unit)
+    }
+
     // -- HTTP --
 
     private suspend fun postForm(url: String, form: Map<String, String>): String {
@@ -142,6 +156,19 @@ class GitHubClient(private val clientId: () -> String?) {
     }
 
     companion object {
+        /** "owner/name" from a GitHub link or remote (https or ssh), else null. */
+        fun fullNameOf(url: String?): String? {
+            val u = url?.trim()?.removeSuffix("/")?.removeSuffix(".git") ?: return null
+            return Regex("github\\.com[/:]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)").find(u)?.groupValues?.get(1)
+        }
+
+        /** Clone URL for a pasted GitHub link ("https://github.com/o/r", "o/r", ssh …); null if it isn't one. */
+        fun cloneUrlOf(input: String): String? {
+            val t = input.trim()
+            val full = fullNameOf(t) ?: t.takeIf { it.matches(Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) } ?: return null
+            return "https://github.com/$full.git"
+        }
+
         val NO_CLIENT_ID: String
             get() = tr("GitHub sign-in needs the client ID of a GitHub OAuth App (see README).", "Für den GitHub-Login fehlt die Client-ID einer GitHub OAuth App (siehe README).")
     }

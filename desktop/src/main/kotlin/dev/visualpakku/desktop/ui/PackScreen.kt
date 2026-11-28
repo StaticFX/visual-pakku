@@ -75,6 +75,9 @@ class PackScreenActions(
     val exportTab: @Composable () -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
     val onChangeIcon: () -> Unit = {},
+    /** Set when the pack has a GitHub remote. */
+    val onShare: (() -> Unit)? = null,
+    val onFindSources: () -> Unit = {},
     val onRemoveIcon: () -> Unit = {},
 )
 
@@ -187,6 +190,9 @@ private fun PackContentMain(
                         IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Updates", "Updates"))
                     }
                 }
+                WithTooltip(tr("Look again where the mods can be found (Modrinth, CurseForge)", "Nochmal schauen, wo es die Mods gibt (Modrinth, CurseForge)")) {
+                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onFindSources) { IconLabel(Icons.Search, tr("Find sources …", "Quellen suchen …")) }
+                }
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, tr("Local file …", "Lokale Datei …")) }
             }
             ActiveFilters(listFilter) { listFilter = it }
@@ -279,6 +285,11 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                     variant = if (worst == dev.visualpakku.core.issues.IssueSeverity.ERROR) BlockVariant.Danger else BlockVariant.Secondary,
                     onClick = actions.onOpenIssues,
                 ) { IconLabel(Icons.TriangleAlert, trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme")) }
+            }
+            actions.onShare?.let { share ->
+                BlockButton(variant = BlockVariant.Secondary, onClick = share) {
+                    PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
+                }
             }
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, tr("Sync …", "Synchronisieren …")) }
             BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Hinzufügen")) }

@@ -22,6 +22,8 @@ sealed interface Change {
     data class SetSide(override val projectId: String, val name: String, val side: Side, override val key: String = "side:$projectId") : Change
     data class Pin(override val projectId: String, val name: String, val pinned: Boolean, override val key: String = "pin:$projectId") : Change
     data class AddLocalFile(val file: Path, val kind: ProjectKind, val side: Side, override val key: String = "local:$file") : Change
+    /** Link a local file or project to a platform source found by a resync ([findingKey]). */
+    data class Resync(val findingKey: String, val label: String, override val projectId: String? = null, override val key: String = findingKey) : Change
     data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
 }
 

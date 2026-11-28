@@ -161,6 +161,7 @@ class ChangesViewModel(
                     is Change.Pin -> (if (it.pinned) "Pin " else "Unpin ") + it.name
                     is Change.AddLocalFile -> "Add ${it.file.fileName}"
                     is Change.EditInfo -> "Update pack info"
+                    is Change.Resync -> it.label
                 }
             }
             return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"

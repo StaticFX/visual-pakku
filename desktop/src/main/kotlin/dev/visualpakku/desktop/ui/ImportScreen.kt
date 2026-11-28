@@ -118,8 +118,7 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
                 else tr("Modrinth. CurseForge with an API key.", "Modrinth. CurseForge mit API-Key."),
                 onClick = vm::chooseModpackSearch)
             SourceCard(Icons.Link2, tr("Clone from GitHub", "Von GitHub klonen"),
-                if (vm.canClone) tr("A Pakku pack in one of your repos.", "Ein Pakku-Pack aus deinen Repos.")
-                else tr("Sign in with GitHub first (Settings).", "Zuerst mit GitHub anmelden (Einstellungen)."),
+                tr("From a link someone shared, or one of your repos.", "Per geteiltem Link oder aus deinen Repos."),
                 enabled = vm.canClone, onClick = vm::chooseGitHubSource)
         }
         SourceGroup(tr("From your computer", "Von deinem Computer")) {
@@ -279,11 +278,32 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
 @Composable
 private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git.GitHubRepo>?) {
     val extra = AppTheme.extra
-    if (repos == null) {
-        Text(tr("Loading repos …", "Lade Repos …"), color = extra.muted); return
-    }
+    var link by remember { mutableStateOf("") }
+    var linkError by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(repos, key = { it.fullName }) { repo ->
+        // A link someone shared with you; public repos work without signing in.
+        item(key = "link") {
+            Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FieldLabel(tr("Repository link", "Repo-Link"))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextInput(link, { link = it; linkError = null }, Modifier.weight(1f), placeholder = "https://github.com/owner/pack")
+                    BlockButton(enabled = link.isNotBlank(), onClick = { linkError = vm.cloneLink(link) }) { IconLabel(Icons.Download, tr("Clone", "Klonen")) }
+                }
+                linkError?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
+                Text(tr("Got a link from a friend? Paste it here. Private repos need you to be signed in and invited.",
+                    "Link von jemandem bekommen? Hier einfügen. Für private Repos musst du angemeldet und eingeladen sein."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            }
+        }
+        item(key = "mine") {
+            Text(tr("YOUR REPOSITORIES", "DEINE REPOS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (repos == null) item(key = "loading") { Text(tr("Loading repos …", "Lade Repos …"), color = extra.muted) }
+        else if (repos.isEmpty()) item(key = "none") {
+            Text(if (vm.signedIn) tr("No repositories found.", "Keine Repos gefunden.") else tr("Sign in with GitHub (Settings) to see your repositories.", "Mit GitHub anmelden (Einstellungen), um deine Repos zu sehen."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        }
+        items(repos.orEmpty(), key = { it.fullName }) { repo ->
             Row(
                 Modifier.fillMaxWidth().hoverScale(1.008f).clip(MaterialTheme.shapes.large).background(extra.card)
                     .clickable { vm.cloneRepo(repo) }.padding(horizontal = 14.dp, vertical = 12.dp),
