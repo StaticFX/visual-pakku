@@ -1,0 +1,154 @@
+package dev.modmanager.core.instances
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.nio.file.Path
+import java.util.Properties
+import kotlin.io.path.exists
+import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
+import kotlin.io.path.readText
+import kotlin.io.path.reader
+
+enum class LauncherKind(val displayName: String) {
+    PRISM("Prism Launcher"),
+    CURSEFORGE("CurseForge"),
+    MODRINTH_APP("Modrinth App"),
+    FOLDER("Ordner"),
+}
+
+/** A launcher instance we can sync into. [gameDir] is the folder that contains `mods/`, `config/`, … */
+data class GameInstance(
+    val launcher: LauncherKind,
+    val name: String,
+    /** The instance's root folder (what the user picks / what identifies it). */
+    val root: Path,
+    val gameDir: Path,
+    val mcVersion: String? = null,
+    val loader: String? = null,
+)
+
+/**
+ * Finds instances of Prism Launcher, the CurseForge app and the Modrinth App in their default
+ * locations, and recognizes any folder the user picks. Reads launcher metadata only, never writes.
+ */
+class InstanceDiscovery(
+    private val os: String = System.getProperty("os.name"),
+    private val home: Path = Path.of(System.getProperty("user.home")),
+    private val env: (String) -> String? = System::getenv,
+) {
+    private val isMac get() = os.lowercase().contains("mac")
+    private val isWindows get() = os.lowercase().contains("win")
+    private val appData: Path get() = env("APPDATA")?.let(Path::of) ?: home.resolve("AppData/Roaming")
+    private val xdgData: Path get() = env("XDG_DATA_HOME")?.let(Path::of) ?: home.resolve(".local/share")
+
+    /** Default data folders per launcher (may not exist). */
+    fun prismDataDirs(): List<Path> = when {
+        isMac -> listOf(home.resolve("Library/Application Support/PrismLauncher"))
+        isWindows -> listOf(appData.resolve("PrismLauncher"))
+        else -> listOf(xdgData.resolve("PrismLauncher"), home.resolve(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"))
+    }
+
+    fun curseForgeInstanceDirs(): List<Path> = when {
+        isMac -> listOf(home.resolve("Documents/curseforge/minecraft/Instances"))
+        else -> listOf(home.resolve("curseforge/minecraft/Instances"), home.resolve("Documents/curseforge/minecraft/Instances"))
+    }
+
+    fun modrinthProfileDirs(): List<Path> {
+        val base = when {
+            isMac -> home.resolve("Library/Application Support")
+            isWindows -> appData
+            else -> xdgData
+        }
+        return listOf("ModrinthApp", "com.modrinth.theseus").map { base.resolve(it).resolve("profiles") }
+    }
+
+    fun discover(): List<GameInstance> = buildList {
+        for (data in prismDataDirs()) addAll(prismInstances(data))
+        for (dir in curseForgeInstanceDirs()) addAll(children(dir).mapNotNull(::curseForge))
+        for (dir in modrinthProfileDirs()) addAll(children(dir).map(::modrinth))
+    }.distinctBy { it.root.normalize() }.sortedWith(compareBy({ it.launcher.ordinal }, { it.name.lowercase() }))
+
+    /** Recognizes a folder the user picked: a launcher instance, or a plain `.minecraft`-style folder. */
+    fun inspect(dir: Path): GameInstance? {
+        if (!dir.isDirectory()) return null
+        prism(dir)?.let { return it }
+        curseForge(dir)?.let { return it }
+        if (modrinthProfileDirs().any { dir.parent == it }) return modrinth(dir)
+        return GameInstance(LauncherKind.FOLDER, dir.name, dir, dir)
+    }
+
+    // -- PRISM --
+
+    private fun prismInstances(dataDir: Path): List<GameInstance> {
+        val cfg = dataDir.resolve("prismlauncher.cfg")
+        val instanceDir = if (cfg.exists()) {
+            val value = readProps(cfg).getProperty("InstanceDir")?.trim()?.takeIf { it.isNotEmpty() } ?: "instances"
+            Path.of(value).let { if (it.isAbsolute) it else dataDir.resolve(it) }
+        } else dataDir.resolve("instances")
+        return children(instanceDir).mapNotNull(::prism)
+    }
+
+    private fun prism(root: Path): GameInstance? {
+        val cfg = root.resolve("instance.cfg")
+        if (!cfg.exists()) return null
+        val gameDir = listOf("minecraft", ".minecraft").map(root::resolve).firstOrNull { it.isDirectory() }
+            ?: root.resolve("minecraft")
+        val name = readProps(cfg).getProperty("name") ?: root.name
+        val (mc, loader) = prismComponents(root.resolve("mmc-pack.json"))
+        return GameInstance(LauncherKind.PRISM, name, root, gameDir, mc, loader)
+    }
+
+    private fun prismComponents(file: Path): Pair<String?, String?> {
+        if (!file.exists()) return null to null
+        return runCatching {
+            val components = json.parseToJsonElement(file.readText()).jsonObject["components"]!!.jsonArray.map { it.jsonObject }
+            fun version(uid: String) = components.firstOrNull { it["uid"]?.jsonPrimitive?.content == uid }?.get("version")?.jsonPrimitive?.content
+            val loader = PRISM_LOADERS.entries.firstOrNull { (uid, _) -> version(uid) != null }?.value
+            version("net.minecraft") to loader
+        }.getOrDefault(null to null)
+    }
+
+    // -- CURSEFORGE --
+
+    private fun curseForge(root: Path): GameInstance? {
+        val meta = root.resolve("minecraftinstance.json")
+        if (!meta.exists()) return null
+        val obj = runCatching { json.parseToJsonElement(meta.readText()).jsonObject }.getOrNull()
+        val name = obj?.string("name") ?: root.name
+        val mc = obj?.string("gameVersion")
+        // e.g. "neoforge-21.1.172", "fabric-0.16.14-1.21.1", "forge-47.3.0"
+        val loader = (obj?.get("baseModLoader") as? JsonObject)?.string("name")?.substringBefore('-')?.lowercase()
+        return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader)
+    }
+
+    // -- MODRINTH APP --
+
+    /** The Modrinth App keeps instance metadata in its database; we only use the folder. */
+    private fun modrinth(root: Path) = GameInstance(LauncherKind.MODRINTH_APP, root.name, root, root)
+
+    // -- HELPERS --
+
+    private fun children(dir: Path): List<Path> =
+        if (dir.isDirectory()) runCatching { dir.listDirectoryEntries().filter { it.isDirectory() && !it.name.startsWith(".") } }.getOrDefault(emptyList())
+        else emptyList()
+
+    private fun readProps(file: Path) = Properties().apply { runCatching { file.reader().use { load(it) } } }
+
+    private fun JsonObject.string(key: String) = runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        private val PRISM_LOADERS = linkedMapOf(
+            "net.neoforged" to "neoforge",
+            "net.minecraftforge" to "forge",
+            "net.fabricmc.fabric-loader" to "fabric",
+            "org.quiltmc.quilt-loader" to "quilt",
+        )
+    }
+}
+

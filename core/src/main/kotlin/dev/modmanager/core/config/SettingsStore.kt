@@ -18,6 +18,9 @@ import kotlin.io.path.writeText
 data class Settings(
     @SerialName("curseforge_api_key") val curseForgeApiKey: String? = null,
     @SerialName("default_pack_dir") val defaultPackDir: String? = null,
+    /** Pack id -> instance root the user last synced it to. */
+    @SerialName("sync_targets") val syncTargets: Map<String, String> = emptyMap(),
+    @SerialName("last_export_dir") val lastExportDir: String? = null,
 )
 
 class SettingsStore(private val dataDir: Path) {

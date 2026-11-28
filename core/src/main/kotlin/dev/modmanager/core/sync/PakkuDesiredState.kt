@@ -1,0 +1,97 @@
+package dev.modmanager.core.sync
+
+import com.github.michaelbull.result.get
+import com.github.michaelbull.result.getOrElse
+import dev.modmanager.core.CoreError
+import dev.modmanager.core.Outcome
+import dev.modmanager.core.pakku.PakkuMapper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import teksturepako.pakku.api.data.ConfigFile
+import teksturepako.pakku.api.data.LockFile
+import teksturepako.pakku.api.overrides.OverrideType
+import teksturepako.pakku.api.platforms.Multiplatform
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.isDirectory
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.name
+import kotlin.io.path.walk
+
+/**
+ * What a *client* instance should contain for a pack, following Pakku's own export semantics:
+ * projects with side CLIENT/BOTH (SERVER only if `export_server_side_projects_to_client`),
+ * manual overrides from `.pakku/overrides` + `.pakku/client-overrides`, and the config overrides
+ * listed in pakku.json (`overrides` + `client_overrides`).
+ */
+internal object PakkuDesiredState {
+
+    suspend fun clientFiles(packDir: Path): Outcome<List<DesiredFile>> = withContext(Dispatchers.IO) {
+        val lockPath = packDir.resolve(LockFile.FILE_NAME)
+        val lock = LockFile.readToResultFrom(lockPath, inheritConfig = true).getOrElse {
+            return@withContext Outcome.Failure(CoreError.InvalidPack(packDir, it.rawMessage))
+        }
+        val configPath = packDir.resolve(ConfigFile.FILE_NAME)
+        val config = if (configPath.exists()) ConfigFile.readToResultFrom(configPath).get() else null
+        val platforms = lock.getPlatforms().get() ?: Multiplatform.platforms
+
+        val allowed = buildSet {
+            add(OverrideType.OVERRIDE); add(OverrideType.CLIENT_OVERRIDE)
+            if (config?.getExportServerSideProjectsToClient() == true) add(OverrideType.SERVER_OVERRIDE)
+        }
+
+        val files = mutableListOf<DesiredFile>()
+
+        // -- platform projects --
+        for (project in lock.getAllProjects()) {
+            if (project.export == false) continue
+            if (OverrideType.fromProject(project) !in allowed) continue
+            val file = project.getLatestFile(platforms) ?: continue
+            val rel = file.getRelativePathString(project, config) ?: continue
+            val name = PakkuMapper.preferredName(project)
+            val category = if (rel.startsWith("mods/")) SyncCategory.MOD else SyncCategory.RESOURCE
+            val url = file.url
+            files += DesiredFile(
+                relPath = rel, group = project.pakkuId ?: name, label = name, category = category,
+                sha1 = file.hashes?.get("sha1"),
+                source = if (url == null) FileSource.Manual(name)
+                else FileSource.Remote(url, file.hashes?.get("sha1"), file.hashes?.get("sha512"), file.size.toLong()),
+            )
+        }
+
+        // -- manual overrides (local files) --
+        for (folder in listOf(OverrideType.OVERRIDE, OverrideType.CLIENT_OVERRIDE).map { it.folderName }) {
+            val base = packDir.resolve(".pakku").resolve(folder)
+            for (f in walkFiles(base)) {
+                val rel = base.relativize(f).invariantSeparatorsPathString
+                files += DesiredFile(rel, "local:$rel", f.name, categoryOf(rel), Hashing.sha1(f), FileSource.Local(f))
+            }
+        }
+
+        // -- config overrides from pakku.json --
+        val overridePaths = config?.let { it.getAllOverridesFrom(packDir) + it.getAllClientOverridesFrom(packDir) }
+            .orEmpty().mapNotNull { it.get() }
+        for (p in overridePaths) {
+            val src = packDir.resolve(p)
+            val sources = if (src.isDirectory()) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile() })
+            for (f in sources) {
+                val rel = packDir.relativize(f).invariantSeparatorsPathString
+                files += DesiredFile(rel, "config:$rel", rel, SyncCategory.CONFIG, Hashing.sha1(f), FileSource.Local(f))
+            }
+        }
+
+        // Later entries win on duplicate paths (local overrides beat platform files, like in Pakku exports).
+        Outcome.Ok(files.associateBy { it.relPath }.values.toList())
+    }
+
+    private fun categoryOf(rel: String) = when (rel.substringBefore('/')) {
+        "mods" -> SyncCategory.MOD
+        "resourcepacks", "shaderpacks", "datapacks" -> SyncCategory.RESOURCE
+        else -> SyncCategory.CONFIG
+    }
+
+    private fun walkFiles(dir: Path): List<Path> =
+        if (!dir.isDirectory()) emptyList()
+        else dir.walk().filter { it.isRegularFile() && !it.name.startsWith(".") }.toList()
+}

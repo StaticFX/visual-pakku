@@ -30,6 +30,9 @@ import dev.modmanager.core.catalog.HttpVersionCatalog
 import dev.modmanager.core.catalog.VersionCatalog
 import dev.modmanager.core.config.AppConfig
 import dev.modmanager.core.config.SettingsStore
+import dev.modmanager.core.export.PackExporter
+import dev.modmanager.core.instances.InstanceDiscovery
+import dev.modmanager.core.sync.InstanceSyncer
 import dev.modmanager.core.library.PackLibrary
 import dev.modmanager.core.model.ProjectEntry
 import dev.modmanager.core.pakku.PakkuBootstrap
@@ -43,6 +46,8 @@ import dev.modmanager.desktop.state.PackListViewModel
 import dev.modmanager.desktop.state.PackState
 import dev.modmanager.desktop.state.PackViewModel
 import dev.modmanager.desktop.state.SearchViewModel
+import dev.modmanager.desktop.state.SyncViewModel
+import dev.modmanager.desktop.state.ExportViewModel
 import dev.modmanager.desktop.theme.ModManagerTheme
 import dev.modmanager.desktop.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +72,9 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
     val installer: ProjectInstaller = PakkuProjectInstaller()
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
+    val discovery = InstanceDiscovery()
+    val syncer = InstanceSyncer()
+    val exporter = PackExporter()
     val library = PackLibrary(initial.dataDir)
     val events = AppEvents()
     val operations = Operations()
@@ -112,7 +120,15 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val packDialog by pack.dialog.collectAsState()
     val meta by pack.meta.collectAsState()
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
-    val closeSearch: () -> Unit = { searchVm?.dispose(); searchVm = null }
+    var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
+    val closeSearch: () -> Unit = {
+        searchVm?.dispose(); searchVm = null
+        syncVm?.dispose(); syncVm = null
+    }
+    val reveal: (Path) -> Unit = { dir ->
+        runCatching { Desktop.getDesktop().open(dir.toFile()) }
+            .onFailure { container.events.toast("Ordner konnte nicht geöffnet werden: ${it.message}") }
+    }
     val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -138,6 +154,10 @@ fun App(container: AppContainer, window: ComposeWindow) {
         }
     }
     val currentDetails = (packState as? PackState.Success)?.details
+    val exportVm = remember(currentDetails?.summary) {
+        currentDetails?.summary?.let { ExportViewModel(it, container.exporter, container.settings, container.operations) }
+    }
+    DisposableEffect(exportVm) { onDispose { exportVm?.dispose() } }
 
     val actions = PackScreenActions(
         onRetry = { pack.refresh(); packList.reload() },
@@ -149,12 +169,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 ?.let { localFile = it }
         },
         onSaveInfo = pack::updateInfo,
-        onRevealFolder = {
-            currentDetails?.summary?.id?.path?.let { dir ->
-                runCatching { Desktop.getDesktop().open(dir.toFile()) }
-                    .onFailure { container.events.toast("Ordner konnte nicht geöffnet werden: ${it.message}") }
-            }
-        },
+        onRevealFolder = { currentDetails?.summary?.id?.path?.let(reveal) },
         onOpenSearch = {
             currentDetails?.let { d ->
                 searchVm?.dispose()
@@ -164,6 +179,13 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
             }
         },
+        onOpenSync = {
+            currentDetails?.let { d ->
+                syncVm?.dispose()
+                syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations)
+            }
+        },
+        exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
@@ -187,8 +209,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
                 val search = searchVm
-                if (search != null) SearchScreen(search, onClose = closeSearch)
-                else PackScreen(packState, updates, busy, actions, meta)
+                val sync = syncVm
+                when {
+                    sync != null -> SyncScreen(sync, window, onClose = closeSearch, onReveal = reveal)
+                    search != null -> SearchScreen(search, onClose = closeSearch)
+                    else -> PackScreen(packState, updates, busy, actions, meta)
+                }
             }
 
             // -- overlays --

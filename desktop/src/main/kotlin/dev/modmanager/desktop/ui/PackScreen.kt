@@ -35,11 +35,18 @@ class PackScreenActions(
     val onSaveInfo: (name: String, version: String, author: String) -> Unit,
     val onRevealFolder: () -> Unit,
     val onOpenSearch: () -> Unit,
+    val onOpenSync: () -> Unit,
     val project: ProjectActions,
+    val exportTab: @Composable () -> Unit = {},
 )
 
 @Composable
-fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta> = emptyMap()) {
+fun PackScreen(
+    state: PackState, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
+    meta: Map<String, ProjectMeta> = emptyMap(),
+    /** For previews/tests: which tab to start on. */
+    initialTab: String? = null,
+) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
             PackState.NoSelection -> CenteredMessage(
@@ -53,14 +60,14 @@ fun PackScreen(state: PackState, updates: UpdatesState, busy: Set<String>, actio
                 OutlinedButton(onClick = actions.onRetry) { Text("Erneut versuchen") }
             }
 
-            is PackState.Success -> PackContent(state.details, updates, busy, actions, meta)
+            is PackState.Success -> PackContent(state.details, updates, busy, actions, meta, initialTab)
         }
     }
 }
 
 @Composable
-private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta>) {
-    var tab by remember(details.summary.id) { mutableStateOf(PackTab.MODS) }
+private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions, meta: Map<String, ProjectMeta>, initialTab: String?) {
+    var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
     var filter by remember(details.summary.id) { mutableStateOf("") }
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -103,7 +110,7 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
                 if (filter.isBlank()) "Keine Resource Packs, Shader oder Data Packs." else "Keine Treffer.",
                 available, busy, actions.project, meta,
             )
-            PackTab.EXPORT -> CenteredMessage("Export", "Modrinth (.mrpack), CurseForge (.zip) und Server-Pack folgen in Phase 3.")
+            PackTab.EXPORT -> actions.exportTab()
             PackTab.SETTINGS -> PackSettings(details, actions)
         }
     }
@@ -144,7 +151,10 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
         }
-        Button(onClick = actions.onOpenSearch) { Text("+ Hinzufügen") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = actions.onOpenSync) { Text("Synchronisieren …") }
+            Button(onClick = actions.onOpenSearch) { Text("+ Hinzufügen") }
+        }
     }
 }
 

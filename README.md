@@ -21,6 +21,15 @@ samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
   direkt ab. Hinzugefügt wird danach über Pakku, mit einer Vorschau inkl. Abhängigkeiten
   (`PakkuProjectInstaller`: erst planen, dann exakt diesen Plan schreiben).
 - Icons und Versionsnummern kommen aus der Modrinth-API und werden im App-Datenordner gecacht.
+- **Pakku läuft auf einem eigenen Thread** (`PakkuSession`). Pakku ist für `runBlocking` in der CLI
+  gebaut; seine Export-Regeln sind nicht thread-safe. Auf einem Multi-Thread-Dispatcher gingen beim
+  `.mrpack`-Export Einträge verloren (Regressionstest: `SyncExportIntegrationTest`).
+- **Sync** in Prism Launcher, CurseForge-App, Modrinth App oder einen beliebigen Ordner: erst Diff,
+  dann schreiben. Der ModManager merkt sich in `<Instanz>/.modmanager/sync.json`, welche Dateien
+  er verwaltet; fremde Dateien fasst er nie an. Ersetzte/entfernte Dateien landen in
+  `.modmanager/backup/<Zeit>/`. In der Instanz geänderte Configs werden nur auf Wunsch überschrieben.
+- **Export** über Pakkus Profile (`.mrpack`, CurseForge `.zip`, Server-Pack). Im `.mrpack` steht pro
+  Datei `env.client`/`env.server`, im Server-Pack fehlen Client-only-Mods, Resource Packs und Shader.
 - Die Liste der geöffneten Packs liegt in `packs.json` im App-Datenordner
   (macOS: `~/Library/Application Support/ModManager`, Windows: `%APPDATA%\ModManager`).
 
@@ -43,7 +52,8 @@ git submodule update --init
 ./gradlew :desktop:run          # App starten
 ./gradlew :core:test            # Tests der core-Schicht
 ./gradlew :desktop:test         # rendert die UI offscreen nach desktop/build/screenshots/
-NETWORK_TESTS=1 ./gradlew :core:test   # zusätzlich Tests gegen echte APIs (Modrinth, Loader-Metadaten)
+NETWORK_TESTS=1 ./gradlew :core:test   # zusätzlich Tests gegen echte APIs inkl. Sync und Export
+LOCAL_DISCOVERY=1 ./gradlew :core:test --tests '*LocalDiscoveryCheck*'  # zeigt gefundene Launcher-Instanzen
 ./gradlew :desktop:packageDmg   # macOS-Installer (nur auf macOS)
 ./gradlew :desktop:packageMsi   # Windows-Installer (nur auf Windows, braucht WiX – lädt das Compose-Plugin selbst)
 ```

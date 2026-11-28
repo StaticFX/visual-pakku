@@ -54,7 +54,7 @@ import kotlin.test.assertTrue
 /** Renders screens offscreen with real pack data, so the UI can be reviewed without a display. */
 class ScreenshotTest {
     private val repo = PakkuPackRepository()
-    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
+    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}))
     private val network = System.getenv("NETWORK_TESTS") == "1"
     private val metadata = if (network) dev.modmanager.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")) else null
 
@@ -142,6 +142,40 @@ class ScreenshotTest {
         runBlocking { withTimeout(5_000) { while (vm.addition.value !is AdditionState.Preview) delay(20) } }
         render("addition.png", details) { SearchScreen(vm) {} }
         vm.dispose()
+    }
+
+    @Test
+    fun `sync instance picker, review and export`() {
+        val details = demoWithLocalFile()
+        val home = Files.createTempDirectory("home")
+        fun write(rel: String, text: String) = home.resolve(rel).also { it.parent.toFile().mkdirs(); it.toFile().writeText(text) }
+        write("Library/Application Support/PrismLauncher/instances/Demo/instance.cfg", "name=Demo Pack (Prism)")
+        write("Library/Application Support/PrismLauncher/instances/Demo/mmc-pack.json",
+            "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.21.1\"},{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.16.14\"}]}")
+        write("Library/Application Support/PrismLauncher/instances/Demo/minecraft/mods/my-own-mod.jar", "x")
+        write("Library/Application Support/PrismLauncher/instances/Old/instance.cfg", "name=Create 1.20")
+        write("Library/Application Support/PrismLauncher/instances/Old/mmc-pack.json",
+            "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.20.1\"},{\"uid\":\"net.neoforged\",\"version\":\"20.1\"}]}")
+        write("Documents/curseforge/minecraft/Instances/Willy/minecraftinstance.json", "{\"name\":\"Willy Brandtmeister\",\"gameVersion\":\"1.21.1\",\"baseModLoader\":{\"name\":\"neoforge-21.1.172\"}}")
+        home.resolve("Library/Application Support/ModrinthApp/profiles/Fabulously Optimized").toFile().mkdirs()
+
+        val discovery = dev.modmanager.core.instances.InstanceDiscovery("Mac OS X", home) { null }
+        val settings = dev.modmanager.core.config.SettingsStore(Files.createTempDirectory("settings"))
+        val vm = dev.modmanager.desktop.state.SyncViewModel(details.summary, discovery, dev.modmanager.core.sync.InstanceSyncer(), settings, Operations())
+        runBlocking { withTimeout(5_000) { while (vm.step.value !is dev.modmanager.desktop.state.SyncStep.ChooseInstance) delay(20) } }
+        render("sync-pick.png", details) { SyncScreen(vm, null, {}, {}) }
+
+        val prism = (vm.step.value as dev.modmanager.desktop.state.SyncStep.ChooseInstance).instances.first { it.name.startsWith("Demo") }
+        vm.select(prism)
+        runBlocking { withTimeout(10_000) { while (vm.step.value !is dev.modmanager.desktop.state.SyncStep.Review) delay(20) } }
+        render("sync-review.png", details) { SyncScreen(vm, null, {}, {}) }
+        vm.dispose()
+
+        val exportVm = dev.modmanager.desktop.state.ExportViewModel(details.summary, dev.modmanager.core.export.PackExporter(), settings, Operations())
+        val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, ProjectActions({ _, _ -> }, {}, {}),
+            exportTab = { ExportPanel(exportVm, null) {} })
+        render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
+        exportVm.dispose()
     }
 
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
