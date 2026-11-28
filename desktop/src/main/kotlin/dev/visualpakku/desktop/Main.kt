@@ -124,6 +124,9 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
 fun main(args: Array<String>) {
     // Before AWT starts: the name macOS shows in the menu bar and dock (also when not packaged).
     System.setProperty("apple.awt.application.name", "Visual Pakku")
+    // Started in the background (e.g. by a script while you're in a game): as an "UI element" macOS
+    // doesn't activate the app, so it can't take focus. Must be set before AWT starts.
+    if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") System.setProperty("apple.awt.UIElement", "true")
     dev.visualpakku.core.config.AppDirs.migrateLegacy()
     AppLog.install(dev.visualpakku.core.config.AppDirs.dataDir())
     val container = try {
@@ -144,7 +147,11 @@ fun main(args: Array<String>) {
             // Native window background: without it, resizes and screen transitions flash white.
             LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
             // Started in the background (e.g. from a script while you're working): don't grab focus.
-            if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") remember { window.isAutoRequestFocus = false; window.focusableWindowState = true }
+            if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") {
+                remember { window.isAutoRequestFocus = false }
+                // tells a launcher script the window is up, so it can hand focus back right then
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); println("VISUALPAKKU_WINDOW_SHOWN"); System.out.flush() }
+            }
             App(container, window, onQuit = ::exitApplication)
         }
     }
