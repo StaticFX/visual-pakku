@@ -184,7 +184,7 @@ private fun changeDetail(c: Change): String? = when (c) {
 
 @Composable
 private fun LiveSteps(title: String, subtitle: String, steps: List<Step>) {
-    Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.centered(720.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         Text(subtitle, color = AppTheme.extra.muted)
         val done = steps.count { it.state == StepState.DONE }
@@ -337,7 +337,7 @@ private fun Done(
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
-    Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.centered(720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 34.dp)
             Spacer(Modifier.width(14.dp))

@@ -19,6 +19,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -63,3 +66,7 @@ fun Modifier.hoverScale(hover: Float = 1.015f, press: Float = 0.985f, enabled: B
         .pointerHoverIcon(PointerIcon.Hand)
         .graphicsLayer { scaleX = scale; scaleY = scale }
 }
+
+/** Content column with a readable max width, centered in wide windows. */
+fun Modifier.centered(maxWidth: androidx.compose.ui.unit.Dp): Modifier =
+    this.fillMaxWidth().wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally).widthIn(max = maxWidth).fillMaxWidth()

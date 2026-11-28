@@ -62,7 +62,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     LaunchedEffect(session) { if (session != null) vm.loadRepos() }
     val extra = AppTheme.extra
 
-    Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tr("This pack is not versioned yet. Connect it to GitHub to back up changes and get them on other machines.", "Dieses Pack ist noch nicht versioniert. Verknüpfe es mit GitHub, um Änderungen zu sichern und auf anderen Rechnern zu holen."),
             color = extra.muted)
         LoginHint(session, onLogin)

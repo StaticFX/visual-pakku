@@ -94,7 +94,7 @@ private fun Stepper(steps: List<String>, current: Int) {
 
 @Composable
 private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder: () -> Unit, onNewPack: () -> Unit) {
-    Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SourceCard(
             Icons.Plus,
             tr("New empty pack", "Neues leeres Pack"),
@@ -267,7 +267,7 @@ private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git
     if (repos == null) {
         Text(tr("Loading repos …", "Lade Repos …"), color = extra.muted); return
     }
-    LazyColumn(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(repos, key = { it.fullName }) { repo ->
             Row(
                 Modifier.fillMaxWidth().hoverScale(1.008f).clip(MaterialTheme.shapes.large).background(extra.card)
@@ -292,7 +292,7 @@ private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
     val extra = AppTheme.extra
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(Modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.centered(900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SearchField(s.query, { vm.searchModpacks(it) }, tr("Search modpacks on Modrinth …", "Modpacks auf Modrinth suchen …"),
             Modifier.fillMaxWidth().focusRequester(focus), leadingIcon = Icons.Search)
         s.error?.let { WarningText(it) }
@@ -328,7 +328,7 @@ private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
 private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVersion) {
     val extra = AppTheme.extra
     var stableOnly by remember { mutableStateOf(true) }
-    Column(Modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.centered(900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProjectIcon(s.pack.iconUrl, s.pack.name, 44.dp, 10.dp)
             Spacer(Modifier.width(12.dp))

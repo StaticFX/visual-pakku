@@ -27,7 +27,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
     val dir by vm.targetDir.collectAsState()
     val extra = AppTheme.extra
 
-    Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FieldLabel(tr("Target folder", "Zielordner"))
             Spacer(Modifier.width(10.dp))

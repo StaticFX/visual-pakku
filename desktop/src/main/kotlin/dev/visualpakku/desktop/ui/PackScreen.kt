@@ -257,7 +257,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
     val changed = name != s.name || version != s.version || author != s.author
 
     Column(
-        Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState()),
+        Modifier.centered(560.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         FieldLabel(tr("Name", "Name"))
