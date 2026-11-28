@@ -26,7 +26,7 @@ internal object HttpJson {
 
     /** Streams [url] into [target] (via a temp file, so a failed download leaves nothing behind). */
     suspend fun download(url: String, target: java.nio.file.Path) = withContext(Dispatchers.IO) {
-        val request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(5))
+        val request = HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(url)).timeout(Duration.ofMinutes(5))
             .header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build()
         val part = target.resolveSibling(target.fileName.toString() + ".part")
         val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part)).await()
@@ -35,7 +35,7 @@ internal object HttpJson {
     }
 
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
-        val request = HttpRequest.newBuilder(URI.create(url))
+        val request = HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(url))
             .timeout(Duration.ofSeconds(30))
             .header("User-Agent", PakkuBootstrap.USER_AGENT)
             .header("Accept", "application/json")

@@ -199,7 +199,7 @@ class InstanceSyncer(
 
     /** Streams [source] into [target], verifying the hash. Returns the file's sha1. */
     private suspend fun download(source: FileSource.Remote, target: Path, onBytes: suspend (Long) -> Unit): String {
-        val request = HttpRequest.newBuilder(URI.create(source.url)).timeout(Duration.ofMinutes(5))
+        val request = HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(source.url)).timeout(Duration.ofMinutes(5))
             .header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
         if (response.statusCode() !in 200..299) throw IllegalStateException("HTTP ${response.statusCode()}")

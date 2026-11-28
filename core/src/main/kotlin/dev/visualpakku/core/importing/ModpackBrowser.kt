@@ -112,7 +112,7 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
         withContext(Dispatchers.IO) {
             val target = Files.createTempDirectory("visual-pakku-modpack").resolve(version.fileName)
             val res = http.send(
-                HttpRequest.newBuilder(URI.create(version.url)).timeout(Duration.ofMinutes(5)).header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build(),
+                HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(version.url)).timeout(Duration.ofMinutes(5)).header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build(),
                 HttpResponse.BodyHandlers.ofInputStream(),
             )
             if (res.statusCode() !in 200..299) return@withContext Outcome.Failure(CoreError.Network("HTTP ${res.statusCode()}"))

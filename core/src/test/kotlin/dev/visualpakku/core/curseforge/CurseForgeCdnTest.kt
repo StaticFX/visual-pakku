@@ -19,6 +19,12 @@ class CurseForgeCdnTest {
         assertEquals("https://mediafilez.forgecdn.net/files/1/2/Some%20Mod%20%5B1.0%5D.jar",
             CurseForgeCdn.mirror("https://edge.forgecdn.net/files/1/2/Some%20Mod%20%5B1.0%5D.jar"))
         assertEquals("https://cdn.modrinth.com/data/x/y.jar", CurseForgeCdn.mirror("https://cdn.modrinth.com/data/x/y.jar"))
+        // a "+" in the file name must stay encoded: the mirror answers 403 for a literal "+"
+        assertEquals("https://mediafilez.forgecdn.net/files/9206/911/tempadtomapx-0.1.1%2bneoforge-1.21.1.jar",
+            CurseForgeCdn.mirror("https://edge.forgecdn.net/files/9206/911/tempadtomapx-0.1.1%2bneoforge-1.21.1.jar"))
+        assertEquals("https://mediafilez.forgecdn.net/files/9206/911/a-0.1+mc.jar".replace("+", "%2B"),
+            CurseForgeCdn.mirror("https://edge.forgecdn.net/files/9206/911/a-0.1+mc.jar"))
+        assertEquals("https://mediafilez.forgecdn.net/files/9206/911/a-0.1%2Bmc.jar", CurseForgeCdn.fileUrl(9206911, "a-0.1+mc.jar"))
         assertEquals("https://mediafilez.forgecdn.net/files/1234/5/a%20b.jar", CurseForgeCdn.fileUrl(1234005, "a b.jar"))
         assertEquals("https://www.curseforge.com/minecraft/shaders/complementary/download/42",
             CurseForgeCdn.downloadPage("complementary", "42", "shader_packs"))
@@ -59,5 +65,7 @@ class CurseForgeCdnTest {
         val edge = "https://edge.forgecdn.net/files/9863/867/jei-1.21.1-neoforge-19.76.1.483.jar"
         println("CDN edge=${status(edge)} mirror=${status(CurseForgeCdn.mirror(edge))}")
         assertTrue(status(CurseForgeCdn.mirror(edge)) in 200..299)
+        val plus = "https://edge.forgecdn.net/files/9206/911/tempadtomapx-0.1.1%2bneoforge-1.21.1.jar"
+        assertTrue(status(CurseForgeCdn.mirror(plus)) in 200..299, "file names with + (Tempad to Map)")
     }
 }

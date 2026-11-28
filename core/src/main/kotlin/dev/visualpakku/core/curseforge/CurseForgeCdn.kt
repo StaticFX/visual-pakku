@@ -15,14 +15,15 @@ object CurseForgeCdn {
     /** Rewrites an `edge.forgecdn.net` URL to the CDN host that still works without a key; other URLs stay. */
     fun mirror(url: String): String = runCatching {
         val uri = URI(url)
-        if (uri.host != EDGE) url else URI(uri.scheme, MIRROR, uri.rawPath.let(::decodePath), uri.rawQuery, null).toASCIIString()
+        if (uri.host != EDGE) url
+        // Keep the path encoded as it is: the mirror answers 403 for a literal "+" (it means a space
+        // there), so "%2b" must stay encoded and a raw "+" becomes "%2B".
+        else "https://$MIRROR" + uri.rawPath.replace("+", "%2B") + (uri.rawQuery?.let { "?$it" } ?: "")
     }.getOrDefault(url)
-
-    private fun decodePath(p: String) = java.net.URLDecoder.decode(p.replace("+", "%2B"), Charsets.UTF_8)
 
     /** CDN URL from a file id and name: `files/{id / 1000}/{id % 1000}/{name}`. */
     fun fileUrl(fileId: Long, fileName: String): String =
-        URI("https", MIRROR, "/files/${fileId / 1000}/${fileId % 1000}/$fileName", null).toASCIIString()
+        URI("https", MIRROR, "/files/${fileId / 1000}/${fileId % 1000}/$fileName", null).toASCIIString().replace("+", "%2B")
 
     /** Section of curseforge.com/minecraft/... for a Pakku project type serial name. */
     private fun section(projectType: String?) = when (projectType) {
