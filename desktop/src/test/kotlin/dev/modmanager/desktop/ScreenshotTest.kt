@@ -185,7 +185,7 @@ class ScreenshotTest {
             ModManagerTheme {
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxSize()) {
-                        Sidebar(listState, details.summary.id, {}, {}, {}, {}, {}, curseForgeEnabled = false)
+                        Sidebar(listState, details.summary.id, {}, {}, {}, {}, {}, {}, curseForgeEnabled = false)
                         content()
                     }
                 }

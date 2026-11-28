@@ -1,0 +1,128 @@
+package dev.modmanager.desktop.state
+
+import dev.modmanager.core.Outcome
+import dev.modmanager.core.importing.ImportPreview
+import dev.modmanager.core.importing.ImportRequest
+import dev.modmanager.core.importing.PakkuImporter
+import dev.modmanager.core.instances.GameInstance
+import dev.modmanager.core.instances.InstanceDiscovery
+import dev.modmanager.core.model.PackId
+import dev.modmanager.core.model.PackTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.file.Path
+
+sealed interface ImportStep {
+    data object ChooseSource : ImportStep
+    data class ChooseInstance(val instances: List<GameInstance>?) : ImportStep
+    data class Analyzing(val label: String) : ImportStep
+    data class Preview(
+        val preview: ImportPreview,
+        val name: String,
+        val folderName: String,
+        val parentDir: Path,
+        val folders: Set<String>,
+        val importing: Boolean = false,
+        val error: String? = null,
+    ) : ImportStep
+    data class Failed(val message: String) : ImportStep
+}
+
+class ImportViewModel(
+    private val importer: PakkuImporter,
+    private val discovery: InstanceDiscovery,
+    private val defaultParentDir: Path,
+    val hasCurseForgeKey: Boolean,
+    private val operations: Operations,
+    private val onImported: (PackId) -> Unit,
+) : ViewModel() {
+    private val _step = MutableStateFlow<ImportStep>(ImportStep.ChooseSource)
+    val step: StateFlow<ImportStep> = _step.asStateFlow()
+
+    /** Platform for instance imports; files bring their own. */
+    private val _target = MutableStateFlow(PackTarget.MODRINTH)
+    val target: StateFlow<PackTarget> = _target.asStateFlow()
+    fun setTarget(t: PackTarget) { _target.value = t }
+
+    fun back() {
+        discardPreview()
+        _step.value = ImportStep.ChooseSource
+    }
+
+    fun chooseInstanceSource() {
+        _step.value = ImportStep.ChooseInstance(null)
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { discovery.discover() }
+            if (_step.value is ImportStep.ChooseInstance) _step.value = ImportStep.ChooseInstance(found)
+        }
+    }
+
+    fun pickInstanceFolder(dir: Path) {
+        scope.launch {
+            withContext(Dispatchers.IO) { discovery.inspect(dir) }?.let(::analyzeInstance)
+                ?: run { _step.value = ImportStep.Failed("\"$dir\" ist kein Ordner.") }
+        }
+    }
+
+    fun analyzeInstance(instance: GameInstance) = analyze("Erkenne Mods in ${instance.name} …") {
+        importer.analyzeInstance(instance, _target.value)
+    }
+
+    fun analyzeFile(file: Path) = analyze("Lese ${file.fileName} …") { importer.analyzeFile(file) }
+
+    private fun analyze(label: String, block: suspend () -> Outcome<ImportPreview>) {
+        _step.value = ImportStep.Analyzing(label)
+        scope.launch {
+            _step.value = when (val r = operations.track(label.removeSuffix(" …")) { block() }) {
+                is Outcome.Ok -> ImportStep.Preview(
+                    preview = r.value,
+                    name = r.value.suggestedName,
+                    folderName = NewPackViewModel.folderNameFor(r.value.suggestedName),
+                    parentDir = defaultParentDir,
+                    folders = r.value.folders.filter { it.selectedByDefault }.map { it.name }.toSet(),
+                )
+                is Outcome.Failure -> ImportStep.Failed(r.error.message)
+            }
+        }
+    }
+
+    private fun updatePreview(f: (ImportStep.Preview) -> ImportStep.Preview) =
+        _step.update { if (it is ImportStep.Preview) f(it) else it }
+
+    fun setName(name: String) = updatePreview {
+        val autoFolder = it.folderName == NewPackViewModel.folderNameFor(it.name)
+        it.copy(name = name, folderName = if (autoFolder) NewPackViewModel.folderNameFor(name) else it.folderName)
+    }
+    fun setFolderName(f: String) = updatePreview { it.copy(folderName = f) }
+    fun setParentDir(d: Path) = updatePreview { it.copy(parentDir = d) }
+    fun toggleFolder(name: String) = updatePreview { it.copy(folders = if (name in it.folders) it.folders - name else it.folders + name) }
+
+    fun import() {
+        val p = _step.value as? ImportStep.Preview ?: return
+        if (p.importing || p.name.isBlank() || p.folderName.isBlank()) return
+        _step.value = p.copy(importing = true, error = null)
+        scope.launch {
+            val r = operations.track("Importiere ${p.name}") {
+                importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders))
+            }
+            when (r) {
+                is Outcome.Ok -> onImported(r.value)
+                is Outcome.Failure -> updatePreview { it.copy(importing = false, error = r.error.message) }
+            }
+        }
+    }
+
+    private fun discardPreview() {
+        (_step.value as? ImportStep.Preview)?.let { importer.discard(it.preview.token) }
+    }
+
+    override fun dispose() {
+        discardPreview()
+        super.dispose()
+    }
+}

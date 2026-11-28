@@ -81,55 +81,15 @@ private fun Loading(text: String) {
 
 @Composable
 private fun InstancePicker(vm: SyncViewModel, instances: List<GameInstance>, window: Frame?) {
-    val extra = AppTheme.extra
-    val packMc = vm.pack.mcVersions.firstOrNull()
-    val packLoader = vm.pack.loaders.firstOrNull()?.name
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Wähle die Instanz, in die das Pack geschrieben wird.", color = extra.muted, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(vm::pickFolder) }) {
-                Text("Anderer Ordner …")
-            }
-        }
-        if (instances.isEmpty()) {
-            Text(
-                "Keine Instanzen von Prism Launcher, CurseForge oder der Modrinth App gefunden. Lege dort eine Instanz an oder wähle einen Ordner.",
-                color = extra.subtle, style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LauncherKind.entries.forEach { launcher ->
-                val group = instances.filter { it.launcher == launcher }
-                if (group.isEmpty()) return@forEach
-                item(key = launcher.name) {
-                    Text(launcher.displayName.uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.subtle,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
-                }
-                items(group, key = { it.root.toString() }) { inst ->
-                    val matches = (inst.mcVersion == null || inst.mcVersion == packMc) && (inst.loader == null || inst.loader == packLoader)
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)
-                            .clickable { vm.select(inst) }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        InitialsAvatar(inst.name, 36.dp, 10.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(inst.name, fontWeight = FontWeight.Medium)
-                            Text(inst.gameDir.toString(), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        val meta = listOfNotNull(inst.mcVersion, inst.loader?.let { dev.modmanager.core.model.Loader(it, "").displayName }).joinToString(" · ")
-                        if (meta.isNotEmpty()) Pill(meta, if (matches) extra.muted else extra.warning)
-                        if (!matches) {
-                            Spacer(Modifier.width(6.dp))
-                            WithTooltip("Passt nicht zum Pack ($packMc · $packLoader)") { Text("⚠", color = extra.warning) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    InstanceList(
+        instances = instances,
+        hint = "Wähle die Instanz, in die das Pack geschrieben wird.",
+        expectedMc = vm.pack.mcVersions.firstOrNull(),
+        expectedLoader = vm.pack.loaders.firstOrNull()?.name,
+        window = window,
+        onPickFolder = vm::pickFolder,
+        onSelect = vm::select,
+    )
 }
 
 @Composable

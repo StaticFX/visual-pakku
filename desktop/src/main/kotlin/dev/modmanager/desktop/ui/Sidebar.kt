@@ -35,6 +35,7 @@ fun Sidebar(
     onRemove: (PackId) -> Unit,
     onOpenFolder: () -> Unit,
     onNewPack: () -> Unit,
+    onImport: () -> Unit,
     onOpenSettings: () -> Unit,
     curseForgeEnabled: Boolean,
     modifier: Modifier = Modifier,
@@ -78,8 +79,8 @@ fun Sidebar(
             Text("Neues Pack")
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = onOpenFolder, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-            Text("Pack öffnen …")
+        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Text("Importieren …")
         }
         Spacer(Modifier.height(10.dp))
         Row(

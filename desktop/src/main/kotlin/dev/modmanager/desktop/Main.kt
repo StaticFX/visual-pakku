@@ -31,6 +31,7 @@ import dev.modmanager.core.catalog.VersionCatalog
 import dev.modmanager.core.config.AppConfig
 import dev.modmanager.core.config.SettingsStore
 import dev.modmanager.core.export.PackExporter
+import dev.modmanager.core.importing.PakkuImporter
 import dev.modmanager.core.instances.InstanceDiscovery
 import dev.modmanager.core.sync.InstanceSyncer
 import dev.modmanager.core.library.PackLibrary
@@ -48,6 +49,7 @@ import dev.modmanager.desktop.state.PackViewModel
 import dev.modmanager.desktop.state.SearchViewModel
 import dev.modmanager.desktop.state.SyncViewModel
 import dev.modmanager.desktop.state.ExportViewModel
+import dev.modmanager.desktop.state.ImportViewModel
 import dev.modmanager.desktop.theme.ModManagerTheme
 import dev.modmanager.desktop.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +77,7 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val discovery = InstanceDiscovery()
     val syncer = InstanceSyncer()
     val exporter = PackExporter()
+    val importer = PakkuImporter { _config.value.hasCurseForgeKey }
     val library = PackLibrary(initial.dataDir)
     val events = AppEvents()
     val operations = Operations()
@@ -121,9 +124,11 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val meta by pack.meta.collectAsState()
     var searchVm by remember { mutableStateOf<SearchViewModel?>(null) }
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
+    var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     val closeSearch: () -> Unit = {
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
+        importVm?.dispose(); importVm = null
     }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { Desktop.getDesktop().open(dir.toFile()) }
@@ -137,7 +142,12 @@ fun App(container: AppContainer, window: ComposeWindow) {
     var settingsOpen by remember { mutableStateOf(false) }
     var localFile by remember { mutableStateOf<Path?>(null) }
 
-    LaunchedEffect(selected) { closeSearch(); pack.show(selected) }
+    LaunchedEffect(selected) {
+        // Switching packs closes pack-specific screens, but not the import wizard.
+        searchVm?.dispose(); searchVm = null
+        syncVm?.dispose(); syncVm = null
+        pack.show(selected)
+    }
     LaunchedEffect(Unit) { container.events.messages.collect { snackbar.showSnackbar(it) } }
 
     val openFolder: () -> Unit = {
@@ -154,6 +164,16 @@ fun App(container: AppContainer, window: ComposeWindow) {
         }
     }
     val currentDetails = (packState as? PackState.Success)?.details
+    val openImport: () -> Unit = {
+        closeSearch()
+        val dir = container.defaultPackDir()
+        runCatching { dir.createDirectories() }
+        importVm = ImportViewModel(container.importer, container.discovery, dir, config.hasCurseForgeKey, container.operations) { id ->
+            importVm?.dispose(); importVm = null
+            packList.addCreated(id)
+            container.events.toast("Pack importiert.")
+        }
+    }
     val exportVm = remember(currentDetails?.summary) {
         currentDetails?.summary?.let { ExportViewModel(it, container.exporter, container.settings, container.operations) }
     }
@@ -204,13 +224,16 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     onRemove = packList::remove,
                     onOpenFolder = openFolder,
                     onNewPack = openNewPack,
+                    onImport = openImport,
                     onOpenSettings = { settingsOpen = true },
                     curseForgeEnabled = config.hasCurseForgeKey,
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
                 val search = searchVm
                 val sync = syncVm
+                val imp = importVm
                 when {
+                    imp != null -> ImportScreen(imp, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
                     sync != null -> SyncScreen(sync, window, onClose = closeSearch, onReveal = reveal)
                     search != null -> SearchScreen(search, onClose = closeSearch)
                     else -> PackScreen(packState, updates, busy, actions, meta)

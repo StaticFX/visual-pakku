@@ -31,6 +31,7 @@ data class GameInstance(
     val gameDir: Path,
     val mcVersion: String? = null,
     val loader: String? = null,
+    val loaderVersion: String? = null,
 )
 
 /**
@@ -117,18 +118,18 @@ class InstanceDiscovery(
         val gameDir = listOf("minecraft", ".minecraft").map(root::resolve).firstOrNull { it.isDirectory() }
             ?: root.resolve("minecraft")
         val name = readProps(cfg).getProperty("name") ?: root.name
-        val (mc, loader) = prismComponents(root.resolve("mmc-pack.json"))
-        return GameInstance(LauncherKind.PRISM, name, root, gameDir, mc, loader)
+        val (mc, loader, loaderVersion) = prismComponents(root.resolve("mmc-pack.json"))
+        return GameInstance(LauncherKind.PRISM, name, root, gameDir, mc, loader, loaderVersion)
     }
 
-    private fun prismComponents(file: Path): Pair<String?, String?> {
-        if (!file.exists()) return null to null
+    private fun prismComponents(file: Path): Triple<String?, String?, String?> {
+        if (!file.exists()) return Triple(null, null, null)
         return runCatching {
             val components = json.parseToJsonElement(file.readText()).jsonObject["components"]!!.jsonArray.map { it.jsonObject }
             fun version(uid: String) = components.firstOrNull { it["uid"]?.jsonPrimitive?.content == uid }?.get("version")?.jsonPrimitive?.content
-            val loader = PRISM_LOADERS.entries.firstOrNull { (uid, _) -> version(uid) != null }?.value
-            version("net.minecraft") to loader
-        }.getOrDefault(null to null)
+            val loader = PRISM_LOADERS.entries.firstOrNull { (uid, _) -> version(uid) != null }
+            Triple(version("net.minecraft"), loader?.value, loader?.let { version(it.key) })
+        }.getOrDefault(Triple(null, null, null))
     }
 
     // -- CURSEFORGE --
@@ -140,8 +141,11 @@ class InstanceDiscovery(
         val name = obj?.string("name") ?: root.name
         val mc = obj?.string("gameVersion")
         // e.g. "neoforge-21.1.172", "fabric-0.16.14-1.21.1", "forge-47.3.0"
-        val loader = (obj?.get("baseModLoader") as? JsonObject)?.string("name")?.substringBefore('-')?.lowercase()
-        return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader)
+        val loaderName = (obj?.get("baseModLoader") as? JsonObject)?.string("name")
+        val loader = loaderName?.substringBefore('-')?.lowercase()
+        // "fabric-0.16.14-1.21.1" -> "0.16.14", "neoforge-21.1.172" -> "21.1.172"
+        val loaderVersion = loaderName?.substringAfter('-', "")?.removeSuffix("-$mc")?.takeIf { it.isNotBlank() }
+        return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader, loaderVersion)
     }
 
     // -- GDLAUNCHER --
@@ -152,11 +156,10 @@ class InstanceDiscovery(
         if (carbon.exists()) {
             val obj = runCatching { json.parseToJsonElement(carbon.readText()).jsonObject }.getOrNull() ?: return null
             val version = (obj["game_configuration"] as? JsonObject)?.get("version") as? JsonObject
-            val loader = (version?.get("modloaders") as? kotlinx.serialization.json.JsonArray)
-                ?.firstOrNull()?.jsonObject?.string("type")?.lowercase()
+            val modloader = (version?.get("modloaders") as? kotlinx.serialization.json.JsonArray)?.firstOrNull()?.jsonObject
             return GameInstance(
                 LauncherKind.GDLAUNCHER, obj.string("name") ?: root.name, root, root.resolve("instance"),
-                version?.string("release"), loader,
+                version?.string("release"), modloader?.string("type")?.lowercase(), modloader?.string("version"),
             )
         }
         // Legacy GDLauncher: <root>/config.json with a "loader" block, game files directly in <root>
@@ -167,6 +170,7 @@ class InstanceDiscovery(
             return GameInstance(
                 LauncherKind.GDLAUNCHER, root.name, root, root,
                 loaderObj.string("mcVersion"), loaderObj.string("loaderType")?.lowercase()?.takeIf { it != "vanilla" },
+                loaderObj.string("loaderVersion"),
             )
         }
         return null
