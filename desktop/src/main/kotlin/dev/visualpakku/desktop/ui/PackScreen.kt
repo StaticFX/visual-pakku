@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
@@ -54,6 +56,11 @@ class PackSelection(
     val onShowChanges: () -> Unit = {},
     /** When projects were added (git history), for sorting and display. */
     val addedDates: Map<String, Long> = emptyMap(),
+    /** The pack's git state, shown in the header like "uncommitted changes". */
+    val gitStatus: dev.visualpakku.core.git.GitStatus? = null,
+    /** Better sources found in the background (resync). */
+    val sources: dev.visualpakku.core.resync.ResyncResult? = null,
+    val onLinkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = {},
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -77,7 +84,6 @@ class PackScreenActions(
     val onChangeIcon: () -> Unit = {},
     /** Set when the pack has a GitHub remote. */
     val onShare: (() -> Unit)? = null,
-    val onFindSources: () -> Unit = {},
     val onRemoveIcon: () -> Unit = {},
 )
 
@@ -171,7 +177,7 @@ private fun PackContentMain(
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, selection.graph, selection.issues)
+        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT })
         Spacer(Modifier.height(20.dp))
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
@@ -190,12 +196,10 @@ private fun PackContentMain(
                         IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Updates", "Updates"))
                     }
                 }
-                WithTooltip(tr("Look again where the mods can be found (Modrinth, CurseForge)", "Nochmal schauen, wo es die Mods gibt (Modrinth, CurseForge)")) {
-                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onFindSources) { IconLabel(Icons.Search, tr("Find sources …", "Quellen suchen …")) }
-                }
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, tr("Local file …", "Lokale Datei …")) }
             }
             ActiveFilters(listFilter) { listFilter = it }
+            SourcesBanner(selection.sources, selection.pending, selection.onLinkSources)
             Spacer(Modifier.height(14.dp))
         }
 
@@ -210,6 +214,11 @@ private fun PackContentMain(
         val filtering = filter.isNotBlank() || listFilter.activeCount > 0
         fun List<ProjectEntry>.filtered() = listFilter.apply(this, filterContext)
         val showDates = listFilter.sort != dev.visualpakku.core.listing.ProjectSort.NAME
+        val sourceMap = remember(selection.sources) {
+            selection.sources?.findings.orEmpty().associateBy { f ->
+                when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
+            }
+        }
 
         androidx.compose.animation.AnimatedContent(
             targetState = tab,
@@ -221,12 +230,14 @@ private fun PackContentMain(
                 if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
+                sources = sourceMap,
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
+                sources = sourceMap,
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
             PackTab.GIT -> actions.gitTab()
@@ -238,7 +249,10 @@ private fun PackContentMain(
 }
 
 @Composable
-private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?) {
+private fun PackHeader(
+    details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?,
+    git: dev.visualpakku.core.git.GitStatus? = null, onOpenGit: () -> Unit = {},
+) {
     val s = details.summary
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -275,7 +289,7 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
-
+            GitStateChip(git, onOpenGit)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
@@ -291,7 +305,9 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
                     PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
                 }
             }
-            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, tr("Sync …", "Synchronisieren …")) }
+            WithTooltip(tr("Copy the pack into a launcher instance (Prism, CurseForge, Modrinth App, GDLauncher)", "Pack in eine Launcher-Instanz übernehmen (Prism, CurseForge, Modrinth App, GDLauncher)")) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenSync) { IconLabel(Icons.Monitor, tr("Install to launcher …", "In Launcher übernehmen …")) }
+            }
             BlockButton(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, tr("Add mods", "Hinzufügen")) }
         }
     }
@@ -417,5 +433,62 @@ private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         Spacer(Modifier.weight(1f))
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+    }
+}
+
+/** Git state in the pack header, like "uncommitted changes" in an editor. Click: open the Git tab. */
+@Composable
+private fun GitStateChip(git: dev.visualpakku.core.git.GitStatus?, onOpenGit: () -> Unit) {
+    if (git == null) return
+    val extra = AppTheme.extra
+    val dirty = git.changes.size
+    val (dot, text, action) = when {
+        !git.isRepo || git.remoteUrl == null -> Triple(extra.subtle, tr("Not connected to GitHub", "Nicht mit GitHub verbunden"), tr("Connect", "Verbinden"))
+        dirty > 0 || git.ahead > 0 -> Triple(extra.pending, buildList {
+            if (dirty > 0) add(trn(dirty, "1 uncommitted change", "$dirty uncommitted changes", "1 Änderung nicht committet", "$dirty Änderungen nicht committet"))
+            if (git.ahead > 0) add(tr("↑${git.ahead} to push", "↑${git.ahead} zu pushen"))
+            if (git.behind > 0) add(tr("↓${git.behind} to pull", "↓${git.behind} zu holen"))
+        }.joinToString(" · "), if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"))
+        git.behind > 0 -> Triple(MaterialTheme.colorScheme.secondary, tr("↓${git.behind} new on GitHub", "↓${git.behind} neu auf GitHub"), tr("Pull", "Pull"))
+        else -> Triple(MaterialTheme.colorScheme.primary, tr("Up to date on GitHub", "Auf GitHub aktuell"), null)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = if (action == null) dot else MaterialTheme.colorScheme.onSurface)
+        if (action != null) androidx.compose.material3.TextButton(onClick = onOpenGit, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+            Text(action, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** "3 mods have a better source  [Link all]" above the list. */
+@Composable
+private fun SourcesBanner(sources: dev.visualpakku.core.resync.ResyncResult?, pending: dev.visualpakku.desktop.state.Pending, onLink: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit) {
+    val open = sources?.findings.orEmpty().filter { f ->
+        val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
+        id !in pending.linking
+    }
+    if (open.isEmpty()) return
+    val extra = AppTheme.extra
+    val color = MaterialTheme.colorScheme.secondary
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium).background(color.copy(alpha = 0.08f))
+            .border(1.dp, color.copy(alpha = 0.35f), MaterialTheme.shapes.medium).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppIcon(Icons.Link2, color, 16.dp)
+            Text(trn(open.size, "1 mod has a better source", "${open.size} mods have a better source", "1 Mod hat eine bessere Quelle", "${open.size} Mods haben eine bessere Quelle"),
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            BlockButton(variant = BlockVariant.Secondary, onClick = { onLink(open) }) { IconLabel(Icons.Pickaxe, tr("Link all", "Alle verknüpfen")) }
+        }
+        val switches = open.any { it is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform && it.switchesTarget }
+        val hint = buildList {
+            add(tr("Local files that are on Modrinth or CurseForge become normal projects (updates, dependencies, server pack).",
+                "Lokale Dateien, die es auf Modrinth oder CurseForge gibt, werden normale Projekte (Updates, Abhängigkeiten, Server-Pack)."))
+            if (switches) add(tr("The pack will target Modrinth + CurseForge.", "Das Pack zielt dann auf Modrinth + CurseForge."))
+        }.joinToString(" ")
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(start = 26.dp))
+        sources?.notes?.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 26.dp)) }
     }
 }

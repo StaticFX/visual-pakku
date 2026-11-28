@@ -527,13 +527,21 @@ class ScreenshotTest {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare)
             ShareDialog("Willy Brandtmeister", repo.htmlUrl, repo, signedIn = true, onInvite = { null }, onOpenUrl = {}, onDismiss = {})
         }
+        // a local file with a better source, and a pack with uncommitted work
+        val local = details.projects.first { it.isLocal }
         val findings = listOf(
-            dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("a", "FerriteCore", "local:x", "ferritecore-7.0.3-fabric.jar", setOf(Platform.MODRINTH)),
-            dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform("b", "Create: Big Cannons", "p1", Platform.MODRINTH, "Create Big Cannons"),
+            dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("a", "AE2 MEGA Things", local.id, local.fileName ?: "x.jar", setOf(Platform.CURSEFORGE), switchesTarget = true),
         )
-        render("resync-dialog.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare)
-            ResyncDialog(ResyncState.Ready(dev.visualpakku.core.resync.ResyncResult(findings, listOf("CurseForge is skipped: it needs an API key (Settings)."))), {}, {})
+        val sources = dev.visualpakku.core.resync.ResyncResult(findings, listOf("5 local files are CurseForge mods whose authors block other apps. They stay local files so sync and server packs keep working."))
+        val dirty = dev.visualpakku.core.git.GitStatus(isRepo = true, branch = "main", remoteUrl = "https://github.com/me/demo.git",
+            changes = mapOf("pakku-lock.json" to dev.visualpakku.core.git.FileChange.MODIFIED, "pakku.json" to dev.visualpakku.core.git.FileChange.MODIFIED), ahead = 1, hasUpstream = true)
+        render("sources-and-git.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
+                selection = PackSelection(gitStatus = dirty, sources = sources), initialFilter = dev.visualpakku.core.listing.ProjectFilter(text = local.name.take(4)))
+        }
+        val clean = dirty.copy(changes = emptyMap(), ahead = 0)
+        render("git-clean-header.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare, selection = PackSelection(gitStatus = clean))
         }
         val vm = dev.visualpakku.desktop.state.ImportViewModel(
             dev.visualpakku.core.importing.PakkuImporter { false }, dev.visualpakku.core.git.PackGit(), null, dev.visualpakku.core.instances.InstanceDiscovery(),

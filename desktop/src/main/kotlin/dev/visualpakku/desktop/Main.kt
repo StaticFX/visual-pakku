@@ -86,7 +86,7 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val catalog: VersionCatalog = HttpVersionCatalog()
     val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
     val installer: ProjectInstaller = PakkuProjectInstaller()
-    val resync = dev.visualpakku.core.resync.PackResync { _config.value.hasCurseForgeKey }
+    val resync = dev.visualpakku.core.resync.PackResync({ InstanceDiscovery().curseForgeInstanceDirs() }) { _config.value.hasCurseForgeKey }
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
@@ -170,9 +170,32 @@ fun App(container: AppContainer, window: ComposeWindow) {
         value = selected?.let { (container.packGit.addedDates(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value }.orEmpty()
     }
 
-    // The pack's git remote (for "Share"), refreshed when the pack or a commit changes.
-    val packRemote by produceState<String?>(null, selected, review::class) {
-        value = selected?.let { (container.packGit.status(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value?.remoteUrl }
+    // The pack's git state: header chip ("3 uncommitted changes") and Share. Polled, so commits elsewhere show up too.
+    var packGitStatus by remember { mutableStateOf<dev.visualpakku.core.git.GitStatus?>(null) }
+    LaunchedEffect(selected, packState, review::class) {
+        packGitStatus = null
+        while (selected != null) {
+            packGitStatus = (container.packGit.status(selected!!.path) as? dev.visualpakku.core.Outcome.Ok)?.value
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
+    val packRemote = packGitStatus?.remoteUrl
+    // Better sources for local files / projects, looked up in the background when a pack opens or changes.
+    val packSources by produceState<dev.visualpakku.core.resync.ResyncResult?>(null, selected, packState) {
+        value = null
+        val id = selected ?: return@produceState
+        if (packState !is PackState.Success) return@produceState
+        value = (container.resync.analyze(id) as? dev.visualpakku.core.Outcome.Ok)?.value
+    }
+    val linkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = { list ->
+        selected?.let { id ->
+            list.forEach { f ->
+                changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f),
+                    projectId = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }))
+            }
+            container.events.toast(trn(list.size, "1 link added to your changes.", "${list.size} links added to your changes.",
+                "1 Verknüpfung zu deinen Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu deinen Änderungen hinzugefügt."))
+        }
     }
 
     // Issues are recomputed whenever pack data or the dependency graph changes.
@@ -225,7 +248,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
         scope.launch { container.settings.write(container.settings.read().copy(setupDismissed = true)) }
     }
     var localFile by remember { mutableStateOf<Path?>(null) }
-    var resyncState by remember { mutableStateOf<ResyncState?>(null) }
     var shareOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(selected) {
@@ -333,23 +355,13 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
         },
         onShare = packRemote?.let { remote -> dev.visualpakku.core.git.GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
-        onFindSources = {
-            selected?.let { id ->
-                resyncState = ResyncState.Searching
-                scope.launch {
-                    resyncState = when (val r = container.operations.track(tr("Finding sources", "Suche Quellen")) { container.resync.analyze(id) }) {
-                        is dev.visualpakku.core.Outcome.Ok -> ResyncState.Ready(r.value)
-                        is dev.visualpakku.core.Outcome.Failure -> ResyncState.Failed(r.error.message)
-                    }
-                }
-            }
-        },
         onRemoveIcon = { selected?.let { dev.visualpakku.core.library.PackIcon.remove(it.path); PackIcons.changed() } },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
             onUpdate = { entry: ProjectEntry -> pack.applyUpdates(setOf(entry.id)) },
             onSelect = { entry: ProjectEntry -> pack.select(if (selectedProject == entry.id) null else entry.id) },
+            onLinkSource = { f -> linkSources(listOf(f)) },
         ),
     )
     /** One place for all one-click issue fixes (Problems screen and Changes). */
@@ -434,7 +446,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
-                                pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates),
+                                pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
+                                gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources),
                         )
                     }
                     }
@@ -459,20 +472,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
 
             // -- overlays --
-            resyncState?.let { st ->
-                ResyncDialog(st, onStage = { list ->
-                    selected?.let { id ->
-                        list.forEach { f ->
-                            changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f),
-                                projectId = (f as? dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform)?.projectId
-                                    ?: (f as? dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform)?.localId))
-                        }
-                        container.events.toast(trn(list.size, "1 link added to your changes.", "${list.size} links added to your changes.",
-                            "1 Verknüpfung zu deinen Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu deinen Änderungen hinzugefügt."))
-                    }
-                    resyncState = null
-                }, onDismiss = { resyncState = null })
-            }
             if (shareOpen) currentDetails?.let { d ->
                 val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(packRemote)
                 if (full != null) {

@@ -23,6 +23,8 @@ data class Pending(
     val updating: Set<String> = emptySet(),
     val pins: Map<String, Boolean> = emptyMap(),
     val addedSlugs: Set<String> = emptySet(),
+    /** Local files / projects with a staged "link to platform" (resync). */
+    val linking: Set<String> = emptySet(),
     /** Projects involved in problems the staged changes would introduce. */
     val problemIds: Set<String> = emptySet(),
 ) {
@@ -79,6 +81,7 @@ class ChangesViewModel(
             updating = list.filterIsInstance<Change.Update>().map { it.projectId }.toSet(),
             pins = list.filterIsInstance<Change.Pin>().associate { it.projectId to it.pinned },
             addedSlugs = list.filterIsInstance<Change.Add>().flatMap { it.hit.slugs.values }.map { it.lowercase() }.toSet(),
+            linking = list.filterIsInstance<Change.Resync>().mapNotNull { it.projectId }.toSet(),
         )
     }
 

@@ -38,6 +38,8 @@ class ProjectActions(
     val onRemove: (ProjectEntry) -> Unit,
     val onUpdate: (ProjectEntry) -> Unit,
     val onSelect: (ProjectEntry) -> Unit = {},
+    /** Stage "link this local file / project to the platform source that was found". */
+    val onLinkSource: (dev.visualpakku.core.resync.ResyncFinding) -> Unit = {},
 )
 
 private data class Section(val title: String, val hint: String?, val projects: List<ProjectEntry>)
@@ -70,6 +72,8 @@ fun ProjectList(
     pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
     /** Shown on each card when sorting by date. */
     addedDates: Map<String, Long>? = null,
+    /** Better sources found in the background, keyed by entry id. */
+    sources: Map<String, dev.visualpakku.core.resync.ResyncFinding> = emptyMap(),
 ) {
     if (projects.isEmpty()) {
         CenteredMessage(emptyText, icon = Icons.Package)
@@ -86,7 +90,7 @@ fun ProjectList(
             }
             items(section.projects, key = { it.id }) {
                 ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending,
-                    addedAt = addedDates?.let { d -> d[it.id] ?: -1L })
+                    addedAt = addedDates?.let { d -> d[it.id] ?: -1L }, source = sources[it.id])
             }
         }
     }
@@ -118,6 +122,7 @@ private fun ProjectCard(
     pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
     /** Epoch seconds added; -1 = not in git history yet; null = don't show. */
     addedAt: Long? = null,
+    source: dev.visualpakku.core.resync.ResyncFinding? = null,
 ) {
     val willRemove = project.id in pending.removed
     val willUpdate = project.id in pending.updating
@@ -190,6 +195,7 @@ private fun ProjectCard(
                     )
                 }
             }
+            if (source != null) SourceSuggestion(source, linking = project.id in pending.linking) { actions.onLinkSource(source) }
             if (update != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 13.dp)
@@ -274,4 +280,29 @@ fun kindLabel(kind: ProjectKind): String = when (kind) {
     ProjectKind.SHADER -> tr("Shader", "Shader")
     ProjectKind.WORLD -> tr("World", "Welt")
     ProjectKind.MODPACK -> tr("Modpack", "Modpack")
+}
+
+/** "↳ Found on CurseForge: AE2 MEGA Things  [Link]" under a card. */
+@Composable
+private fun SourceSuggestion(f: dev.visualpakku.core.resync.ResyncFinding, linking: Boolean, onLink: () -> Unit) {
+    val extra = AppTheme.extra
+    val platform = when (f) {
+        is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.platforms.sortedBy { it.ordinal }.first()
+        is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.platform
+    }
+    val color = originColor(dev.visualpakku.core.model.Origin.of(platform))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PixelIcon(PixelIcons.of(platform), 12.dp, color = color)
+        Text(
+            when (f) {
+                is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
+                is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
+            },
+            style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (linking) Pill(tr("will be linked", "wird verknüpft"), extra.pending, filled = true)
+        else androidx.compose.material3.TextButton(onClick = onLink, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) {
+            Text(tr("Link", "Verknüpfen"), style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }

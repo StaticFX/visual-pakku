@@ -5,6 +5,7 @@ import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
+import dev.visualpakku.core.i18n.trn
 import dev.visualpakku.core.local.LocalFiles
 import dev.visualpakku.core.model.PackId
 import dev.visualpakku.core.model.Platform
@@ -33,6 +34,8 @@ sealed interface ResyncFinding {
     data class LocalFileOnPlatform(
         override val key: String, override val name: String,
         val localId: String, val fileName: String, val platforms: Set<Platform>,
+        /** Linking it changes the pack's target from Modrinth to Modrinth + CurseForge. */
+        val switchesTarget: Boolean = false,
     ) : ResyncFinding
 
     /** A project that is also on another platform of the pack (matched by slug, names checked). */
@@ -49,8 +52,13 @@ data class ResyncResult(val findings: List<ResyncFinding>, val notes: List<Strin
  * (Pakku's detection, like importing an instance) and looks for projects on the pack's other
  * platforms. Findings are kept in memory and applied to any copy of the pack (the changeset sandbox).
  */
-class PackResync(private val hasCurseForgeKey: () -> Boolean) {
+class PackResync(
+    /** Folders with CurseForge app instances; their metadata identifies local jars without an API key. */
+    private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
+    private val hasCurseForgeKey: () -> Boolean,
+) {
     private val found = ConcurrentHashMap<String, Project>()
+    private val localNotes = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     suspend fun analyze(pack: PackId): Outcome<ResyncResult> = try {
         val notes = mutableListOf<String>()
@@ -62,7 +70,9 @@ class PackResync(private val hasCurseForgeKey: () -> Boolean) {
         if (usable.size < platforms.size) notes += tr("CurseForge is skipped: it needs an API key (Settings).", "CurseForge wird übersprungen: Dafür braucht es einen API-Key (Einstellungen).")
 
         val findings = mutableListOf<ResyncFinding>()
+        localNotes.clear()
         findings += localFiles(pack, lock, usable)
+        notes += localNotes
         findings += otherPlatforms(lock, usable)
         Outcome.Ok(ResyncResult(findings, notes))
     } catch (e: CancellationException) {
@@ -74,7 +84,7 @@ class PackResync(private val hasCurseForgeKey: () -> Boolean) {
     /** Local jars → copied into a scratch game dir, detected there by checksum. */
     private suspend fun localFiles(pack: PackId, lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>): List<ResyncFinding> {
         val locals = LocalFiles.scan(pack.path).mapNotNull { e -> LocalFiles.pathOf(pack.path, e.id)?.let { e to it } }
-        if (locals.isEmpty() || platforms.isEmpty()) return emptyList()
+        if (locals.isEmpty()) return emptyList()
         val scratch = Files.createTempDirectory("visualpakku-resync")
         try {
             val bySha = HashMap<String, Pair<String, Path>>()
@@ -89,10 +99,10 @@ class PackResync(private val hasCurseForgeKey: () -> Boolean) {
                 setMcVersions(lock.getMcVersions())
                 setLoaders(lock.getLoadersWithVersions().toMap())
             }
-            val detected = PakkuSession.withPack(scratch) {
+            val detected = if (platforms.isEmpty()) emptyList() else PakkuSession.withPack(scratch) {
                 detectProjects(onError = {}, lockFile = scratchLock, configFile = null, platforms = platforms, manualOverrides = emptySet())
             }
-            return detected.mapNotNull { project ->
+            val onPlatforms = detected.mapNotNull { project ->
                 val sha = project.files.firstNotNullOfOrNull { f -> f.hashes?.get("sha1")?.takeIf { it in bySha } } ?: return@mapNotNull null
                 val (localId, file) = bySha.getValue(sha)
                 // already in the pack as a platform project? then the local copy is just a duplicate, not a new source
@@ -102,6 +112,30 @@ class PackResync(private val hasCurseForgeKey: () -> Boolean) {
                 ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(project), localId, file.name,
                     project.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet())
             }
+            // Not found there: maybe the CurseForge app installed it (exact file, matched by sha1).
+            val matchedLocal = onPlatforms.map { it.localId }.toSet()
+            val appIndex = dev.visualpakku.core.curseforge.CurseForgeAppData.index(curseForgeInstanceDirs())
+            val targetIsModrinthOnly = lock.getProjectProvider().get()?.serialName == "modrinth"
+            var blockedKept = 0
+            val fromApp = bySha.mapNotNull { (sha, value) ->
+                val (localId, file) = value
+                if (localId in matchedLocal) return@mapNotNull null
+                val addon = appIndex[sha.lowercase()] ?: return@mapNotNull null
+                val project = dev.visualpakku.core.curseforge.CurseForgeAppData.toProject(addon) ?: return@mapNotNull null
+                if (lock.getProject(project) != null) return@mapNotNull null
+                // The author blocks other apps: as a CurseForge project it would need a browser download and
+                // Pakku would leave it out of server packs. As a local file it keeps working everywhere.
+                if (!project.redistributable) { blockedKept++; return@mapNotNull null }
+                val key = "resync:$localId"
+                found[key] = project
+                ResyncFinding.LocalFileOnPlatform(key, addon.name, localId, file.name, setOf(Platform.CURSEFORGE), switchesTarget = targetIsModrinthOnly)
+            }
+            if (blockedKept > 0) localNotes += trn(blockedKept,
+                "1 local file is a CurseForge mod whose author blocks other apps. It stays a local file so sync and server packs keep working.",
+                "$blockedKept local files are CurseForge mods whose authors block other apps. They stay local files so sync and server packs keep working.",
+                "1 lokale Datei ist ein CurseForge-Mod, dessen Autor andere Apps sperrt. Sie bleibt lokal, damit Sync und Server-Pack weiter funktionieren.",
+                "$blockedKept lokale Dateien sind CurseForge-Mods, deren Autoren andere Apps sperren. Sie bleiben lokal, damit Sync und Server-Pack weiter funktionieren.")
+            return onPlatforms + fromApp
         } finally {
             scratch.toFile().deleteRecursively()
         }
@@ -153,6 +187,8 @@ class PackResync(private val hasCurseForgeKey: () -> Boolean) {
                 lock.update(merged)
             } else {
                 val localId = key.removePrefix("resync:")
+                // A CurseForge project in a Modrinth-only pack: the pack has to target both platforms.
+                if ("curseforge" in project.slug && lock.getProjectProvider().get()?.serialName == "modrinth") lock.setTarget("multiplatform")
                 lock.add(project)
                 lock.linkProjectToDependents(project)
                 LocalFiles.pathOf(pack.path, localId)?.deleteIfExists()
