@@ -556,7 +556,8 @@ class ScreenshotTest {
         }
         val clean = dirty.copy(changes = emptyMap(), ahead = 0)
         render("git-clean-header.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare, selection = PackSelection(gitStatus = clean))
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withShare,
+                selection = PackSelection(gitStatus = clean, launcherLink = LauncherLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Demo Pack", 0)))
         }
         val vm = dev.visualpakku.desktop.state.ImportViewModel(
             dev.visualpakku.core.importing.PakkuImporter { false }, dev.visualpakku.core.git.PackGit(), null, dev.visualpakku.core.instances.InstanceDiscovery(),

@@ -195,7 +195,11 @@ private fun PackContentMain(
         Spacer(Modifier.height(18.dp))
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
-        TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
+        val tabDots = buildSet {
+            selection.gitStatus?.let { if (it.changes.isNotEmpty() || it.ahead > 0) add(PackTab.GIT) }
+            if ((selection.launcherLink?.pending ?: 0) > 0) add(PackTab.EXPORT)
+        }
+        TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }, dots = tabDots) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,7 +217,8 @@ private fun PackContentMain(
                         Spacer(Modifier.width(8.dp)); Pill("${available.size}", MaterialTheme.colorScheme.secondary, filled = true)
                     }
                 } else {
-                    androidx.compose.material3.TextButton(onClick = actions.onOpenUpdates) {
+                    androidx.compose.material3.TextButton(onClick = actions.onOpenUpdates,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = AppTheme.extra.muted)) {
                         IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Check for updates", "Nach Updates suchen"))
                     }
                 }
@@ -291,7 +296,7 @@ private fun PackHeader(
                     if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Problems matter: a real button up front, only when there are any.
+                    // Problems matter: a real button up front, set apart from the actions; the only red.
                     issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
                         val errors = list.any { it.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR }
                         BlockButton(variant = if (errors) BlockVariant.Danger else BlockVariant.Secondary, onClick = actions.onOpenIssues) {
@@ -300,24 +305,10 @@ private fun PackHeader(
                             Text(trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme"),
                                 color = if (errors) Color.Unspecified else AppTheme.extra.warning)
                         }
-                        Spacer(Modifier.width(4.dp))
+                        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outline))
                     }
-                    actions.onShare?.let { share ->
-                        BlockButton(variant = BlockVariant.Secondary, onClick = share) {
-                            PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Share", "Teilen"))
-                        }
-                    }
-                    SplitButton(
-                        main = { IconLabel(Icons.Monitor, tr("Export", "Exportieren")) },
-                        onMain = actions.onOpenSync,
-                        variant = BlockVariant.Secondary,
-                        mainTooltip = link?.let { tr("Export to ${it.launcher.displayName}: ${it.instanceName}", "Nach ${it.launcher.displayName} exportieren: ${it.instanceName}") }
-                            ?: tr("Export into a launcher", "In einen Launcher exportieren"),
-                        menu = listOf(
-                            MenuEntry(Icons.Monitor, tr("Export to another launcher", "In anderen Launcher exportieren"), actions.onExportElsewhere),
-                            MenuEntry(Icons.Upload, tr("Export as file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onOpenExportTab),
-                        ),
-                    )
+                    GitButton(git, actions, onOpenGit)
+                    ExportButton(link, actions, onOpenExportTab)
                     SplitButton(
                         main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
                         onMain = actions.onOpenSearch,
@@ -329,18 +320,22 @@ private fun PackHeader(
                     PackMenu(actions)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        (s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                    )
-                    s.targets.sortedBy { it.ordinal }.forEach { p ->
-                        WithTooltip(p.displayName) { PixelIcon(PixelIcons.of(p), 14.dp, color = extra.muted) }
+            // quiet facts only: versions, platforms, the linked launcher instance
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val muted = MaterialTheme.typography.bodySmall
+                Text((s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "), style = muted, color = extra.muted)
+                s.targets.sortedBy { it.ordinal }.forEach { p ->
+                    Text("  ·  ", style = muted, color = extra.subtle)
+                    PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted)
+                    Text(p.displayName, style = muted, color = extra.muted)
+                }
+                if (link != null) {
+                    Text("  ·  ", style = muted, color = extra.subtle)
+                    WithTooltip(tr("Linked launcher instance (last export)", "Verknüpfte Launcher-Instanz (letzter Export)")) {
+                        Text(tr("→ ${link.launcher.displayName} “${link.instanceName}”", "→ ${link.launcher.displayName} „${link.instanceName}“"), style = muted, color = extra.muted,
+                            modifier = Modifier.clickable(onClick = actions.onOpenSync))
                     }
                 }
-                GitPill(git, onOpenGit)
-                LauncherPill(link, actions.onOpenSync)
             }
         }
     }
@@ -353,14 +348,27 @@ private data class MenuEntry(val icon: androidx.compose.ui.graphics.vector.Image
 private fun SplitButton(
     main: @Composable RowScope.() -> Unit, onMain: () -> Unit, menu: List<MenuEntry>,
     variant: BlockVariant = BlockVariant.Primary, mainTooltip: String? = null,
+    /** Pending count shown on the button (amber), e.g. changes to push. */
+    badge: Int? = null,
+    /** State summary shown at the top of the menu. */
+    header: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-        if (mainTooltip != null) WithTooltip(mainTooltip) { BlockButton(variant = variant, onClick = onMain, content = main) }
-        else BlockButton(variant = variant, onClick = onMain, content = main)
+    val content: @Composable RowScope.() -> Unit = {
+        main()
+        if (badge != null && badge > 0) { Spacer(Modifier.width(8.dp)); Pill("$badge", AppTheme.extra.pending, filled = true) }
+    }
+    // flush: chevron joined to the main part so it reads as one control
+    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        if (mainTooltip != null) WithTooltip(mainTooltip) { BlockButton(variant = variant, onClick = onMain, content = content) }
+        else BlockButton(variant = variant, onClick = onMain, content = content)
         Box {
-            BlockButton(variant = variant, onClick = { open = true }, horizontalPadding = 8.dp) { AppIcon(Icons.ChevronDown, size = 14.dp) }
+            BlockButton(variant = variant, onClick = { open = true }, horizontalPadding = 7.dp) { AppIcon(Icons.ChevronDown, size = 14.dp) }
             androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                header?.let {
+                    Text(it, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
                 menu.forEach { e ->
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) },
@@ -372,74 +380,10 @@ private fun SplitButton(
     }
 }
 
-/** A compact status pill; [loud] = needs attention (colored), otherwise quiet. Click opens [menu] or runs [onClick]. */
-@Composable
-private fun StatusPill(text: String, color: Color, loud: Boolean, tooltip: String? = null, menu: List<MenuEntry> = emptyList(), onClick: () -> Unit = {}) {
-    var open by remember { mutableStateOf(false) }
-    val extra = AppTheme.extra
-    val pill = @Composable {
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (loud) color.copy(alpha = 0.14f) else Color.Transparent)
-                .border(1.dp, if (loud) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(50))
-                .clickable { if (menu.isEmpty()) onClick() else open = true }
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
-            Text(text, style = MaterialTheme.typography.labelSmall, color = if (loud) color else extra.muted, maxLines = 1)
-        }
-    }
-    Box {
-        if (tooltip != null) WithTooltip(tooltip) { pill() } else pill()
-        if (menu.isNotEmpty()) androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            menu.forEach { e ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) }, onClick = { open = false; e.onClick() })
-            }
-        }
-    }
-}
 
-@Composable
-private fun GitPill(git: dev.visualpakku.core.git.GitStatus?, onOpenGit: () -> Unit) {
-    if (git == null) return
-    val extra = AppTheme.extra
-    val dirty = git.changes.size
-    when {
-        !git.isRepo || git.remoteUrl == null -> StatusPill(tr("Not on GitHub", "Nicht auf GitHub"), extra.subtle, loud = false,
-            tooltip = tr("Connect the pack to a GitHub repository in the Git tab", "Im Git-Tab mit einem GitHub-Repo verbinden"), onClick = onOpenGit)
-        dirty > 0 || git.ahead > 0 || git.behind > 0 -> StatusPill(
-            buildList {
-                if (dirty > 0) add(trn(dirty, "1 change", "$dirty changes", "1 Änderung", "$dirty Änderungen"))
-                if (git.ahead > 0) add("↑${git.ahead}")
-                if (git.behind > 0) add("↓${git.behind}")
-            }.joinToString(" · "),
-            extra.pending, loud = true,
-            tooltip = tr("Uncommitted or unpushed changes", "Nicht committete oder nicht gepushte Änderungen"),
-            menu = listOf(
-                MenuEntry(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"), onOpenGit),
-                MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit),
-            ),
-        )
-        else -> StatusPill("GitHub", MaterialTheme.colorScheme.primary, loud = false,
-            tooltip = tr("Up to date on GitHub", "Auf GitHub aktuell"), onClick = onOpenGit)
-    }
-}
 
-@Composable
-private fun LauncherPill(link: LauncherLink?, onExport: () -> Unit) {
-    val extra = AppTheme.extra
-    if (link == null) {
-        StatusPill(tr("No launcher", "Kein Launcher"), extra.subtle, loud = false,
-            tooltip = tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert"), onClick = onExport)
-        return
-    }
-    val behind = (link.pending ?: 0) > 0
-    val tip = tr("Linked to ${link.launcher.displayName}: ${link.instanceName}", "Verknüpft mit ${link.launcher.displayName}: ${link.instanceName}")
-    if (behind) StatusPill(tr("${link.launcher.displayName} · ${link.pending} behind", "${link.launcher.displayName} · ${link.pending} offen"), extra.pending, loud = true, tooltip = tip,
-        menu = listOf(MenuEntry(Icons.Monitor, tr("Show & export", "Anzeigen & exportieren"), onExport)))
-    else StatusPill(link.launcher.displayName, MaterialTheme.colorScheme.primary, loud = false,
-        tooltip = tip + if (link.pending == null) "" else tr(" · up to date", " · aktuell"), onClick = onExport)
-}
+
+
 
 @Composable
 private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
@@ -496,7 +440,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
 }
 
 @Composable
-private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, onSelect: (PackTab) -> Unit) {
+private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
     // underline tabs across the content width
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -509,6 +453,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, onSelect: (Pack
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(tab.label, style = MaterialTheme.typography.labelLarge, color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
                         counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
+                        if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(AppTheme.extra.pending)) }
                     }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(line))
                 }
@@ -629,7 +574,7 @@ private fun Facets(projects: List<ProjectEntry>, selected: dev.visualpakku.core.
     val options = dev.visualpakku.core.listing.ProjectFacet.entries
         .map { it to projects.count(it::matches) }
         .filter { (f, n) -> f == dev.visualpakku.core.listing.ProjectFacet.ALL || n > 0 || f == selected }
-    Segmented(options.map { it.first }, selected, { f ->
+    Segmented(options.map { it.first }, selected, color = { MaterialTheme.colorScheme.onSurface }, label = { f ->
         val n = options.first { it.first == f }.second
         when (f) {
             dev.visualpakku.core.listing.ProjectFacet.ALL -> tr("All $n", "Alle $n")
@@ -638,5 +583,66 @@ private fun Facets(projects: List<ProjectEntry>, selected: dev.visualpakku.core.
             dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("No side $n", "Ohne Seite $n")
             dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
         }
-    }, onSelect)
+    }, onSelect = onSelect)
+}
+
+/** Git as one button: quiet "GitHub ✓" when clean, "↑ Commit & push" with a count when there's work. */
+@Composable
+private fun GitButton(git: dev.visualpakku.core.git.GitStatus?, actions: PackScreenActions, onOpenGit: () -> Unit) {
+    val share = actions.onShare
+    val shareEntry = share?.let { MenuEntry(Icons.Link2, tr("Share …", "Teilen …"), it) }
+    when {
+        git == null -> Unit
+        !git.isRepo || git.remoteUrl == null -> SplitButton(
+            main = { PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Connect GitHub", "Mit GitHub verbinden")) },
+            onMain = onOpenGit, variant = BlockVariant.Secondary,
+            header = tr("Not on GitHub yet", "Noch nicht auf GitHub"),
+            menu = listOf(MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit)),
+        )
+        else -> {
+            val dirty = git.changes.size
+            val pending = dirty + git.ahead
+            val summary = buildList {
+                if (dirty > 0) add(trn(dirty, "1 uncommitted change", "$dirty uncommitted changes", "1 Änderung nicht committet", "$dirty Änderungen nicht committet"))
+                if (git.ahead > 0) add(tr("${git.ahead} to push", "${git.ahead} zu pushen"))
+                if (git.behind > 0) add(tr("${git.behind} to pull", "${git.behind} zu holen"))
+            }.joinToString(" · ").ifEmpty { tr("Up to date with ${git.branch ?: "GitHub"}", "Aktuell mit ${git.branch ?: "GitHub"}") }
+            SplitButton(
+                main = {
+                    if (pending > 0) IconLabel(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"))
+                    else { PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("GitHub ✓", "GitHub ✓")) }
+                },
+                onMain = if (pending > 0 || shareEntry == null) onOpenGit else share!!,
+                variant = BlockVariant.Secondary, badge = pending.takeIf { it > 0 }, header = summary,
+                menu = listOfNotNull(
+                    MenuEntry(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push / pull", "Push / Pull"), onOpenGit).takeIf { pending > 0 || git.behind > 0 },
+                    shareEntry,
+                    MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit),
+                ),
+            )
+        }
+    }
+}
+
+/** Export carries the launcher state: "Export to Prism ③" when the linked instance is behind. */
+@Composable
+private fun ExportButton(link: LauncherLink?, actions: PackScreenActions, onOpenExportTab: () -> Unit) {
+    val behind = (link?.pending ?: 0) > 0
+    SplitButton(
+        main = { IconLabel(Icons.Monitor, if (behind) tr("Export to ${link!!.launcher.displayName}", "Nach ${link!!.launcher.displayName} exportieren") else tr("Export", "Exportieren")) },
+        onMain = actions.onOpenSync,
+        variant = BlockVariant.Secondary,
+        badge = link?.pending?.takeIf { it > 0 },
+        header = when {
+            link == null -> tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert")
+            link.pending == null -> tr("${link.launcher.displayName} · ${link.instanceName}", "${link.launcher.displayName} · ${link.instanceName}")
+            behind -> trn(link.pending, "${link.launcher.displayName} · 1 change not exported", "${link.launcher.displayName} · ${link.pending} changes not exported",
+                "${link.launcher.displayName} · 1 Änderung nicht exportiert", "${link.launcher.displayName} · ${link.pending} Änderungen nicht exportiert")
+            else -> tr("${link.launcher.displayName} · up to date", "${link.launcher.displayName} · aktuell")
+        },
+        menu = listOf(
+            MenuEntry(Icons.Monitor, tr("Export to another launcher", "In anderen Launcher exportieren"), actions.onExportElsewhere),
+            MenuEntry(Icons.Upload, tr("Export as file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onOpenExportTab),
+        ),
+    )
 }

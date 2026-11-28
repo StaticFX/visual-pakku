@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,9 +47,8 @@ private val filterOrigins = listOf(Origin.MODRINTH, Origin.CURSEFORGE, Origin.BR
 fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BlockButton(variant = if (filter.activeCount > 0) BlockVariant.Primary else BlockVariant.Secondary, onClick = { open = true }) {
-            IconLabel(Icons.ListChecks, if (filter.activeCount > 0) tr("Filter · ${filter.activeCount}", "Filter · ${filter.activeCount}") else tr("Filter", "Filter"))
-        }
+        GhostDropdown(if (filter.activeCount > 0) tr("Filter · ${filter.activeCount}", "Filter · ${filter.activeCount}") else tr("Filter", "Filter"),
+            active = filter.activeCount > 0) { open = true }
         DropdownMenu(open, { open = false }) {
             MenuHeader(tr("Source", "Quelle"))
             filterOrigins.forEach { o ->
@@ -75,7 +75,7 @@ fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
 fun SortMenu(sort: ProjectSort, hasDates: Boolean, onChange: (ProjectSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BlockButton(variant = BlockVariant.Secondary, onClick = { open = true }) { IconLabel(Icons.ChevronDown, sortLabel(sort)) }
+        GhostDropdown(tr("Sort: ", "Sortieren: ") + sortLabel(sort)) { open = true }
         DropdownMenu(open, { open = false }) {
             ProjectSort.entries.forEach { s ->
                 val enabled = s == ProjectSort.NAME || hasDates
@@ -126,4 +126,20 @@ private fun MenuHeader(text: String) {
 @Composable
 private fun CheckItem(checked: Boolean, label: @Composable () -> Unit, onToggle: () -> Unit) {
     DropdownMenuItem(text = label, leadingIcon = { Checkbox(checked, null) }, onClick = onToggle)
+}
+
+/** A flat dropdown trigger in the body font (toolbar filters), quieter than a block button. */
+@Composable
+fun GhostDropdown(label: String, active: Boolean = false, onClick: () -> Unit) {
+    val color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted
+    Row(
+        Modifier.height(ControlHeight).clip(MaterialTheme.shapes.medium)
+            .then(if (active) Modifier.background(AppTheme.extra.cardHover) else Modifier)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = color)
+        AppIcon(Icons.ChevronDown, color, 14.dp)
+    }
 }
