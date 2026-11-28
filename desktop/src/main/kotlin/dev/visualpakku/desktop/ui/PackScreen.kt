@@ -101,6 +101,8 @@ class PackScreenActions(
     val onNewPack: () -> Unit = {},
     val onImport: () -> Unit = {},
     val exportTab: @Composable () -> Unit = {},
+    /** Search curseforge.com in the browser and pick up the downloads. */
+    val onBrowseCurseForge: () -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
     val onChangeIcon: () -> Unit = {},
     /** Set when the pack has a GitHub remote. */
@@ -329,6 +331,7 @@ private fun PackHeader(
                         onMain = actions.onOpenSearch,
                         menu = listOf(
                             MenuEntry(Icons.Search, tr("Search Modrinth / CurseForge", "Modrinth / CurseForge durchsuchen"), actions.onOpenSearch),
+                            MenuEntry(Icons.ExternalLink, tr("Browse CurseForge in the browser", "CurseForge im Browser durchsuchen"), actions.onBrowseCurseForge),
                             MenuEntry(Icons.FilePlus, tr("Add a local file", "Lokale Datei hinzufügen"), actions.onAddLocalFile),
                         ),
                     )

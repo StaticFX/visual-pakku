@@ -30,7 +30,7 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 @Composable
-fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -> Boolean = { false }) {
+fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -> Boolean = { false }, onBrowseCurseForge: (() -> Unit)? = null) {
     val filters by vm.filters.collectAsState()
     val results by vm.results.collectAsState()
     val categories by vm.categories.collectAsState()
@@ -47,6 +47,16 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
                 Text(tr("Add mods", "Hinzufügen"), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.weight(1f))
                 vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.padding(start = 4.dp)) { PlatformBadge(it) } }
+                onBrowseCurseForge?.let { browse ->
+                    Spacer(Modifier.width(12.dp))
+                    WithTooltip(tr("Search on curseforge.com in your browser, preset for this pack. Downloads land in your changes.",
+                        "Auf curseforge.com im Browser suchen, passend zum Pack voreingestellt. Downloads landen in deinen Änderungen.")) {
+                        BlockButton(variant = BlockVariant.Secondary, onClick = browse) {
+                            PixelIcon(PixelIcons.CurseForge, 14.dp, color = AppTheme.extra.curseForge); Spacer(Modifier.width(8.dp))
+                            Text(tr("CurseForge in browser", "CurseForge im Browser"))
+                        }
+                    }
+                }
             }
             if (vm.missingCurseForgeKey) {
                 WarningText(

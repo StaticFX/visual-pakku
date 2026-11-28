@@ -459,6 +459,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     /** A project from the git history: its page in the pack, or a search when it isn't in the pack anymore. */
+    // "Search CurseForge in the browser" session for the open pack
+    var cfBrowse by remember { mutableStateOf<dev.visualpakku.desktop.state.CurseForgeBrowseViewModel?>(null) }
+    val openCurseForgeBrowse: () -> Unit = {
+        currentDetails?.let { d ->
+            cfBrowse?.dispose()
+            cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"))
+                .also { it.openCurseForge() }
+        }
+    }
     val openChangedProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = { c ->
         val d = currentDetails
         val inPack = d?.let { details ->
@@ -493,6 +502,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenIssues = { closeScreens(); issuesOpen = true },
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
+        onBrowseCurseForge = openCurseForgeBrowse,
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
@@ -612,7 +622,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal, onOpenUrl = openBrowser)
-                        is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } })
+                        is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } },
+                            onBrowseCurseForge = openCurseForgeBrowse)
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(
                                 d, packChanges, review, canPush = githubSession != null,
@@ -655,6 +666,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     }
                 }
                 Footer(onOpenUrl = openBrowser, update = appUpdate.pending?.version.takeIf { updateBannerHidden }, onUpdate = { appUpdate.check() })
+            }
+
+            // -- browsing CurseForge in the browser, over the whole window --
+            cfBrowse?.let { b ->
+                dev.visualpakku.desktop.ui.CurseForgeBrowseModal(b,
+                    onReview = { b.dispose(); cfBrowse = null; closeScreens(); changesOpen = true },
+                    onClose = { b.dispose(); cfBrowse = null })
             }
 
             // -- first-run guide, over the whole window --

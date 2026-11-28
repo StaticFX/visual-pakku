@@ -767,4 +767,46 @@ class ScreenshotTest {
         }
         vm.dispose(); account.dispose()
     }
+
+    @Test
+    fun `curseforge in the browser`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val repo = dev.visualpakku.core.pakku.PakkuPackRepository()
+        val settings = dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("s"))
+        val account = dev.visualpakku.desktop.state.GitHubAccount(settings, dev.visualpakku.core.git.GitHubClient { null }, AppEvents())
+        val changes = dev.visualpakku.desktop.state.ChangesViewModel(
+            dev.visualpakku.core.changes.ChangesetRunner(repo, dev.visualpakku.core.pakku.PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller()),
+            dev.visualpakku.core.git.PackGit(), account, AppEvents(),
+        ) {}
+        val downloads = Files.createTempDirectory("Downloads")
+        val empty = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(details, changes, {}, Files.createTempDirectory("stage"), listOf(downloads))
+        render("cf-browse-empty.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
+            CurseForgeBrowseModal(empty, {}, {}, animate = false)
+        }
+        empty.dispose()
+
+        val vm = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(details, changes, {}, Files.createTempDirectory("stage"), listOf(downloads))
+        fun jar(name: String, entry: String) = java.util.zip.ZipOutputStream(Files.newOutputStream(downloads.resolve(name))).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry(entry)); z.write("modLoader=\"javafml\"\n[[mods]]\nmodId=\"x\"".toByteArray()); z.closeEntry()
+        }
+        Thread.sleep(50)
+        jar("create-big-cannons-5.9.1.jar", "META-INF/neoforge.mods.toml")
+        jar("zoomify-2.14.2+1.21.jar", "fabric.mod.json")
+        if (network) java.net.URI("https://cdn.modrinth.com/data/AANobbMI/versions/Pb3OXVqC/sodium-neoforge-0.6.13%2Bmc1.21.1.jar").toURL().openStream().use {
+            Files.copy(it, downloads.resolve("sodium-neoforge-0.6.13+mc1.21.1.jar"))
+        }
+        val expected = if (network) 3 else 2
+        runBlocking {
+            withTimeout(30_000) {
+                while (vm.items.value.size < expected || vm.items.value.any { it.state is dev.visualpakku.desktop.state.BrowseState.Checking }) delay(100)
+            }
+        }
+        vm.items.value.forEach { println("BROWSE ${it.fileName}: ${it.state::class.simpleName}") }
+        render("cf-browse.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
+            CurseForgeBrowseModal(vm, {}, {}, animate = false)
+        }
+        vm.dispose(); changes.dispose(); account.dispose()
+    }
 }
