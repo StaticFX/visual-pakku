@@ -71,10 +71,21 @@ fun InstanceList(
                             .clickable { onSelect(inst) }.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InitialsAvatar(inst.name, 36.dp, 10.dp)
+                        Box {
+                            LocalImageIcon(inst.iconPath, inst.name, 40.dp, 8.dp)
+                            // Launcher marker (our own colours, no third-party logos).
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(14.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surface).padding(2.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape).background(launcherColor(inst.launcher)),
+                            )
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(inst.name, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Pill(inst.launcher.displayName, launcherColor(inst.launcher))
+                            }
                             Text(inst.gameDir.toString(), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -89,4 +100,15 @@ fun InstanceList(
             }
         }
     }
+}
+
+
+/** Our own colour per launcher, used for small markers. */
+@Composable
+fun launcherColor(kind: LauncherKind): androidx.compose.ui.graphics.Color = when (kind) {
+    LauncherKind.PRISM -> androidx.compose.ui.graphics.Color(0xFF7BC74D)
+    LauncherKind.CURSEFORGE -> AppTheme.extra.curseForge
+    LauncherKind.MODRINTH_APP -> AppTheme.extra.modrinth
+    LauncherKind.GDLAUNCHER -> AppTheme.extra.sideBoth
+    LauncherKind.FOLDER -> AppTheme.extra.muted
 }

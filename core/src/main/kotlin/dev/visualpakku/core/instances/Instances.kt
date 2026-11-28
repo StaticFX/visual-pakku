@@ -37,6 +37,8 @@ data class GameInstance(
     val mcVersion: String? = null,
     val loader: String? = null,
     val loaderVersion: String? = null,
+    /** The instance's own picture as the launcher shows it (null if it uses a built-in icon). */
+    val iconPath: Path? = null,
 )
 
 /**
@@ -114,17 +116,23 @@ class InstanceDiscovery(
             val value = readProps(cfg).getProperty("InstanceDir")?.trim()?.takeIf { it.isNotEmpty() } ?: "instances"
             Path.of(value).let { if (it.isAbsolute) it else dataDir.resolve(it) }
         } else dataDir.resolve("instances")
-        return children(instanceDir).mapNotNull(::prism)
+        return children(instanceDir).mapNotNull { prism(it, dataDir) }
     }
 
-    private fun prism(root: Path): GameInstance? {
+    private fun prism(root: Path, dataDir: Path? = null): GameInstance? {
         val cfg = root.resolve("instance.cfg")
         if (!cfg.exists()) return null
         val gameDir = listOf("minecraft", ".minecraft").map(root::resolve).firstOrNull { it.isDirectory() }
             ?: root.resolve("minecraft")
-        val name = readProps(cfg).getProperty("name") ?: root.name
+        val props = readProps(cfg)
+        val name = props.getProperty("name") ?: root.name
         val (mc, loader, loaderVersion) = prismComponents(root.resolve("mmc-pack.json"))
-        return GameInstance(LauncherKind.PRISM, name, root, gameDir, mc, loader, loaderVersion)
+        // Custom icons live in <data>/icons/<iconKey>.<ext>; built-in keys ("default", "flame", …) have no file.
+        val iconsDir = (dataDir ?: root.parent?.parent)?.resolve("icons")
+        val icon = props.getProperty("iconKey")?.let { key ->
+            iconsDir?.takeIf { it.isDirectory() }?.let { dir -> listOf("png", "jpeg", "jpg", "webp", "gif").map { dir.resolve("$key.$it") }.firstOrNull { it.exists() } }
+        }
+        return GameInstance(LauncherKind.PRISM, name, root, gameDir, mc, loader, loaderVersion, icon)
     }
 
     private fun prismComponents(file: Path): Triple<String?, String?, String?> {
@@ -150,7 +158,8 @@ class InstanceDiscovery(
         val loader = loaderName?.substringBefore('-')?.lowercase()
         // "fabric-0.16.14-1.21.1" -> "0.16.14", "neoforge-21.1.172" -> "21.1.172"
         val loaderVersion = loaderName?.substringAfter('-', "")?.removeSuffix("-$mc")?.takeIf { it.isNotBlank() }
-        return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader, loaderVersion)
+        val icon = obj?.string("profileImagePath")?.let { Path.of(it) }?.takeIf { it.exists() }
+        return GameInstance(LauncherKind.CURSEFORGE, name, root, root, mc, loader, loaderVersion, icon)
     }
 
     // -- GDLAUNCHER --
@@ -165,6 +174,7 @@ class InstanceDiscovery(
             return GameInstance(
                 LauncherKind.GDLAUNCHER, obj.string("name") ?: root.name, root, root.resolve("instance"),
                 version?.string("release"), modloader?.string("type")?.lowercase(), modloader?.string("version"),
+                obj.string("icon")?.let(root::resolve)?.takeIf { it.exists() },
             )
         }
         // Legacy GDLauncher: <root>/config.json with a "loader" block, game files directly in <root>

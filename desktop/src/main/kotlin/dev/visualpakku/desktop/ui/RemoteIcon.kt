@@ -42,3 +42,20 @@ fun ProjectIcon(url: String?, name: String, size: Dp = 44.dp, corner: Dp = 12.dp
         InitialsAvatar(name, size, corner)
     }
 }
+
+/** Picture from a local file (e.g. a launcher's instance icon), initials while loading or if unreadable. */
+@Composable
+fun LocalImageIcon(path: java.nio.file.Path?, name: String, size: Dp = 36.dp, corner: Dp = 8.dp) {
+    val key = path?.toString()
+    val bitmap by produceState(initialValue = key?.let { decoded[it] }, key) {
+        if (path == null || decoded.containsKey(key)) return@produceState
+        val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { SkiaImage.makeFromEncoded(java.nio.file.Files.readAllBytes(path)).toComposeImageBitmap() }.getOrNull()
+        }
+        decoded[key!!] = image
+        value = image
+    }
+    val b = bitmap
+    if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(RoundedCornerShape(corner)))
+    else InitialsAvatar(name, size, corner)
+}

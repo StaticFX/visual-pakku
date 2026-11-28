@@ -28,7 +28,7 @@ import dev.visualpakku.desktop.theme.Icons
 import java.awt.Frame
 
 @Composable
-fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpenPakkuFolder: () -> Unit) {
+fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpenPakkuFolder: () -> Unit, onNewPack: () -> Unit = {}) {
     val step by vm.step.collectAsState()
     val index = when (step) {
         ImportStep.ChooseSource -> 0
@@ -41,14 +41,14 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(tr("Cancel", "Abbrechen"), onClose)
             Spacer(Modifier.width(8.dp))
-            Text(tr("Import pack", "Pack importieren"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Create or import a pack", "Pack erstellen oder importieren"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
             Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index)
         }
         Spacer(Modifier.height(20.dp))
 
         when (val s = step) {
-            ImportStep.ChooseSource -> SourceChoice(vm, window, onOpenPakkuFolder)
+            ImportStep.ChooseSource -> SourceChoice(vm, window, onOpenPakkuFolder, onNewPack)
             is ImportStep.ChooseInstance -> Column {
                 TargetChoice(vm)
                 Spacer(Modifier.height(12.dp))
@@ -93,8 +93,14 @@ private fun Stepper(steps: List<String>, current: Int) {
 }
 
 @Composable
-private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder: () -> Unit) {
+private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder: () -> Unit, onNewPack: () -> Unit) {
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SourceCard(
+            Icons.Plus,
+            tr("New empty pack", "Neues leeres Pack"),
+            tr("Start from scratch: pick Minecraft version, loader and platform.", "Von Grund auf: Minecraft-Version, Loader und Plattform wählen."),
+            onClick = onNewPack,
+        )
         SourceCard(
             Icons.Search,
             tr("Search Modrinth modpacks", "Modrinth-Modpacks suchen"),

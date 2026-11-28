@@ -35,9 +35,7 @@ fun HomeScreen(
     pendingCounts: Map<PackId, Int>,
     onOpen: (PackId) -> Unit,
     onRemove: (PackId) -> Unit,
-    onNew: () -> Unit,
-    onImport: () -> Unit,
-    onOpenFolder: () -> Unit,
+    onCreate: () -> Unit,
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
@@ -47,9 +45,7 @@ fun HomeScreen(
             Spacer(Modifier.weight(1f))
             SearchField(query, { query = it }, tr("Search packs …", "Packs suchen …"), Modifier.width(240.dp), leadingIcon = Icons.Search)
             Spacer(Modifier.width(10.dp))
-            BlockButton(variant = BlockVariant.Secondary, onClick = onImport) { IconLabel(Icons.FolderInput, tr("Import", "Importieren")) }
-            Spacer(Modifier.width(8.dp))
-            BlockButton(onClick = onNew) { IconLabel(Icons.Plus, tr("New pack", "Neues Pack")) }
+            BlockButton(onClick = onCreate) { IconLabel(Icons.Plus, tr("Create / Import", "Erstellen / Importieren")) }
         }
         Spacer(Modifier.height(22.dp))
 
@@ -59,7 +55,7 @@ fun HomeScreen(
             is PackListState.Success -> {
                 val items = state.items.filter { query.isBlank() || name(it).contains(query, ignoreCase = true) }
                 if (state.items.isEmpty()) {
-                    EmptyHome(onNew, onImport, onOpenFolder)
+                    EmptyHome(onCreate)
                 } else {
                     LazyVerticalGrid(
                         GridCells.Adaptive(260.dp),
@@ -83,17 +79,18 @@ fun HomeScreen(
                         }
                         item(key = "create-import") {
                             Column(
-                                Modifier.height(150.dp).fillMaxWidth().clip(MaterialTheme.shapes.large)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                Modifier.height(150.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
+                                    .clickable(onClick = onCreate).padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
-                                Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.weight(1f))
-                                BlockButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { IconLabel(Icons.Plus, tr("New pack", "Neues Pack")) }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    BlockButton(variant = BlockVariant.Secondary, onClick = onImport, modifier = Modifier.weight(1f)) { IconLabel(Icons.FolderInput, tr("Import", "Importieren")) }
-                                    BlockButton(variant = BlockVariant.Secondary, onClick = onOpenFolder, modifier = Modifier.weight(1f)) { IconLabel(Icons.FolderOpen, tr("Open", "Öffnen")) }
-                                }
+                                AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 26.dp)
+                                Spacer(Modifier.height(10.dp))
+                                Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(4.dp))
+                                Text(tr("New pack, modpack, launcher instance …", "Neues Pack, Modpack, Launcher-Instanz …"),
+                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -144,43 +141,42 @@ private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onCli
         Row(verticalAlignment = Alignment.CenterVertically) {
             InitialsAvatar(name(item), 40.dp, 8.dp)
             Spacer(Modifier.width(12.dp))
-            Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                item.lastOpened?.let { Text(tr("Opened ", "Geöffnet ") + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1) }
+            }
             if (pending > 0) Pill("$pending", extra.pending, filled = true)
         }
         Spacer(Modifier.weight(1f))
         when (item) {
-            is PackListItem.Loaded -> PackFacts(item)
+            is PackListItem.Loaded -> PackFacts(item, showOpened = false)
             is PackListItem.Broken -> WarningText(tr("Can't be read: ", "Nicht lesbar: ") + item.reason)
         }
     }
 }
 
 @Composable
-private fun PackFacts(item: PackListItem.Loaded) {
+private fun PackFacts(item: PackListItem.Loaded, showOpened: Boolean = true) {
     val s = item.summary
     val extra = AppTheme.extra
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         s.mcVersions.firstOrNull()?.let { Pill(it, MaterialTheme.colorScheme.onSurface) }
         s.loaders.firstOrNull()?.let { Pill(it.displayName, MaterialTheme.colorScheme.primary) }
         Text(trn(s.projectCount, "1 project", "${s.projectCount} projects", "1 Projekt", "${s.projectCount} Projekte"),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        item.lastOpened?.let { Text("· " + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
+        if (showOpened) item.lastOpened?.let { Text("· " + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, softWrap = false) }
     }
 }
 
 @Composable
-private fun EmptyHome(onNew: () -> Unit, onImport: () -> Unit, onOpenFolder: () -> Unit) {
+private fun EmptyHome(onCreate: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 44.dp)
             Text(tr("No packs yet", "Noch keine Packs"), style = MaterialTheme.typography.headlineSmall)
-            Text(tr("Create a new pack, import one from your launcher or open an existing Pakku folder.",
-                "Lege ein neues Pack an, importiere eins aus deinem Launcher oder öffne einen Pakku-Ordner."), color = AppTheme.extra.muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BlockButton(onClick = onNew) { IconLabel(Icons.Plus, tr("New pack", "Neues Pack")) }
-                BlockButton(variant = BlockVariant.Secondary, onClick = onImport) { IconLabel(Icons.FolderInput, tr("Import", "Importieren")) }
-                BlockButton(variant = BlockVariant.Secondary, onClick = onOpenFolder) { IconLabel(Icons.FolderOpen, tr("Open folder", "Ordner öffnen")) }
-            }
+            Text(tr("Create a new pack, import one from a launcher or search a modpack on Modrinth.",
+                "Lege ein neues Pack an, importiere eins aus einem Launcher oder such ein Modpack auf Modrinth."), color = AppTheme.extra.muted)
+            BlockButton(onClick = onCreate) { IconLabel(Icons.Plus, tr("Create / Import", "Erstellen / Importieren")) }
         }
     }
 }

@@ -323,6 +323,12 @@ class ScreenshotTest {
             defaultParentDir = Path.of("/Users/me/Visual Pakku"), hasCurseForgeKey = false, operations = Operations(),
         ) {}
         render("import-sources.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+        if (System.getenv("LOCAL_DISCOVERY") == "1") {
+            vm.chooseInstanceSource()
+            runBlocking { withTimeout(10_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.ChooseInstance)?.instances == null) delay(50) } }
+            render("import-instances.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
+            vm.back()
+        }
         vm.chooseModpackSearch()
         runBlocking { withTimeout(15_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.ImportStep.SearchModpacks)?.hits == null) delay(50) } }
         render("import-modpacks.png", details, home = true) { ImportScreen(vm, null, {}, {}) }
@@ -355,12 +361,12 @@ class ScreenshotTest {
         val other = load(Path.of(System.getProperty("coreFixturesDir"), "multiplatform"))
         val now = System.currentTimeMillis()
         val list = PackListState.Success(listOf(
-            PackListItem.Loaded(details.summary.copy(id = PackId("/packs/willy"), name = "Willy Brandtmeister", projectCount = 233), now - 3_600_000),
+            PackListItem.Loaded(details.summary.copy(id = PackId("/packs/willy"), name = "Willy Brandtmeister", projectCount = 236, loaders = listOf(dev.visualpakku.core.model.Loader("neoforge", "21.1.262"))), now - 30_000),
             PackListItem.Loaded(details.summary, now - 86_400_000 * 3),
             PackListItem.Loaded(other.summary, null),
         ))
         render("home.png", details, home = true) {
-            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {}, {}, {})
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {})
         }
 
         val sodium = details.projects.first { it.name == "Sodium" }

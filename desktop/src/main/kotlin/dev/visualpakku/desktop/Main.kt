@@ -324,9 +324,10 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     when (s) {
                         HomeKey -> HomeScreen(
                             listState, allChanges.mapValues { it.value.size },
-                            onOpen = openPack, onRemove = packList::remove, onNew = openNewPack, onImport = openImport, onOpenFolder = openFolder,
+                            onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
                         )
-                        is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() })
+                        is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
+                            onNewPack = { closeScreens(); openNewPack() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal)
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } })
                         ChangesKey -> currentDetails?.let { d ->
