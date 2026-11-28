@@ -564,54 +564,91 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
 }
 
 /**
- * "Searching your launchers": one launcher after another gets a spinner, then its real count.
- * Staged on the frame clock so it reads as a scan even when the lookup itself takes milliseconds.
+ * "Searching your launchers": the launchers' app icons orbit, then spiral one after another into a
+ * black hole; each one's real result appears as it's absorbed. Paced on the frame clock; waits for
+ * the (fast) lookup before pulling them in.
  */
 @Composable
 private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance>?, animate: Boolean, onDone: () -> Unit) {
     val extra = AppTheme.extra
-    val launchers = listOf(
+    val control = LocalLaunchers.current
+    val all = listOf(
         dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
         dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER,
     )
-    val control = LocalLaunchers.current
-    var checked by remember { mutableStateOf(if (animate) 0 else launchers.size) }
+    // installed launchers (plus any that has instances); in previews/tests all of them
+    val launchers = remember(found) {
+        all.filter { k -> control == null || control.executable(k) != null || found.orEmpty().any { it.launcher == k } }.ifEmpty { all }
+    }
+    val icons = remember(launchers) { launchers.associateWith { k -> control?.let { LauncherIcons.of(it, k) } } }
+    val tileColors = launchers.associateWith { launcherColor(it) }
+    val pull = remember { Animatable(if (animate) 0f else 1f) }
+    val pop = remember { Animatable(0f) }
     LaunchedEffect(found) {
         if (found == null) return@LaunchedEffect
-        while (checked < launchers.size) { frameDelay(380); checked++ }
-        frameDelay(450)
+        frameDelay(500)
+        pull.animateTo(1f, tween(650 * launchers.size + 500, easing = LinearEasing))
+        pop.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
         onDone()
     }
-    Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(tr("Searching your launchers …", "Durchsuche deine Launcher …"), style = MaterialTheme.typography.titleMedium)
-        launchers.forEachIndexed { i, kind ->
-            val done = found != null && i < checked
-            val active = !done && (i == checked || found == null && i == 0)
-            val count = found?.count { it.launcher == kind } ?: 0
-            val installed = control?.let { it.executable(kind) != null }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.graphicsLayer { alpha = if (done || active) 1f else 0.45f }) {
-                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        done -> AppIcon(if (count > 0) Icons.CircleCheck else Icons.X, if (count > 0) MaterialTheme.colorScheme.primary else extra.subtle, 16.dp)
-                        active -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        else -> Box(Modifier.size(6.dp).clip(CircleShape).background(extra.subtle))
-                    }
+    val spin = rememberInfiniteTransition()
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart))
+    val disk = listOf(Color(0xFF7BC74D), Color(0xFF5FD8DA), Color(0xFFF2C53D), Color(0xFF4A872D))
+    val per = 1f / launchers.size
+
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(tr("Searching your launchers …", "Durchsuche deine Launcher …"), style = MaterialTheme.typography.titleMedium, color = extra.muted)
+        Canvas(Modifier.fillMaxWidth().height(300.dp)) {
+            val c = Offset(size.width / 2, size.height / 2)
+            val core = 34.dp.toPx() * (1f + pop.value * 0.4f)
+            val ring = 92.dp.toPx()
+            // soft outer glow
+            drawCircle(Brush.radialGradient(listOf(Color(0x335FD8DA), Color.Transparent), c, ring * 1.9f), ring * 1.9f, c)
+            // accretion disk: pixel blocks on rotating rings, denser and brighter towards the core
+            for (r in 0 until 5) {
+                val radius = core + 10.dp.toPx() + r * 11.dp.toPx()
+                val count = 22 + r * 6
+                val speed = 1.8f - r * 0.25f
+                for (k in 0 until count) {
+                    val a = Math.toRadians((angle * speed + k * 360f / count + r * 7).toDouble())
+                    val wobble = kotlin.math.sin((k * 1.7f + r).toDouble()).toFloat() * 3.dp.toPx()
+                    val p = Offset(c.x + kotlin.math.cos(a).toFloat() * (radius + wobble), c.y + kotlin.math.sin(a).toFloat() * (radius + wobble) * 0.42f)
+                    val px = (5 - r) * 0.9f + 2.5f
+                    drawRect(disk[(k + r) % disk.size].copy(alpha = (0.75f - r * 0.13f) * (1f - pop.value)), Offset(p.x - px / 2, p.y - px / 2), Size(px, px))
                 }
-                Box(Modifier.size(8.dp).clip(CircleShape).background(launcherColor(kind)))
-                Text(kind.displayName, modifier = Modifier.width(150.dp))
-                Text(
-                    when {
-                        !done -> if (active) tr("looking …", "suche …") else ""
-                        count > 0 -> trn(count, "1 instance", "$count instances", "1 Instanz", "$count Instanzen")
-                        installed == false -> tr("not installed", "nicht installiert")
-                        else -> tr("no instances", "keine Instanzen")
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = if (done && count > 0) MaterialTheme.colorScheme.primary else extra.muted,
-                )
+            }
+            // the hole itself, with a bright rim
+            drawCircle(Color(0xFF05050A), core, c)
+            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * pop.value), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            // the launchers: orbiting, then spiralling in one after another
+            launchers.forEachIndexed { i, kind ->
+                val local = ((pull.value - i * per * 0.85f) / (per * 1.6f)).coerceIn(0f, 1f)
+                if (local >= 1f) return@forEachIndexed
+                val e = local * local
+                val start = Math.toRadians((angle * 0.6f + i * 360f / launchers.size).toDouble())
+                val a = start + local * Math.PI * 2.4
+                val r = ring * 1.55f * (1f - e) + core * 0.4f * e
+                val sizePx = 44.dp.toPx() * (1f - 0.85f * e)
+                val p = Offset(c.x + kotlin.math.cos(a).toFloat() * r, c.y + kotlin.math.sin(a).toFloat() * r * 0.55f)
+                val alpha = 1f - kotlin.math.max(0f, (local - 0.75f) / 0.25f)
+                val img = icons[kind]
+                if (img != null) drawImage(img, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+                    dstOffset = androidx.compose.ui.unit.IntOffset((p.x - sizePx / 2).toInt(), (p.y - sizePx / 2).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(sizePx.toInt(), sizePx.toInt()), alpha = alpha)
+                else drawRoundRect(tileColors.getValue(kind).copy(alpha = alpha), Offset(p.x - sizePx / 2, p.y - sizePx / 2), Size(sizePx, sizePx),
+                    androidx.compose.ui.geometry.CornerRadius(sizePx * 0.22f))
+            }
+        }
+        // results appear as each launcher is absorbed
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            launchers.forEachIndexed { i, kind ->
+                val absorbed = found != null && pull.value >= i * per * 0.85f + per * 1.6f * 0.95f
+                val count = found.orEmpty().count { it.launcher == kind }
+                Column(Modifier.graphicsLayer { alpha = if (absorbed) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(kind.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (!absorbed) "…" else if (count > 0) trn(count, "1 instance", "$count instances", "1 Instanz", "$count Instanzen") else tr("none", "keine"),
+                        style = MaterialTheme.typography.labelSmall, color = if (absorbed && count > 0) MaterialTheme.colorScheme.primary else extra.subtle)
+                }
             }
         }
     }
@@ -628,6 +665,7 @@ private fun AccountsStep(
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         StepTitle(tr("Connect your accounts", "Verbinde deine Konten"),
             tr("Both are optional and can be changed any time in Settings.", "Beides ist optional und jederzeit in den Einstellungen änderbar."))
+        AccountLinks(githubConnected = login != null, curseForgeConnected = curseForgeSource != null)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AccountCard(PixelIcons.GitHub, "GitHub",
                 tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
@@ -680,6 +718,68 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
         TextButton(onClick = { onOpenUrl(dev.visualpakku.core.config.CurseForgeKey.CONSOLE_URL) }, contentPadding = PaddingValues(0.dp)) {
             IconLabel(Icons.ExternalLink, tr("Where do I get a key?", "Wo bekomme ich einen Key?"))
         }
+    }
+}
+
+/**
+ * Visual Pakku in the middle, GitHub left, CurseForge right. A faint dotted link while not connected;
+ * once connected, green pixels stream along it and the service lights up with a small burst.
+ */
+@Composable
+private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean) {
+    val t = rememberInfiniteTransition()
+    val flow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart))
+    val bob by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse))
+    // burst when a connection appears while the step is open
+    val ghBurst = remember { Animatable(1f) }
+    val cfBurst = remember { Animatable(1f) }
+    var ghWas by remember { mutableStateOf(githubConnected) }
+    var cfWas by remember { mutableStateOf(curseForgeConnected) }
+    LaunchedEffect(githubConnected) { if (githubConnected && !ghWas) { ghBurst.snapTo(0f); ghBurst.animateTo(1f, tween(900)) }; ghWas = githubConnected }
+    LaunchedEffect(curseForgeConnected) { if (curseForgeConnected && !cfWas) { cfBurst.snapTo(0f); cfBurst.animateTo(1f, tween(900)) }; cfWas = curseForgeConnected }
+    val green = MaterialTheme.colorScheme.primary
+    val dim = AppTheme.extra.subtle
+    val on = MaterialTheme.colorScheme.onSurface
+    val bits = remember { val r = java.util.Random(3); List(18) { r.nextFloat() * 6.283f to (0.5f + r.nextFloat()) } }
+
+    Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+        val cy = size.height / 2
+        val logo = 64.dp.toPx(); val side = 48.dp.toPx()
+        val center = Offset(size.width / 2, cy + bob * 4.dp.toPx())
+        val left = Offset(size.width * 0.22f, cy - bob * 3.dp.toPx())
+        val right = Offset(size.width * 0.78f, cy - bob * 3.dp.toPx())
+        fun link(to: Offset, connected: Boolean, reverse: Boolean) {
+            val from = center
+            val steps = 22
+            for (k in 0..steps) {
+                val f = k / steps.toFloat()
+                val x = from.x + (to.x - from.x) * f; val y = from.y + (to.y - from.y) * f
+                if (from.x == x && from.y == y) continue
+                val near = kotlin.math.abs(f - 0.5f) < 0.48f
+                if (!near) continue
+                if (connected) {
+                    // a few bright packets travelling outwards
+                    val phase = ((f - flow) % 0.25f + 0.25f) % 0.25f
+                    val a = if (phase < 0.06f) 1f else 0.25f
+                    drawRect(green.copy(alpha = a), Offset(x - 3f, y - 3f), Size(6f, 6f))
+                } else if (k % 2 == 0) drawRect(dim.copy(alpha = 0.5f), Offset(x - 2f, y - 2f), Size(4f, 4f))
+            }
+        }
+        link(left, githubConnected, true)
+        link(right, curseForgeConnected, false)
+        // service logos, glowing when connected
+        fun service(art: PixelArt, at: Offset, connected: Boolean, burst: Float) {
+            if (connected) drawCircle(Brush.radialGradient(listOf(green.copy(alpha = 0.28f), Color.Transparent), at, side * 1.1f), side * 1.1f, at)
+            drawPixelArt(art, Offset(at.x - side / 2, at.y - side / 2), side, if (connected) on else dim)
+            if (burst < 1f) for ((ang, sp) in bits) {
+                val d = sp * burst * side * 1.4f
+                drawRect(green.copy(alpha = 1f - burst), Offset(at.x + kotlin.math.cos(ang) * d - 3f, at.y + kotlin.math.sin(ang) * d - 3f), Size(6f, 6f))
+            }
+        }
+        service(PixelIcons.GitHub, left, githubConnected, ghBurst.value)
+        service(PixelIcons.CurseForge, right, curseForgeConnected, cfBurst.value)
+        drawCircle(Brush.radialGradient(listOf(Color(0x447BC74D), Color.Transparent), center, logo), logo, center)
+        drawAppLogo(Offset(center.x - logo / 2, center.y - logo / 2), logo)
     }
 }
 

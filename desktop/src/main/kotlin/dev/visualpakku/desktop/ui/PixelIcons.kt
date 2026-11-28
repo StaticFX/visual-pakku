@@ -131,3 +131,9 @@ fun PixelSlot(size: Dp, modifier: Modifier = Modifier, content: @Composable () -
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) { content() }
 }
+
+/** Draws [art] monochrome into a canvas (for animations). */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPixelArt(art: PixelArt, topLeft: Offset, size: Float, color: Color) {
+    val px = size / art.rows.first().length
+    art.rows.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c != '.' && c != 'K') drawRect(color, Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }
+}

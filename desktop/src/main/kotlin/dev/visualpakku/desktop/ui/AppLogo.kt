@@ -52,3 +52,11 @@ fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Draws the logo in its colors into a canvas (for animations). */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAppLogo(topLeft: Offset, size: Float, alpha: Float = 1f) {
+    val px = size / 16f
+    AppLogo.rows.forEachIndexed { y, row ->
+        row.forEachIndexed { x, c -> AppLogo.palette[c]?.let { drawRect(it.copy(alpha = alpha), Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }
+    }
+}

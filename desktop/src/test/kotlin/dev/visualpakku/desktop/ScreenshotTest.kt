@@ -515,7 +515,10 @@ class ScreenshotTest {
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
         runBlocking { withTimeout(5_000) { while (vm.selected.value.isEmpty()) delay(20) } }
         // the staged launcher scan, frame by frame (plays once per guide)
-        renderFrames("onboarding-scan", listOf(450, 1150, 1900, 3200)) { screen(2, true) }
+        val realLaunchers = dev.visualpakku.core.launchers.LauncherControl() // read-only: finds the installed apps and their icons
+        renderFrames("onboarding-scan", listOf(300, 1100, 1900, 2700, 3600, 4600)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides realLaunchers) { screen(2, true) }
+        }
         vm.scanShown = true
         kotlin.test.assertEquals(3, vm.selected.value.size, "new instances with a Minecraft version start selected")
         vm.selectAll(false)
@@ -530,6 +533,9 @@ class ScreenshotTest {
             renderFrames("onboarding-instances-done", listOf(400)) { screen(2, false) }
         }
         renderFrames("onboarding-accounts", listOf(400)) { screen(3, false) }
+        renderFrames("onboarding-accounts-linked", listOf(700)) {
+            OnboardingScreen(vm, "StaticFX", "GitHub CLI", dev.visualpakku.desktop.state.LoginState.Idle, {}, {}, {}, {}, initialStep = 3, animate = true)
+        }
         renderFrames("onboarding-done", listOf(500, 3000)) { screen(4, true) }
         vm.dispose()
     }

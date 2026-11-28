@@ -117,6 +117,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
 }
 
 fun main() {
+    // Before AWT starts: the name macOS shows in the menu bar and dock (also when not packaged).
+    System.setProperty("apple.awt.application.name", "Visual Pakku")
     dev.visualpakku.core.config.AppDirs.migrateLegacy()
     val container = AppContainer()
     // Dock/taskbar icon also when running unpackaged (gradle run); packaged builds get it from the installer.

@@ -20,6 +20,8 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "dev.visualpakku.desktop.MainKt"
+        // macOS shows the app as "java" when run unpackaged; name it like the packaged app.
+        jvmArgs += listOf("-Xdock:name=Visual Pakku", "-Dapple.awt.application.name=Visual Pakku")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
