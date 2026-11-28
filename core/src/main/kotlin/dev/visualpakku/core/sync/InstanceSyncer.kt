@@ -55,6 +55,8 @@ import kotlin.io.path.writeText
 class InstanceSyncer(
     /** Copies of CurseForge files the user downloaded in the browser (blocked for third parties). */
     val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    /** Launchers on this computer (running?) and whether Minecraft runs from an instance. */
+    private val launchers: dev.visualpakku.core.launchers.LauncherControl? = null,
 ) {
     private class Pending(val pack: PackSummary, val instance: GameInstance, val desired: List<DesiredFile>, val plan: SyncPlan)
 
@@ -92,8 +94,10 @@ class InstanceSyncer(
                 })
             if (manifest.packId != null && manifest.packId != pack.id.value)
                 add(tr("This instance was last synced with a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId})."))
-            if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER))
-                add(tr("Close ${instance.launcher.displayName} first. The app manages its own files and only notices new files on its next start.", "${instance.launcher.displayName} vorher schließen. Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."))
+            // These apps manage their own files: only a problem while they're open (checked live when known).
+            if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER) &&
+                (launchers == null || launchers.state(instance.launcher) == dev.visualpakku.core.launchers.LauncherState.RUNNING))
+                add(tr("${instance.launcher.displayName} is open. Close it first: the app manages its own files and only notices new files on its next start.", "${instance.launcher.displayName} ist geöffnet. Bitte vorher schließen: Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."))
             if (unmanaged.isNotEmpty())
                 add(trn(unmanaged.size,
                     "1 file in the instance isn't part of the pack. It won't be touched.",
@@ -103,7 +107,10 @@ class InstanceSyncer(
         }
 
         val token = UUID.randomUUID().toString()
-        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings)
+        val blocked = if (launchers?.gameRunning(instance) == true)
+            tr("Minecraft is running from this instance. Close the game first, then compare again.", "Minecraft läuft gerade aus dieser Instanz. Erst das Spiel schließen, dann erneut vergleichen.")
+        else null
+        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked)
         pending[token] = Pending(pack, instance, desired, plan)
         Outcome.Ok(plan)
     }

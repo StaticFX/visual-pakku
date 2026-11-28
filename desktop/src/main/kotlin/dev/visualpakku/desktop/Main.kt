@@ -91,7 +91,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
     val manualDownloads = dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
-    val syncer = InstanceSyncer(manualDownloads)
+    val launchers = dev.visualpakku.core.launchers.LauncherControl()
+    val syncer = InstanceSyncer(manualDownloads, launchers)
     val exporter = PackExporter()
     val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
@@ -377,7 +378,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
     }
 
     VisualPakkuTheme {
-      CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser) {
+      CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser,
+        dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize()) {
                 TopBar(

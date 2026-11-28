@@ -84,7 +84,7 @@ fun InstanceList(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                Pill(inst.launcher.displayName, launcherColor(inst.launcher))
+                                LauncherChip(inst.launcher)
                             }
                             Text(inst.gameDir.toString(), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)

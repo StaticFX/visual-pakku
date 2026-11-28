@@ -187,12 +187,17 @@ class ScreenshotTest {
         val settings = dev.visualpakku.core.config.SettingsStore(Files.createTempDirectory("settings"))
         val vm = dev.visualpakku.desktop.state.SyncViewModel(details.summary, discovery, dev.visualpakku.core.sync.InstanceSyncer(), settings, Operations())
         runBlocking { withTimeout(5_000) { while (vm.step.value !is dev.visualpakku.desktop.state.SyncStep.ChooseInstance) delay(20) } }
-        render("sync-pick.png", details) { SyncScreen(vm, null, {}, {}) }
+        // pretend Prism is installed and running
+        val apps = Files.createTempDirectory("apps")
+        apps.resolve("Prism Launcher.app/Contents/MacOS").toFile().mkdirs(); apps.resolve("Prism Launcher.app/Contents/MacOS/prismlauncher").toFile().writeText("")
+        val fakeLaunchers = dev.visualpakku.core.launchers.LauncherControl("Mac OS X", home, { null },
+            { listOf(dev.visualpakku.core.launchers.LauncherControl.ProcessView("$apps/Prism Launcher.app/Contents/MacOS/prismlauncher", emptyList())) }, {}, listOf(apps))
+        render("sync-pick.png", details) { androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides fakeLaunchers) { SyncScreen(vm, null, {}, {}) } }
 
         val prism = (vm.step.value as dev.visualpakku.desktop.state.SyncStep.ChooseInstance).instances.first { it.name.startsWith("Demo") }
         vm.select(prism)
         runBlocking { withTimeout(10_000) { while (vm.step.value !is dev.visualpakku.desktop.state.SyncStep.Review) delay(20) } }
-        render("sync-review.png", details) { SyncScreen(vm, null, {}, {}) }
+        render("sync-review.png", details) { androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides fakeLaunchers) { SyncScreen(vm, null, {}, {}) } }
         vm.dispose()
 
         // A pack with a CurseForge file whose author blocks third-party downloads.

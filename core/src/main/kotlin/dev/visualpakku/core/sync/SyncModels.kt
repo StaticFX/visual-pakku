@@ -54,6 +54,8 @@ data class SyncPlan(
     /** Jars/zips in the instance Visual Pakku doesn't manage; never touched. */
     val unmanaged: List<String>,
     val warnings: List<String>,
+    /** Set when syncing must not happen right now (Minecraft is running from this instance). */
+    val blockedReason: String? = null,
 ) {
     fun count(kind: ChangeKind) = changes.count { it.kind == kind }
     val actionable: List<SyncChange> get() = changes.filter { it.kind in setOf(ChangeKind.NEW, ChangeKind.UPDATED, ChangeKind.REMOVED, ChangeKind.CONFLICT) }

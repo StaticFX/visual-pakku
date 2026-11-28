@@ -380,7 +380,7 @@ private fun Instances(vm: OnboardingViewModel) {
                                 Text(listOfNotNull(inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName)).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                             }
-                            Box(Modifier.width(130.dp)) { Pill(inst.launcher.displayName, launcherColor(inst.launcher)) }
+                            Box(Modifier.width(130.dp)) { LauncherChip(inst.launcher) }
                             // one status column for all rows once any import ran, so the chips stay in line
                             if (progress.isNotEmpty()) Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state) }
                         }

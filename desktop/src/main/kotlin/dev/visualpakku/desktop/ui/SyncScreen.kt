@@ -39,7 +39,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(vm.pack.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text(tr("Sync to launcher", "Mit Launcher synchronisieren"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Install to launcher", "In Launcher übernehmen"), style = MaterialTheme.typography.headlineSmall)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -63,6 +63,14 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         r.backupDir?.let { dir -> BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(dir) }) { Text(tr("Open backup", "Backup öffnen")) } }
                         BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.instance.gameDir) }) { Text(tr("Open instance", "Instanz öffnen")) }
+                        LocalLaunchers.current?.takeIf { s.instance.launcher != dev.visualpakku.core.instances.LauncherKind.FOLDER }?.let { control ->
+                            // Prism starts the instance itself; the others open the app (no way to start an instance from outside).
+                            val canPlay = control.info(s.instance.launcher).canLaunchInstance
+                            BlockButton(variant = BlockVariant.Secondary, onClick = { control.launch(s.instance) }) {
+                                IconLabel(if (canPlay) Icons.ChevronRight else Icons.ExternalLink,
+                                    if (canPlay) tr("Play", "Spielen") else tr("Open ${s.instance.launcher.displayName}", "${s.instance.launcher.displayName} öffnen"))
+                            }
+                        }
                         BlockButton(onClick = onClose) { Text(tr("Done", "Fertig")) }
                     }
                 }
@@ -106,7 +114,10 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(instance.name, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(instance.name, style = MaterialTheme.typography.titleMedium)
+                    LauncherStatePill(rememberLauncherState(instance.launcher))
+                }
                 Text("${instance.launcher.displayName} · ${instance.gameDir}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
             TextButton(onClick = vm::chooseOther) { Text(tr("Other instance", "Andere Instanz")) }
@@ -119,6 +130,12 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
             if (plan.count(ChangeKind.CONFLICT) > 0) Pill(plan.count(ChangeKind.CONFLICT).let { trn(it, "1 conflict", "$it conflicts", "1 Konflikt", "$it Konflikte") }, extra.warning, filled = true)
             if (plan.count(ChangeKind.MANUAL) > 0) Pill(plan.count(ChangeKind.MANUAL).let { tr("$it manual", "$it manuell") }, extra.warning, filled = true)
             Pill(plan.count(ChangeKind.UNCHANGED).let { tr("$it unchanged", "$it unverändert") }, extra.muted)
+        }
+        plan.blockedReason?.let { reason ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WarningText(reason, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = vm::replan) { Text(tr("Compare again", "Erneut vergleichen")) }
+            }
         }
         plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
         vm.blockedFiles(plan).takeIf { it.isNotEmpty() }?.let { BlockedDownloads(it, onOpenUrl) }
@@ -136,7 +153,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 tr("Replaced and removed files are moved to .visualpakku/backup.", "Ersetzte und entfernte Dateien werden nach .visualpakku/backup verschoben."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
-            BlockButton(onClick = vm::apply, enabled = plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty()) {
+            BlockButton(onClick = vm::apply, enabled = plan.blockedReason == null && (plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty())) {
                 IconLabel(Icons.RefreshCw, tr("Sync", "Synchronisieren"))
             }
         }
