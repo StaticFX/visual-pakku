@@ -1,0 +1,61 @@
+package dev.visualpakku.core.sync
+
+import kotlinx.serialization.Serializable
+import java.nio.file.Path
+
+enum class SyncCategory { MOD, RESOURCE, CONFIG }
+
+/** Where a desired file comes from. */
+sealed interface FileSource {
+    data class Remote(val url: String, val sha1: String?, val sha512: String?, val size: Long) : FileSource
+    data class Local(val path: Path) : FileSource
+    /** Must be downloaded by hand (CurseForge blocks third-party downloads). */
+    data class Manual(val projectName: String) : FileSource
+}
+
+/** A file the instance should contain according to the pack. Paths use '/' and are relative to the game dir. */
+data class DesiredFile(
+    val relPath: String,
+    /** Groups files of the same project, so a new file name for the same project counts as an update. */
+    val group: String,
+    val label: String,
+    val category: SyncCategory,
+    val sha1: String?,
+    val source: FileSource,
+)
+
+/** Files Visual Pakku put into an instance, persisted in `<gameDir>/.visualpakku/sync.json`. */
+@Serializable
+data class SyncManifest(
+    val packId: String? = null,
+    val files: Map<String, ManagedFile> = emptyMap(),
+) {
+    @Serializable
+    data class ManagedFile(val group: String, val sha1: String)
+}
+
+enum class ChangeKind { NEW, UPDATED, REMOVED, CONFLICT, MANUAL, UNCHANGED }
+
+data class SyncChange(
+    val kind: ChangeKind,
+    val relPath: String,
+    val label: String,
+    val category: SyncCategory,
+    /** For UPDATED: the file being replaced (may differ from [relPath] when the file name changed). */
+    val oldRelPath: String? = null,
+    val desired: DesiredFile? = null,
+)
+
+data class SyncPlan(
+    val token: String,
+    val instanceName: String,
+    val changes: List<SyncChange>,
+    /** Jars/zips in the instance Visual Pakku doesn't manage; never touched. */
+    val unmanaged: List<String>,
+    val warnings: List<String>,
+) {
+    fun count(kind: ChangeKind) = changes.count { it.kind == kind }
+    val actionable: List<SyncChange> get() = changes.filter { it.kind in setOf(ChangeKind.NEW, ChangeKind.UPDATED, ChangeKind.REMOVED, ChangeKind.CONFLICT) }
+}
+
+data class SyncResult(val written: Int, val removed: Int, val skipped: Int, val backupDir: Path?, val errors: List<String>)

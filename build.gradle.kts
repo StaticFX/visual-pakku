@@ -6,6 +6,6 @@ plugins {
 }
 
 allprojects {
-    group = "dev.modmanager"
+    group = "dev.visualpakku"
     version = "0.1.0"
 }

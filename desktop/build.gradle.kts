@@ -19,22 +19,22 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "dev.modmanager.desktop.MainKt"
+        mainClass = "dev.visualpakku.desktop.MainKt"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
-            packageName = "ModManager"
+            packageName = "Visual Pakku"
             packageVersion = "1.0.0" // jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
-            description = "Minecraft mod and modpack manager built on Pakku"
+            description = "Visual Pakku: Minecraft modpack manager built on Pakku"
             // Bundled runtime: keep it lean but include what ktor/okhttp/jgit need.
             modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported")
 
             macOS {
-                bundleID = "dev.modmanager.desktop"
+                bundleID = "dev.visualpakku.desktop"
                 // Signing/notarization will be configured here later (see README).
             }
             windows {
-                menuGroup = "ModManager"
+                menuGroup = "Visual Pakku"
                 // Fixed upgrade UUID so newer MSIs replace older installs.
                 upgradeUuid = "8f1d6c2a-3b7e-4e55-9a51-2c7d0e4b9f13"
             }

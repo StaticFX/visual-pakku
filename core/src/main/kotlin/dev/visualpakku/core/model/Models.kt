@@ -1,0 +1,200 @@
+package dev.visualpakku.core.model
+
+import java.nio.file.Path
+
+/** Where a project's files may be installed. `null` on [ProjectEntry.side] means "not declared by the platform". */
+enum class Side { CLIENT, SERVER, BOTH }
+
+enum class Platform(val displayName: String) {
+    MODRINTH("Modrinth"),
+    CURSEFORGE("CurseForge"),
+    GITHUB("GitHub"),
+}
+
+/** Which platform(s) a pack resolves its projects from (Pakku's lockfile `target`). */
+enum class PackTarget(val serialName: String, val displayName: String) {
+    MODRINTH("modrinth", "Modrinth"),
+    CURSEFORGE("curseforge", "CurseForge"),
+    MULTIPLATFORM("multiplatform", "Modrinth + CurseForge"),
+    ;
+
+    val needsCurseForgeKey: Boolean get() = this != MODRINTH
+}
+
+enum class ProjectKind {
+    MOD,
+    RESOURCE_PACK,
+    DATA_PACK,
+    SHADER,
+    WORLD,
+}
+
+/** Stable identifier of a pack: its normalized absolute directory. */
+@JvmInline
+value class PackId(val value: String) {
+    val path: Path get() = Path.of(value)
+
+    companion object {
+        fun of(dir: Path): PackId = PackId(dir.toAbsolutePath().normalize().toString())
+    }
+}
+
+data class Loader(val name: String, val version: String) {
+    /** "fabric" -> "Fabric", "neoforge" -> "NeoForge" */
+    val displayName: String
+        get() = when (name.lowercase()) {
+            "neoforge" -> "NeoForge"
+            "quilt" -> "Quilt"
+            "forge" -> "Forge"
+            "fabric" -> "Fabric"
+            else -> name.replaceFirstChar { it.uppercase() }
+        }
+}
+
+data class PackSummary(
+    val id: PackId,
+    val name: String,
+    val version: String,
+    val mcVersions: List<String>,
+    val loaders: List<Loader>,
+    /** Platforms the pack targets (from the lockfile's `target`). */
+    val targets: Set<Platform>,
+    val target: PackTarget? = null,
+    val author: String = "",
+)
+
+data class ProjectEntry(
+    /** Pakku's internal id; stable across updates. */
+    val id: String,
+    val name: String,
+    val slugs: Map<Platform, String>,
+    val kind: ProjectKind,
+    val side: Side?,
+    val platforms: Set<Platform>,
+    val fileName: String?,
+    val releaseType: String?,
+    /**
+     * CurseForge forbids third-party downloads for this project. It has to be downloaded manually
+     * unless it is also available on another platform.
+     */
+    val blockedOnCurseForge: Boolean,
+    /** Ids of projects this one depends on. */
+    val dependencyIds: Set<String>,
+    /** Ids of projects that depend on this one. */
+    val dependentIds: Set<String>,
+    /** Set for files the user added manually (stored under `.pakku/<overrides>/`), null for platform projects. */
+    val localFile: LocalFile? = null,
+    /** Platform project ids (Modrinth project id, CurseForge mod id). */
+    val platformIds: Map<Platform, String> = emptyMap(),
+    /** Ids of the currently locked file per platform (Modrinth version id, CurseForge file id). */
+    val fileIds: Map<Platform, String> = emptyMap(),
+) {
+    val isLocal: Boolean get() = localFile != null
+
+    /** Blocked on CurseForge and there is no alternative source. */
+    val requiresManualDownload: Boolean
+        get() = blockedOnCurseForge && platforms.none { it != Platform.CURSEFORGE }
+}
+
+data class PackDetails(
+    val summary: PackSummary,
+    val projects: List<ProjectEntry>,
+) {
+    fun projectById(id: String): ProjectEntry? = projects.firstOrNull { it.id == id }
+}
+
+/** A manually added file inside the pack, relative to the pack directory. */
+data class LocalFile(val relativePath: String, val sizeBytes: Long)
+
+data class NewPackRequest(
+    val parentDir: Path,
+    val folderName: String,
+    val name: String,
+    val version: String,
+    val author: String,
+    val mcVersion: String,
+    val loader: Loader,
+    val target: PackTarget,
+) {
+    val directory: Path get() = parentDir.resolve(folderName)
+}
+
+data class AvailableUpdate(
+    val projectId: String,
+    val name: String,
+    val currentFile: String?,
+    val newFile: String?,
+)
+
+/** What happens when [target] is removed. Computed before anything is written. */
+data class RemovalPlan(
+    val target: ProjectEntry,
+    /** Projects that still need [target]; removing it may break them. */
+    val requiredBy: List<ProjectEntry>,
+    /** Dependencies of [target] nothing else needs any more; suggested for removal. */
+    val orphanedDependencies: List<ProjectEntry>,
+)
+
+// -- SEARCH & ADD --
+
+data class SearchQuery(
+    val text: String,
+    val kind: ProjectKind,
+    /** Restrict to this Minecraft version (usually the pack's). */
+    val mcVersion: String?,
+    /** Restrict to this loader (mods only). */
+    val loader: String?,
+    val category: String? = null,
+    val offset: Int = 0,
+    val limit: Int = 20,
+)
+
+data class Category(val id: String, val kind: ProjectKind)
+
+data class SearchHit(
+    /** Stable key for lists: Modrinth id, or "cf:<id>" for CurseForge-only hits. */
+    val key: String,
+    val name: String,
+    val summary: String,
+    val author: String,
+    val iconUrl: String?,
+    val downloads: Long,
+    /** Per platform: the slug used to add the project. */
+    val slugs: Map<Platform, String>,
+    val side: Side?,
+    val categories: List<String>,
+)
+
+data class SearchPage(
+    val hits: List<SearchHit>,
+    val totalHits: Int,
+    /** E.g. "CurseForge nicht erreichbar"; the page still contains the other platform's results. */
+    val warnings: List<String> = emptyList(),
+)
+
+data class PlannedProject(
+    val name: String,
+    val fileName: String?,
+    val side: Side?,
+    val platforms: Set<Platform>,
+    /** File name of the version this replaces, if the project is already in the pack. */
+    val replacesFile: String? = null,
+    /** Pakku advises against it, e.g. versions differ across platforms. */
+    val notRecommended: Boolean = false,
+)
+
+/** Preview of an addition including dependencies. Nothing is written until it's applied. */
+data class AdditionPlan(
+    val token: String,
+    val root: PlannedProject,
+    val dependencies: List<PlannedProject>,
+    /** Names of required dependencies that are already in the pack. */
+    val alreadyPresent: List<String>,
+    val warnings: List<String>,
+    /** The exact same version is already in the pack; applying would change nothing. */
+    val rootAlreadyInstalled: Boolean,
+) {
+    val newProjectCount: Int get() = (if (rootAlreadyInstalled) 0 else 1) + dependencies.size
+}
+
+data class ProjectMeta(val iconUrl: String?, val versionNumber: String?)

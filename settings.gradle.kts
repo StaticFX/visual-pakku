@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "modmanager"
+rootProject.name = "visual-pakku"
 
 include(":core")
 include(":desktop")

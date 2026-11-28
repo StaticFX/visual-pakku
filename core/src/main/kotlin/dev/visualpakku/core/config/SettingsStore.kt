@@ -1,0 +1,40 @@
+package dev.visualpakku.core.config
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.moveTo
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+/** User settings persisted in the app data dir (never in the repo). */
+@Serializable
+data class Settings(
+    @SerialName("curseforge_api_key") val curseForgeApiKey: String? = null,
+    @SerialName("default_pack_dir") val defaultPackDir: String? = null,
+    /** Pack id -> instance root the user last synced it to. */
+    @SerialName("sync_targets") val syncTargets: Map<String, String> = emptyMap(),
+    @SerialName("last_export_dir") val lastExportDir: String? = null,
+)
+
+class SettingsStore(private val dataDir: Path) {
+    private val file get() = dataDir.resolve("settings.json")
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    fun read(): Settings =
+        if (!file.exists()) Settings()
+        else runCatching { json.decodeFromString<Settings>(file.readText()) }.getOrDefault(Settings())
+
+    suspend fun write(settings: Settings) = withContext(Dispatchers.IO) {
+        dataDir.createDirectories()
+        val tmp = dataDir.resolve("settings.json.tmp")
+        tmp.writeText(json.encodeToString(settings))
+        tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+}

@@ -1,4 +1,4 @@
-# ModManager
+# Visual Pakku
 
 Desktop-App (macOS/Windows) zum Verwalten von Minecraft-Mods und -Modpacks – **kein Launcher**.
 GUI auf Basis von [Pakku](https://github.com/juraj-hrivnak/Pakku), unterstützt Modrinth und CurseForge.
@@ -28,13 +28,13 @@ samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
   gebaut; seine Export-Regeln sind nicht thread-safe. Auf einem Multi-Thread-Dispatcher gingen beim
   `.mrpack`-Export Einträge verloren (Regressionstest: `SyncExportIntegrationTest`).
 - **Sync** in Prism Launcher, CurseForge-App, Modrinth App, GDLauncher (Carbon und Legacy) oder einen beliebigen Ordner: erst Diff,
-  dann schreiben. Der ModManager merkt sich in `<Instanz>/.modmanager/sync.json`, welche Dateien
+  dann schreiben. Visual Pakku merkt sich in `<Instanz>/.visualpakku/sync.json`, welche Dateien
   er verwaltet; fremde Dateien fasst er nie an. Ersetzte/entfernte Dateien landen in
-  `.modmanager/backup/<Zeit>/`. In der Instanz geänderte Configs werden nur auf Wunsch überschrieben.
+  `.visualpakku/backup/<Zeit>/`. In der Instanz geänderte Configs werden nur auf Wunsch überschrieben.
 - **Export** über Pakkus Profile (`.mrpack`, CurseForge `.zip`, Server-Pack). Im `.mrpack` steht pro
   Datei `env.client`/`env.server`, im Server-Pack fehlen Client-only-Mods, Resource Packs und Shader.
 - Die Liste der geöffneten Packs liegt in `packs.json` im App-Datenordner
-  (macOS: `~/Library/Application Support/ModManager`, Windows: `%APPDATA%\ModManager`).
+  (macOS: `~/Library/Application Support/Visual Pakku`, Windows: `%APPDATA%\Visual Pakku`).
 
 ## Voraussetzungen
 
@@ -72,7 +72,7 @@ Mit Key werden CurseForge- und Multiplatform-Packs freigeschaltet.
 Der Key wird **nie** ins Repo committet. Reihenfolge:
 
 1. Umgebungsvariable `CURSEFORGE_API_KEY`
-2. `modmanager.local.properties` im Projektroot oder App-Datenordner (steht in `.gitignore`):
+2. `visualpakku.local.properties` im Projektroot oder App-Datenordner (steht in `.gitignore`):
    ```properties
    curseforge.apiKey=...
    ```

@@ -102,7 +102,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
 ## Lucide (icons, lucide-static 0.460.0)
-Converted to Compose ImageVectors in `desktop/src/main/kotlin/dev/modmanager/desktop/theme/Icons.kt`. Source: https://lucide.dev
+Converted to Compose ImageVectors in `desktop/src/main/kotlin/dev/visualpakku/desktop/theme/Icons.kt`. Source: https://lucide.dev
 
 ```
 ISC License
