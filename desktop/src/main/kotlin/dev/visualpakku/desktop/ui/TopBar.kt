@@ -36,9 +36,7 @@ fun TopBar(
                 Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onHome).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                    AppIcon(Icons.Box, MaterialTheme.colorScheme.onPrimary, 16.dp)
-                }
+                AppLogoIcon(32.dp)
                 Spacer(Modifier.width(10.dp))
                 Text("Visual Pakku", style = MaterialTheme.typography.titleLarge)
             }

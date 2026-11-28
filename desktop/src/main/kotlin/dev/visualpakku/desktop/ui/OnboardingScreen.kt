@@ -63,31 +63,6 @@ private suspend fun frameDelay(ms: Long) {
     while (withFrameNanos { it } - start < ms * 1_000_000) Unit
 }
 
-/** Our own pixel grass block (isometric) for the opening animation. */
-private val GrassBlock = listOf(
-    ".......TT.......",
-    ".....TTTtTT.....",
-    "...tTtTTTTTTT...",
-    ".TtTTtTTtTttTTT.",
-    "GTtTTTTtTtTtTTtg",
-    "GGGtTTTtTtTtTggg",
-    "GGGGGTtTTTtggggg",
-    "DGGGGGGTTggggggg",
-    "DDDDGGGGggggggdd",
-    "DDDDEDGGggggeedd",
-    "DDDDDEDGgdeddded",
-    "DDDDDDDDdeeddede",
-    ".DDDDDDDdddeddd.",
-    "...DDDEDdddee...",
-    ".....DDDdee.....",
-    ".......Dd.......",
-)
-
-private val grassPalette = mapOf(
-    'T' to Color(0xFF7BC74D), 't' to Color(0xFF96D66C), 'G' to Color(0xFF62AA3C), 'g' to Color(0xFF4A872D),
-    'D' to Color(0xFF866043), 'E' to Color(0xFF6E4E36), 'd' to Color(0xFF684A34), 'e' to Color(0xFF563D2B),
-)
-
 /**
  * First-run guide: opening animation, what the app does, import of found launcher instances,
  * GitHub. Shown full-window on the first start; can be skipped at any point.
@@ -191,7 +166,7 @@ private fun BlockBuild(progress: Float, size: Dp) {
     val order = remember {
         // bottom rows land first; a little jitter so it feels hand-placed
         val rnd = java.util.Random(11)
-        GrassBlock.indices.flatMap { y -> GrassBlock[y].indices.filter { GrassBlock[y][it] != '.' }.map { x -> Triple(x, y, rnd.nextFloat()) } }
+        AppLogo.rows.indices.flatMap { y -> AppLogo.rows[y].indices.filter { AppLogo.rows[y][it] != '.' }.map { x -> Triple(x, y, rnd.nextFloat()) } }
             .associate { (x, y, j) -> (x to y) to (((15 - y) * 0.052f) + j * 0.06f) }
     }
     val maxDelay = order.values.max()
@@ -206,7 +181,7 @@ private fun BlockBuild(progress: Float, size: Dp) {
             val e = 1f - (1f - t) * (1f - t) * (1f - t)
             val bounce = if (t > 0.8f) kotlin.math.sin((t - 0.8f) / 0.2f * Math.PI.toFloat()) * px * 0.18f else 0f
             val yOff = -(1f - e) * fall - bounce
-            val color = grassPalette[GrassBlock[y][x]] ?: continue
+            val color = AppLogo.palette[AppLogo.rows[y][x]] ?: continue
             drawRect(color.copy(alpha = min(1f, t * 2.5f)), Offset(x * px, y * px + yOff), Size(px, px))
         }
     }

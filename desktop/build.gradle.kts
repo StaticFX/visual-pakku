@@ -29,14 +29,20 @@ compose.desktop {
             // Bundled runtime: keep it lean but include what ktor/okhttp/jgit need.
             modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming", "jdk.unsupported")
 
+            // Icons are generated from the logo grid: python3 tools/icons/make_icons.py
             macOS {
                 bundleID = "dev.visualpakku.desktop"
+                iconFile.set(project.file("packaging/icon.icns"))
                 // Signing/notarization will be configured here later (see README).
             }
             windows {
                 menuGroup = "Visual Pakku"
+                iconFile.set(project.file("packaging/icon.ico"))
                 // Fixed upgrade UUID so newer MSIs replace older installs.
                 upgradeUuid = "8f1d6c2a-3b7e-4e55-9a51-2c7d0e4b9f13"
+            }
+            linux {
+                iconFile.set(project.file("packaging/icon.png"))
             }
         }
     }

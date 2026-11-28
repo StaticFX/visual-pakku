@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
@@ -118,10 +119,14 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
 fun main() {
     dev.visualpakku.core.config.AppDirs.migrateLegacy()
     val container = AppContainer()
+    // Dock/taskbar icon also when running unpackaged (gradle run); packaged builds get it from the installer.
+    val appIcon = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/app-512.png")?.use { javax.imageio.ImageIO.read(it) }
+    runCatching { if (appIcon != null && java.awt.Taskbar.isTaskbarSupported()) java.awt.Taskbar.getTaskbar().iconImage = appIcon }
     application {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Visual Pakku",
+            icon = appIcon?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it.toComposeImageBitmap()) },
             state = rememberWindowState(size = DpSize(1320.dp, 860.dp)),
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
