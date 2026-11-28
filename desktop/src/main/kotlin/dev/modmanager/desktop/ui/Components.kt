@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import dev.modmanager.core.model.Platform
 import dev.modmanager.core.model.Side
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import kotlin.math.absoluteValue
 
 private val AvatarHues = floatArrayOf(8f, 32f, 52f, 95f, 150f, 175f, 200f, 225f, 260f, 290f, 320f, 340f)
@@ -117,9 +122,21 @@ fun WithTooltip(text: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun CenteredMessage(title: String, body: String? = null, action: @Composable (() -> Unit)? = null) {
-    Box(Modifier.padding(32.dp), contentAlignment = Alignment.Center) {
+fun CenteredMessage(
+    title: String,
+    body: String? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    action: @Composable (() -> Unit)? = null,
+) {
+    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) {
+                Box(
+                    Modifier.padding(bottom = 6.dp).size(56.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center,
+                ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 26.dp) }
+            }
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
             if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
@@ -130,7 +147,8 @@ fun CenteredMessage(title: String, body: String? = null, action: @Composable (()
 /** Compact single-line search field (Material's OutlinedTextField is too tall for toolbars). */
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, enabled: Boolean = true,
-    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None) {
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val extra = AppTheme.extra
     BasicTextField(
         value = value,
@@ -150,9 +168,68 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
-                inner()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (leadingIcon != null) {
+                        AppIcon(leadingIcon, extra.subtle, 15.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
+                        inner()
+                    }
+                }
             }
         },
     )
+}
+
+/** Lucide icon in the current content color (or [tint]). */
+@Composable
+fun AppIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color = androidx.compose.material3.LocalContentColor.current, size: Dp = 16.dp) {
+    androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+}
+
+/** Small square icon button with tooltip. */
+@Composable
+fun IconAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tooltip: String,
+    tint: Color = AppTheme.extra.muted,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    WithTooltip(tooltip) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                .androidxClickable(enabled, onClick),
+            contentAlignment = Alignment.Center,
+        ) { AppIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), 17.dp) }
+    }
+}
+
+private fun Modifier.androidxClickable(enabled: Boolean, onClick: () -> Unit) =
+    this.then(Modifier.clickable(enabled = enabled, onClick = onClick))
+
+/** Warning line with icon. */
+@Composable
+fun WarningText(text: String, color: Color = AppTheme.extra.warning, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 1.dp)) { AppIcon(dev.modmanager.desktop.theme.Icons.TriangleAlert, color, 14.dp) }
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = color, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Button content: icon + label. */
+@Composable
+fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    AppIcon(icon, size = 16.dp)
+    Spacer(Modifier.width(8.dp))
+    Text(label)
+}
+
+/** Back link used at the top of full-area screens. */
+@Composable
+fun BackLink(label: String, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick) { IconLabel(dev.modmanager.desktop.theme.Icons.ArrowLeft, label) }
 }

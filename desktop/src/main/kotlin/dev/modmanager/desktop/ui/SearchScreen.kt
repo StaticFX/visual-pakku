@@ -26,6 +26,7 @@ import dev.modmanager.desktop.state.AdditionState
 import dev.modmanager.desktop.state.SearchResults
 import dev.modmanager.desktop.state.SearchViewModel
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 
 @Composable
 fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
@@ -40,21 +41,21 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text("← ${vm.pack.name}") }
+                BackLink(vm.pack.name, onClose)
                 Spacer(Modifier.width(8.dp))
                 Text("Hinzufügen", style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.weight(1f))
                 vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.padding(start = 4.dp)) { PlatformBadge(it) } }
             }
             if (vm.missingCurseForgeKey) {
-                Text(
+                WarningText(
                     "Dieses Pack nutzt CurseForge, aber es ist kein API-Key eingerichtet. Es wird nur Modrinth durchsucht.",
-                    style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.warning, modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
             Spacer(Modifier.height(16.dp))
 
-            SearchField(filters.text, vm::setText, "Suchen …", Modifier.fillMaxWidth().focusRequester(focus))
+            SearchField(filters.text, vm::setText, "Mods, Resource Packs, Shader suchen …", Modifier.fillMaxWidth().focusRequester(focus), leadingIcon = Icons.Search)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Segmented(
@@ -80,7 +81,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
             when (val r = results) {
                 SearchResults.Loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 is SearchResults.Error -> CenteredMessage("Suche fehlgeschlagen", r.message)
-                is SearchResults.Ready -> if (r.hits.isEmpty()) CenteredMessage("Keine Treffer.") else {
+                is SearchResults.Ready -> if (r.hits.isEmpty()) CenteredMessage("Keine Treffer", "Andere Suchbegriffe oder weniger Filter probieren.", icon = Icons.Search) else {
                     val listState = rememberLazyListState()
                     val nearEnd by remember { derivedStateOf {
                         (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 4
@@ -136,7 +137,7 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
                 !available -> WithTooltip("Nicht auf der Plattform dieses Packs verfügbar") { Pill("Nicht verfügbar", extra.subtle) }
                 else -> Button(onClick = onAdd, enabled = !adding, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
                     if (adding) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                    Text("Hinzufügen")
+                    IconLabel(Icons.Plus, "Hinzufügen")
                 }
             }
         }
@@ -162,7 +163,7 @@ private fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () 
         if (plan.alreadyPresent.isNotEmpty()) {
             Text("Bereits vorhanden: ${plan.alreadyPresent.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
-        plan.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = extra.warning) }
+        plan.warnings.forEach { WarningText(it) }
 
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onDismiss) { Text(if (plan.newProjectCount == 0) "Schließen" else "Abbrechen") }

@@ -22,6 +22,7 @@ import dev.modmanager.core.model.Side
 import dev.modmanager.desktop.state.PackState
 import dev.modmanager.desktop.state.UpdatesState
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 
 private enum class PackTab(val label: String) { MODS("Mods"), RESOURCES("Ressourcen"), EXPORT("Export"), SETTINGS("Einstellungen") }
 
@@ -37,6 +38,8 @@ class PackScreenActions(
     val onOpenSearch: () -> Unit,
     val onOpenSync: () -> Unit,
     val project: ProjectActions,
+    val onNewPack: () -> Unit = {},
+    val onImport: () -> Unit = {},
     val exportTab: @Composable () -> Unit = {},
 )
 
@@ -49,15 +52,12 @@ fun PackScreen(
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
-            PackState.NoSelection -> CenteredMessage(
-                "Kein Pack ausgewählt",
-                "Öffne einen bestehenden Pakku-Pack-Ordner oder lege ein neues Pack an.",
-            ) { Button(onClick = actions.onOpenFolder) { Text("Pack öffnen …") } }
+            PackState.NoSelection -> Welcome(actions)
 
             is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
-            is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message) {
-                OutlinedButton(onClick = actions.onRetry) { Text("Erneut versuchen") }
+            is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message, icon = Icons.TriangleAlert) {
+                OutlinedButton(onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
             }
 
             is PackState.Success -> PackContent(state.details, updates, busy, actions, meta, initialTab)
@@ -82,15 +82,15 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp))
+                SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp), leadingIcon = Icons.Search)
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
-                    Button(onClick = { actions.onApplyUpdates(available.keys) }) { Text("Alle aktualisieren (${available.size})") }
+                    Button(onClick = { actions.onApplyUpdates(available.keys) }) { IconLabel(Icons.ArrowUp, "Alle aktualisieren (${available.size})") }
                 }
                 OutlinedButton(onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
-                    Text(if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
+                    IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
                 }
-                OutlinedButton(onClick = actions.onAddLocalFile) { Text("Lokale Datei …") }
+                OutlinedButton(onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -152,8 +152,8 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = actions.onOpenSync) { Text("Synchronisieren …") }
-            Button(onClick = actions.onOpenSearch) { Text("+ Hinzufügen") }
+            OutlinedButton(onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
+            Button(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
         }
     }
 }
@@ -189,7 +189,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
         FieldLabel("Ordner")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s.id.value, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-            TextButton(onClick = actions.onRevealFolder) { Text("Öffnen") }
+            TextButton(onClick = actions.onRevealFolder) { IconLabel(Icons.FolderOpen, "Öffnen") }
         }
         FieldLabel("Minecraft & Loader")
         Text(
@@ -225,5 +225,42 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, onSelect: (Pack
                 }
             }
         }
+    }
+}
+
+/** First-run / nothing-selected screen with the three ways to get a pack. */
+@Composable
+private fun Welcome(actions: PackScreenActions) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
+            Text("Willkommen", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Verwalte Modpacks für Modrinth und CurseForge und synchronisiere sie in deinen Launcher.",
+                color = AppTheme.extra.muted, style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WelcomeCard(Icons.Plus, "Neues Pack", "Leeres Pack für eine Minecraft-Version anlegen", Modifier.weight(1f), actions.onNewPack)
+                WelcomeCard(Icons.FolderInput, "Importieren", "Aus Launcher-Instanz oder .mrpack", Modifier.weight(1f), actions.onImport)
+                WelcomeCard(Icons.FolderOpen, "Pakku-Ordner", "Bestehendes Pakku-Pack öffnen", Modifier.weight(1f), actions.onOpenFolder)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(150.dp).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).clickable(onClick = onClick).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp)
+        Spacer(Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
     }
 }

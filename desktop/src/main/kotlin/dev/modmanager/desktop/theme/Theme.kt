@@ -10,7 +10,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -83,12 +85,27 @@ object AppTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
 }
 
+private val Inter = FontFamily(
+    Font("fonts/inter-400.ttf", FontWeight.Normal),
+    Font("fonts/inter-500.ttf", FontWeight.Medium),
+    Font("fonts/inter-600.ttf", FontWeight.SemiBold),
+    Font("fonts/inter-700.ttf", FontWeight.Bold),
+)
+
+private fun TextStyle.inter() = copy(fontFamily = Inter)
+
 private val AppTypography = Typography().run {
-    copy(
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
+    Typography(
+        displayLarge = displayLarge.inter(), displayMedium = displayMedium.inter(), displaySmall = displaySmall.inter(),
+        headlineLarge = headlineLarge.inter(), headlineMedium = headlineMedium.inter(),
+        titleLarge = titleLarge.inter().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
+        labelLarge = labelLarge.inter().copy(fontWeight = FontWeight.Medium), labelMedium = labelMedium.inter(),
+    ).copy(
+        headlineSmall = headlineSmall.inter().copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.3).sp),
+        titleMedium = titleMedium.inter().copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = titleSmall.inter().copy(fontWeight = FontWeight.SemiBold),
+        labelSmall = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
     )
 }
 

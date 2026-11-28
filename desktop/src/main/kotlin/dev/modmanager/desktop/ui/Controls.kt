@@ -88,7 +88,7 @@ fun <T> Select(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selected == null || !enabled) AppTheme.extra.subtle else MaterialTheme.colorScheme.onSurface,
             )
-            Text("▾", color = AppTheme.extra.muted)
+            AppIcon(dev.modmanager.desktop.theme.Icons.ChevronDown, AppTheme.extra.muted, 16.dp)
         }
         DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
             items.forEach { item ->

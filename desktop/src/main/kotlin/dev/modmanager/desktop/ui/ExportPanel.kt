@@ -13,6 +13,7 @@ import dev.modmanager.core.export.ExportFormat
 import dev.modmanager.desktop.state.ExportState
 import dev.modmanager.desktop.state.ExportViewModel
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
 
@@ -47,6 +48,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Button(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+                    if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
                     Text(if (running) "Exportiere …" else "Exportieren")
                 }
             }
@@ -55,10 +57,12 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
         when (val s = state) {
             is ExportState.Done -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("✓ ${s.result.file.fileName} exportiert", color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+                    AppIcon(Icons.Check, MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${s.result.file.fileName} exportiert", color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
                     TextButton(onClick = { onReveal(s.result.file.parent) }) { Text("Ordner öffnen") }
                 }
-                s.result.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = extra.warning) }
+                s.result.warnings.forEach { WarningText(it) }
             }
             is ExportState.Failed -> Text("Export fehlgeschlagen: ${s.message}", color = MaterialTheme.colorScheme.error)
             else -> Unit

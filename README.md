@@ -20,6 +20,9 @@ samples/  Beispiel-Pack (mit der Pakku-CLI erzeugt) zum Ausprobieren
 - Pakku hat keine Suche: `PlatformSearch` fragt Modrinth (öffentlich) und CurseForge (nur mit Key)
   direkt ab. Hinzugefügt wird danach über Pakku, mit einer Vorschau inkl. Abhängigkeiten
   (`PakkuProjectInstaller`: erst planen, dann exakt diesen Plan schreiben).
+- **Import-Wizard**: neue Packs aus einer Launcher-Instanz (Mods per Hash über Pakkus `detectProjects`,
+  unbekannte Jars werden lokale Dateien) oder aus `.mrpack`/CurseForge-`.zip` (Pakkus Import, Overrides werden entpackt).
+- UI: Schrift Inter, Icons von Lucide (als ImageVectors in `theme/Icons.kt`), Lizenzen in `THIRD_PARTY_NOTICES.md`.
 - Icons und Versionsnummern kommen aus der Modrinth-API und werden im App-Datenordner gecacht.
 - **Pakku läuft auf einem eigenen Thread** (`PakkuSession`). Pakku ist für `runBlocking` in der CLI
   gebaut; seine Export-Regeln sind nicht thread-safe. Auf einem Multi-Thread-Dispatcher gingen beim

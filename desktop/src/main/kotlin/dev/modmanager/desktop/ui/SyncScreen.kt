@@ -22,6 +22,7 @@ import dev.modmanager.core.sync.SyncPlan
 import dev.modmanager.desktop.state.SyncStep
 import dev.modmanager.desktop.state.SyncViewModel
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
 
@@ -30,7 +31,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
     val step by vm.step.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("← ${vm.pack.name}") }
+            BackLink(vm.pack.name, onClose)
             Spacer(Modifier.width(8.dp))
             Text("Mit Launcher synchronisieren", style = MaterialTheme.typography.headlineSmall)
         }
@@ -50,7 +51,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                         append("${r.written} geschrieben, ${r.removed} entfernt")
                         if (r.skipped > 0) append(", ${r.skipped} übersprungen")
                         append(".")
-                        r.errors.forEach { append("\n⚠ $it") }
+                        r.errors.forEach { append("\n• $it") }
                     },
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +114,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
             if (plan.count(ChangeKind.MANUAL) > 0) Pill("${plan.count(ChangeKind.MANUAL)} manuell", extra.warning, filled = true)
             Pill("${plan.count(ChangeKind.UNCHANGED)} unverändert", extra.muted)
         }
-        plan.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = extra.warning, modifier = Modifier.padding(top = 6.dp)) }
+        plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(12.dp))
 
         Box(Modifier.weight(1f)) {
@@ -129,7 +130,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
             Button(onClick = vm::apply, enabled = plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty()) {
-                Text("Synchronisieren")
+                IconLabel(Icons.RefreshCw, "Synchronisieren")
             }
         }
     }

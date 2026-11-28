@@ -26,6 +26,7 @@ import dev.modmanager.core.model.PackId
 import dev.modmanager.desktop.state.PackListItem
 import dev.modmanager.desktop.state.PackListState
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 
 @Composable
 fun Sidebar(
@@ -42,7 +43,10 @@ fun Sidebar(
 ) {
     Column(modifier.fillMaxHeight().width(280.dp).background(AppTheme.extra.sidebar).padding(12.dp)) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
+            Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.onPrimary, 16.dp) }
             Spacer(Modifier.width(10.dp))
             Text("ModManager", style = MaterialTheme.typography.titleMedium)
         }
@@ -58,7 +62,7 @@ fun Sidebar(
                 is PackListState.Success ->
                     if (state.items.isEmpty()) {
                         Text(
-                            "Noch keine Packs. Öffne einen Ordner mit einer pakku-lock.json.",
+                            "Noch keine Packs. Lege eins an oder importiere eins.",
                             style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
                             modifier = Modifier.padding(8.dp),
                         )
@@ -76,11 +80,11 @@ fun Sidebar(
 
         Spacer(Modifier.height(12.dp))
         Button(onClick = onNewPack, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-            Text("Neues Pack")
+            IconLabel(Icons.Plus, "Neues Pack")
         }
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-            Text("Importieren …")
+            IconLabel(Icons.FolderInput, "Importieren …")
         }
         Spacer(Modifier.height(10.dp))
         Row(
@@ -88,6 +92,8 @@ fun Sidebar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            AppIcon(Icons.Settings, AppTheme.extra.muted, 15.dp)
+            Spacer(Modifier.width(8.dp))
             Text("Einstellungen", style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f))
             Pill(
                 if (curseForgeEnabled) "CurseForge an" else "nur Modrinth",

@@ -17,6 +17,7 @@ import dev.modmanager.core.instances.GameInstance
 import dev.modmanager.core.instances.LauncherKind
 import dev.modmanager.core.model.Loader
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
 
@@ -36,7 +37,7 @@ fun InstanceList(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hint, color = extra.muted, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
-                Text("Anderer Ordner …")
+                IconLabel(Icons.FolderOpen, "Anderer Ordner …")
             }
         }
         if (instances.isEmpty()) {
@@ -72,7 +73,7 @@ fun InstanceList(
                         if (meta.isNotEmpty()) Pill(meta, if (matches) extra.muted else extra.warning)
                         if (!matches) {
                             Spacer(Modifier.width(6.dp))
-                            WithTooltip("Passt nicht zum Pack ($expectedMc · $expectedLoader)") { Text("⚠", color = extra.warning) }
+                            WithTooltip("Passt nicht zum Pack ($expectedMc · $expectedLoader)") { AppIcon(Icons.TriangleAlert, extra.warning) }
                         }
                     }
                 }

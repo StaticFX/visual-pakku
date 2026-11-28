@@ -19,6 +19,7 @@ import dev.modmanager.core.model.PackTarget
 import dev.modmanager.desktop.state.ImportStep
 import dev.modmanager.desktop.state.ImportViewModel
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import java.awt.Frame
 
 @Composable
@@ -33,7 +34,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("← Abbrechen") }
+            BackLink("Abbrechen", onClose)
             Spacer(Modifier.width(8.dp))
             Text("Pack importieren", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
@@ -87,17 +88,20 @@ private fun Stepper(steps: List<String>, current: Int) {
 private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder: () -> Unit) {
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SourceCard(
+            Icons.Monitor,
             "Aus einer Launcher-Instanz",
             "Prism, CurseForge, GDLauncher, Modrinth App oder ein Ordner. Mods werden per Prüfsumme auf Modrinth erkannt, unbekannte Dateien bleiben als lokale Dateien erhalten.",
             onClick = vm::chooseInstanceSource,
         )
         SourceCard(
+            Icons.FilePlus,
             "Aus einer Modpack-Datei",
             "Eine .mrpack-Datei oder ein CurseForge-Modpack (.zip)" +
                 if (vm.hasCurseForgeKey) "." else ". CurseForge-Zips brauchen einen API-Key.",
             onClick = { FolderPicker.pickFile("Modpack-Datei wählen", window, setOf("mrpack", "zip"))?.let(vm::analyzeFile) },
         )
         SourceCard(
+            Icons.FolderOpen,
             "Bestehenden Pakku-Ordner öffnen",
             "Ein Ordner mit pakku.json und pakku-lock.json wird direkt übernommen, ohne Kopie.",
             onClick = onOpenPakkuFolder,
@@ -106,17 +110,22 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
 }
 
 @Composable
-private fun SourceCard(title: String, body: String, onClick: () -> Unit) {
+private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
             .clickable(onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+            contentAlignment = Alignment.Center,
+        ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp) }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
         }
-        Text("→", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+        AppIcon(Icons.ChevronRight, MaterialTheme.colorScheme.primary, 20.dp)
     }
 }
 
@@ -161,7 +170,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(f.name in s.folders, { vm.toggleFolder(f.name) }, Modifier.size(28.dp))
                         Text("${f.name}/", Modifier.weight(1f))
-                        Text("${f.fileCount} Dateien", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        Text(if (f.fileCount == 1) "1 Datei" else "${f.fileCount} Dateien", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     }
                 }
             }
@@ -169,7 +178,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                 Text("${p.overrideFiles} Dateien aus den Overrides (Configs, Skripte) werden übernommen.",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
-            p.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = extra.warning) }
+            p.warnings.forEach { WarningText(it) }
             s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
             Spacer(Modifier.weight(1f))

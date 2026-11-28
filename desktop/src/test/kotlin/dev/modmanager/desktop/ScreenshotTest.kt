@@ -178,6 +178,33 @@ class ScreenshotTest {
         exportVm.dispose()
     }
 
+    @Test
+    fun `welcome and import wizard`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        render("welcome.png", details) { PackScreen(PackState.NoSelection, UpdatesState.NotChecked, emptySet(), noActions) }
+
+        val importer = dev.modmanager.core.importing.PakkuImporter { false }
+        val vm = dev.modmanager.desktop.state.ImportViewModel(importer, dev.modmanager.core.instances.InstanceDiscovery(), Path.of("/Users/me/ModManager"), false, Operations()) {}
+        render("import-source.png", details) { ImportScreen(vm, null, {}, {}) }
+
+        if (network) {
+            dev.modmanager.core.pakku.PakkuBootstrap.configure(dev.modmanager.core.config.AppConfig(null, Files.createTempDirectory("d")))
+            val root = Files.createTempDirectory("prism")
+            root.resolve("instance.cfg").toFile().writeText("name=Mein Survival\n")
+            root.resolve("mmc-pack.json").toFile().writeText("{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.21.1\"},{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.16.14\"}]}")
+            root.resolve("minecraft/config").toFile().mkdirs()
+            root.resolve("minecraft/config/a.json").toFile().writeText("{}")
+            val instance = dev.modmanager.core.instances.InstanceDiscovery().inspect(root)!!
+            val syncer = dev.modmanager.core.sync.InstanceSyncer()
+            runBlocking { syncer.apply((syncer.plan(details.summary, instance) as Outcome.Ok).value.token) }
+            root.resolve("minecraft/mods/handmade-mod.jar").toFile().writeText("x")
+            vm.analyzeInstance(instance)
+            runBlocking { withTimeout(60_000) { while (vm.step.value !is dev.modmanager.desktop.state.ImportStep.Preview) delay(50) } }
+            render("import-preview.png", details) { ImportScreen(vm, null, {}, {}) }
+        }
+        vm.dispose()
+    }
+
     private fun render(fileName: String, details: PackDetails, content: @Composable () -> Unit) {
         val listState = PackListState.Success(listOf(PackListItem.Loaded(details.summary)))
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {

@@ -206,6 +206,8 @@ fun App(container: AppContainer, window: ComposeWindow) {
             }
         },
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
+        onNewPack = { openNewPack() },
+        onImport = { openImport() },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,

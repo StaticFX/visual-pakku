@@ -17,6 +17,7 @@ import dev.modmanager.desktop.state.NewPackForm
 import dev.modmanager.desktop.state.NewPackViewModel
 import dev.modmanager.desktop.state.Remote
 import dev.modmanager.desktop.theme.AppTheme
+import dev.modmanager.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
 
@@ -139,10 +140,7 @@ fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss
             Text("Die Datei wird aus dem Pack-Ordner gelöscht.", style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
         }
         if (plan.requiredBy.isNotEmpty()) {
-            Text(
-                "⚠ Wird noch gebraucht von: ${plan.requiredBy.joinToString(", ") { it.name }}. Diese Mods starten danach evtl. nicht mehr.",
-                color = AppTheme.extra.warning, style = MaterialTheme.typography.bodyMedium,
-            )
+            WarningText("Wird noch gebraucht von: ${plan.requiredBy.joinToString(", ") { it.name }}. Diese Mods starten danach evtl. nicht mehr.")
         }
         if (plan.orphanedDependencies.isNotEmpty()) {
             FieldLabel("Abhängigkeiten, die sonst niemand braucht")
