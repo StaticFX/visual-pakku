@@ -99,6 +99,10 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
         // Local jars satisfy a dependency when they declare the dependency's slug as mod id.
         fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
         val byLocalModId = entries.flatMap { e -> e.localFile?.modIds.orEmpty().map { norm(it) to e.id } }.toMap()
+        // The same mod can be in the pack from the other platform (e.g. imported from the CurseForge app):
+        // Modrinth dependencies then match by slug or, failing that, by name on any platform.
+        val bySlug = entries.flatMap { e -> e.slugs.values.map { norm(it) to e.id } }.toMap()
+        val byName = entries.associate { norm(it.name) to it.id }
         val d = disk!!
 
         DependencyGraph(entries.associate { e ->
@@ -107,7 +111,9 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
                 d.deps.getValue(mrVersion).mapNotNull { dep ->
                     val pid = dep.projectId ?: return@mapNotNull null
                     val proj = d.projects[pid]
-                    val installed = byModrinth[pid] ?: proj?.slug?.let { byLocalModId[norm(it)] }
+                    val installed = byModrinth[pid]
+                        ?: proj?.slug?.let { bySlug[norm(it)] ?: byLocalModId[norm(it)] }
+                        ?: proj?.title?.let { byName[norm(it)] }
                     DependencyEdge(
                         type = typeOf(dep.type), name = installed?.let(names::get) ?: proj?.title ?: pid,
                         platformId = pid, platform = Platform.MODRINTH, slug = proj?.slug, iconUrl = proj?.icon,
