@@ -59,7 +59,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
                 Text(s.label, color = AppTheme.extra.muted)
             }
             is ImportStep.Failed -> CenteredMessage("Import nicht möglich", s.message) {
-                OutlinedButton(onClick = vm::back) { Text("Zurück") }
+                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = vm::back) { Text("Zurück") }
             }
             is ImportStep.Preview -> PreviewStep(vm, s, window)
         }
@@ -112,7 +112,7 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
 @Composable
 private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
+        Modifier.fillMaxWidth().hoverScale(1.01f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
             .clickable(onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -185,7 +185,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = vm::back) { Text("Zurück") }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {
+                Button(modifier = Modifier.hoverScale(1.03f), onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {
                     if (s.importing) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text("Pack anlegen")
                 }

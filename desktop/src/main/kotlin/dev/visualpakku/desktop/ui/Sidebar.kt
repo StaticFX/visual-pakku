@@ -69,8 +69,10 @@ fun Sidebar(
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(state.items, key = { it.id.value }) { item ->
-                                ContextMenuArea(items = { listOf(ContextMenuItem("Aus Liste entfernen") { onRemove(item.id) }) }) {
-                                    PackRow(item, item.id == selected) { onSelect(item.id) }
+                                Box(Modifier.animateItem()) {
+                                    ContextMenuArea(items = { listOf(ContextMenuItem("Aus Liste entfernen") { onRemove(item.id) }) }) {
+                                        PackRow(item, item.id == selected) { onSelect(item.id) }
+                                    }
                                 }
                             }
                         }
@@ -79,11 +81,11 @@ fun Sidebar(
         }
 
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onNewPack, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+        Button(onClick = onNewPack, modifier = Modifier.fillMaxWidth().hoverScale(1.02f), shape = MaterialTheme.shapes.medium) {
             IconLabel(Icons.Plus, "Neues Pack")
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth().hoverScale(1.02f), shape = MaterialTheme.shapes.medium) {
             IconLabel(Icons.FolderInput, "Importieren …")
         }
         Spacer(Modifier.height(10.dp))
@@ -107,11 +109,14 @@ fun Sidebar(
 private fun PackRow(item: PackListItem, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val bg = when {
-        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        hovered -> AppTheme.extra.cardHover
-        else -> Color.Transparent
-    }
+    val bg by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            hovered -> AppTheme.extra.cardHover
+            else -> Color.Transparent
+        },
+        androidx.compose.animation.core.tween(Motion.SHORT),
+    )
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(bg)
             .hoverable(interaction).clickable(onClick = onClick).padding(8.dp),

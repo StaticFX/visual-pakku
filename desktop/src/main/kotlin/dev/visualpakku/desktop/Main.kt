@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -232,14 +233,20 @@ fun App(container: AppContainer, window: ComposeWindow) {
                     curseForgeEnabled = config.hasCurseForgeKey,
                 )
                 VerticalDivider(Modifier.width(1.dp), color = MaterialTheme.colorScheme.outline)
-                val search = searchVm
-                val sync = syncVm
-                val imp = importVm
-                when {
-                    imp != null -> ImportScreen(imp, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
-                    sync != null -> SyncScreen(sync, window, onClose = closeSearch, onReveal = reveal)
-                    search != null -> SearchScreen(search, onClose = closeSearch)
-                    else -> PackScreen(packState, updates, busy, actions, meta)
+                // Each screen carries its own ViewModel so the outgoing screen can keep rendering while it animates out.
+                val screen: Any = importVm ?: syncVm ?: searchVm ?: MainScreen
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = { with(Motion) { slide(forward = targetState != MainScreen) } },
+                    contentKey = { it::class },
+                    modifier = Modifier.weight(1f),
+                ) { s ->
+                    when (s) {
+                        is ImportViewModel -> ImportScreen(s, window, onClose = closeSearch, onOpenPakkuFolder = { closeSearch(); openFolder() })
+                        is SyncViewModel -> SyncScreen(s, window, onClose = closeSearch, onReveal = reveal)
+                        is SearchViewModel -> SearchScreen(s, onClose = closeSearch)
+                        else -> PackScreen(packState, updates, busy, actions, meta)
+                    }
                 }
             }
 
@@ -276,3 +283,6 @@ fun App(container: AppContainer, window: ComposeWindow) {
       }
     }
 }
+
+/** Marker for the default pack screen in the animated screen switch. */
+private object MainScreen

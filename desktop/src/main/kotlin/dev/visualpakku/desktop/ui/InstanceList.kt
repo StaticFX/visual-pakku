@@ -36,7 +36,7 @@ fun InstanceList(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hint, color = extra.muted, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
+            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = { FolderPicker.pick("Instanz- oder .minecraft-Ordner wählen", window)?.let(onPickFolder) }) {
                 IconLabel(Icons.FolderOpen, "Anderer Ordner …")
             }
         }
@@ -58,7 +58,7 @@ fun InstanceList(
                     val matches = (expectedMc == null || inst.mcVersion == null || inst.mcVersion == expectedMc) &&
                         (expectedLoader == null || inst.loader == null || inst.loader == expectedLoader)
                     Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)
+                        Modifier.fillMaxWidth().hoverScale(1.008f).clip(MaterialTheme.shapes.large).background(extra.card)
                             .clickable { onSelect(inst) }.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

@@ -90,8 +90,10 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit) {
                     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
                         items(r.hits, key = { it.key }) { hit ->
                             val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
-                            HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit) {
-                                vm.requestAdd(hit)
+                            Box(Modifier.animateItem()) {
+                                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit) {
+                                    vm.requestAdd(hit)
+                                }
                             }
                         }
                         if (r.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp)) } }
@@ -111,8 +113,9 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
+    val bg by androidx.compose.animation.animateColorAsState(if (hovered) extra.cardHover else extra.card, androidx.compose.animation.core.tween(Motion.SHORT))
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(if (hovered) extra.cardHover else extra.card)
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(bg)
             .hoverable(interaction).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -135,7 +138,7 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
             when {
                 installed -> Pill("Im Pack", MaterialTheme.colorScheme.secondary, filled = true)
                 !available -> WithTooltip("Nicht auf der Plattform dieses Packs verfügbar") { Pill("Nicht verfügbar", extra.subtle) }
-                else -> Button(onClick = onAdd, enabled = !adding, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                else -> Button(modifier = Modifier.hoverScale(1.03f), onClick = onAdd, enabled = !adding, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
                     if (adding) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     IconLabel(Icons.Plus, "Hinzufügen")
                 }
@@ -169,7 +172,7 @@ private fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () 
             TextButton(onClick = onDismiss) { Text(if (plan.newProjectCount == 0) "Schließen" else "Abbrechen") }
             if (plan.newProjectCount > 0) {
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = onConfirm, enabled = !applying) {
+                Button(modifier = Modifier.hoverScale(1.03f), onClick = onConfirm, enabled = !applying) {
                     if (applying) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text(if (plan.newProjectCount == 1) "Hinzufügen" else "${plan.newProjectCount} Projekte hinzufügen")
                 }

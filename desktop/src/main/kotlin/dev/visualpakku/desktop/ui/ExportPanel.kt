@@ -46,7 +46,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running) {
+                Button(modifier = Modifier.hoverScale(1.03f), onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
                     Text(if (running) "Exportiere …" else "Exportieren")

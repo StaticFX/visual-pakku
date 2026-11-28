@@ -57,10 +57,14 @@ fun PackScreen(
             is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
             is PackState.Error -> CenteredMessage("Pack konnte nicht geladen werden", state.message, icon = Icons.TriangleAlert) {
-                OutlinedButton(onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
+                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, "Erneut versuchen") }
             }
 
-            is PackState.Success -> PackContent(state.details, updates, busy, actions, meta, initialTab)
+            is PackState.Success -> androidx.compose.animation.AnimatedContent(
+                targetState = state.details,
+                transitionSpec = { with(Motion) { fadeThrough() } },
+                contentKey = { it.summary.id },
+            ) { details -> PackContent(details, updates, busy, actions, meta, initialTab) }
         }
     }
 }
@@ -85,12 +89,12 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
                 SearchField(filter, { filter = it }, "Filtern …", Modifier.width(260.dp), leadingIcon = Icons.Search)
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
-                    Button(onClick = { actions.onApplyUpdates(available.keys) }) { IconLabel(Icons.ArrowUp, "Alle aktualisieren (${available.size})") }
+                    Button(modifier = Modifier.hoverScale(1.03f), onClick = { actions.onApplyUpdates(available.keys) }) { IconLabel(Icons.ArrowUp, "Alle aktualisieren (${available.size})") }
                 }
-                OutlinedButton(onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
+                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onCheckUpdates, enabled = updates != UpdatesState.Checking) {
                     IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) "Suche …" else "Updates prüfen")
                 }
-                OutlinedButton(onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
+                OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, "Lokale Datei …") }
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -99,7 +103,11 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
             if (filter.isBlank()) this
             else filter { p -> p.name.contains(filter, ignoreCase = true) || p.slugs.values.any { it.contains(filter, true) } }
 
-        when (tab) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab,
+            transitionSpec = { with(Motion) { fadeThrough(if (targetState.ordinal > initialState.ordinal) 1 else -1) } },
+        ) { currentTab ->
+        when (currentTab) {
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (filter.isBlank()) "Dieses Pack enthält noch keine Mods." else "Keine Treffer.",
@@ -112,6 +120,7 @@ private fun PackContent(details: PackDetails, updates: UpdatesState, busy: Set<S
             )
             PackTab.EXPORT -> actions.exportTab()
             PackTab.SETTINGS -> PackSettings(details, actions)
+        }
         }
     }
 }
@@ -152,8 +161,8 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
-            Button(onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
+            OutlinedButton(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSync) { IconLabel(Icons.RefreshCw, "Synchronisieren …") }
+            Button(modifier = Modifier.hoverScale(1.03f), onClick = actions.onOpenSearch) { IconLabel(Icons.Plus, "Hinzufügen") }
         }
     }
 }
@@ -181,7 +190,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
             }
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
+            Button(modifier = Modifier.hoverScale(1.03f), onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text("Speichern") }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
@@ -208,9 +217,13 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, onSelect: (Pack
     ) {
         PackTab.entries.forEach { tab ->
             val active = tab == selected
+            val bg by androidx.compose.animation.animateColorAsState(
+                if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                androidx.compose.animation.core.tween(Motion.SHORT),
+            )
             Row(
                 Modifier.clip(RoundedCornerShape(9.dp))
-                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .background(bg)
                     .clickable { onSelect(tab) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +268,7 @@ private fun Welcome(actions: PackScreenActions) {
 @Composable
 private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(150.dp).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).clickable(onClick = onClick).padding(18.dp),
+        modifier.height(150.dp).hoverScale(1.03f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).clickable(onClick = onClick).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp)

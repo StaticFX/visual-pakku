@@ -31,6 +31,8 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
             .onPreviewKeyEvent { if (it.key == Key.Escape) { onDismiss(); true } else false },
         contentAlignment = Alignment.Center,
     ) {
+        val visible = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+        androidx.compose.animation.AnimatedVisibility(visibleState = visible, enter = Motion.dialogEnter) {
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
@@ -42,6 +44,7 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        }
         }
     }
 }
@@ -117,9 +120,12 @@ fun <T> Segmented(
             val active = option == selected
             val on = enabled(option)
             val c = color(option)
+            val bg by androidx.compose.animation.animateColorAsState(
+                if (active) c.copy(alpha = 0.22f) else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),
+            )
             Box(
                 Modifier.clip(RoundedCornerShape(7.dp))
-                    .background(if (active) c.copy(alpha = 0.22f) else Color.Transparent)
+                    .background(bg)
                     .clickable(enabled = on && !active) { onSelect(option) }
                     .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 3.dp else 6.dp),
             ) {

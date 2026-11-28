@@ -74,10 +74,10 @@ fun ProjectList(
     ) {
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
-                SectionHeader(section, first = index == 0)
+                Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0) }
             }
             items(section.projects, key = { it.id }) {
-                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id])
+                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem())
             }
         }
     }
@@ -104,15 +104,17 @@ private fun ProjectCard(
     busy: Boolean,
     actions: ProjectActions,
     meta: ProjectMeta?,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
     val actionsAlpha by animateFloatAsState(if (hovered && !busy) 1f else 0f)
+    val bg by androidx.compose.animation.animateColorAsState(if (hovered) extra.cardHover else extra.card, androidx.compose.animation.core.tween(Motion.SHORT))
 
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-            .background(if (hovered) extra.cardHover else extra.card)
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .background(bg)
             .hoverable(interaction)
             .alpha(if (busy) 0.6f else 1f)
             .padding(horizontal = 14.dp, vertical = 11.dp),

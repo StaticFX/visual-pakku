@@ -8,5 +8,5 @@ out/
 
 # Local secrets (CurseForge API key etc.)
 local.properties
-modmanager.local.properties
+visualpakku.local.properties
 .env
