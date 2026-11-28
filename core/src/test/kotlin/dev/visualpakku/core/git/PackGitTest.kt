@@ -114,4 +114,34 @@ class PackGitTest {
         assertEquals("experiment", git.status(other).orFail().branch)
         assertTrue(git.status(other).orFail().hasUpstream)
     }
+
+    @Test
+    fun `dates added come from the lock file history`() = runTest {
+        val pack = Fixtures.copyOf("demo")
+        assertTrue(git.addedDates(pack).orFail().isEmpty(), "no repo, no dates")
+        git.initAndPush(pack, bareRemote(), "unused-token", me).orFail()
+        val first = git.addedDates(pack).orFail()
+        val lock = pack.resolve("pakku-lock.json")
+        val someId = Regex("\"pakku_id\"\\s*:\\s*\"([^\"]+)\"").find(lock.readText())!!.groupValues[1]
+        assertTrue(someId in first)
+
+        // a project that appears later gets the later commit's date; the others keep theirs
+        lock.writeText(lock.readText().replace("\"$someId\"", "\"brand-new-id\""))
+        git.commit(pack, "Add a project", me).orFail()
+        val second = git.addedDates(pack).orFail()
+        assertTrue(second.getValue("brand-new-id") >= first.values.max())
+        assertEquals(first.getValue(someId), second.getValue(someId), "history keeps the original date")
+    }
+
+    @Test
+    fun `pack icon is stored inside the pack`() {
+        val pack = Fixtures.copyOf("demo")
+        val img = Files.createTempFile("icon", ".png").also { Files.write(it, byteArrayOf(1, 2, 3)) }
+        kotlin.test.assertNull(dev.visualpakku.core.library.PackIcon.of(pack))
+        dev.visualpakku.core.library.PackIcon.set(pack, img)
+        assertEquals(pack.resolve(".visualpakku/icon.png"), dev.visualpakku.core.library.PackIcon.of(pack))
+        dev.visualpakku.core.library.PackIcon.remove(pack)
+        kotlin.test.assertNull(dev.visualpakku.core.library.PackIcon.of(pack))
+        assertTrue(!dev.visualpakku.core.library.PackIcon.isSupported(java.nio.file.Path.of("x.exe")))
+    }
 }

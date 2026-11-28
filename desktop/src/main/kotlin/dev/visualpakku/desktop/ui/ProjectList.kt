@@ -68,6 +68,8 @@ fun ProjectList(
     meta: Map<String, ProjectMeta> = emptyMap(),
     selected: String? = null,
     pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
+    /** Shown on each card when sorting by date. */
+    addedDates: Map<String, Long>? = null,
 ) {
     if (projects.isEmpty()) {
         CenteredMessage(emptyText, icon = Icons.Package)
@@ -83,7 +85,8 @@ fun ProjectList(
                 Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0) }
             }
             items(section.projects, key = { it.id }) {
-                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending)
+                ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending,
+                    addedAt = addedDates?.let { d -> d[it.id] ?: -1L })
             }
         }
     }
@@ -113,6 +116,8 @@ private fun ProjectCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
+    /** Epoch seconds added; -1 = not in git history yet; null = don't show. */
+    addedAt: Long? = null,
 ) {
     val willRemove = project.id in pending.removed
     val willUpdate = project.id in pending.updating
@@ -173,8 +178,17 @@ private fun ProjectCard(
                 Text(
                     project.fileName ?: tr("No file", "Keine Datei"),
                     style = MaterialTheme.typography.bodySmall, color = if (meta?.versionNumber != null) extra.subtle else extra.muted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
+                addedAt?.let {
+                    Text(
+                        if (it < 0) tr("· not committed yet", "· noch nicht committet")
+                        else "· " + tr("added ", "hinzugefügt ") + java.time.format.DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
+                            .withLocale(java.util.Locale.forLanguageTag(dev.visualpakku.desktop.i18n.I18n.language.code))
+                            .format(java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault())),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
+                    )
+                }
             }
             if (update != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

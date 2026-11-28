@@ -131,6 +131,12 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 if (status.ahead > 0) Pill(tr("↑ ${status.ahead} to push", "↑ ${status.ahead} zu pushen"), MaterialTheme.colorScheme.primary, filled = true)
                 if (status.behind > 0) Pill(tr("↓ ${status.behind} to pull", "↓ ${status.behind} zu holen"), MaterialTheme.colorScheme.secondary, filled = true)
                 if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill(tr("in sync", "synchron"), extra.muted)
+                val openUrl = LocalOpenUrl.current
+                dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let { web ->
+                    BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(web) }) {
+                        IconLabel(Icons.ExternalLink, if ("github.com" in web) tr("Open on GitHub", "Auf GitHub öffnen") else tr("Open in browser", "Im Browser öffnen"))
+                    }
+                }
                 IconAction(Icons.RefreshCw, tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)"), enabled = !busy) { vm.refresh(fetch = true) }
                 BlockButton(variant = BlockVariant.Secondary, enabled = !busy && session != null, onClick = vm::pull) {
                     IconLabel(Icons.Download, "Pull")

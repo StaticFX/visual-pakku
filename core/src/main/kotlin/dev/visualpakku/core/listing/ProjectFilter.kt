@@ -1,0 +1,54 @@
+package dev.visualpakku.core.listing
+
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.core.model.ProjectEntry
+import dev.visualpakku.core.model.Side
+
+/** States a project can be filtered by. */
+enum class ProjectState { UPDATE_AVAILABLE, PENDING_CHANGE, PROBLEM, PINNED, CLIENT_ONLY, SERVER_ONLY, BOTH_SIDES, DEPENDENCY }
+
+enum class ProjectSort { NAME, ADDED_NEWEST, ADDED_OLDEST }
+
+/** What the pack view shows. Within a group (sources, states) any match counts; groups combine with AND. */
+data class ProjectFilter(
+    val text: String = "",
+    val origins: Set<Origin> = emptySet(),
+    val states: Set<ProjectState> = emptySet(),
+    val sort: ProjectSort = ProjectSort.NAME,
+) {
+    val activeCount: Int get() = origins.size + states.size
+
+    /** Facts about the pack the filter needs beyond the entries themselves. */
+    data class Context(
+        val updates: Set<String> = emptySet(),
+        val pending: Set<String> = emptySet(),
+        val problems: Set<String> = emptySet(),
+        /** Pakku id -> epoch seconds the project was added (from git history). */
+        val added: Map<String, Long> = emptyMap(),
+    )
+
+    fun apply(projects: List<ProjectEntry>, ctx: Context): List<ProjectEntry> {
+        val matching = projects.filter { p ->
+            (text.isBlank() || p.name.contains(text, ignoreCase = true) || p.slugs.values.any { it.contains(text, ignoreCase = true) }) &&
+                (origins.isEmpty() || Origin.of(p).any { it in origins }) &&
+                (states.isEmpty() || states.any { has(p, it, ctx) })
+        }
+        return when (sort) {
+            ProjectSort.NAME -> matching.sortedBy { it.name.lowercase() }
+            // Unknown dates (e.g. not committed yet) count as newest.
+            ProjectSort.ADDED_NEWEST -> matching.sortedWith(compareByDescending<ProjectEntry> { ctx.added[it.id] ?: Long.MAX_VALUE }.thenBy { it.name.lowercase() })
+            ProjectSort.ADDED_OLDEST -> matching.sortedWith(compareBy<ProjectEntry> { ctx.added[it.id] ?: Long.MAX_VALUE }.thenBy { it.name.lowercase() })
+        }
+    }
+
+    private fun has(p: ProjectEntry, s: ProjectState, ctx: Context) = when (s) {
+        ProjectState.UPDATE_AVAILABLE -> p.id in ctx.updates
+        ProjectState.PENDING_CHANGE -> p.id in ctx.pending
+        ProjectState.PROBLEM -> p.id in ctx.problems
+        ProjectState.PINNED -> p.pinned
+        ProjectState.CLIENT_ONLY -> p.side == Side.CLIENT
+        ProjectState.SERVER_ONLY -> p.side == Side.SERVER
+        ProjectState.BOTH_SIDES -> p.side == Side.BOTH || p.side == null
+        ProjectState.DEPENDENCY -> p.dependentIds.isNotEmpty()
+    }
+}

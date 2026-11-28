@@ -52,6 +52,8 @@ class PackSelection(
     /** Problems the staged changes would introduce/fix. */
     val pendingIssues: dev.visualpakku.core.issues.IssueDelta? = null,
     val onShowChanges: () -> Unit = {},
+    /** When projects were added (git history), for sorting and display. */
+    val addedDates: Map<String, Long> = emptyMap(),
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -72,6 +74,8 @@ class PackScreenActions(
     val onImport: () -> Unit = {},
     val exportTab: @Composable () -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
+    val onChangeIcon: () -> Unit = {},
+    val onRemoveIcon: () -> Unit = {},
 )
 
 @Composable
@@ -81,6 +85,8 @@ fun PackScreen(
     /** For previews/tests: which tab to start on. */
     initialTab: String? = null,
     selection: PackSelection = PackSelection(),
+    /** For previews/tests: start with this filter. */
+    initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
@@ -96,7 +102,7 @@ fun PackScreen(
                 targetState = state.details,
                 transitionSpec = { with(Motion) { fadeThrough() } },
                 contentKey = { it.summary.id },
-            ) { details -> PackContent(details, updates, busy, actions, meta, initialTab, selection) }
+            ) { details -> PackContent(details, updates, busy, actions, meta, initialTab, selection, initialFilter) }
         }
     }
 }
@@ -105,11 +111,12 @@ fun PackScreen(
 private fun PackContent(
     details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
     meta: Map<String, ProjectMeta>, initialTab: String?, selection: PackSelection,
+    initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
 ) {
     val selectedProject = selection.selected?.let(details::projectById)
     // The detail panel is a drawer over the content, so the list keeps its width.
     Box(Modifier.fillMaxSize()) {
-    PackContentMain(details, updates, busy, actions, meta, initialTab, selection)
+    PackContentMain(details, updates, busy, actions, meta, initialTab, selection, initialFilter)
     androidx.compose.animation.AnimatedVisibility(
         visible = selectedProject != null,
         modifier = Modifier.align(Alignment.CenterEnd),
@@ -142,9 +149,11 @@ private fun PackContent(
 private fun PackContentMain(
     details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
     meta: Map<String, ProjectMeta>, initialTab: String?, selection: PackSelection,
+    initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
 ) {
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
-    var filter by remember(details.summary.id) { mutableStateOf("") }
+    var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: dev.visualpakku.core.listing.ProjectFilter()) }
+    val filter = listFilter.text
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
@@ -159,7 +168,9 @@ private fun PackContentMain(
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(filter, { filter = it }, tr("Filter …", "Filtern …"), Modifier.width(260.dp), leadingIcon = Icons.Search)
+                SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter …", "Filtern …"), Modifier.width(260.dp), leadingIcon = Icons.Search)
+                FilterMenu(listFilter, { listFilter = it })
+                SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
                 Spacer(Modifier.weight(1f))
                 if (available.isNotEmpty()) {
                     BlockButton(onClick = actions.onOpenUpdates) { IconLabel(Icons.ArrowUp, trn(available.size, "View 1 update", "View ${available.size} updates", "1 Update ansehen", "${available.size} Updates ansehen")) }
@@ -170,12 +181,21 @@ private fun PackContentMain(
                 }
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onAddLocalFile) { IconLabel(Icons.FilePlus, tr("Local file …", "Lokale Datei …")) }
             }
+            ActiveFilters(listFilter) { listFilter = it }
             Spacer(Modifier.height(14.dp))
         }
 
-        fun List<ProjectEntry>.filtered() =
-            if (filter.isBlank()) this
-            else filter { p -> p.name.contains(filter, ignoreCase = true) || p.slugs.values.any { it.contains(filter, true) } }
+        val filterContext = remember(available, selection.pending, selection.issues, selection.addedDates) {
+            dev.visualpakku.core.listing.ProjectFilter.Context(
+                updates = available.keys,
+                pending = selection.pending.let { it.sides.keys + it.removed + it.updating + it.pins.keys },
+                problems = selection.issues.orEmpty().filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }.flatMap { it.entryIds }.toSet(),
+                added = selection.addedDates,
+            )
+        }
+        val filtering = filter.isNotBlank() || listFilter.activeCount > 0
+        fun List<ProjectEntry>.filtered() = listFilter.apply(this, filterContext)
+        val showDates = listFilter.sort != dev.visualpakku.core.listing.ProjectSort.NAME
 
         androidx.compose.animation.AnimatedContent(
             targetState = tab,
@@ -184,13 +204,15 @@ private fun PackContentMain(
         when (currentTab) {
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
-                if (filter.isBlank()) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
+                if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
+                addedDates = selection.addedDates.takeIf { showDates },
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
-                if (filter.isBlank()) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
+                if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
                 available, busy, actions.project, meta, selection.selected, selection.pending,
+                addedDates = selection.addedDates.takeIf { showDates },
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
             PackTab.GIT -> actions.gitTab()
@@ -207,7 +229,11 @@ private fun PackHeader(details: PackDetails, actions: PackScreenActions, graph: 
     val extra = AppTheme.extra
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        InitialsAvatar(s.name, size = 64.dp, corner = 16.dp)
+        WithTooltip(tr("Change icon", "Icon ändern")) {
+            Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(16.dp)).clickable(onClick = actions.onChangeIcon)) {
+                PackAvatar(s.id.path, s.name, size = 64.dp, corner = 16.dp)
+            }
+        }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -276,6 +302,18 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             BlockButton(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text(tr("Save", "Speichern")) }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+
+        FieldLabel(tr("Icon", "Icon"))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PackAvatar(s.id.path, s.name, 48.dp, 12.dp)
+            Text(tr("Stored in the pack (.visualpakku/icon.png), so it's shared via git.", "Liegt im Pack (.visualpakku/icon.png) und wird über git mitgeteilt."),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+            val hasIcon = remember(s.id, PackIcons.version) { dev.visualpakku.core.library.PackIcon.of(s.id.path) != null }
+            if (hasIcon) TextButton(onClick = actions.onRemoveIcon) { Text(tr("Remove", "Entfernen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onChangeIcon) { IconLabel(Icons.FolderOpen, tr("Choose image …", "Bild wählen …")) }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)

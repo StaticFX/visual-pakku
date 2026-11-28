@@ -63,6 +63,35 @@ class PackGit {
         }
     }
 
+    /**
+     * When each project first appeared in `pakku-lock.json`, from the git history (Pakku itself stores
+     * no dates). Keyed by Pakku project id, epoch seconds. Empty if the pack isn't a git repo.
+     */
+    suspend fun addedDates(dir: Path): Outcome<Map<String, Long>> = run(dir) {
+        if (!dir.resolve(".git").exists()) return@run Outcome.Ok(emptyMap())
+        Git.open(dir.toFile()).use { git ->
+            val repo = git.repository
+            if (repo.resolve("HEAD") == null) return@run Outcome.Ok(emptyMap())
+            val commits = git.log().addPath(LOCK_FILE).call().toList().asReversed() // oldest first
+            val firstSeen = HashMap<String, Long>()
+            for (c in commits) {
+                val ids = runCatching { lockIds(repo, c) }.getOrNull() ?: continue
+                for (id in ids) firstSeen.putIfAbsent(id, c.commitTime.toLong())
+            }
+            Outcome.Ok(firstSeen)
+        }
+    }
+
+    private fun lockIds(repo: org.eclipse.jgit.lib.Repository, commit: org.eclipse.jgit.revwalk.RevCommit): Set<String>? {
+        val walk = org.eclipse.jgit.treewalk.TreeWalk.forPath(repo, LOCK_FILE, commit.tree) ?: return null
+        val text = repo.open(walk.getObjectId(0)).bytes.decodeToString()
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return null
+        val projects = root["projects"] as? kotlinx.serialization.json.JsonArray ?: return null
+        return projects.mapNotNull { p ->
+            ((p as? kotlinx.serialization.json.JsonObject)?.get("pakku_id") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        }.toSet()
+    }
+
     /** Turns a pack folder into a repo connected to [remoteUrl] and pushes the first commit. */
     suspend fun initAndPush(dir: Path, remoteUrl: String, token: String, who: Identity): Outcome<Unit> = run(dir) {
         val gitignore = dir.resolve(".gitignore")
@@ -245,5 +274,15 @@ class PackGit {
     companion object {
         /** Pakku writes exports and caches to build/. */
         const val PACK_GITIGNORE = "build/\n.DS_Store\n"
+        private const val LOCK_FILE = "pakku-lock.json"
+
+        /** Browser URL for a remote (https or ssh form); null if it isn't a web-hosted repo. */
+        fun webUrl(remote: String?): String? {
+            val r = remote?.trim()?.removeSuffix("/")?.removeSuffix(".git") ?: return null
+            Regex("^git@([^:]+):(.+)$").matchEntire(r)?.destructured?.let { (host, path) -> return "https://$host/$path" }
+            Regex("^ssh://git@([^/]+)/(.+)$").matchEntire(r)?.destructured?.let { (host, path) -> return "https://$host/$path" }
+            if (r.startsWith("https://") || r.startsWith("http://")) return r.replace(Regex("//[^@/]+@"), "//") // drop credentials
+            return null
+        }
     }
 }

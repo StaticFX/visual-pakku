@@ -162,6 +162,11 @@ fun App(container: AppContainer, window: ComposeWindow) {
     val loginState by account.login.collectAsState()
     val currentDetails = (packState as? PackState.Success)?.details
     val packChanges = selected?.let { allChanges[it] }.orEmpty()
+    // When each project was added, from the pack's git history (reloaded after changes and commits).
+    val addedDates by produceState(emptyMap<String, Long>(), selected, packState, review::class) {
+        value = selected?.let { (container.packGit.addedDates(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value }.orEmpty()
+    }
+
     // Issues are recomputed whenever pack data or the dependency graph changes.
     val issues = remember(packState, deps) {
         currentDetails?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
@@ -312,6 +317,16 @@ fun App(container: AppContainer, window: ComposeWindow) {
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin) } },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
+        onChangeIcon = {
+            selected?.let { id ->
+                FolderPicker.pickFile(tr("Choose a pack icon", "Pack-Icon wählen"), window, setOf("png", "jpg", "jpeg", "gif", "webp"))?.let { img ->
+                    runCatching { dev.visualpakku.core.library.PackIcon.set(id.path, img) }
+                        .onSuccess { PackIcons.changed() }
+                        .onFailure { container.events.toast(tr("Couldn't set the icon: ", "Icon konnte nicht gesetzt werden: ") + it.message) }
+                }
+            }
+        },
+        onRemoveIcon = { selected?.let { dev.visualpakku.core.library.PackIcon.remove(it.path); PackIcons.changed() } },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
@@ -420,7 +435,7 @@ fun App(container: AppContainer, window: ComposeWindow) {
                         else -> PackScreen(
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
-                                pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }),
+                                pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates),
                         )
                     }
                     }

@@ -119,7 +119,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, onClick: () ->
             .clickable(onClick = onClick).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InitialsAvatar(s.name, 72.dp, 10.dp)
+        PackAvatar(s.id.path, s.name, 72.dp, 10.dp)
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("CONTINUE WHERE YOU LEFT OFF", "WEITERMACHEN"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -142,7 +142,7 @@ private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onCli
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsAvatar(name(item), 40.dp, 8.dp)
+            PackAvatar(item.id.path, name(item), 40.dp, 8.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -48,8 +48,8 @@ fun ProjectIcon(url: String?, name: String, size: Dp = 44.dp, corner: Dp = 12.dp
 
 /** Picture from a local file (e.g. a launcher's instance icon), initials while loading or if unreadable. */
 @Composable
-fun LocalImageIcon(path: java.nio.file.Path?, name: String, size: Dp = 36.dp, corner: Dp = 8.dp) {
-    val key = path?.toString()
+fun LocalImageIcon(path: java.nio.file.Path?, name: String, size: Dp = 36.dp, corner: Dp = 8.dp, cacheKey: String? = null) {
+    val key = cacheKey ?: path?.toString()
     val bitmap by produceState(initialValue = key?.let { decoded[it] }, key) {
         if (path == null || decoded.containsKey(key)) return@produceState
         val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -61,4 +61,18 @@ fun LocalImageIcon(path: java.nio.file.Path?, name: String, size: Dp = 36.dp, co
     val b = bitmap
     if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(RoundedCornerShape(corner)))
     else InitialsAvatar(name, size, corner)
+}
+
+/** Bumped whenever a pack icon changes, so every [PackAvatar] reloads. */
+object PackIcons {
+    var version by androidx.compose.runtime.mutableStateOf(0)
+    fun changed() { version++ }
+}
+
+/** The pack's own picture (`.visualpakku/icon.png` in the pack), or its initials. */
+@Composable
+fun PackAvatar(packDir: java.nio.file.Path, name: String, size: Dp = 40.dp, corner: Dp = 10.dp) {
+    val v = PackIcons.version
+    val icon = androidx.compose.runtime.remember(packDir, v) { dev.visualpakku.core.library.PackIcon.of(packDir) }
+    if (icon != null) LocalImageIcon(icon, name, size, corner, cacheKey = "$icon#$v") else InitialsAvatar(name, size, corner)
 }

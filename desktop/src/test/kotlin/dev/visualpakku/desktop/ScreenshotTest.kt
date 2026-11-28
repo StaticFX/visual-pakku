@@ -84,6 +84,25 @@ class ScreenshotTest {
         // only the interesting cards: updated, local, server-only
         val subset = details.copy(projects = details.projects.filter { it.isLocal || it.id == sodium.id || it.side == Side.SERVER })
         render("cards.png", subset) { PackScreen(PackState.Success(subset), updates, emptySet(), noActions, meta) }
+
+        // filters + sort by date (dates as they'd come from git history) + a custom pack icon
+        val now = System.currentTimeMillis() / 1000
+        val dates = details.projects.mapIndexed { i, p -> p.id to now - i * 86_400L * 9 }.toMap()
+        val icon = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB).apply {
+            val g = createGraphics(); g.color = java.awt.Color(0x5FD8DA); g.fillRect(0, 0, 16, 16); g.color = java.awt.Color(0x1B1B20); g.fillRect(4, 4, 8, 8); g.dispose()
+        }
+        val iconFile = Files.createTempFile("icon", ".png").also { javax.imageio.ImageIO.write(icon, "png", it.toFile()) }
+        val packCopy = Files.createTempDirectory("iconpack")
+        dev.visualpakku.core.library.PackIcon.set(packCopy, iconFile)
+        val withIcon = details.copy(summary = details.summary.copy(id = dev.visualpakku.core.model.PackId(packCopy.toString())))
+        render("filters.png", withIcon) {
+            PackScreen(PackState.Success(withIcon), updates, emptySet(), noActions, meta,
+                selection = PackSelection(addedDates = dates),
+                initialFilter = dev.visualpakku.core.listing.ProjectFilter(
+                    origins = setOf(dev.visualpakku.core.model.Origin.MODRINTH),
+                    states = setOf(dev.visualpakku.core.listing.ProjectState.CLIENT_ONLY, dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE),
+                    sort = dev.visualpakku.core.listing.ProjectSort.ADDED_NEWEST))
+        }
     }
 
     @Test
@@ -265,6 +284,10 @@ class ScreenshotTest {
         val me = dev.visualpakku.core.git.PackGit.Identity("devin", "x@users.noreply.github.com")
         runBlocking {
             git.initAndPush(packDir, remote.toUri().toString(), "t", me)
+            // show a GitHub remote (the real push went to the local bare repo)
+            org.eclipse.jgit.api.Git.open(packDir.toFile()).use { g ->
+                g.repository.config.apply { setString("remote", "origin", "url", "https://github.com/devin/demo-pack.git"); save() }
+            }
             packDir.resolve("pakku.json").toFile().appendText("\n")
             git.commit(packDir, "Sodium aktualisiert", me)
             git.createBranch(packDir, "shader-test"); git.checkout(packDir, "main")
