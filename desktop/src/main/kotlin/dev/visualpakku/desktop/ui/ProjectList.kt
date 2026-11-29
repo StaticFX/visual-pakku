@@ -101,6 +101,9 @@ fun ProjectList(
         return
     }
     val grouped = sections(projects)
+    // room for "Update" buttons only when some row has one
+    val slot = if (projects.any { updates[it.id] != null && it.id !in pending.updating }) UpdateSlotWide else 0.dp
+    androidx.compose.runtime.CompositionLocalProvider(LocalUpdateSlot provides slot) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
@@ -126,6 +129,7 @@ fun ProjectList(
             items(instance.extra, key = { "extra:$it" }) { LauncherOnlyRow(it, removed = false, instance) }
             items(instance.removed, key = { "removed:$it" }) { LauncherOnlyRow(it, removed = true, instance) }
         }
+    }
     }
 }
 
@@ -237,12 +241,15 @@ private fun ProjectCard(
             if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
             SideText(project, busy || willRemove, actions, pendingSide)
             // fixed slots, so rows stay aligned
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                if (update != null && !willUpdate && !willRemove) IconAction(Icons.ArrowUp, tr("Update", "Aktualisieren"), MaterialTheme.colorScheme.secondary, enabled = !busy) { actions.onUpdate(project) }
+            Box(Modifier.width(LocalUpdateSlot.current), contentAlignment = Alignment.CenterEnd) {
+                if (update != null && !willUpdate && !willRemove) WithTooltip(tr("Update to ${update.newFile ?: "the new version"}", "Auf ${update.newFile ?: "die neue Version"} aktualisieren")) {
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
+                }
             }
+            Spacer(Modifier.width(4.dp))
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
-                else if (hovered && !busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), extra.muted) { actions.onRemove(project) }
+                else if (hovered && !busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -250,6 +257,9 @@ private fun ProjectCard(
 }
 
 private val InstanceColumnWidth = 168.dp
+/** Room for the "Update" button, so rows stay aligned with and without one. */
+private val UpdateSlotWide = 136.dp
+private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** "Name … | In GDLauncher | Side" above a linked pack's list. */
 @Composable
@@ -260,7 +270,7 @@ private fun ColumnHeader(instance: InstanceColumn) {
         Spacer(Modifier.weight(1f))
         Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, modifier = Modifier.width(InstanceColumnWidth))
         Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(132.dp).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        Spacer(Modifier.width(64.dp))
+        Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
     }
 }
 
@@ -323,7 +333,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
                     modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = if (removed) instance.onUpdate else instance.onReview).padding(horizontal = 6.dp, vertical = 4.dp))
             }
-            Spacer(Modifier.width(64.dp))
+            Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
     }
