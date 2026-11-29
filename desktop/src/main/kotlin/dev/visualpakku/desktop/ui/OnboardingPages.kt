@@ -46,6 +46,94 @@ private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).
 
 private fun ease(p: Float) = 1f - (1f - p) * (1f - p)
 
+// -- OVERVIEW --
+
+@Composable
+internal fun OverviewPage(animate: Boolean) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"),
+            tr("A visual home for your Pakku modpacks. Everything stays plain files.", "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien."))
+        OverviewHub(animate, Modifier.fillMaxWidth().height(440.dp))
+    }
+}
+
+private class HubItem(val icon: @Composable (Color) -> Unit, val title: String, val body: String, val angle: Float)
+
+/** Visual Pakku in the middle; its three foundations appear around it one after the other, joined by live lines. */
+@Composable
+private fun OverviewHub(animate: Boolean, modifier: Modifier) {
+    val items = listOf(
+        HubItem({ c -> PixelIcon(PixelIcons.GitHub, 22.dp, color = c) }, tr("Pack sharing", "Packs teilen"),
+            tr("The pack is a git repo: save versions, put it on GitHub, sync with friends.", "Das Pack ist ein Git-Repo: Versionen sichern, auf GitHub stellen, mit Freunden abgleichen."), -145f),
+        HubItem({ c -> AppIcon(Icons.FilePlus, c, 22.dp) }, tr("Local jar files", "Lokale Jar-Dateien"),
+            tr("Mods from anywhere, not just Modrinth and CurseForge. Their source is found when there is one.",
+                "Mods von überall, nicht nur Modrinth und CurseForge. Ihre Quelle wird gefunden, wenn es eine gibt."), -35f),
+        HubItem({ c -> AppIcon(Icons.Link2, c, 22.dp) }, tr("Dependency resolution", "Abhängigkeiten auflösen"),
+            tr("Add a mod and what it needs comes along. Missing pieces are shown before you apply.",
+                "Füge einen Mod hinzu, und was er braucht, kommt mit. Fehlendes siehst du, bevor du anwendest."), 90f),
+    )
+    // each item: its line grows out of the centre, then the card fades in
+    val appear = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else items.size.toFloat()) }
+    LaunchedEffect(Unit) {
+        frameDelay(300)
+        appear.animateTo(items.size.toFloat(), tween(items.size * 650, easing = androidx.compose.animation.core.LinearEasing))
+    }
+    val shown = appear.value
+    val t = loop(animate, 2400, 0.3f)
+    val green = MaterialTheme.colorScheme.primary
+    val line = AppTheme.extra.subtle
+    BoxWithConstraints(modifier) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val center = Offset(w / 2, h / 2 - 10f)
+        val rx = w * 0.34f; val ry = h * 0.40f
+        fun at(i: Int) = Math.toRadians(items[i].angle.toDouble()).let { a -> center + Offset((kotlin.math.cos(a) * rx).toFloat(), (sin(a) * ry).toFloat()) }
+        Canvas(Modifier.fillMaxSize()) {
+            items.indices.forEach { i ->
+                val grow = (shown - i).coerceIn(0f, 1f)
+                if (grow <= 0f) return@forEach
+                val to = at(i)
+                val d = to - center
+                val c = (center + to) / 2f + Offset(-d.y, d.x) * 0.12f
+                val path = androidx.compose.ui.graphics.Path().apply { moveTo(center.x, center.y); quadraticTo(c.x, c.y, to.x, to.y) }
+                val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+                val seg = androidx.compose.ui.graphics.Path().also { m.getSegment(0f, m.length * ease(span(grow, 0f, 0.6f)), it, true) }
+                drawPath(seg, line.copy(alpha = 0.7f), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 64f)))
+                // a pulse running outwards once the line is there
+                if (grow >= 0.6f) {
+                    val p = m.getPosition(m.length * ((t + i * 0.33f) % 1f))
+                    drawRect(green, p - Offset(4f, 4f), Size(8f, 8f))
+                    drawRect(green.copy(alpha = 0.25f), p - Offset(8f, 8f), Size(16f, 16f))
+                }
+            }
+        }
+        // the app
+        Column(Modifier.offset { IntOffset((center.x - 60.dp.toPx()).roundToInt(), (center.y - 52.dp.toPx()).roundToInt()) }.width(120.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val pulse = if (animate) 1f + 0.04f * sin(t * 2 * Math.PI.toFloat()) else 1f
+            PixelSlot(80.dp, Modifier.scale(pulse)) { AppLogoIcon(52.dp) }
+            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        items.forEachIndexed { i, item ->
+            val a = span(shown - i, 0.45f, 0.9f)
+            val cardW = 270.dp
+            val p = at(i)
+            Column(
+                Modifier.width(cardW).offset {
+                    IntOffset((p.x - cardW.toPx() / 2).roundToInt(), (p.y - 44.dp.toPx() + (1f - a) * 12.dp.toPx()).roundToInt())
+                }.alpha(a).panel().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(34.dp).clip(MaterialTheme.shapes.medium).background(green.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { item.icon(green) }
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Text(item.body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+            }
+        }
+    }
+}
+
 // -- LAUNCHERS --
 
 @Composable

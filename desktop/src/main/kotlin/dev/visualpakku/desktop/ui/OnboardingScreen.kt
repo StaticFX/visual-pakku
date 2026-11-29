@@ -63,12 +63,13 @@ import kotlin.math.min
 internal val TourWidth = 940.dp
 
 // The tour's pages, in order (0 is the welcome screen without header).
-internal const val LAUNCHERS = 1
-internal const val INSTANCES = 2
-internal const val UPDATES = 3
-internal const val MORE = 4
-internal const val ACCOUNTS = 5
-internal const val DONE = 6
+internal const val OVERVIEW = 1
+internal const val UPDATES = 2
+internal const val LAUNCHERS = 3
+internal const val INSTANCES = 4
+internal const val MORE = 5
+internal const val ACCOUNTS = 6
+internal const val DONE = 7
 
 /** Waits [ms] on the frame clock (not wall time), so animations are deterministic and testable. */
 internal suspend fun frameDelay(ms: Long) {
@@ -132,6 +133,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.weight(1f)) {
                         when (s) {
+                            OVERVIEW -> OverviewPage(animate)
                             LAUNCHERS -> LaunchersPage(animate)
                             UPDATES -> UpdatesPage(animate)
                             MORE -> MorePage(animate)
@@ -244,8 +246,8 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"), tr("Updates", "Updates"), tr("More", "Mehr"),
-                tr("Accounts", "Konten"), tr("Done", "Fertig")),
+            Stepper(listOf(tr("Overview", "Überblick"), tr("Updates", "Updates"), tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"),
+                tr("More", "Mehr"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
                 step - 1, onStep = { onStep(it + 1) })
             Spacer(Modifier.width(16.dp))
             if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
