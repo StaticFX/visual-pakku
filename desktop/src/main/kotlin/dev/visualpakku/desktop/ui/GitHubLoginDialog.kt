@@ -36,10 +36,7 @@ fun GitHubLoginDialog(
         }
         when (state) {
             is LoginState.Choosing -> ChooseLogin(state, onUseExisting, onBrowserLogin, onRetry)
-            LoginState.Starting -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp)); Text(tr("Connecting to GitHub …", "Verbinde mit GitHub …"), color = AppTheme.extra.muted)
-            }
+            LoginState.Starting -> LoadingState(tr("Connecting to GitHub …", "Verbinde mit GitHub …"), Modifier.fillMaxWidth().height(120.dp))
             is LoginState.WaitingForUser -> {
                 Text(tr("Enter this code on GitHub and confirm access:", "Gib diesen Code auf GitHub ein und bestätige den Zugriff:"), color = AppTheme.extra.muted)
                 Box(
@@ -80,11 +77,7 @@ internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Un
     val extra = AppTheme.extra
     val found = state.found
     if (found == null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp))
-            Text(tr("Looking for a GitHub login on this computer …", "Suche eine GitHub-Anmeldung auf diesem Computer …"), color = extra.muted)
-        }
+        LoadingState(tr("Looking for a GitHub login on this computer …", "Suche eine GitHub-Anmeldung auf diesem Computer …"), Modifier.fillMaxWidth().height(120.dp))
         return
     }
     if (found.isNotEmpty()) {

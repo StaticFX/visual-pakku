@@ -200,8 +200,8 @@ private fun FocusPicker(nodes: List<GNode>, dependents: Map<String, Int>, onPick
 @Composable
 private fun NodeChip(n: GNode, count: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.hoverScale(1.03f).clip(RoundedCornerShape(9.dp)).background(AppTheme.extra.card)
-            .border(1.dp, if (n.entryId == null) AppTheme.extra.warning else MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp))
+        modifier.hoverScale(1.03f).clip(RoundedCornerShape(3.dp)).background(AppTheme.extra.card)
+            .border(1.dp, if (n.entryId == null) AppTheme.extra.warning else MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp))
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

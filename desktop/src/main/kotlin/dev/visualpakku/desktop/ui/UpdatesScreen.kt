@@ -71,11 +71,7 @@ fun UpdatesScreen(
         Spacer(Modifier.height(14.dp))
 
         when (updates) {
-            UpdatesState.NotChecked, UpdatesState.Checking -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"), color = extra.muted)
-            }
+            UpdatesState.NotChecked, UpdatesState.Checking -> LoadingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
             is UpdatesState.Checked -> {
                 if (available.isEmpty()) {
                     CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)

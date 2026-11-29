@@ -76,8 +76,8 @@ fun InstanceList(
                             // Launcher marker (our own colours, no third-party logos).
                             Box(
                                 Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(14.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surface).padding(2.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape).background(launcherColor(inst.launcher)),
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.surface).padding(2.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(launcherColor(inst.launcher)),
                             )
                         }
                         Spacer(Modifier.width(12.dp))

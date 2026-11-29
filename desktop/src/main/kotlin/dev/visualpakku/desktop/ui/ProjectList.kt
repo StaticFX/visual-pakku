@@ -371,7 +371,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (removed) "−" else "+", color = if (removed) MaterialTheme.colorScheme.error else extra.warning, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(extra.card), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(extra.card), contentAlignment = Alignment.Center) {
                 AppIcon(Icons.Package, extra.subtle, 16.dp)
             }
             Spacer(Modifier.width(12.dp))

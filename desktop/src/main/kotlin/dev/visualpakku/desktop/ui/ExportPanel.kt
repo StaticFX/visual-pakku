@@ -39,7 +39,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
             val available = format in vm.formats
             val running = (state as? ExportState.Running)?.format == format
             Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
+                Modifier.fillMaxWidth().panel().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -50,7 +50,8 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                BlockButton(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running) {
+                BlockButton(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running,
+                    variant = if (format == vm.formats.firstOrNull()) BlockVariant.Primary else BlockVariant.Secondary) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
                     Text(if (running) tr("Exporting …", "Exportiere …") else tr("Export", "Exportieren"))

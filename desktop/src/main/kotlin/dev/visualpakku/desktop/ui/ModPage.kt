@@ -36,10 +36,12 @@ fun ModrinthPageModal(slugOrId: String, fallbackName: String, preloaded: Modrint
     val page by produceState<Outcome<ModrinthPage>?>(preloaded?.let { Outcome.Ok(it) }, slugOrId) { if (preloaded == null) value = ModrinthPage.load(slugOrId) }
     Modal(onClose, width = 900.dp) {
         when (val p = page) {
-            null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text(tr("Loading $fallbackName from Modrinth …", "Lade $fallbackName von Modrinth …"), color = extra.muted, modifier = Modifier.weight(1f))
-                IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+            null -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(fallbackName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+                }
+                LoadingState(tr("Loading the page from Modrinth …", "Lade die Seite von Modrinth …"), Modifier.fillMaxWidth().height(480.dp))
             }
             is Outcome.Failure -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {

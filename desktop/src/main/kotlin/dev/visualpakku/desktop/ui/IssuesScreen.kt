@@ -71,10 +71,7 @@ fun IssuesScreen(
         }
         Spacer(Modifier.height(16.dp))
         when {
-            issues == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp)); Text(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"), color = extra.muted)
-            }
+            issues == null -> LoadingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))
             issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), tr("No duplicate mods, no missing dependencies, no conflicts.", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte."), icon = Icons.Check)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (issues.isEmpty()) item(key = "none") {

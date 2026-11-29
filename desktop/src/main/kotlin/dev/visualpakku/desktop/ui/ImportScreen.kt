@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,11 +68,7 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
             is ImportStep.ChooseRepo -> RepoChoice(vm, s.repos)
             is ImportStep.SearchModpacks -> ModpackSearch(vm, s)
             is ImportStep.ChooseModpackVersion -> ModpackVersions(vm, s)
-            is ImportStep.Analyzing -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(s.label, color = AppTheme.extra.muted)
-            }
+            is ImportStep.Analyzing -> LoadingState(s.label)
             is ImportStep.Failed -> CenteredMessage(tr("Import not possible", "Import nicht möglich"), s.message) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = vm::back) { Text(tr("Back", "Zurück")) }
             }
@@ -92,9 +89,9 @@ internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
             Box(
-                Modifier.size(22.dp).clip(CircleShape)
+                Modifier.size(22.dp).clip(RoundedCornerShape(1.dp))
                     .background(if (i == current) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background)
-                    .border(1.dp, color, CircleShape),
+                    .border(1.dp, color, RoundedCornerShape(2.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 // trimmed line height: the digit sits in the optical center of the circle
@@ -346,7 +343,7 @@ private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
         )
         s.error?.let { WarningText(it) }
         when (val hits = s.hits) {
-            null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            null -> LoadingState(tr("Searching modpacks …", "Suche Modpacks …"))
             else -> if (hits.isEmpty()) Text(tr("No modpacks found.", "Keine Modpacks gefunden."), color = extra.muted)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(hits, key = { it.key }) { hit ->
@@ -379,7 +376,7 @@ private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVers
             Text(tr("Stable versions only", "Nur stabile Versionen"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         when (val versions = s.versions) {
-            null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            null -> LoadingState(tr("Loading versions …", "Lade Versionen …"))
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(versions.filter { !stableOnly || it.releaseType == "release" }, key = { it.id }) { v ->
                     Row(

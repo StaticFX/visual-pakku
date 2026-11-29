@@ -96,13 +96,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
 }
 
 @Composable
-private fun Loading(text: String) {
-    Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = AppTheme.extra.muted)
-    }
-}
+private fun Loading(text: String) = LoadingState(text)
 
 @Composable
 private fun InstancePicker(vm: SyncViewModel, instances: List<GameInstance>, window: Frame?) {

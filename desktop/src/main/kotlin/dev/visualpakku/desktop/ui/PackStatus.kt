@@ -241,7 +241,7 @@ private fun StateRow(parts: List<Part>) {
             ) {
                 Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
                     if (p.ok) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
-                    else Box(Modifier.size(6.dp).clip(CircleShape).background(if (p.tone == Tone.NORMAL) extra.pending else toneColor(p.tone)))
+                    else Box(Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(if (p.tone == Tone.NORMAL) extra.pending else toneColor(p.tone)))
                 }
                 Text(p.text, style = MaterialTheme.typography.bodyMedium, color = if (p.ok) extra.muted else toneColor(p.tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -270,7 +270,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
         Identity(
             picture = {
                 WithTooltip(tr("Change icon", "Icon ändern")) {
-                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(8.dp)).clickable(onClick = pack.onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 40.dp, corner = 8.dp) }
+                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(3.dp)).clickable(onClick = pack.onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 40.dp, corner = 8.dp) }
                 }
             },
             name = sum.name, version = sum.version.takeIf { it.isNotBlank() }?.let { "v$it" },

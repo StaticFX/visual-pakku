@@ -64,11 +64,7 @@ fun ProjectDetailPanel(
         pakku?.let { PakkuSettingsSection(project, it) }
 
         if (graph == null && !project.isLocal) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Loading dependencies …", "Lade Abhängigkeiten …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
+            LoadingState(tr("Loading dependencies …", "Lade Abhängigkeiten …"), Modifier.fillMaxWidth().height(96.dp))
             return@Column
         }
 

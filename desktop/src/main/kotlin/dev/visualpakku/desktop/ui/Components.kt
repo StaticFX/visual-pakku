@@ -92,7 +92,7 @@ fun platformColor(platform: Platform): Color = when (platform) {
 @Composable
 fun PlatformBadge(platform: Platform) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(platformColor(platform).copy(alpha = 0.10f))
+        Modifier.clip(RoundedCornerShape(2.dp)).background(platformColor(platform).copy(alpha = 0.10f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -133,14 +133,14 @@ fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
     val color = originColor(origin)
     WithTooltip(originHelp(origin)) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 2.dp),
+            Modifier.clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             when (origin) {
                 dev.visualpakku.core.model.Origin.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = color)
                 dev.visualpakku.core.model.Origin.CURSEFORGE, dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> PixelIcon(PixelIcons.CurseForge, 12.dp, color = color)
-                else -> Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                else -> Box(Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(color))
             }
             Text(originLabel(origin), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
@@ -304,7 +304,7 @@ fun IconAction(
 ) {
     WithTooltip(tooltip) {
         Box(
-            modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+            modifier.size(32.dp).clip(RoundedCornerShape(3.dp))
                 .androidxClickable(enabled, onClick),
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), 17.dp) }

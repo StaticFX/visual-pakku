@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -55,10 +56,7 @@ fun GitHistory(
 ) {
     val extra = AppTheme.extra
     when {
-        history == null -> Row(modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Text(tr("Reading the history …", "Lese den Verlauf …"), color = extra.muted)
-        }
+        history == null -> LoadingState(tr("Reading the history …", "Lese den Verlauf …"), modifier.fillMaxWidth().height(160.dp))
         history.isEmpty() -> Text(tr("No versions yet.", "Noch keine Versionen."), modifier.padding(12.dp), color = extra.muted)
         else -> {
             val graphWidth = LaneWidth * (history.maxOf { it.graph.width }.coerceAtMost(8)) + 10.dp
@@ -249,7 +247,7 @@ private fun sideWord(side: String?) = when (side?.uppercase()) {
 private fun Avatar(name: String, email: String, size: Dp) {
     val id = Regex("^(\\d+)\\+[^@]+@users\\.noreply\\.github\\.com$").find(email)?.groupValues?.get(1)
     if (id != null) ProjectIcon("https://avatars.githubusercontent.com/u/$id?s=64", name, size, size / 2)
-    else Box(Modifier.size(size).clip(CircleShape).background(laneColor(name.hashCode().mod(laneColors.size)).copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    else Box(Modifier.size(size).clip(RoundedCornerShape(1.dp)).background(laneColor(name.hashCode().mod(laneColors.size)).copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White)
     }
 }

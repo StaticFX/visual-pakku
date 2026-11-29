@@ -412,7 +412,7 @@ private fun Done(
             // only one primary action at a time: committing comes first if the pack has git
             val commitPending = r.git?.isRepo == true && !r.committed
             BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
-                IconLabel(Icons.Check, tr("Back to pack", "Zurück zum Pack"))
+                IconLabel(Icons.ArrowLeft, tr("Back to pack", "Zurück zum Pack"))
             }
         }
     }

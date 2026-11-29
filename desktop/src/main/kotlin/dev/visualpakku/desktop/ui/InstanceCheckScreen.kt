@@ -97,10 +97,7 @@ fun InstanceCheckScreen(
                     InstanceChooser(vm, s.instances, window)
                 }
             }
-            is CheckStep.Checking -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"), color = extra.muted)
-            }
+            is CheckStep.Checking -> LoadingState(tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"))
             is CheckStep.Failed -> WarningText(s.message, color = MaterialTheme.colorScheme.error)
             is CheckStep.Done -> Workspace(vm, s.instance, s.report, onFix, onReveal, onReview)
         }

@@ -34,9 +34,9 @@ fun Footer(onOpenUrl: (String) -> Unit, update: String? = null, onUpdate: () -> 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("Powered by ", "Basiert auf "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
-                Text("Pakku ${PakkuBootstrap.PAKKU_VERSION}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("Pakku ${PakkuBootstrap.PAKKU_VERSION}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
                 Spacer(Modifier.width(4.dp))
-                AppIcon(Icons.ExternalLink, MaterialTheme.colorScheme.primary, 11.dp)
+                AppIcon(Icons.ExternalLink, extra.subtle, 11.dp)
             }
             Spacer(Modifier.weight(1f))
             update?.let { v ->

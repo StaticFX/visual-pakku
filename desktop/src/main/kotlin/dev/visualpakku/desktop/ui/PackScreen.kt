@@ -571,7 +571,7 @@ private fun Welcome(actions: PackScreenActions) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                Modifier.size(64.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
             Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)

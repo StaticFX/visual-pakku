@@ -90,7 +90,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
             Spacer(Modifier.height(16.dp))
 
             when (val r = results) {
-                SearchResults.Loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                SearchResults.Loading -> LoadingState(tr("Searching …", "Suche …"))
                 is SearchResults.Error -> CenteredMessage(tr("Search failed", "Suche fehlgeschlagen"), r.message)
                 is SearchResults.Ready -> if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), tr("Try other search terms or fewer filters.", "Andere Suchbegriffe oder weniger Filter probieren."), icon = Icons.Search) else {
                     val listState = rememberLazyListState()
