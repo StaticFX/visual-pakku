@@ -63,8 +63,8 @@ import kotlin.math.min
 internal val TourWidth = 940.dp
 
 // The tour's pages, in order (0 is the welcome screen without header).
-internal const val OVERVIEW = 1
-internal const val SOURCES = 2
+internal const val SOURCES = 1
+internal const val OVERVIEW = 2
 internal const val UPDATES = 3
 internal const val LAUNCHERS = 4
 internal const val INSTANCES = 5
@@ -246,7 +246,7 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Overview", "Überblick"), tr("Sources", "Quellen"), tr("Updates", "Updates"), tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"),
+            Stepper(listOf(tr("Sources", "Quellen"), tr("Overview", "Überblick"), tr("Updates", "Updates"), tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"),
                 tr("Accounts", "Konten"), tr("Done", "Fertig")),
                 step - 1, onStep = { onStep(it + 1) })
             Spacer(Modifier.width(16.dp))
