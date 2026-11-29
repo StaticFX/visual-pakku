@@ -4,41 +4,42 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
-/** The three ways to show a pack's status (drafts to compare; B is the default). */
-enum class StatusStyle { LINE, RAIL, BUTTONS }
-
 /**
- * Everything about where a pack stands, in one place:
+ * Where a pack stands, as two sides of one link:
  *
- *   linked instance ⇄ pack ← planned → versions (local history) ⇄ online (GitHub)
+ *   [ Visual Pakku: what the pack tracks ]  ──▶  [ Launcher: what the instance has ]
  *
- * Vocabulary (no git words), with the linked instance as the subject: "Has 12 mods that aren't in the
- * pack" (untracked) → Review; "Needs 7 changes from the pack" (pack ahead of it) → Update instance; planned (the cart) → Review; unsaved (uncommitted) → Save
- * version; to upload / new (ahead / behind) → Sync.
+ * Vocabulary (no git words), with the linked instance as the subject on its side: "Has 12 mods
+ * that aren't in the pack" (untracked) → Review; "Needs 7 changes from the pack" (pack ahead of
+ * it) → Update instance. On the pack side: planned (the cart) → Review; unsaved (uncommitted) →
+ * Save version; to upload / new (ahead / behind) → Sync.
  */
 data class PackFlowState(
     val instanceName: String? = null,
@@ -62,6 +63,10 @@ data class PackFlowState(
     val updates: Int? = null,
     /** Local files that can be linked to a platform project. */
     val linkable: Int = 0,
+    /** The instance's own Minecraft version and loader, as the launcher has them. */
+    val instanceMc: String? = null,
+    val instanceLoader: String? = null,
+    val instanceIcon: java.nio.file.Path? = null,
 )
 
 class PackFlowActions(
@@ -79,6 +84,10 @@ class PackFlowActions(
     val onLinkSources: () -> Unit = {},
     val onOpenInstanceFolder: () -> Unit = {},
     val onInstallElsewhere: () -> Unit = {},
+    /** Starts the game in the launcher; null hides the button. */
+    val onPlay: (() -> Unit)? = null,
+    /** The instance's settings page; null hides the gear. */
+    val onInstanceSettings: (() -> Unit)? = null,
 )
 
 private enum class Tone { NORMAL, WARN, ERROR }
@@ -86,43 +95,27 @@ private enum class Tone { NORMAL, WARN, ERROR }
 /** One open item: what, how many, what to do about it. */
 private data class StatusItem(val text: String, val action: String, val onClick: () -> Unit, val tone: Tone = Tone.NORMAL)
 
-/** Open items in priority order: the first one is "the next thing to do". */
-private fun items(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buildList {
-    if (s.errors > 0) add(StatusItem(trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme"), tr("Show", "Zeigen"), a.onOpenProblems, Tone.ERROR))
+/** The pack's open items in priority order: the first one is "the next thing to do". */
+private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buildList {
+    if (s.errors > 0) add(StatusItem(trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme"), tr("Show problems", "Probleme zeigen"), a.onOpenProblems, Tone.ERROR))
     if (s.planned > 0) add(StatusItem(
-        trn(s.planned, "1 planned", "${s.planned} planned", "1 geplant", "${s.planned} geplant") +
+        trn(s.planned, "1 planned change", "${s.planned} planned changes", "1 geplante Änderung", "${s.planned} geplante Änderungen") +
             (if (s.plannedProblems > 0) tr(" · would cause ${s.plannedProblems} problem(s)", " · würde ${s.plannedProblems} Problem(e) verursachen") else ""),
-        tr("Review", "Prüfen"), a.onReviewPlanned, if (s.plannedProblems > 0) Tone.WARN else Tone.NORMAL))
+        tr("Review changes", "Änderungen prüfen"), a.onReviewPlanned, if (s.plannedProblems > 0) Tone.WARN else Tone.NORMAL))
     if (s.notSaved > 0) add(StatusItem(
-        trn(s.notSaved, "1 unsaved", "${s.notSaved} unsaved", "1 nicht gesichert", "${s.notSaved} nicht gesichert"),
+        trn(s.notSaved, "1 unsaved change", "${s.notSaved} unsaved changes", "1 ungesicherte Änderung", "${s.notSaved} ungesicherte Änderungen"),
         tr("Save version", "Version sichern"), a.onSave))
     if (s.hasRemote && (s.incoming > 0 || s.notShared > 0)) add(StatusItem(
         listOfNotNull(
             s.notShared.takeIf { it > 0 }?.let { tr("↑$it to upload", "↑$it hochzuladen") },
-            s.incoming.takeIf { it > 0 }?.let { tr("↓$it new", "↓$it neu") },
+            s.incoming.takeIf { it > 0 }?.let { tr("↓$it new online", "↓$it neu online") },
         ).joinToString(" · "),
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare))
-    if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 update", "${s.updates} updates", "1 Update", "${s.updates} Updates"), tr("Review", "Ansehen"), a.onOpenUpdates))
+    if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 mod update", "${s.updates} mod updates", "1 Mod-Update", "${s.updates} Mod-Updates"), tr("Show updates", "Updates zeigen"), a.onOpenUpdates))
     if (s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show", "Zeigen"), a.onOpenProblems, Tone.WARN))
     if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file has a source", "${s.linkable} local files have a source", "1 lokale Datei hat eine Quelle", "${s.linkable} lokale Dateien haben eine Quelle"),
-        tr("Link", "Verknüpfen"), a.onLinkSources))
+        tr("Link sources", "Quellen verknüpfen"), a.onLinkSources))
 }
-
-// -- the linked instance's state, in sentences about the instance --
-
-/** "Needs 7 changes from the pack": the pack has things the instance doesn't have yet. */
-private fun needsText(n: Int) = trn(n, "Needs 1 change from the pack", "Needs $n changes from the pack",
-    "Braucht 1 Änderung aus dem Pack", "Braucht $n Änderungen aus dem Pack")
-
-/** "Has 12 mods that aren't in the pack": installed in the launcher, not part of the pack. */
-private fun extraText(n: Int, mods: Boolean) =
-    if (mods) trn(n, "Has 1 mod that isn't in the pack", "Has $n mods that aren't in the pack",
-        "Hat 1 Mod, der nicht im Pack ist", "Hat $n Mods, die nicht im Pack sind")
-    else trn(n, "Has 1 file that isn't in the pack", "Has $n files that aren't in the pack",
-        "Hat 1 Datei, die nicht im Pack ist", "Hat $n Dateien, die nicht im Pack sind")
-
-private fun matchesText() = tr("Matches the pack", "Entspricht dem Pack")
-private fun comparingText() = tr("Comparing with the pack …", "Vergleiche mit dem Pack …")
 
 @Composable
 private fun toneColor(t: Tone) = when (t) {
@@ -131,275 +124,221 @@ private fun toneColor(t: Tone) = when (t) {
     Tone.ERROR -> MaterialTheme.colorScheme.error
 }
 
-// -- the linked instance: one chip, the same menu everywhere --
+// -- the linked instance's state, in sentences about the instance --
 
-/** "■ GDLauncher  Willy Brandtmeister ▾" with Update / Check / Open folder / Change. */
+private fun needsText(n: Int) = trn(n, "Needs 1 change from the pack", "Needs $n changes from the pack",
+    "Braucht 1 Änderung aus dem Pack", "Braucht $n Änderungen aus dem Pack")
+
+private fun extraText(n: Int, mods: Boolean) =
+    if (mods) trn(n, "Has 1 mod that isn't in the pack", "Has $n mods that aren't in the pack",
+        "Hat 1 Mod, der nicht im Pack ist", "Hat $n Mods, die nicht im Pack sind")
+    else trn(n, "Has 1 file that isn't in the pack", "Has $n files that aren't in the pack",
+        "Hat 1 Datei, die nicht im Pack ist", "Hat $n Dateien, die nicht im Pack sind")
+
+// -- the header: pack card ──▶ instance card --
+
+/**
+ * The top of a pack: left what Visual Pakku tracks, right how it looks in the launcher, the arrow
+ * between them updates the instance. [packButtons] is the pack's "Add mods" control, [packMenu] its ⋯.
+ */
 @Composable
-fun InstanceChip(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier) {
-    val extra = AppTheme.extra
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.clip(MaterialTheme.shapes.small).pointerHoverIcon(PointerIcon.Hand)
-                .clickable { if (s.instanceName == null) a.onLinkInstance() else open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (s.launcher != null) Box(Modifier.size(10.dp).clip(MaterialTheme.shapes.extraSmall).background(launcherColor(s.launcher)))
-            else AppIcon(Icons.Link2, extra.muted, 14.dp)
-            if (s.instanceName == null) Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-            else {
-                s.launcher?.let { Text(it.displayName.substringBefore(' '), style = MaterialTheme.typography.bodyMedium, color = extra.muted, maxLines = 1) }
-                Text(s.instanceName, style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
-                AppIcon(Icons.ChevronDown, extra.muted, 12.dp)
-            }
-        }
-        DropdownMenu(open, { open = false }) {
-            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-                DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { open = false; onClick() })
-            item(Icons.Download, tr("Update instance", "Instanz aktualisieren"), a.onExport)
-            item(Icons.ListChecks, tr("Check instance…", "Instanz prüfen…"), a.onCheckInstance)
-            item(Icons.FolderOpen, tr("Open instance folder", "Instanz-Ordner öffnen"), a.onOpenInstanceFolder)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            item(Icons.Link2, tr("Change linked instance…", "Andere Instanz verknüpfen…"), a.onLinkInstance)
-            item(Icons.Monitor, tr("Install in another launcher…", "In einem anderen Launcher installieren…"), a.onInstallElsewhere)
-        }
-    }
-}
-
-// -- Direction B: one status line (+ drawer with the whole picture) --
-
-@Composable
-fun StatusLine(s: PackFlowState, a: PackFlowActions, onOpenDrawer: () -> Unit, modifier: Modifier = Modifier) {
-    val extra = AppTheme.extra
-    val list = items(s, a)
-    Column(modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        // 1. the linked instance: where the pack is played, and how it compares
-        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            InstanceChip(s, a)
-            Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outline))
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                val needs = s.notInGame
-                val parts = buildList {
-                    if (s.instanceName == null) add(tr("Link it to play this pack and keep the game up to date", "Verknüpfe ihn, um das Pack zu spielen und aktuell zu halten") to Tone.NORMAL)
-                    else {
-                        if (needs == null) add(comparingText() to Tone.NORMAL) else if (needs > 0) add(needsText(needs) to Tone.NORMAL)
-                        if (s.onlyInGame > 0) add(extraText(s.onlyInGame, s.onlyInGameAreMods) to Tone.WARN)
-                    }
-                }
-                if (parts.isEmpty()) {
-                    AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(matchesText(), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-                } else parts.forEachIndexed { i, (text, tone) ->
-                    if (i > 0) Text("  ·  ", color = extra.subtle, style = MaterialTheme.typography.bodyMedium)
-                    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (s.instanceName == null) extra.muted else toneColor(tone),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                }
-            }
-            when {
-                s.instanceName == null -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { Text(tr("Link instance…", "Instanz verknüpfen…")) }
-                else -> {
-                    if (s.onlyInGame > 0) TextButton(onClick = a.onTakeIntoPack) { Text(tr("Review…", "Ansehen…"), style = MaterialTheme.typography.labelLarge) }
-                    if ((s.notInGame ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { Text(tr("Update instance", "Instanz aktualisieren")) }
-                }
-            }
-            Spacer(Modifier.width(4.dp))
-            IconAction(Icons.ChevronRight, tr("Pack status", "Pack-Status"), onClick = onOpenDrawer)
-        }
-        // 2. the pack itself, only while something is open
-        if (list.isNotEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Pack", "Pack"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-                Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outline))
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    list.take(4).forEachIndexed { i, item ->
-                        if (i > 0) Text("  ·  ", color = extra.subtle, style = MaterialTheme.typography.bodyMedium)
-                        Text(item.text, style = MaterialTheme.typography.bodyMedium, color = toneColor(item.tone), maxLines = 1,
-                            modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = item.onClick))
-                    }
-                    if (list.size > 4) Text(tr("  ·  +${list.size - 4} more", "  ·  +${list.size - 4} weitere"), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                        modifier = Modifier.clickable(onClick = onOpenDrawer))
-                }
-                val next = list.first()
-                BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) }
-                Spacer(Modifier.width(40.dp))
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-    }
-}
-
-/** The whole picture, top to bottom in the order changes travel. Used by the drawer (B) and the rail (A). */
-@Composable
-fun StatusPipeline(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier, compactWhenClean: Boolean = true) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Section(tr("Launcher instance", "Launcher-Instanz"), clean = s.instanceName != null && (s.notInGame ?: 0) == 0 && s.onlyInGame == 0, compactWhenClean,
-            cleanText = matchesText().lowercase(), alwaysShow = true) {
-            InstanceChip(s, a, Modifier.offset(x = (-6).dp))
-            if (s.instanceName == null) Line(null, tr("Link instance…", "Instanz verknüpfen…"), a.onLinkInstance, primary = true)
-            else {
-                when (val n = s.notInGame) {
-                    null -> Line(comparingText(), null, {})
-                    0 -> {}
-                    else -> Line(needsText(n), tr("Update instance", "Instanz aktualisieren"), a.onExport)
-                }
-                if (s.onlyInGame > 0) Line(extraText(s.onlyInGame, s.onlyInGameAreMods), tr("Review…", "Ansehen…"), a.onTakeIntoPack, Tone.WARN)
-                TextButton(onClick = a.onCheckInstance, contentPadding = PaddingValues(0.dp)) { Text(tr("Check instance…", "Instanz prüfen…"), style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-        Arrow()
-        Section(tr("Planned", "Geplant"), clean = s.planned == 0, compactWhenClean, cleanText = tr("nothing planned", "nichts geplant")) {
-            Line(trn(s.planned, "1 change", "${s.planned} changes", "1 Änderung", "${s.planned} Änderungen") +
-                (if (s.plannedProblems > 0) tr(" · would cause ${s.plannedProblems} problem(s)", " · würde ${s.plannedProblems} Problem(e) verursachen") else ""),
-                tr("Review", "Prüfen"), a.onReviewPlanned, if (s.plannedProblems > 0) Tone.WARN else Tone.NORMAL)
-        }
-        Arrow()
-        Section(tr("Versions", "Versionen"), clean = s.tracked && s.notSaved == 0, compactWhenClean, cleanText = tr("all saved", "alles gesichert")) {
-            if (!s.tracked) Line(tr("No versions yet", "Noch keine Versionen"), tr("Put online…", "Online stellen…"), a.onSetUpOnline)
-            else Line(trn(s.notSaved, "1 unsaved change", "${s.notSaved} unsaved changes", "1 nicht gesicherte Änderung", "${s.notSaved} nicht gesicherte Änderungen"),
-                tr("Save version", "Version sichern"), a.onSave)
-        }
-        Arrow(both = true)
-        Section(tr("Online", "Online") + if (s.hasRemote) " · GitHub" else "", clean = s.hasRemote && s.notShared == 0 && s.incoming == 0, compactWhenClean,
-            cleanText = tr("in sync", "abgeglichen")) {
-            if (!s.hasRemote) Line(tr("Not online", "Nicht online"), tr("Put online…", "Online stellen…"), a.onSetUpOnline)
-            else Line(listOfNotNull(
-                s.notShared.takeIf { it > 0 }?.let { tr("↑$it to upload", "↑$it hochzuladen") },
-                s.incoming.takeIf { it > 0 }?.let { tr("↓$it new", "↓$it neu") },
-            ).joinToString(" · "), tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare)
-        }
-        // pack-wide things that aren't on the way to the instance or GitHub
-        val extras = buildList {
-            if (s.errors + s.warnings > 0) add(Triple(trn(s.errors + s.warnings, "1 problem", "${s.errors + s.warnings} problems", "1 Problem", "${s.errors + s.warnings} Probleme"),
-                tr("Show", "Zeigen") to a.onOpenProblems, if (s.errors > 0) Tone.ERROR else Tone.WARN))
-            if ((s.updates ?: 0) > 0) add(Triple(trn(s.updates!!, "1 update", "${s.updates} updates", "1 Update", "${s.updates} Updates"), tr("Review", "Ansehen") to a.onOpenUpdates, Tone.NORMAL))
-            if (s.linkable > 0) add(Triple(trn(s.linkable, "1 local file has a source", "${s.linkable} local files have a source", "1 lokale Datei hat eine Quelle", "${s.linkable} lokale Dateien haben eine Quelle"),
-                tr("Link", "Verknüpfen") to a.onLinkSources, Tone.NORMAL))
-        }
-        if (extras.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(Modifier.height(6.dp))
-            extras.forEach { (text, act, tone) -> Line(text, act.first, act.second, tone) }
-        }
+fun LinkedHeader(
+    details: PackDetails, s: PackFlowState, a: PackFlowActions,
+    onPackSettings: () -> Unit, onChangeIcon: () -> Unit,
+    packButtons: @Composable RowScope.() -> Unit, packMenu: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        PackSide(details, s, a, onPackSettings, onChangeIcon, packButtons, packMenu, Modifier.weight(1f).fillMaxHeight())
+        LinkArrow(s, a)
+        InstanceSide(s, a, details, Modifier.weight(1f).fillMaxHeight())
     }
 }
 
 @Composable
-private fun Section(title: String, clean: Boolean, compactWhenClean: Boolean, cleanText: String, alwaysShow: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    val extra = AppTheme.extra
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = extra.muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (clean) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 12.dp)
-                Text(cleanText, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-            }
-        }
-        if (!clean || !compactWhenClean || alwaysShow) content()
+private fun SideLabel(text: String, lead: @Composable () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        lead()
+        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted, letterSpacing = 1.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+        trailing()
     }
 }
 
+private val CardPadding = PaddingValues(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 14.dp)
+
 @Composable
-private fun Line(text: String?, action: String?, onClick: () -> Unit, tone: Tone = Tone.NORMAL, primary: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        text?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = toneColor(tone), modifier = Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
-        action?.let {
-            if (primary) BlockButton(onClick = onClick) { Text(it) }
-            else TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(it, style = MaterialTheme.typography.labelLarge) }
-        }
-    }
+private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
+            .padding(CardPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
+    )
 }
 
-/** The direction changes travel between two sections. */
+/** One state line: "✓ Matches the pack", "Needs 7 changes from the pack", … */
 @Composable
-private fun Arrow(both: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(if (both) Icons.RefreshCw else Icons.ChevronDown, AppTheme.extra.subtle, 12.dp)
-    }
-}
-
-/** Direction B's drawer: the pipeline from the right, over the content. */
-@Composable
-fun StatusDrawer(open: Boolean, s: PackFlowState, a: PackFlowActions, onClose: () -> Unit) {
-    androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
-            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose))
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        androidx.compose.animation.AnimatedVisibility(open,
-            enter = androidx.compose.animation.slideInHorizontally { it }, exit = androidx.compose.animation.slideOutHorizontally { it }) {
-            Column(Modifier.width(400.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Pack status", "Pack-Status"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
-                }
-                Spacer(Modifier.height(10.dp))
-                StatusPipeline(s, a, compactWhenClean = false)
-            }
-        }
-    }
-}
-
-// -- Direction A: the status rail --
-
-@Composable
-fun StatusRail(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier) {
-    Row(modifier) {
-        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
-        Column(Modifier.width(272.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(tr("Status", "Status"), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            StatusPipeline(s, a)
-        }
-    }
-}
-
-// -- Direction C: two smart buttons --
-
-/** The instance button and the versions button; their labels carry the state. */
-@Composable
-fun SmartButtons(s: PackFlowState, a: PackFlowActions) {
-    val n = s.notInGame ?: 0
-    // instance
-    when {
-        s.instanceName == null -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { IconLabel(Icons.Link2, tr("Link instance", "Instanz verknüpfen")) }
-        n > 0 -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance · $n", "Instanz aktualisieren · $n")) }
-        else -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onCheckInstance) {
-            IconLabel(Icons.Check, tr("Instance", "Instanz"))
-            if (s.onlyInGame > 0) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(7.dp).clip(CircleShape).background(AppTheme.extra.warning)) }
-        }
-    }
-    // versions
-    when {
-        !s.tracked || !s.hasRemote && s.notSaved == 0 -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onSetUpOnline) { IconLabel(Icons.Upload, tr("Put online…", "Online stellen…")) }
-        s.notSaved > 0 -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onSave) { IconLabel(Icons.GitCommitHorizontal, tr("Save version · ${s.notSaved}", "Version sichern · ${s.notSaved}")) }
-        s.incoming > 0 || s.notShared > 0 -> BlockButton(variant = BlockVariant.Secondary, onClick = if (s.incoming > 0) a.onGetNew else a.onShare) {
-            IconLabel(Icons.RefreshCw, listOfNotNull(tr("Sync", "Abgleichen"), s.notShared.takeIf { it > 0 }?.let { "↑$it" }, s.incoming.takeIf { it > 0 }?.let { "↓$it" }).joinToString(" "))
-        }
-        else -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onSave) { IconLabel(Icons.Check, tr("Saved", "Gesichert")) }
-    }
-}
-
-/** Direction C: a bar only while something is planned (the only primary button then). */
-@Composable
-fun PlannedBar(s: PackFlowState, a: PackFlowActions) {
-    if (s.planned == 0 && s.errors == 0) return
-    val extra = AppTheme.extra
+private fun StateLine(text: String, tone: Tone = Tone.NORMAL, ok: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (onClick != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val text = listOfNotNull(
-            s.planned.takeIf { it > 0 }?.let { trn(it, "1 planned change", "$it planned changes", "1 geplante Änderung", "$it geplante Änderungen") },
-            s.plannedProblems.takeIf { it > 0 }?.let { tr("would cause $it problem(s)", "würde $it Problem(e) verursachen") },
-            s.errors.takeIf { it > 0 }?.let { trn(it, "1 problem in the pack", "$it problems in the pack", "1 Problem im Pack", "$it Probleme im Pack") },
-        ).joinToString(" · ")
-        Text(text, Modifier.weight(1f), color = if (s.plannedProblems > 0 || s.errors > 0) extra.warning else MaterialTheme.colorScheme.onSurface)
-        if (s.errors > 0) TextButton(onClick = a.onOpenProblems) { Text(tr("Problems", "Probleme")) }
-        if (s.planned > 0) BlockButton(onClick = a.onReviewPlanned) { Text(tr("Review & apply", "Prüfen & anwenden")) }
+        Box(Modifier.width(14.dp), contentAlignment = Alignment.Center) {
+            if (ok) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
+            else Box(Modifier.size(6.dp).clip(CircleShape).background(if (tone == Tone.NORMAL) AppTheme.extra.pending else toneColor(tone)))
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = if (ok) AppTheme.extra.muted else toneColor(tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+private fun PackSide(
+    details: PackDetails, s: PackFlowState, a: PackFlowActions, onPackSettings: () -> Unit, onChangeIcon: () -> Unit,
+    packButtons: @Composable RowScope.() -> Unit, packMenu: @Composable () -> Unit, modifier: Modifier,
+) {
+    val sum = details.summary
+    val extra = AppTheme.extra
+    val items = packItems(s, a)
+    Card(modifier) {
+        SideLabel("Visual Pakku", lead = { AppLogoIcon(14.dp) }) {
+            IconAction(Icons.Settings, tr("Pack settings", "Pack-Einstellungen"), onClick = onPackSettings)
+            packMenu()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            WithTooltip(tr("Change icon", "Icon ändern")) {
+                Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 44.dp, corner = 10.dp) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(sum.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (sum.version.isNotBlank()) Text("v${sum.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text((sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() })
+                    .joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }
+            val counts = trn(mods, "1 mod", "$mods mods", "1 Mod", "$mods Mods") +
+                (details.projects.size - mods).takeIf { it > 0 }?.let { tr(" · $it resources", " · $it Ressourcen") }.orEmpty()
+            when {
+                items.isNotEmpty() -> items.take(3).forEach { StateLine(it.text, it.tone, onClick = it.onClick) }
+                !s.tracked -> StateLine(tr("$counts · no saved versions yet", "$counts · noch keine gesicherten Versionen"), onClick = a.onSetUpOnline)
+                else -> StateLine("$counts · " + if (s.hasRemote) tr("saved and online", "gesichert und online") else tr("all saved", "alles gesichert"), ok = true)
+            }
+            if (items.size > 3) Text(tr("+${items.size - 3} more", "+${items.size - 3} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 22.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            packButtons()
+            items.firstOrNull()?.let { next -> BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) } }
+        }
+    }
+}
+
+/** The link between the two sides: an arrow, which updates the instance when it's behind. */
+@Composable
+private fun LinkArrow(s: PackFlowState, a: PackFlowActions) {
+    val extra = AppTheme.extra
+    val linked = s.instanceName != null
+    val behind = (s.notInGame ?: 0) > 0
+    Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
+        val tip = when {
+            !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
+            behind -> tr("Update instance", "Instanz aktualisieren")
+            s.notInGame == null -> tr("Comparing …", "Vergleiche …")
+            else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
+        }
+        WithTooltip(tip) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(if (behind) extra.pending.copy(alpha = 0.16f) else Color.Transparent)
+                    .border(1.dp, color.copy(alpha = if (linked) 0.7f else 0.4f), CircleShape)
+                    .then(if (behind) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = a.onExport) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) { AppIcon(if (linked) Icons.ArrowRight else Icons.Link2, color, 18.dp) }
+        }
+        if (behind) Text("${s.notInGame}", style = MaterialTheme.typography.labelSmall, color = extra.pending, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDetails, modifier: Modifier) {
+    val extra = AppTheme.extra
+    if (s.instanceName == null) {
+        // not linked: an empty slot that says what goes here
+        val outline = MaterialTheme.colorScheme.outline
+        Column(
+            modifier.drawBehindDashed(outline).padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SideLabel(tr("Launcher", "Launcher"), lead = { AppIcon(Icons.Monitor, extra.muted, 14.dp) })
+            Text(tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft"), style = MaterialTheme.typography.titleMedium)
+            Text(tr("Link the instance you play this pack in. Visual Pakku then shows what it's missing and keeps it up to date.",
+                "Verknüpfe die Instanz, in der du das Pack spielst. Visual Pakku zeigt dann, was ihr fehlt, und hält sie aktuell."),
+                style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { IconLabel(Icons.Link2, tr("Link instance…", "Instanz verknüpfen…")) }
+                BlockButton(variant = BlockVariant.Secondary, onClick = a.onInstallElsewhere) { IconLabel(Icons.Download, tr("Install in a launcher…", "In einem Launcher installieren…")) }
+            }
+        }
+        return
+    }
+    val launcher = s.launcher
+    var menu by remember { mutableStateOf(false) }
+    Card(modifier) {
+        SideLabel(launcher?.displayName ?: tr("Launcher", "Launcher"),
+            lead = { Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(launcher?.let { launcherColor(it) } ?: extra.muted)) }) {
+            a.onInstanceSettings?.let { IconAction(Icons.Settings, tr("Instance settings", "Instanz-Einstellungen"), onClick = it) }
+            Box {
+                IconAction(Icons.Ellipsis, tr("More", "Mehr"), onClick = { menu = true })
+                DropdownMenu(menu, { menu = false }) {
+                    @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+                        DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { menu = false; onClick() })
+                    item(Icons.Download, tr("Update instance", "Instanz aktualisieren"), a.onExport)
+                    item(Icons.ListChecks, tr("Compare with the pack…", "Mit dem Pack vergleichen…"), a.onCheckInstance)
+                    item(Icons.FolderOpen, tr("Open instance folder", "Instanz-Ordner öffnen"), a.onOpenInstanceFolder)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    item(Icons.Link2, tr("Link another instance…", "Andere Instanz verknüpfen…"), a.onLinkInstance)
+                    item(Icons.Monitor, tr("Install in another launcher…", "In einem anderen Launcher installieren…"), a.onInstallElsewhere)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LocalImageIcon(s.instanceIcon, s.instanceName, 44.dp, 10.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(s.instanceName, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val facts = listOfNotNull(s.instanceMc?.let { "Minecraft $it" }, s.instanceLoader).joinToString("  ·  ")
+                val packMc = details.summary.mcVersions.firstOrNull()
+                val mismatch = s.instanceMc != null && packMc != null && s.instanceMc != packMc
+                Text(if (mismatch) tr("$facts · the pack is for $packMc", "$facts · das Pack ist für $packMc") else facts.ifEmpty { tr("Linked instance", "Verknüpfte Instanz") },
+                    style = MaterialTheme.typography.bodySmall, color = if (mismatch) extra.warning else extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val needs = s.notInGame
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            when {
+                needs == null -> StateLine(tr("Comparing with the pack …", "Vergleiche mit dem Pack …"))
+                needs > 0 -> StateLine(needsText(needs), onClick = a.onExport)
+            }
+            if (s.onlyInGame > 0) StateLine(extraText(s.onlyInGame, s.onlyInGameAreMods), Tone.WARN, onClick = a.onTakeIntoPack)
+            if (needs == 0 && s.onlyInGame == 0) StateLine(tr("Matches the pack", "Entspricht dem Pack"), ok = true)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            a.onPlay?.let { play ->
+                BlockButton(variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary, onClick = play) { IconLabel(Icons.Play, tr("Play", "Spielen")) }
+            }
+            if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
+            if (s.onlyInGame > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onTakeIntoPack) { Text(tr("Review extra mods", "Zusätzliche Mods ansehen")) }
+        }
+    }
+}
+
+/** A dashed rounded outline: the empty slot for an instance. */
+private fun Modifier.drawBehindDashed(color: Color) = this.drawBehind {
+    val r = 12.dp.toPx()
+    drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))))
 }

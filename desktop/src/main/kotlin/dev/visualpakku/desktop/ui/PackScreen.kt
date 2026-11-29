@@ -70,8 +70,6 @@ class PackSelection(
     /** Where the pack's changes are, from the game to GitHub. */
     val flow: PackFlowState? = null,
     val flowActions: PackFlowActions = PackFlowActions(),
-    /** How the status is shown (drafts to compare). */
-    val statusStyle: StatusStyle = StatusStyle.LINE,
 )
 
 /**
@@ -216,14 +214,14 @@ private fun PackContentMain(
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
-    // status: one place, three drafts (see PackStatus.kt); the pack-tab actions are resolved here
+    // the two sides of the link (see PackStatus.kt); the pack-tab actions are resolved here
     val flow = selection.flow
     val flowActions = selection.flowActions.let { a ->
         PackFlowActions(
             onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
             onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
             onOpenProblems = a.onOpenProblems, onOpenUpdates = a.onOpenUpdates, onOpenInstanceFolder = a.onOpenInstanceFolder,
-            onInstallElsewhere = a.onInstallElsewhere,
+            onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay, onInstanceSettings = a.onInstanceSettings,
             // saving and putting online happen in the Versions tab
             onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
             onLinkSources = {
@@ -234,20 +232,12 @@ private fun PackContentMain(
             },
         )
     }
-    var drawerOpen by remember { mutableStateOf(false) }
-    val style = selection.statusStyle
-
-    Box(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxSize()) {
-    Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, onExportFile = { tab = PackTab.EXPORT }, onPackSettings = { tab = PackTab.SETTINGS },
-            smart = if (style == StatusStyle.BUTTONS && flow != null) ({ SmartButtons(flow, flowActions) }) else null)
-        Spacer(Modifier.height(14.dp))
-        if (flow != null) when (style) {
-            StatusStyle.LINE -> { StatusLine(flow, flowActions, onOpenDrawer = { drawerOpen = true }); Spacer(Modifier.height(10.dp)) }
-            StatusStyle.BUTTONS -> { PlannedBar(flow, flowActions); if (flow.planned > 0 || flow.errors > 0) Spacer(Modifier.height(10.dp)) }
-            StatusStyle.RAIL -> Unit
-        }
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+        LinkedHeader(details, flow ?: PackFlowState(), flowActions,
+            onPackSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
+            packButtons = { AddModsButton(actions) },
+            packMenu = { PackMenu(actions, onExportFile = { tab = PackTab.EXPORT }) })
+        Spacer(Modifier.height(16.dp))
 
         if (tab == PackTab.EXPORT || tab == PackTab.SETTINGS) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -318,51 +308,20 @@ private fun PackContentMain(
         }
         }
     }
-    if (style == StatusStyle.RAIL && flow != null) StatusRail(flow, flowActions, Modifier.fillMaxHeight())
-    }
-    if (style == StatusStyle.LINE && flow != null) StatusDrawer(drawerOpen, flow, flowActions) { drawerOpen = false }
-    }
 }
 
+/** "+ Add mods ▾": Modrinth search, CurseForge in the browser, a local file. */
 @Composable
-private fun PackHeader(
-    details: PackDetails, actions: PackScreenActions,
-    onExportFile: () -> Unit, onPackSettings: () -> Unit,
-    /** Direction C: the instance and versions buttons. */
-    smart: (@Composable () -> Unit)? = null,
-) {
-    val s = details.summary
-    val extra = AppTheme.extra
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        WithTooltip(tr("Change icon", "Icon ändern")) {
-            Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(12.dp)).clickable(onClick = actions.onChangeIcon)) {
-                PackAvatar(s.id.path, s.name, size = 48.dp, corner = 12.dp)
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
-            }
-            // quiet facts only
-            Text((s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() } + s.targets.sortedBy { it.ordinal }.map { it.displayName })
-                .joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            smart?.invoke()
-            SplitButton(
-                main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
-                onMain = actions.onOpenSearch,
-                menu = listOf(
-                    MenuEntry(Icons.Search, tr("Search Modrinth", "Modrinth durchsuchen"), actions.onOpenSearch),
-                    MenuEntry(Icons.ExternalLink, tr("Add from CurseForge…", "Von CurseForge hinzufügen…"), actions.onBrowseCurseForge),
-                    MenuEntry(Icons.FilePlus, tr("Add a local file…", "Lokale Datei hinzufügen…"), actions.onAddLocalFile),
-                ),
-            )
-            PackMenu(actions, onExportFile, onPackSettings)
-        }
-    }
+private fun AddModsButton(actions: PackScreenActions) {
+    SplitButton(
+        main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
+        onMain = actions.onOpenSearch,
+        menu = listOf(
+            MenuEntry(Icons.Search, tr("Search Modrinth", "Modrinth durchsuchen"), actions.onOpenSearch),
+            MenuEntry(Icons.ExternalLink, tr("Add from CurseForge…", "Von CurseForge hinzufügen…"), actions.onBrowseCurseForge),
+            MenuEntry(Icons.FilePlus, tr("Add a local file…", "Lokale Datei hinzufügen…"), actions.onAddLocalFile),
+        ),
+    )
 }
 
 private data class MenuEntry(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val onClick: () -> Unit)
@@ -526,48 +485,13 @@ private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 
-/** "3 mods have a better source  [Link all]" above the list. */
-@Composable
-private fun SourcesBanner(sources: dev.visualpakku.core.resync.ResyncResult?, pending: dev.visualpakku.desktop.state.Pending, onLink: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit) {
-    val open = sources?.findings.orEmpty().filter { f ->
-        val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
-        id !in pending.linking
-    }
-    if (open.isEmpty()) return
-    val extra = AppTheme.extra
-    val color = MaterialTheme.colorScheme.secondary
-    Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium).background(color.copy(alpha = 0.08f))
-            .border(1.dp, color.copy(alpha = 0.35f), MaterialTheme.shapes.medium).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppIcon(Icons.Link2, color, 16.dp)
-            Text(trn(open.size, "1 mod has a better source", "${open.size} mods have a better source", "1 Mod hat eine bessere Quelle", "${open.size} Mods haben eine bessere Quelle"),
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = { onLink(open) }) { IconLabel(Icons.Pickaxe, tr("Link all", "Alle verknüpfen")) }
-        }
-        val switches = open.any { it is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform && it.switchesTarget }
-        val hint = buildList {
-            add(tr("Local files that are on Modrinth or CurseForge become normal projects (updates, dependencies, server pack).",
-                "Lokale Dateien, die es auf Modrinth oder CurseForge gibt, werden normale Projekte (Updates, Abhängigkeiten, Server-Pack)."))
-            if (switches) add(tr("The pack will target Modrinth + CurseForge.", "Das Pack zielt dann auf Modrinth + CurseForge."))
-        }.joinToString(" ")
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(start = 26.dp))
-        sources?.notes?.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 26.dp)) }
-    }
-}
-
-
 /** "⋯" in the top-right corner: less frequent and destructive actions. */
 @Composable
-private fun PackMenu(actions: PackScreenActions, onExportFile: () -> Unit, onPackSettings: () -> Unit) {
+private fun PackMenu(actions: PackScreenActions, onExportFile: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Box {
-        WithTooltip(tr("More", "Mehr")) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { open = true }) { AppIcon(Icons.Ellipsis, size = 16.dp) }
-        }
+        IconAction(Icons.Ellipsis, tr("More", "Mehr"), onClick = { open = true })
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
             @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
                 androidx.compose.material3.DropdownMenuItem(
@@ -575,9 +499,7 @@ private fun PackMenu(actions: PackScreenActions, onExportFile: () -> Unit, onPac
                     onClick = { open = false; onClick() },
                 )
             item(Icons.HardDriveDownload, tr("Check for updates", "Nach Updates suchen"), onClick = actions.onCheckUpdates)
-            item(Icons.ListChecks, tr("Check instance…", "Instanz prüfen…"), onClick = actions.onCheckInstance)
             item(Icons.Download, tr("Export file…", "Als Datei exportieren…"), onClick = onExportFile)
-            item(Icons.Settings, tr("Pack settings…", "Pack-Einstellungen…"), onClick = onPackSettings)
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = actions.onRevealFolder)
             item(Icons.Box, tr("Change icon…", "Icon ändern…"), onClick = actions.onChangeIcon)
@@ -614,106 +536,4 @@ private fun Facets(projects: List<ProjectEntry>, selected: dev.visualpakku.core.
             dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
         }
     }, onSelect = onSelect)
-}
-
-/** Git as one button: quiet "GitHub ✓" when clean, "↑ Commit & push" with a count when there's work. */
-@Composable
-private fun GitButton(git: dev.visualpakku.core.git.GitStatus?, actions: PackScreenActions, onOpenGit: () -> Unit) {
-    val share = actions.onShare
-    val shareEntry = share?.let { MenuEntry(Icons.Link2, tr("Share …", "Teilen …"), it) }
-    when {
-        git == null -> Unit
-        !git.isRepo || git.remoteUrl == null -> SplitButton(
-            main = { PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Connect GitHub", "Mit GitHub verbinden")) },
-            onMain = onOpenGit, variant = BlockVariant.Secondary,
-            header = tr("Not on GitHub yet", "Noch nicht auf GitHub"),
-            menu = listOf(MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit)),
-        )
-        else -> {
-            val dirty = git.changes.size
-            val pending = dirty + git.ahead
-            val summary = buildList {
-                if (dirty > 0) add(trn(dirty, "1 uncommitted change", "$dirty uncommitted changes", "1 Änderung nicht committet", "$dirty Änderungen nicht committet"))
-                if (git.ahead > 0) add(tr("${git.ahead} to push", "${git.ahead} zu pushen"))
-                if (git.behind > 0) add(tr("${git.behind} to pull", "${git.behind} zu holen"))
-            }.joinToString(" · ").ifEmpty { tr("Up to date with ${git.branch ?: "GitHub"}", "Aktuell mit ${git.branch ?: "GitHub"}") }
-            SplitButton(
-                main = {
-                    if (pending > 0) IconLabel(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push", "Push"))
-                    else { PixelIcon(PixelIcons.GitHub, 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("GitHub ✓", "GitHub ✓")) }
-                },
-                onMain = if (pending > 0 || shareEntry == null) onOpenGit else share!!,
-                variant = BlockVariant.Secondary, badge = pending.takeIf { it > 0 }, header = summary,
-                menu = listOfNotNull(
-                    MenuEntry(Icons.Upload, if (dirty > 0) tr("Commit & push", "Commit & Push") else tr("Push / pull", "Push / Pull"), onOpenGit).takeIf { pending > 0 || git.behind > 0 },
-                    shareEntry,
-                    MenuEntry(Icons.GitBranch, tr("Open Git tab", "Git-Tab öffnen"), onOpenGit),
-                ),
-            )
-        }
-    }
-}
-
-/** Export carries the launcher state: "Export to Prism ③" when the linked instance is behind. */
-@Composable
-private fun ExportButton(link: LauncherLink?, actions: PackScreenActions, onOpenExportTab: () -> Unit) {
-    val behind = (link?.pending ?: 0) > 0
-    SplitButton(
-        main = { IconLabel(Icons.Monitor, if (behind) tr("Export to ${link!!.launcher.displayName}", "Nach ${link!!.launcher.displayName} exportieren") else tr("Export", "Exportieren")) },
-        onMain = actions.onOpenSync,
-        variant = BlockVariant.Secondary,
-        badge = link?.pending?.takeIf { it > 0 },
-        header = when {
-            link == null -> tr("Not exported to a launcher yet", "Noch in keinen Launcher exportiert")
-            link.pending == null -> tr("${link.launcher.displayName} · ${link.instanceName}", "${link.launcher.displayName} · ${link.instanceName}")
-            behind -> trn(link.pending, "${link.launcher.displayName} · 1 change not exported", "${link.launcher.displayName} · ${link.pending} changes not exported",
-                "${link.launcher.displayName} · 1 Änderung nicht exportiert", "${link.launcher.displayName} · ${link.pending} Änderungen nicht exportiert")
-            else -> tr("${link.launcher.displayName} · up to date", "${link.launcher.displayName} · aktuell")
-        },
-        menu = listOf(
-            MenuEntry(Icons.Monitor, tr("Export to another launcher", "In anderen Launcher exportieren"), actions.onExportElsewhere),
-            MenuEntry(Icons.Upload, tr("Export as file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onOpenExportTab),
-        ),
-    )
-}
-
-/** "Before you play": everything that's still open, each with its one-click action. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun PlayChecklist(todo: List<PlayTodo>, onTab: (String) -> Unit) {
-    androidx.compose.animation.AnimatedVisibility(todo.isNotEmpty(), enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
-        val extra = AppTheme.extra
-        val accent = MaterialTheme.colorScheme.secondary
-        Column {
-            Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(accent.copy(alpha = 0.09f))
-                    .border(1.dp, accent.copy(alpha = 0.25f), MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppIcon(Icons.ListChecks, accent, 18.dp)
-                    Text(tr("Before you play", "Vor dem Spielen"), fontWeight = FontWeight.SemiBold)
-                }
-                androidx.compose.foundation.layout.FlowRow(
-                    Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    todo.forEach { item ->
-                        Row(
-                            Modifier.clip(MaterialTheme.shapes.medium).background(extra.card).padding(start = 10.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AppIcon(item.icon, extra.muted, 14.dp)
-                            Text(item.text, style = MaterialTheme.typography.bodySmall)
-                            androidx.compose.material3.TextButton(
-                                onClick = { item.tab?.let(onTab) ?: item.onClick?.invoke() },
-                                contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.height(30.dp),
-                            ) { Text(item.action, style = MaterialTheme.typography.labelMedium) }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
 }

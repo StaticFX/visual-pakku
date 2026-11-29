@@ -214,7 +214,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     DisposableEffect(Unit) { onDispose { appUpdate.dispose() } }
     val updateState by appUpdate.state.collectAsState()
     val updateAutoCheck by appUpdate.autoCheck.collectAsState()
-    var statusStyle by remember { mutableStateOf(runCatching { dev.visualpakku.desktop.ui.StatusStyle.valueOf(container.settings.read().packStatusStyle) }.getOrDefault(dev.visualpakku.desktop.ui.StatusStyle.LINE)) }
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose(); changes.dispose(); account.dispose() } }
 
     val config by container.config.collectAsState()
@@ -708,6 +707,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher,
                                     onlyInGame = launcherLink?.untracked?.size ?: 0, notInGame = launcherLink?.pending,
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
+                                    instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
+                                    instanceLoader = linkedInstance?.let { i -> listOfNotNull(i.loader?.replaceFirstChar { it.uppercase() }, i.loaderVersion).joinToString(" ").ifBlank { null } },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
                                     notSaved = packGitStatus?.changes?.size ?: 0, notShared = packGitStatus?.ahead ?: 0, incoming = packGitStatus?.behind ?: 0,
@@ -719,7 +720,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         id !in pending.linking
                                     },
                                 ),
-                                statusStyle = statusStyle,
                                 flowActions = dev.visualpakku.desktop.ui.PackFlowActions(
                                     onLinkInstance = { openInstanceCheck() },
                                     onCheckInstance = { openInstanceCheck(linkedInstance) },
@@ -811,18 +811,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onOpenUrl = openBrowser,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
                     updateSection = {
-                        FieldLabel(tr("Pack status (preview)", "Pack-Status (Vorschau)"))
-                        Segmented(dev.visualpakku.desktop.ui.StatusStyle.entries, statusStyle, { st ->
-                            when (st) {
-                                dev.visualpakku.desktop.ui.StatusStyle.LINE -> tr("Status line", "Statuszeile")
-                                dev.visualpakku.desktop.ui.StatusStyle.RAIL -> tr("Side panel", "Seitenleiste")
-                                dev.visualpakku.desktop.ui.StatusStyle.BUTTONS -> tr("Two buttons", "Zwei Buttons")
-                            }
-                        }, { st ->
-                            statusStyle = st
-                            scope.launch { container.settings.write(container.settings.read().copy(packStatusStyle = st.name)) }
-                        })
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() })
                         AppLog.dir?.let { logs ->
                             Row(verticalAlignment = Alignment.CenterVertically) {

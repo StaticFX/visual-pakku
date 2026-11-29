@@ -873,12 +873,11 @@ class ScreenshotTest {
             "flow-new.png" to PackFlowState(),
             "flow-extra.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 12, notInGame = 0, tracked = true, hasRemote = true),
         ).forEach { (file, flow) ->
-            StatusStyle.entries.forEach { style ->
-                val name = file.removeSuffix(".png") + "-" + style.name.lowercase() + ".png"
-                render(name, details) {
-                    PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
-                        selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0), statusStyle = style))
-                }
+            render(file, details) {
+                PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                    selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0,
+                        instanceMc = flow.instanceName?.let { "1.21.1" }, instanceLoader = flow.instanceName?.let { "Fabric 0.16.14" }),
+                        flowActions = PackFlowActions(onPlay = {}, onInstanceSettings = {})))
             }
         }
     }
