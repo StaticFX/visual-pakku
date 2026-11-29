@@ -68,11 +68,9 @@ fun ChangesScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(details.summary.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text(tr("Changes", "Änderungen"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Planned changes", "Geplante Änderungen"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            Stepper(
-                listOf(tr("Select", "Auswählen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Done", "Fertig")), stage,
-            )
+            @Suppress("UNUSED_EXPRESSION") stage
         }
         Spacer(Modifier.height(18.dp))
 
@@ -116,7 +114,7 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                 color = extra.muted, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text(tr("Clear all", "Alle verwerfen")) }
             Spacer(Modifier.width(8.dp))
-            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review changes", "Änderungen prüfen")) }
+            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
         }
         IssueDeltaList(issueDelta, onFix)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -219,10 +217,11 @@ fun StepList(steps: List<Step>) {
 @Composable
 private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit, issueDelta: dev.visualpakku.core.issues.IssueDelta? = null) {
     val extra = AppTheme.extra
+    var showFiles by remember(diff) { mutableStateOf(false) }
     var selectedFile by remember(diff) { mutableStateOf(diff.files.firstOrNull { it.path == "pakku-lock.json" } ?: diff.files.firstOrNull()) }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.width(400.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tr("What will change", "Was sich ändert"), style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // what people care about, full width; the raw file diff only on request
+        Column(Modifier.weight(1f).widthIn(max = 820.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             warnings.forEach { WarningText(it) }
             issueDelta?.introduced?.forEach { issue ->
                 WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
@@ -233,41 +232,43 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
             if (diff.isEmpty) Text(tr("These changes don't modify anything.", "Diese Änderungen verändern nichts."), color = extra.muted)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!showFiles) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(diff.info, key = { "info:" + it.first }) { (field, a, b) ->
                     SummaryRow(Icons.Settings, extra.muted, field, "${a.ifBlank { "—" }} → ${b.ifBlank { "—" }}")
                 }
                 items(diff.projects, key = { it.kind.name + it.name }) { SummaryRow(it) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Edit changes", "Änderungen bearbeiten")) }
-                if (issueDelta?.introduced?.any { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO } == true)
-                    BlockButton(variant = if (issueDelta.introducesErrors) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
-                        IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
-                    }
-                else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply changes", "Anwenden")) }
-            }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                diff.files.forEach { f ->
-                    val active = f == selectedFile
-                    Row(
-                        Modifier.clip(MaterialTheme.shapes.small)
-                            .background(if (active) extra.cardHover else extra.card)
-                            .clickable { selectedFile = f }.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(f.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                        Spacer(Modifier.width(6.dp))
-                        if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            } else Column(Modifier.weight(1f)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    diff.files.forEach { f ->
+                        val active = f == selectedFile
+                        Row(
+                            Modifier.clip(MaterialTheme.shapes.small).background(if (active) extra.cardHover else extra.card)
+                                .clickable { selectedFile = f }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(f.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                            Spacer(Modifier.width(6.dp))
+                            if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                        }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                selectedFile?.let { FileDiffView(it, Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(8.dp))
-            selectedFile?.let { FileDiffView(it, Modifier.weight(1f)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
+            if (issueDelta?.introduced?.any { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO } == true)
+                BlockButton(variant = if (issueDelta.introducesErrors) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
+                    IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
+                }
+            else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply", "Anwenden")) }
+            Spacer(Modifier.weight(1f))
+            if (diff.files.isNotEmpty()) TextButton(onClick = { showFiles = !showFiles }) {
+                Text(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"))
+            }
         }
     }
 }
@@ -372,40 +373,40 @@ private fun Done(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(Icons.GitCommitHorizontal, MaterialTheme.colorScheme.primary, 18.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Save to Git", "In Git sichern"), style = MaterialTheme.typography.titleLarge)
+                Text(tr("Save as a version", "Als Version sichern"), style = MaterialTheme.typography.titleLarge)
             }
             val git = r.git
             when {
-                git == null -> Text(tr("This pack is not a Git repository yet. Set it up in the Git tab to version your changes.",
-                    "Dieses Pack ist noch kein Git-Repo. Richte es im Git-Tab ein, um Änderungen zu versionieren."), color = extra.muted)
+                git == null -> Text(tr("This pack has no versions yet. Put it online in the Versions tab to keep its history.",
+                    "Dieses Pack hat noch keine Versionen. Stell es im Versionen-Tab online, um den Verlauf zu behalten."), color = extra.muted)
                 r.committed -> {
-                    Text(if (r.pushed) tr("Committed and pushed to ${git.branch}.", "Committet und nach ${git.branch} gepusht.")
-                        else tr("Committed on ${git.branch}.", "Auf ${git.branch} committet."), color = MaterialTheme.colorScheme.primary)
-                    if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Push now", "Jetzt pushen")) }
+                    Text(if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."), color = MaterialTheme.colorScheme.primary)
+                    if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Upload now", "Jetzt hochladen")) }
                 }
                 else -> {
-                    Text(tr("Branch ${git.branch}", "Branch ${git.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    TextInput(r.commitMessage, onCommitMessage, placeholder = tr("Commit message", "Commit-Nachricht"), enabled = r.committing == null)
+                    TextInput(r.commitMessage, onCommitMessage, placeholder = tr("What changed?", "Was hat sich geändert?"), enabled = r.committing == null)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BlockButton(variant = BlockVariant.Secondary, enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(false) }) {
-                            IconLabel(Icons.Check, tr("Commit", "Commit"))
+                        // one button: saving also uploads when the pack is online and you're signed in
+                        val upload = canPush && git.remoteUrl != null
+                        BlockButton(enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(upload) }) {
+                            IconLabel(Icons.Check, tr("Save version", "Version sichern"))
                         }
-                        BlockButton(enabled = r.committing == null && r.commitMessage.isNotBlank() && canPush && git.remoteUrl != null, onClick = { onCommit(true) }) {
-                            IconLabel(Icons.Upload, tr("Commit & push", "Commit & Push"))
+                        if (upload) TextButton(enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(false) }) {
+                            Text(tr("Save without uploading", "Ohne Hochladen sichern"))
                         }
                         r.committing?.let {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                         }
                     }
-                    if (!canPush) Text(tr("Sign in with GitHub in Settings to push.", "Zum Pushen in den Einstellungen mit GitHub anmelden."),
+                    if (!canPush) Text(tr("Sign in with GitHub in Settings to upload versions.", "Zum Hochladen in den Einstellungen mit GitHub anmelden."),
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Export to launcher …", "In Launcher exportieren …")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
             // only one primary action at a time: committing comes first if the pack has git
             val commitPending = r.git?.isRepo == true && !r.committed
             BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
