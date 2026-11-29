@@ -477,7 +477,10 @@ fun AttentionBanner(details: PackDetails, s: PackFlowState, a: PackFlowActions, 
                 Text(item.side.uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.subtle, letterSpacing = 1.sp,
                     modifier = Modifier.width(92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(item.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = toneColor(item.tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                item.action?.let { BlockButton(variant = BlockVariant.Secondary, onClick = item.onClick) { Text(it) } }
+                // one width for all, so the buttons form a clean column
+                Box(Modifier.width(184.dp)) {
+                    item.action?.let { BlockButton(variant = BlockVariant.Secondary, onClick = item.onClick, modifier = Modifier.fillMaxWidth()) { Text(it, maxLines = 1) } }
+                }
             }
         }
         if (list.size > 4) Row(
