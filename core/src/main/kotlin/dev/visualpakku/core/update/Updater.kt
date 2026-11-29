@@ -66,17 +66,54 @@ data class Version(val numbers: List<Int>, val preRelease: String?) : Comparable
 }
 
 /** Which installer fits this computer. */
-enum class UpdatePlatform {
-    MAC_ARM, MAC_INTEL, WINDOWS, OTHER;
+enum class UpdatePlatform(val label: String) {
+    MAC_ARM("mac-arm64"), MAC_INTEL("mac-x64"),
+    WINDOWS("windows-x64"), WINDOWS_ARM("windows-arm64"),
+    LINUX("linux-x64"), LINUX_ARM("linux-arm64"),
+    OTHER("");
+
+    val isMac: Boolean get() = this == MAC_ARM || this == MAC_INTEL
+    val isWindows: Boolean get() = this == WINDOWS || this == WINDOWS_ARM
+    val isLinux: Boolean get() = this == LINUX || this == LINUX_ARM
 
     companion object {
         fun current(): UpdatePlatform {
             val os = System.getProperty("os.name").lowercase()
-            val arch = System.getProperty("os.arch").lowercase()
+            val arm = System.getProperty("os.arch").lowercase().let { it == "aarch64" || it == "arm64" }
             return when {
-                os.contains("mac") -> if (arch == "aarch64" || arch == "arm64") MAC_ARM else MAC_INTEL
-                os.contains("win") -> WINDOWS
+                os.contains("mac") -> if (arm) MAC_ARM else MAC_INTEL
+                os.contains("win") -> if (arm) WINDOWS_ARM else WINDOWS
+                os.contains("linux") -> if (arm) LINUX_ARM else LINUX
                 else -> OTHER
+            }
+        }
+    }
+}
+
+/** How this copy of Visual Pakku was installed: decides which file an update uses and how it's applied. */
+enum class InstallKind {
+    /** macOS app bundle. */
+    MAC_APP,
+    /** Windows, per-user Inno Setup install (no admin prompt). */
+    WINDOWS_SETUP,
+    /** Windows MSI (1.0/1.1 installs, per machine). */
+    WINDOWS_MSI,
+    LINUX_APPIMAGE, LINUX_DEB, LINUX_RPM,
+    /** Running from source (gradle run): updates only via the release page. */
+    DEV;
+
+    companion object {
+        fun current(platform: UpdatePlatform = UpdatePlatform.current(), env: (String) -> String? = System::getenv): InstallKind {
+            val appPath = System.getProperty("jpackage.app-path") ?: return if (platform.isLinux && env("APPIMAGE") != null) LINUX_APPIMAGE else DEV
+            return when {
+                platform.isMac -> MAC_APP
+                platform.isWindows -> if ("\\AppData\\Local\\Programs\\" in appPath || appPath.contains("/AppData/Local/Programs/")) WINDOWS_SETUP else WINDOWS_MSI
+                platform.isLinux -> when {
+                    env("APPIMAGE") != null -> LINUX_APPIMAGE
+                    java.io.File("/usr/bin/dpkg").exists() -> LINUX_DEB
+                    else -> LINUX_RPM
+                }
+                else -> DEV
             }
         }
     }
@@ -193,16 +230,63 @@ class Updater(
         target
     }
 
-    /** Opens the downloaded installer. The caller quits the app right after, so files aren't in use. */
-    fun openInstaller(file: Path) {
-        val command = when (platform) {
-            UpdatePlatform.MAC_ARM, UpdatePlatform.MAC_INTEL -> listOf("open", file.toString())
-            UpdatePlatform.WINDOWS -> listOf("msiexec", "/i", file.toString())
-            UpdatePlatform.OTHER -> throw UpdateException(tr("No installer for this system; please update from the release page.",
-                "Kein Installer für dieses System; bitte über die Release-Seite aktualisieren."))
-        }
-        ProcessBuilder(command).inheritIO().start()
+    /** What [install] did. */
+    enum class InstallResult {
+        /** A helper installs the update once the app has quit, then starts the new version: quit now. */
+        RESTARTING,
+        /** The installer/package was opened for the user to finish (e.g. deb/rpm need root). */
+        OPENED,
     }
+
+    /**
+     * Installs a downloaded update without the user going through an installer:
+     * - macOS: a helper waits for the app to quit, replaces the .app bundle and opens the new one
+     *   (falls back to opening the disk image if the bundle's folder isn't writable)
+     * - Windows: the installer runs silently and relaunches the app (/RELAUNCH); the MSI with a progress bar
+     * - Linux AppImage: a helper replaces the file and starts it; deb/rpm are opened in the software installer
+     */
+    fun install(file: Path, kind: InstallKind = InstallKind.current(platform)): InstallResult {
+        val pid = ProcessHandle.current().pid()
+        val appPath = System.getProperty("jpackage.app-path")
+        val log = file.resolveSibling("update-install.log").toFile()
+        fun detached(vararg cmd: String) = ProcessBuilder(*cmd).redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start()
+        when (kind) {
+            InstallKind.MAC_APP -> {
+                val bundle = appPath?.substringBefore(".app/")?.let { java.io.File("$it.app") }
+                if (bundle == null || !bundle.parentFile.canWrite()) {
+                    ProcessBuilder("open", file.toString()).start(); return InstallResult.OPENED
+                }
+                val script = file.resolveSibling("install-update.sh").toFile()
+                script.writeText(MAC_SCRIPT); script.setExecutable(true)
+                detached("/usr/bin/nohup", "/bin/bash", script.path, pid.toString(), file.toString(), bundle.path)
+                return InstallResult.RESTARTING
+            }
+            InstallKind.WINDOWS_SETUP -> {
+                detached(file.toString(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH")
+                return InstallResult.RESTARTING
+            }
+            InstallKind.WINDOWS_MSI -> {
+                val exe = appPath ?: throw UpdateException(tr("Can't find the installed app.", "Die installierte App wurde nicht gefunden."))
+                detached("cmd", "/c", "start \"\" /wait msiexec /i \"$file\" /passive & start \"\" \"$exe\"")
+                return InstallResult.RESTARTING
+            }
+            InstallKind.LINUX_APPIMAGE -> {
+                val target = System.getenv("APPIMAGE") ?: throw UpdateException(tr("Can't find the AppImage.", "Das AppImage wurde nicht gefunden."))
+                val script = file.resolveSibling("install-update.sh").toFile()
+                script.writeText(APPIMAGE_SCRIPT); script.setExecutable(true)
+                detached("/usr/bin/nohup", "/bin/bash", script.path, pid.toString(), file.toString(), target)
+                return InstallResult.RESTARTING
+            }
+            InstallKind.LINUX_DEB, InstallKind.LINUX_RPM -> {
+                ProcessBuilder("xdg-open", file.toString()).start(); return InstallResult.OPENED
+            }
+            InstallKind.DEV -> throw UpdateException(tr("This copy runs from source; update it with git.", "Diese Kopie läuft aus dem Quellcode; bitte mit git aktualisieren."))
+        }
+    }
+
+    /** Back-compat for callers that only open the installer. */
+    fun openInstaller(file: Path) { install(file) }
 
     /** Null if fine, else why not. */
     private fun verify(file: Path, asset: UpdateAsset): String? {
@@ -230,29 +314,60 @@ class Updater(
     }
 
     companion object {
+        /** Waits for the app to quit, swaps the bundle from the disk image, opens the new version. */
+        internal val MAC_SCRIPT = """
+            #!/bin/bash
+            pid="${'$'}1"; dmg="${'$'}2"; target="${'$'}3"
+            for i in ${'$'}(seq 1 300); do kill -0 "${'$'}pid" 2>/dev/null || break; sleep 0.2; done
+            mnt="${'$'}(mktemp -d)"
+            hdiutil attach -nobrowse -readonly -mountpoint "${'$'}mnt" "${'$'}dmg" >/dev/null || { open "${'$'}dmg"; exit 1; }
+            new="${'$'}(ls -d "${'$'}mnt"/*.app | head -1)"
+            rm -rf "${'$'}target.new" && ditto "${'$'}new" "${'$'}target.new"
+            hdiutil detach -quiet "${'$'}mnt"
+            if [ -d "${'$'}target.new" ]; then
+              rm -rf "${'$'}target.old"; mv "${'$'}target" "${'$'}target.old" && mv "${'$'}target.new" "${'$'}target" && rm -rf "${'$'}target.old"
+              xattr -dr com.apple.quarantine "${'$'}target" 2>/dev/null
+            fi
+            [ -n "${'$'}VP_UPDATE_NO_OPEN" ] || open "${'$'}target"
+        """.trimIndent() + "\n"
+
+        /** Waits for the app to quit, replaces the AppImage, starts it. */
+        internal val APPIMAGE_SCRIPT = """
+            #!/bin/bash
+            pid="${'$'}1"; new="${'$'}2"; target="${'$'}3"
+            for i in ${'$'}(seq 1 300); do kill -0 "${'$'}pid" 2>/dev/null || break; sleep 0.2; done
+            cp "${'$'}new" "${'$'}target.new" && chmod +x "${'$'}target.new" && mv -f "${'$'}target.new" "${'$'}target"
+            [ -n "${'$'}VP_UPDATE_NO_OPEN" ] || nohup "${'$'}target" >/dev/null 2>&1 &
+        """.trimIndent() + "\n"
+
         const val REPO = "StaticFX/visual-pakku"
         const val RELEASES_URL = "https://github.com/$REPO/releases"
         private val USER_AGENT get() = "VisualPakku/${AppVersion.current} (update check)"
 
         /**
-         * Installer names from the release workflow: `Visual-Pakku-<v>-mac-arm64.dmg`,
-         * `…-mac-x64.dmg`, `…-windows-x64.msi`. Falls back to the only .dmg/.msi if unlabelled.
+         * Installer names from the release workflow: `Visual-Pakku-<v>-<os>-<arch>.<ext>` (mac: dmg;
+         * windows: exe, msi; linux: AppImage, deb, rpm). Falls back to the only one if unlabelled.
          */
-        fun pickAsset(names: List<String>, platform: UpdatePlatform): String? {
+        fun pickAsset(names: List<String>, platform: UpdatePlatform, kind: InstallKind = InstallKind.current(platform)): String? {
             fun String.l() = lowercase()
             val arm = listOf("arm64", "aarch64", "apple-silicon")
             val intel = listOf("x64", "x86_64", "amd64", "intel")
-            return when (platform) {
-                UpdatePlatform.MAC_ARM, UpdatePlatform.MAC_INTEL -> {
-                    val dmgs = names.filter { it.l().endsWith(".dmg") }
-                    val wanted = if (platform == UpdatePlatform.MAC_ARM) arm else intel
-                    dmgs.firstOrNull { n -> wanted.any { n.l().contains(it) } }
-                        ?: dmgs.singleOrNull()?.takeIf { n -> (arm + intel).none { n.l().contains(it) } }
+            val wanted = if (platform in setOf(UpdatePlatform.MAC_ARM, UpdatePlatform.WINDOWS_ARM, UpdatePlatform.LINUX_ARM)) arm else intel
+            fun pick(ext: String): String? {
+                val files = names.filter { it.l().endsWith(ext) }
+                // never an installer for the wrong architecture; unlabelled ones only if there's exactly one
+                return files.firstOrNull { n -> wanted.any { n.l().contains(it) } }
+                    ?: files.singleOrNull()?.takeIf { n -> (arm + intel).none { n.l().contains(it) } }
+            }
+            return when {
+                platform.isMac -> pick(".dmg")
+                platform.isWindows -> if (kind == InstallKind.WINDOWS_MSI) pick(".msi") ?: pick(".exe") else pick(".exe") ?: pick(".msi")
+                platform.isLinux -> when (kind) {
+                    InstallKind.LINUX_DEB -> pick(".deb")
+                    InstallKind.LINUX_RPM -> pick(".rpm")
+                    else -> pick(".appimage")
                 }
-                UpdatePlatform.WINDOWS -> names.filter { it.l().endsWith(".msi") }.let { msis ->
-                    msis.firstOrNull { n -> intel.any { n.l().contains(it) } } ?: msis.firstOrNull()
-                }
-                UpdatePlatform.OTHER -> null
+                else -> null
             }
         }
 

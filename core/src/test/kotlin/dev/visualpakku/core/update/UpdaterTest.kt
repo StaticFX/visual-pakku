@@ -109,6 +109,47 @@ class UpdaterTest {
         assertNull(Updater.pickAsset(listOf("x-arm64.dmg"), UpdatePlatform.MAC_INTEL), "never an installer for the wrong architecture")
     }
 
+    @Test fun `installers per platform and install kind`() {
+        val names = listOf(
+            "Visual-Pakku-1.2.0-mac-arm64.dmg", "Visual-Pakku-1.2.0-mac-x64.dmg",
+            "Visual-Pakku-1.2.0-windows-x64.exe", "Visual-Pakku-1.2.0-windows-x64.msi", "Visual-Pakku-1.2.0-windows-arm64.exe",
+            "Visual-Pakku-1.2.0-linux-x64.AppImage", "Visual-Pakku-1.2.0-linux-x64.deb", "Visual-Pakku-1.2.0-linux-x64.rpm",
+            "Visual-Pakku-1.2.0-linux-arm64.AppImage", "Visual-Pakku-1.2.0-linux-arm64.deb",
+        )
+        assertEquals("Visual-Pakku-1.2.0-windows-x64.exe", Updater.pickAsset(names, UpdatePlatform.WINDOWS, InstallKind.WINDOWS_SETUP))
+        assertEquals("Visual-Pakku-1.2.0-windows-x64.msi", Updater.pickAsset(names, UpdatePlatform.WINDOWS, InstallKind.WINDOWS_MSI), "MSI installs stay MSI")
+        assertEquals("Visual-Pakku-1.2.0-windows-arm64.exe", Updater.pickAsset(names, UpdatePlatform.WINDOWS_ARM, InstallKind.WINDOWS_SETUP))
+        assertEquals("Visual-Pakku-1.2.0-windows-arm64.exe", Updater.pickAsset(names, UpdatePlatform.WINDOWS_ARM, InstallKind.WINDOWS_MSI), "no arm64 MSI: the setup")
+        assertEquals("Visual-Pakku-1.2.0-linux-x64.AppImage", Updater.pickAsset(names, UpdatePlatform.LINUX, InstallKind.LINUX_APPIMAGE))
+        assertEquals("Visual-Pakku-1.2.0-linux-x64.deb", Updater.pickAsset(names, UpdatePlatform.LINUX, InstallKind.LINUX_DEB))
+        assertEquals("Visual-Pakku-1.2.0-linux-x64.rpm", Updater.pickAsset(names, UpdatePlatform.LINUX, InstallKind.LINUX_RPM))
+        assertEquals("Visual-Pakku-1.2.0-linux-arm64.deb", Updater.pickAsset(names, UpdatePlatform.LINUX_ARM, InstallKind.LINUX_DEB))
+        assertNull(Updater.pickAsset(names, UpdatePlatform.LINUX_ARM, InstallKind.LINUX_RPM), "no arm64 rpm: never the x64 one")
+        assertEquals("Visual-Pakku-1.2.0-mac-arm64.dmg", Updater.pickAsset(names, UpdatePlatform.MAC_ARM, InstallKind.MAC_APP))
+    }
+
+    @Test fun `mac update script swaps the app bundle from the disk image`() {
+        if (!System.getProperty("os.name").lowercase().contains("mac")) return
+        val dir = Files.createTempDirectory("upd")
+        // the installed app (old) and a disk image with the new one
+        val apps = dir.resolve("Applications").also { Files.createDirectories(it.resolve("Visual Pakku.app/Contents")) }
+        Files.writeString(apps.resolve("Visual Pakku.app/Contents/version"), "old")
+        val stage = dir.resolve("stage").also { Files.createDirectories(it.resolve("Visual Pakku.app/Contents")) }
+        Files.writeString(stage.resolve("Visual Pakku.app/Contents/version"), "new")
+        val dmg = dir.resolve("new.dmg")
+        assertEquals(0, ProcessBuilder("hdiutil", "create", "-quiet", "-srcfolder", stage.toString(), "-volname", "VP", dmg.toString()).start().waitFor())
+        val script = dir.resolve("install.sh").also { Files.writeString(it, Updater.MAC_SCRIPT) }
+        // the "app" that has to quit first
+        val app = ProcessBuilder("sleep", "1").start()
+        val p = ProcessBuilder("/bin/bash", script.toString(), app.pid().toString(), dmg.toString(), apps.resolve("Visual Pakku.app").toString())
+            .apply { environment()["VP_UPDATE_NO_OPEN"] = "1" }.redirectErrorStream(true).start()
+        val out = p.inputStream.readBytes().decodeToString()
+        assertEquals(0, p.waitFor(), out)
+        assertTrue(!app.isAlive, "waited for the app to quit")
+        assertEquals("new", Files.readString(apps.resolve("Visual Pakku.app/Contents/version")))
+        assertTrue(!Files.exists(apps.resolve("Visual Pakku.app.new")) && !Files.exists(apps.resolve("Visual Pakku.app.old")), "no leftovers")
+    }
+
     @Test fun `the build bakes in the app version`() {
         assertNotNull(Version.parse(AppVersion.current))
         assertTrue(AppVersion.current != "0.0.0")

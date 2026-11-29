@@ -105,13 +105,31 @@ class UpdateViewModel(
     }
 
     /** Opens the installer, then [quit]s so the installer can replace the app. */
+    /** How this copy was installed; DEV (from source) can't update itself. */
+    val installKind: dev.visualpakku.core.update.InstallKind = dev.visualpakku.core.update.InstallKind.current()
+    val canInstall: Boolean get() = installKind != dev.visualpakku.core.update.InstallKind.DEV
+
+    /**
+     * Installs the downloaded update: a helper replaces the app once it has quit and starts the new
+     * version ([quit] is called), or, where that needs admin rights (deb/rpm), the package is opened.
+     */
     fun install(quit: () -> Unit) {
         val s = _state.value as? UpdateState.Ready ?: return
         try {
-            updater.openInstaller(s.file)
-            quit()
+            when (updater.install(s.file, installKind)) {
+                Updater.InstallResult.RESTARTING -> quit()
+                Updater.InstallResult.OPENED -> Unit
+            }
         } catch (e: Exception) {
-            _state.value = UpdateState.Failed(e.message ?: tr("Couldn't open the installer", "Installer konnte nicht geöffnet werden"), s.update)
+            _state.value = UpdateState.Failed(e.message ?: tr("Couldn't install the update", "Update konnte nicht installiert werden"), s.update)
+        }
+    }
+
+    /** One click: download (if needed), then wait for "Restart". */
+    fun start() {
+        when (_state.value) {
+            is UpdateState.Available, is UpdateState.Failed -> download()
+            else -> Unit
         }
     }
 

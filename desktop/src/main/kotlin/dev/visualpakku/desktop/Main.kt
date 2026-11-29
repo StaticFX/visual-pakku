@@ -213,7 +213,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     LaunchedEffect(Unit) { appUpdate.checkOnStartup() }
     DisposableEffect(Unit) { onDispose { appUpdate.dispose() } }
     val updateState by appUpdate.state.collectAsState()
-    val updateBannerHidden by appUpdate.bannerHidden.collectAsState()
     val updateAutoCheck by appUpdate.autoCheck.collectAsState()
     DisposableEffect(Unit) { onDispose { packList.dispose(); pack.dispose(); changes.dispose(); account.dispose() } }
 
@@ -617,13 +616,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onChanges = { closeScreens(); changesOpen = true },
                     onSettings = { settingsOpen = true },
                     accountLabel = githubSession?.login,
+                    update = {
+                        dev.visualpakku.desktop.ui.UpdateChip(updateState, appUpdate.canInstall,
+                            onStart = appUpdate::start, onCancel = appUpdate::cancelDownload,
+                            onRestart = { appUpdate.install(onQuit) }, onSkip = appUpdate::skip, onOpenUrl = openBrowser)
+                    },
                 )
-                androidx.compose.animation.AnimatedVisibility(!updateBannerHidden && appUpdate.pending != null) {
-                    dev.visualpakku.desktop.ui.UpdateBanner(
-                        updateState, onDownload = appUpdate::download, onCancel = appUpdate::cancelDownload,
-                        onInstall = { appUpdate.install(onQuit) }, onLater = appUpdate::later, onSkip = appUpdate::skip, onOpenUrl = openBrowser,
-                    )
-                }
                 // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
                 val screen: Any = importVm ?: when {
                     selected == null -> HomeKey
@@ -696,7 +694,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     }
                     }
                 }
-                Footer(onOpenUrl = openBrowser, update = appUpdate.pending?.version.takeIf { updateBannerHidden }, onUpdate = { appUpdate.check() })
+                Footer(onOpenUrl = openBrowser)
             }
 
             // -- browsing CurseForge in the browser, over the whole window --

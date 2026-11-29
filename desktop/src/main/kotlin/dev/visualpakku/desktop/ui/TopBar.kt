@@ -25,6 +25,8 @@ fun TopBar(
     onChanges: () -> Unit,
     onSettings: () -> Unit,
     accountLabel: String?,
+    /** The app update control (shown only when there is one). */
+    update: @Composable () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     Column {
@@ -52,6 +54,7 @@ fun TopBar(
                 ChangesButton(changesCount, onChanges)
                 Spacer(Modifier.width(10.dp))
             }
+            update()
             accountLabel?.let { Text("@$it", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(end = 6.dp)) }
             IconAction(Icons.Settings, tr("Settings", "Einstellungen"), extra.muted, onClick = onSettings)
         }

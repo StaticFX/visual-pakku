@@ -3,6 +3,7 @@ package dev.visualpakku.desktop.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,82 +28,6 @@ import dev.visualpakku.desktop.state.UpdateState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
-private val isMac = UpdatePlatform.current().let { it == UpdatePlatform.MAC_ARM || it == UpdatePlatform.MAC_INTEL }
-
-/** Slim bar under the top bar: new version → download progress → install. */
-@Composable
-fun UpdateBanner(
-    state: UpdateState,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-    onInstall: () -> Unit,
-    onLater: () -> Unit,
-    onSkip: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-) {
-    val update = when (state) {
-        is UpdateState.Available -> state.update
-        is UpdateState.Downloading -> state.update
-        is UpdateState.Ready -> state.update
-        is UpdateState.Failed -> state.update
-        else -> null
-    } ?: return
-    val extra = AppTheme.extra
-    var notesOpen by remember { mutableStateOf(false) }
-    Column {
-        Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppIcon(Icons.Sparkles, MaterialTheme.colorScheme.primary, 16.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when (state) {
-                        is UpdateState.Ready -> tr("Visual Pakku ${update.version} is ready to install", "Visual Pakku ${update.version} ist bereit zur Installation")
-                        else -> tr("Visual Pakku ${update.version} is available", "Visual Pakku ${update.version} ist verfügbar")
-                    },
-                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    when (state) {
-                        is UpdateState.Ready -> if (isMac) tr("Visual Pakku closes and the disk image opens. Drag Visual Pakku into Applications to replace this version.",
-                            "Visual Pakku wird beendet und das Disk-Image geöffnet. Zieh Visual Pakku in Programme, um diese Version zu ersetzen.")
-                            else tr("Visual Pakku closes and the installer updates it. Your packs and settings stay.",
-                                "Visual Pakku wird beendet und der Installer aktualisiert es. Packs und Einstellungen bleiben.")
-                        is UpdateState.Failed -> state.message
-                        else -> tr("You have ${AppVersion.current}. Your packs and settings stay as they are.",
-                            "Du hast ${AppVersion.current}. Packs und Einstellungen bleiben, wie sie sind.")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state is UpdateState.Failed) MaterialTheme.colorScheme.error else extra.muted,
-                )
-            }
-            if (update.notes.isNotBlank()) TextButton(onClick = { notesOpen = true }) { Text(tr("What's new", "Was ist neu")) }
-            when (state) {
-                is UpdateState.Downloading -> {
-                    val p by animateFloatAsState(state.progress ?: 0f, tween(200))
-                    Box(Modifier.width(160.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
-                        Box(Modifier.fillMaxWidth(p).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                    }
-                    Text(state.progress?.let { "${(it * 100).toInt()} %" } ?: "…", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.width(40.dp))
-                    TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
-                }
-                is UpdateState.Ready -> BlockButton(onClick = onInstall) {
-                    IconLabel(Icons.RefreshCw, if (isMac) tr("Quit & open installer", "Beenden & Installer öffnen") else tr("Install & restart", "Installieren & neu starten"))
-                }
-                else -> {
-                    if (state is UpdateState.Available) TextButton(onClick = onSkip) { Text(tr("Skip this version", "Version überspringen")) }
-                    TextButton(onClick = onLater) { Text(tr("Later", "Später")) }
-                    if (update.asset != null) BlockButton(onClick = onDownload) {
-                        IconLabel(Icons.Download, if (state is UpdateState.Failed) tr("Try again", "Erneut versuchen") else tr("Update", "Aktualisieren"))
-                    } else BlockButton(onClick = { onOpenUrl(update.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Download page", "Download-Seite")) }
-                }
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-    }
-    if (notesOpen) ReleaseNotes(update, onDismiss = { notesOpen = false }, onOpenUrl = onOpenUrl)
-}
 
 @Composable
 private fun ReleaseNotes(update: AvailableUpdate, onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) {
@@ -167,4 +92,89 @@ fun UpdateSettings(state: UpdateState, autoCheck: Boolean, onAutoCheck: (Boolean
         Checkbox(autoCheck, onAutoCheck)
         Text(tr("Check for updates automatically", "Automatisch nach Updates suchen"), color = extra.muted)
     }
+}
+
+/**
+ * The update control in the top bar: "Update 1.2.0" → a click downloads in the background (the chip
+ * shows the progress) → "Restart to update" installs it and starts the new version.
+ */
+@Composable
+fun UpdateChip(
+    state: UpdateState, canInstall: Boolean,
+    onStart: () -> Unit, onCancel: () -> Unit, onRestart: () -> Unit, onSkip: () -> Unit, onOpenUrl: (String) -> Unit,
+    initiallyOpen: Boolean = false,
+) {
+    val update = when (state) {
+        is UpdateState.Available -> state.update
+        is UpdateState.Downloading -> state.update
+        is UpdateState.Ready -> state.update
+        is UpdateState.Failed -> state.update
+        else -> null
+    } ?: return
+    val extra = AppTheme.extra
+    var open by remember { mutableStateOf(initiallyOpen) }
+    var notesOpen by remember { mutableStateOf(false) }
+    val accent = when (state) {
+        is UpdateState.Failed -> MaterialTheme.colorScheme.error
+        is UpdateState.Ready -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.secondary
+    }
+    Box(Modifier.padding(end = 10.dp)) {
+        Row(
+            Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(accent.copy(alpha = 0.16f))
+                .clickable { if (state is UpdateState.Ready && canInstall) onRestart() else open = true }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            when (state) {
+                is UpdateState.Downloading -> {
+                    val p by animateFloatAsState(state.progress ?: 0f, tween(200))
+                    CircularProgressIndicator(progress = { p }, modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = accent)
+                    Text(state.progress?.let { tr("Updating ${(it * 100).toInt()} %", "Update ${(it * 100).toInt()} %") } ?: tr("Updating …", "Update …"),
+                        style = MaterialTheme.typography.labelMedium, color = accent)
+                }
+                is UpdateState.Ready -> {
+                    AppIcon(Icons.RefreshCw, accent, 13.dp)
+                    Text(if (canInstall) tr("Restart to update", "Neu starten für Update") else tr("Update ready", "Update bereit"), style = MaterialTheme.typography.labelMedium, color = accent)
+                }
+                is UpdateState.Failed -> {
+                    AppIcon(Icons.TriangleAlert, accent, 13.dp)
+                    Text(tr("Update failed", "Update fehlgeschlagen"), style = MaterialTheme.typography.labelMedium, color = accent)
+                }
+                else -> {
+                    AppIcon(Icons.ArrowUp, accent, 13.dp)
+                    Text(tr("Update ${update.version}", "Update ${update.version}"), style = MaterialTheme.typography.labelMedium, color = accent)
+                }
+            }
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.width(340.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(update.title, fontWeight = FontWeight.SemiBold)
+                Text(tr("You have ${AppVersion.current}.", "Du hast ${AppVersion.current}."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                (state as? UpdateState.Failed)?.let { WarningText(it.message, color = MaterialTheme.colorScheme.error) }
+                // the first lines of the notes, the rest in "What's new"
+                val lines = update.notes.lines().map { it.trim() }.filter { it.startsWith("- ") || it.startsWith("* ") }.take(4)
+                lines.forEach { l -> Text("•  " + l.drop(2).replace("**", "").substringBefore(": ").take(80), style = MaterialTheme.typography.bodySmall) }
+                if (update.notes.isNotBlank()) TextButton(onClick = { open = false; notesOpen = true }, contentPadding = PaddingValues(0.dp)) {
+                    Text(tr("All release notes", "Alle Release Notes"))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        state is UpdateState.Downloading -> TextButton(onClick = { onCancel(); open = false }) { Text(tr("Cancel", "Abbrechen")) }
+                        !canInstall || update.asset == null -> BlockButton(onClick = { onOpenUrl(update.pageUrl); open = false }) { IconLabel(Icons.ExternalLink, tr("Download page", "Download-Seite")) }
+                        else -> BlockButton(onClick = { onStart(); open = false }) {
+                            IconLabel(Icons.Download, if (state is UpdateState.Failed) tr("Try again", "Erneut versuchen") else tr("Update", "Aktualisieren"))
+                        }
+                    }
+                    if (state is UpdateState.Available) TextButton(onClick = { onSkip(); open = false }) { Text(tr("Skip this version", "Überspringen")) }
+                }
+                if (canInstall && state !is UpdateState.Downloading) Text(
+                    tr("Downloads in the background; then one click restarts into the new version. Your packs and settings stay.",
+                        "Lädt im Hintergrund; danach startet ein Klick die neue Version. Packs und Einstellungen bleiben."),
+                    style = MaterialTheme.typography.labelSmall, color = extra.subtle,
+                )
+            }
+        }
+    }
+    if (notesOpen) ReleaseNotes(update, onDismiss = { notesOpen = false }, onOpenUrl = onOpenUrl)
 }

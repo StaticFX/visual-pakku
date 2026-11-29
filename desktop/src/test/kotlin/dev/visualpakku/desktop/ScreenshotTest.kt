@@ -378,12 +378,13 @@ class ScreenshotTest {
         }
     }
 
-    private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0, content: @Composable () -> Unit) {
+    private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0,
+                       topBarUpdate: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
-                    TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin")
+                    TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin", update = topBarUpdate)
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                     Footer(onOpenUrl = {})
                 }
@@ -471,19 +472,19 @@ class ScreenshotTest {
         }
         // update banner states over the home page
         val update = dev.visualpakku.core.update.AvailableUpdate("1.1.0", "Visual Pakku 1.1.0",
-            "## New\n- Pack templates\n- **Faster** imports\n\n## Fixed\n- Crash when a launcher folder is missing",
+            "## New\n- **Check an instance**: see which files are missing\n- **Git history** with a commit graph\n- Pack templates\n\n## Fixed\n- Crash when a launcher folder is missing",
             "https://github.com/StaticFX/visual-pakku/releases/tag/v1.1.0",
             dev.visualpakku.core.update.UpdateAsset("Visual-Pakku-1.1.0-mac-arm64.dmg", "https://example.invalid", 1, null))
         listOf(
             "update-available.png" to dev.visualpakku.desktop.state.UpdateState.Available(update),
             "update-downloading.png" to dev.visualpakku.desktop.state.UpdateState.Downloading(update, 0.42f),
             "update-ready.png" to dev.visualpakku.desktop.state.UpdateState.Ready(update, Path.of("/tmp/x.dmg")),
+            "update-menu.png" to dev.visualpakku.desktop.state.UpdateState.Available(update),
         ).forEach { (file, state) ->
-            render(file, details, home = true) {
-                androidx.compose.foundation.layout.Column {
-                    dev.visualpakku.desktop.ui.UpdateBanner(state, {}, {}, {}, {}, {}, {})
-                    HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
-                }
+            render(file, details, home = true, topBarUpdate = {
+                dev.visualpakku.desktop.ui.UpdateChip(state, canInstall = true, {}, {}, {}, {}, {}, initiallyOpen = file == "update-menu.png")
+            }) {
+                HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
             }
         }
         render("github-login-none.png", details, home = true) {
