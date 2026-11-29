@@ -145,7 +145,7 @@ private class Item(val name: String, val src: Int, val update: Boolean = false)
 
 @Composable
 internal fun CollectPage(animate: Boolean) {
-    val clock = rememberTourClock(animate, 14_000, 0.99f)
+    val clock = rememberTourClock(animate, 30_000, 0.99f)
     TourStage(
         tr("Collect", "Sammeln"),
         listOf(Phase(0f, tr("From every source", "Aus jeder Quelle")), Phase(0.46f, tr("Updates from each", "Updates von jeder")),
@@ -214,7 +214,7 @@ private fun ChestStage(t: Float) {
                 val path = androidx.compose.ui.graphics.Path().apply { moveTo(from.x, from.y); cubicTo(from.x + 50f.px(), from.y, to.x - 50f.px(), to.y, to.x, to.y) }
                 val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
                 val seg = androidx.compose.ui.graphics.Path().also { m.getSegment(0f, m.length * ease(g), it, true) }
-                drawPath(seg, green.copy(alpha = 0.8f), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 400f)))
+                drawPath(seg, green.copy(alpha = 0.8f), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 900f)))
             }
         }
         // the sources
@@ -299,7 +299,7 @@ private fun ChestStage(t: Float) {
 
 @Composable
 internal fun CheckPage(animate: Boolean) {
-    val clock = rememberTourClock(animate, 12_000, 0.62f)
+    val clock = rememberTourClock(animate, 26_000, 0.62f)
     TourStage(
         tr("Check", "Prüfen"),
         listOf(Phase(0f, tr("Read every jar", "Jede Datei lesen")), Phase(0.25f, tr("A rule breaks", "Eine Regel bricht")),
@@ -313,7 +313,7 @@ internal fun CheckPage(animate: Boolean) {
 
 @Composable
 internal fun PlayPage(animate: Boolean) {
-    val clock = rememberTourClock(animate, 6_000, 0.999f)
+    val clock = rememberTourClock(animate, 13_000, 0.999f)
     TourStage(
         tr("Play", "Spielen"),
         listOf(Phase(0f, tr("Into every launcher", "In jeden Launcher")), Phase(0.8f, tr("All up to date", "Alle aktuell"))),
@@ -327,7 +327,7 @@ internal fun PlayPage(animate: Boolean) {
 
 @Composable
 internal fun SharePage(animate: Boolean) {
-    val clock = rememberTourClock(animate, 12_000, 0.99f)
+    val clock = rememberTourClock(animate, 26_000, 0.99f)
     TourStage(
         tr("Share", "Teilen"),
         listOf(Phase(0f, tr("Save versions", "Versionen sichern")), Phase(0.34f, tr("With friends", "Mit Freunden")),
@@ -370,11 +370,11 @@ private fun ShareStage(t: Float) {
             // upload to GitHub, then to the friend
             if (upload > 0f) {
                 val a = Offset(cx(commits.size - 1) + 14f, y); val b = hub - Offset(40f.px(), 0f)
-                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(upload), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 300f))
+                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(upload), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 650f))
             }
             if (toFriend > 0f) {
                 val a = hub + Offset(0f, 40f.px()); val b = friend - Offset(0f, 44f.px())
-                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(toFriend), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 300f))
+                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(toFriend), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 650f))
             }
             // the unwanted local change: on the line, then moved down onto a backup branch
             if (experiment > 0f) {
@@ -467,7 +467,7 @@ private fun LauncherHub(t: Float, animate: Boolean, modifier: Modifier) {
                 val to = Offset(s.x * w, s.y * h)
                 val done = t >= arrive(i)
                 drawLine(if (done) green.copy(alpha = 0.55f) else line.copy(alpha = 0.5f), center, to, 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 160f))
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 350f))
                 // the update on its way: a small block that eases into the launcher
                 val p = span(t, leave(i), arrive(i))
                 if (p > 0f && p < 1f) {
@@ -480,7 +480,7 @@ private fun LauncherHub(t: Float, animate: Boolean, modifier: Modifier) {
             }
         }
         // the pack
-        val pulse = if (animate) 1f + 0.05f * sin(t * 2 * Math.PI.toFloat() * 3) else 1f
+        val pulse = if (animate) 1f + 0.05f * sin(t * 2 * Math.PI.toFloat() * 6) else 1f
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PixelSlot(76.dp, Modifier.scale(pulse)) { Chest(48.dp) }
             Text(tr("Your pack", "Dein Pack"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -572,7 +572,7 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
                 val drawn = androidx.compose.ui.graphics.Path().also { measure.getSegment(0f, measure.length * ease(grow), it, true) }
                 drawPath(drawn, color.copy(alpha = if (bad) 0.95f else 0.75f),
                     style = Stroke((if (bad) 3 else 2).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 7f), -t * 300f) else null))
+                        pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 7f), -t * 650f) else null))
                 // arrow head along the curve's end tangent
                 if (grow >= 1f) {
                     val dir = (b - c) / (b - c).getDistance()
@@ -589,7 +589,7 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
             // a red pulse around the clash
             if (p3 >= 1f) {
                 val m = (pos("sodium") + pos("sable")) / 2f
-                drawCircle(red.copy(alpha = 0.3f), 20f + 8f * sin(t * 60f), m + Offset(0f, 6f), style = Stroke(3f))
+                drawCircle(red.copy(alpha = 0.3f), 20f + 8f * sin(t * 130f), m + Offset(0f, 6f), style = Stroke(3f))
             }
         }
         nodes.forEach { n ->
@@ -626,7 +626,7 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
             }
         }
         val glass = 46.dp
-        val bob = if (t in 0.02f..0.22f) 0f else 3f * sin(t * 40f)
+        val bob = if (t in 0.02f..0.22f) 0f else 3f * sin(t * 85f)
         Box(Modifier.offset {
             // the lens centre of the icon sits at about 11/24 of its size
             val g = glass.toPx(); IntOffset((focus.x - g * 0.46f).roundToInt(), (focus.y - g * 0.46f + bob).roundToInt())
