@@ -379,8 +379,8 @@ class ScreenshotTest {
     }
 
     private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0,
-                       topBarUpdate: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+                       topBarUpdate: @Composable () -> Unit = {}, height: Int = 860, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width = 1320, height = height, density = Density(1f)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
@@ -873,11 +873,18 @@ class ScreenshotTest {
             "flow-new.png" to PackFlowState(),
             "flow-extra.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 12, notInGame = 0, tracked = true, hasRemote = true),
         ).forEach { (file, flow) ->
-            render(file, details) {
+            render(file, details, height = if (file == "flow-busy.png") 1300 else 860) {
                 PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                     selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0,
                         instanceMc = flow.instanceName?.let { "1.21.1" }, instanceLoader = flow.instanceName?.let { "Fabric 0.16.14" }),
-                        flowActions = PackFlowActions(onPlay = {}, onInstanceSettings = {})))
+                        flowActions = PackFlowActions(onPlay = {}, onInstanceSettings = {}),
+                        launcherLink = flow.instanceName?.let { name ->
+                            val busyStates = "NEW UNCHANGED UPDATED UNCHANGED UNCHANGED CONFLICT NEW UNCHANGED".split(' ').map(dev.visualpakku.core.sync.ChangeKind::valueOf)
+                            LauncherLink(L, name, flow.notInGame,
+                                untracked = List(flow.onlyInGame) { "mods/extra-mod-${it + 1}.jar" }.take(3),
+                                states = details.projects.mapIndexed { i, p -> p.id to if (file == "flow-busy.png") busyStates[i % busyStates.size] else dev.visualpakku.core.sync.ChangeKind.UNCHANGED }.toMap(),
+                                removed = if (file == "flow-busy.png") listOf("mods/old-minimap-2.0.jar") else emptyList())
+                        }))
             }
         }
     }

@@ -45,6 +45,22 @@ class ProjectActions(
     val onLinkSource: (dev.visualpakku.core.resync.ResyncFinding) -> Unit = {},
 )
 
+/**
+ * The launcher side of the list: how each pack file looks in the linked instance, and what the
+ * instance has that the pack doesn't. [states] null while comparing.
+ */
+class InstanceColumn(
+    val launcher: String,
+    val states: Map<String, dev.visualpakku.core.sync.ChangeKind>?,
+    val extra: List<String>,
+    val removed: List<String>,
+    val onReview: () -> Unit,
+    val onUpdate: () -> Unit,
+) {
+    fun stateOf(p: ProjectEntry): dev.visualpakku.core.sync.ChangeKind? =
+        states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
+}
+
 private data class Section(val title: String, val hint: String?, val projects: List<ProjectEntry>)
 
 /**
@@ -77,8 +93,10 @@ fun ProjectList(
     addedDates: Map<String, Long>? = null,
     /** Better sources found in the background, keyed by entry id. */
     sources: Map<String, dev.visualpakku.core.resync.ResyncFinding> = emptyMap(),
+    /** The linked instance's side; null when the pack isn't linked. */
+    instance: InstanceColumn? = null,
 ) {
-    if (projects.isEmpty()) {
+    if (projects.isEmpty() && instance?.extra.isNullOrEmpty()) {
         CenteredMessage(emptyText, icon = Icons.Package)
         return
     }
@@ -86,14 +104,27 @@ fun ProjectList(
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
+        if (instance != null) item(key = "columns") { ColumnHeader(instance) }
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
-                Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0) }
+                Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0 && instance == null) }
             }
             items(section.projects, key = { it.id }) {
                 ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending,
-                    addedAt = addedDates?.let { d -> d[it.id] ?: -1L }, source = sources[it.id])
+                    addedAt = addedDates?.let { d -> d[it.id] ?: -1L }, source = sources[it.id], instance = instance)
             }
+        }
+        // what the instance has beyond the pack
+        if (instance != null && (instance.extra.isNotEmpty() || instance.removed.isNotEmpty())) {
+            item(key = "section:launcher-only") {
+                Row(Modifier.padding(top = 14.dp, bottom = 2.dp, start = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Only in ${instance.launcher}", "Nur in ${instance.launcher}").uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.warning)
+                    Text("${instance.extra.size + instance.removed.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+                    Text(tr("In the instance, not in the pack", "In der Instanz, nicht im Pack"), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+                }
+            }
+            items(instance.extra, key = { "extra:$it" }) { LauncherOnlyRow(it, removed = false, instance) }
+            items(instance.removed, key = { "removed:$it" }) { LauncherOnlyRow(it, removed = true, instance) }
         }
     }
 }
@@ -125,6 +156,7 @@ private fun ProjectCard(
     /** Epoch seconds added; -1 = not in git history yet; null = don't show. */
     addedAt: Long? = null,
     source: dev.visualpakku.core.resync.ResyncFinding? = null,
+    instance: InstanceColumn? = null,
 ) {
     // A flat row: one line in the normal case, a second only for something to act on.
     val willRemove = project.id in pending.removed
@@ -202,6 +234,7 @@ private fun ProjectCard(
                 AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
             }
             Spacer(Modifier.width(8.dp))
+            if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
             SideText(project, busy || willRemove, actions, pendingSide)
             // fixed slots, so rows stay aligned
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
@@ -211,6 +244,86 @@ private fun ProjectCard(
                 if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
                 else if (hovered && !busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), extra.muted) { actions.onRemove(project) }
             }
+        }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    }
+}
+
+private val InstanceColumnWidth = 168.dp
+
+/** "Name … | In GDLauncher | Side" above a linked pack's list. */
+@Composable
+private fun ColumnHeader(instance: InstanceColumn) {
+    val style = MaterialTheme.typography.labelSmall
+    val color = AppTheme.extra.subtle
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f))
+        Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, modifier = Modifier.width(InstanceColumnWidth))
+        Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(132.dp).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Spacer(Modifier.width(64.dp))
+    }
+}
+
+/** How this pack file looks in the linked instance: installed, not installed, other version, … */
+@Composable
+private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.sync.ChangeKind?, willRemove: Boolean) {
+    val extra = AppTheme.extra
+    Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
+        if (instance.states == null) { Text("…", style = MaterialTheme.typography.bodySmall, color = extra.subtle); return@Box }
+        val (text, color, tip) = when (kind) {
+            dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> Triple(tr("Installed", "Installiert"), extra.muted, null)
+            dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.pending, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
+            dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.pending, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
+            dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the launcher", "Im Launcher geändert"), extra.warning, tr("Changed in the instance by hand. Only replaced if you pick it when updating.", "In der Instanz von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
+            dev.visualpakku.core.sync.ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("CurseForge blocks third-party downloads for this one.", "CurseForge sperrt Downloads durch Drittanbieter für diesen."))
+            else -> Triple("–", extra.subtle, null)
+        }
+        val content = @Composable {
+            Row(
+                Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (kind == dev.visualpakku.core.sync.ChangeKind.NEW || kind == dev.visualpakku.core.sync.ChangeKind.UPDATED)
+                    Modifier.clickable(onClick = instance.onUpdate) else Modifier).padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (kind == dev.visualpakku.core.sync.ChangeKind.UNCHANGED) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary.copy(alpha = if (willRemove) 0.5f else 1f), 13.dp)
+                else if (kind != null) Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
+            }
+        }
+        if (tip != null) WithTooltip(tip) { content() } else content()
+    }
+}
+
+/** A file in the instance that the pack doesn't have (or no longer has). */
+@Composable
+private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceColumn) {
+    val extra = AppTheme.extra
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(if (hovered) extra.cardHover else Color.Transparent).hoverable(interaction)
+                .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (removed) "−" else "+", color = if (removed) MaterialTheme.colorScheme.error else extra.warning, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
+            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(extra.card), contentAlignment = Alignment.Center) {
+                AppIcon(Icons.Package, extra.subtle, 16.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(path.substringAfterLast('/'), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.muted)
+            }
+            Spacer(Modifier.width(18.dp))
+            Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
+                Text(if (removed) tr("Removed from the pack", "Aus dem Pack entfernt") else tr("Not in the pack", "Nicht im Pack"),
+                    style = MaterialTheme.typography.bodySmall, color = if (removed) MaterialTheme.colorScheme.error else extra.warning, maxLines = 1)
+            }
+            Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(if (removed) tr("Delete on update", "Beim Aktualisieren löschen") else tr("Add or remove…", "Übernehmen oder löschen…"),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                    modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = if (removed) instance.onUpdate else instance.onReview).padding(horizontal = 6.dp, vertical = 4.dp))
+            }
+            Spacer(Modifier.width(64.dp))
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
     }

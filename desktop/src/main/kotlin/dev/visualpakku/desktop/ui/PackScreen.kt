@@ -89,6 +89,10 @@ data class LauncherLink(
     val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val pending: Int?,
     /** Mods, resource packs and shaders in the instance that aren't part of the pack (not disabled ones). */
     val untracked: List<String> = emptyList(),
+    /** How each pack file looks in the instance, by project id and by file name. */
+    val states: Map<String, dev.visualpakku.core.sync.ChangeKind> = emptyMap(),
+    /** Files the pack put into the instance earlier but no longer has (removed on the next update). */
+    val removed: List<String> = emptyList(),
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -293,6 +297,7 @@ private fun PackContentMain(
                 available, busy, actions.project, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
+                instance = instanceColumn(selection, ProjectKind.MOD),
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
@@ -300,6 +305,7 @@ private fun PackContentMain(
                 available, busy, actions.project, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
+                instance = instanceColumn(selection, null),
             )
             PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
             PackTab.GIT -> actions.gitTab()
@@ -308,6 +314,18 @@ private fun PackContentMain(
         }
         }
     }
+}
+
+/** The launcher column of the list, for the mods tab ([kind] MOD) or the resources tab (null). */
+private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): InstanceColumn? {
+    val link = selection.launcherLink ?: return null
+    fun mine(path: String) = if (kind == ProjectKind.MOD) path.startsWith("mods/") else !path.startsWith("mods/")
+    return InstanceColumn(
+        launcher = link.launcher.displayName.substringBefore(' '),
+        states = if (link.pending == null) null else link.states,
+        extra = link.untracked.filter(::mine), removed = link.removed.filter(::mine),
+        onReview = selection.flowActions.onTakeIntoPack, onUpdate = selection.flowActions.onExport,
+    )
 }
 
 /** "+ Add mods ▾": Modrinth search, CurseForge in the browser, a local file. */

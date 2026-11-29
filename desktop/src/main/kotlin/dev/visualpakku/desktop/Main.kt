@@ -315,8 +315,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         linkedInstance = inst
         val plan = (container.syncer.plan(d.summary, inst) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
         container.syncer.discard(plan.token)
+        val states = buildMap {
+            plan.changes.forEach { c ->
+                if (c.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED) return@forEach
+                c.desired?.group?.let { put(it, c.kind) }
+                put("file:" + c.relPath.substringAfterLast('/'), c.kind)
+            }
+        }
         launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT },
-            untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") })
+            untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") },
+            states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath })
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
