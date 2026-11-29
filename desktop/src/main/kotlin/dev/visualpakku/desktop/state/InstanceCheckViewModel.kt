@@ -37,7 +37,7 @@ class InstanceCheckViewModel(
     private val discovery: InstanceDiscovery,
     private val manual: ManualDownloads?,
     /** The instance the pack was exported to last: offered first. */
-    private val linkedRoot: Path?,
+    private var linkedRoot: Path?,
     /** Check this instance right away (e.g. from "N mods aren't in the pack"). */
     private val startWith: GameInstance? = null,
     /** To take files that are only in the instance into the pack; null hides that. */
@@ -193,6 +193,12 @@ class InstanceCheckViewModel(
     val adoptedCount: Int get() = _adopted.value.values.count { it is AdoptState.Added }
 
     fun isLinked(instance: GameInstance) = instance.root == linkedRoot
+
+    private val _linkVersion = MutableStateFlow(0)
+    /** Changes when the linked instance changes, so the header updates. */
+    val linkVersion: StateFlow<Int> = _linkVersion.asStateFlow()
+
+    fun markLinked(instance: GameInstance) { linkedRoot = instance.root; _linkVersion.value++ }
 
     fun check(instance: GameInstance) {
         _step.value = CheckStep.Checking(instance)

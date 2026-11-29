@@ -67,6 +67,9 @@ class PackSelection(
     val launcherLink: LauncherLink? = null,
     /** What's still open before playing (git, cart, launcher). */
     val todo: List<PlayTodo> = emptyList(),
+    /** Where the pack's changes are, from the game to GitHub. */
+    val flow: PackFlowState? = null,
+    val flowActions: PackFlowActions = PackFlowActions(),
 )
 
 /**
@@ -215,7 +218,16 @@ private fun PackContentMain(
         PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT },
             link = selection.launcherLink, onOpenExportTab = { tab = PackTab.EXPORT })
         Spacer(Modifier.height(18.dp))
-        PlayChecklist(selection.todo) { name -> tab = PackTab.valueOf(name) }
+        selection.flow?.let { f ->
+            val a = selection.flowActions
+            PackFlow(f, PackFlowActions(
+                onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
+                onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
+                // saving and setting up online happen in the Git tab
+                onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
+            ))
+            Spacer(Modifier.height(14.dp))
+        } ?: PlayChecklist(selection.todo) { name -> tab = PackTab.valueOf(name) }
         IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
 
         val tabDots = buildSet {

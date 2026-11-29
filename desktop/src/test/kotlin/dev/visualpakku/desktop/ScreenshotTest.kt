@@ -862,4 +862,19 @@ class ScreenshotTest {
         render("instance-check-removed.png", details) { InstanceCheckScreen(vm, null, {}, {}, {}, {}) }
         vm.dispose(); changes.dispose(); account.dispose()
     }
+
+    @Test
+    fun `pack flow`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val L = dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER
+        listOf(
+            "flow-busy.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 3, notInGame = 7, planned = 4, tracked = true, hasRemote = true, notSaved = 2, notShared = 1, incoming = 3),
+            "flow-synced.png" to PackFlowState("Willy Brandtmeister", L, notInGame = 0, tracked = true, hasRemote = true),
+            "flow-new.png" to PackFlowState(),
+        ).forEach { (file, flow) ->
+            render(file, details) {
+                PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, selection = PackSelection(flow = flow))
+            }
+        }
+    }
 }

@@ -303,7 +303,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // The launcher instance this pack was exported to last, and how many changes it's missing.
     var launcherLink by remember { mutableStateOf<LauncherLink?>(null) }
     var linkedInstance by remember { mutableStateOf<dev.visualpakku.core.instances.GameInstance?>(null) }
-    LaunchedEffect(selected, packState, syncVm == null) {
+    // bumped when the pack is linked to another instance, to compare with that one
+    var linkVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(selected, packState, syncVm == null, linkVersion) {
         launcherLink = null
         val d = (packState as? PackState.Success)?.details ?: return@LaunchedEffect
         if (syncVm != null) return@LaunchedEffect
@@ -650,7 +652,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         is dev.visualpakku.desktop.state.InstanceCheckViewModel -> dev.visualpakku.desktop.ui.InstanceCheckScreen(s, window,
                             onFix = exportTo, onReveal = reveal,
                             onReview = { closeScreens(); changesOpen = true },
-                            onClose = closeScreens)
+                            onClose = closeScreens,
+                            onLink = { inst ->
+                                currentDetails?.let { d ->
+                                    scope.launch {
+                                        container.settings.write(container.settings.read().let { st -> st.copy(syncTargets = st.syncTargets + (d.summary.id.value to inst.root.toString())) })
+                                        linkVersion++
+                                        container.events.toast(tr("${inst.name} is now this pack's game instance.", "${inst.name} ist jetzt die Spielinstanz dieses Packs."))
+                                    }
+                                }
+                            })
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } },
                             onBrowseCurseForge = openCurseForgeBrowse)
                         ChangesKey -> currentDetails?.let { d ->
@@ -689,7 +700,23 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
                                 gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink,
-                                todo = playTodo),
+                                todo = playTodo,
+                                flow = dev.visualpakku.desktop.ui.PackFlowState(
+                                    instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher,
+                                    onlyInGame = launcherLink?.untracked?.size ?: 0, notInGame = launcherLink?.pending,
+                                    planned = packChanges.size,
+                                    tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
+                                    notSaved = packGitStatus?.changes?.size ?: 0, notShared = packGitStatus?.ahead ?: 0, incoming = packGitStatus?.behind ?: 0,
+                                ),
+                                flowActions = dev.visualpakku.desktop.ui.PackFlowActions(
+                                    onLinkInstance = { openInstanceCheck() },
+                                    onCheckInstance = { openInstanceCheck(linkedInstance) },
+                                    onTakeIntoPack = { openInstanceCheck(linkedInstance) },
+                                    onExport = openSync,
+                                    onReviewPlanned = { closeScreens(); changesOpen = true },
+                                    onShare = { gitAction("Push") { s2, dir -> container.packGit.push(dir, s2.token) } },
+                                    onGetNew = { gitAction("Pull") { s2, dir -> container.packGit.pull(dir, s2.token, s2.identity) } },
+                                )),
                         )
                     }
                     }

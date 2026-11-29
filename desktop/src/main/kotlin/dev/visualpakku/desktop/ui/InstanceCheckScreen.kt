@@ -67,9 +67,12 @@ private fun rows(r: InstanceCheckReport): Map<Group, List<Row>> = buildMap {
 fun InstanceCheckScreen(
     vm: InstanceCheckViewModel, window: java.awt.Frame?,
     onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit, onReview: () -> Unit, onClose: () -> Unit,
+    /** Make this instance the pack's game instance (what export and the pack's status refer to). */
+    onLink: (GameInstance) -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val step by vm.step.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val linkVersion by vm.linkVersion.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BackLink(vm.pack.name, onClose)
@@ -81,6 +84,9 @@ fun InstanceCheckScreen(
             }
             Spacer(Modifier.weight(1f))
             if (step is CheckStep.Done) {
+                val inst = (step as CheckStep.Done).instance
+                if (vm.isLinked(inst)) Pill(tr("this pack's game", "Spielinstanz des Packs"), MaterialTheme.colorScheme.primary)
+                else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Use as this pack's game", "Als Spielinstanz verknüpfen")) }
                 TextButton(onClick = vm::back) { IconLabel(Icons.ArrowLeft, tr("Other instance", "Andere Instanz")) }
                 BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
             }
