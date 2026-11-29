@@ -471,10 +471,10 @@ class ScreenshotTest {
                 updateSection = { dev.visualpakku.desktop.ui.UpdateSettings(dev.visualpakku.desktop.state.UpdateState.UpToDate, true, {}, {}) })
         }
         // update banner states over the home page
-        val update = dev.visualpakku.core.update.AvailableUpdate("1.1.0", "Visual Pakku 1.1.0",
+        val update = dev.visualpakku.core.update.AvailableUpdate("1.2.0", "Visual Pakku 1.2.0",
             "## New\n- **Check an instance**: see which files are missing\n- **Git history** with a commit graph\n- Pack templates\n\n## Fixed\n- Crash when a launcher folder is missing",
-            "https://github.com/StaticFX/visual-pakku/releases/tag/v1.1.0",
-            dev.visualpakku.core.update.UpdateAsset("Visual-Pakku-1.1.0-mac-arm64.dmg", "https://example.invalid", 1, null))
+            "https://github.com/StaticFX/visual-pakku/releases/tag/v1.2.0",
+            dev.visualpakku.core.update.UpdateAsset("Visual-Pakku-1.2.0-mac-arm64.dmg", "https://example.invalid", 1, null))
         listOf(
             "update-available.png" to dev.visualpakku.desktop.state.UpdateState.Available(update),
             "update-downloading.png" to dev.visualpakku.desktop.state.UpdateState.Downloading(update, 0.42f),

@@ -169,8 +169,7 @@ fun UpdateChip(
                     if (state is UpdateState.Available) TextButton(onClick = { onSkip(); open = false }) { Text(tr("Skip this version", "Überspringen")) }
                 }
                 if (canInstall && state !is UpdateState.Downloading) Text(
-                    tr("Downloads in the background; then one click restarts into the new version. Your packs and settings stay.",
-                        "Lädt im Hintergrund; danach startet ein Klick die neue Version. Packs und Einstellungen bleiben."),
+                    tr("Downloads in the background, then restarts.", "Lädt im Hintergrund, dann Neustart."),
                     style = MaterialTheme.typography.labelSmall, color = extra.subtle,
                 )
             }

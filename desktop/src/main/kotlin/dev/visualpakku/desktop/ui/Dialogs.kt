@@ -251,8 +251,7 @@ fun SettingsDialog(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                tr("Sign in at console.curseforge.com, open \"API keys\" and copy your key. It's stored only on this computer (${config.dataDir.resolve("settings.json")}).",
-                    "Auf console.curseforge.com anmelden, \"API keys\" öffnen und den Key kopieren. Er wird nur auf diesem Computer gespeichert (${config.dataDir.resolve("settings.json")})."),
+                tr("Stored only on this computer.", "Wird nur auf diesem Computer gespeichert."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle,
             )
         } else {
