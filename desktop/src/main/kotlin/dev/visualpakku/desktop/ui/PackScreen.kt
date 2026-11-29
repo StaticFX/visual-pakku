@@ -408,8 +408,8 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
 }
 
 /**
- * Mod updates as one control: "Check for updates" until checked; then "38 updates ▾" with
- * everything you do with them in its menu (update all, show only those, check again).
+ * Mod updates as one control: "Check for updates" until checked; then "38 updates" (opens the
+ * update manager) with an attached ▾ for showing only those and checking again.
  */
 @Composable
 private fun UpdatesControl(
@@ -417,33 +417,30 @@ private fun UpdatesControl(
     onCheck: () -> Unit, onUpdateAll: (Set<String>) -> Unit, onShowOnly: (Boolean) -> Unit,
     @Suppress("UNUSED_PARAMETER") showChecked: Boolean = true,
 ) {
-    val extra = AppTheme.extra
-    var open by remember { mutableStateOf(false) }
     when {
         state == UpdatesState.Checking -> BlockButton(variant = BlockVariant.Secondary, enabled = false, onClick = {}) {
             CircularProgressIndicator(Modifier.size(14.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Checking …", "Suche …"), maxLines = 1)
         }
         state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen")) }
-        else -> Box {
+        else -> {
+            // "38 updates" opens the update manager; the attached ▾ has the rest
             val n = available.size
             val at = (state as? UpdatesState.Checked)?.checkedAt
-            BlockButton(variant = BlockVariant.Secondary, onClick = { open = true }) {
-                if (n > 0) AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 15.dp) else AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 15.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(if (n > 0) trn(n, "1 update", "$n updates", "1 Update", "$n Updates") else tr("Up to date", "Aktuell"), maxLines = 1)
-                Spacer(Modifier.width(6.dp))
-                AppIcon(Icons.ChevronDown, extra.muted, 14.dp)
-            }
-            DropdownMenu(open, { open = false }) {
-                at?.let { Text(tr("Checked ", "Gesucht ") + ago(it), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
-                @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-                    DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { open = false; onClick() })
-                if (n > 0) {
-                    item(Icons.Download, trn(n, "Update it", "Update all $n", "Aktualisieren", "Alle $n aktualisieren")) { onUpdateAll(available.keys) }
-                    item(Icons.Search, if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else tr("Show only these", "Nur diese zeigen")) { onShowOnly(!showingOnly) }
-                }
-                item(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onCheck)
-            }
+            SplitButton(
+                main = {
+                    AppIcon(if (n > 0) Icons.ArrowUp else Icons.Check, MaterialTheme.colorScheme.primary, 15.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (n > 0) trn(n, "1 update", "$n updates", "1 Update", "$n Updates") else tr("Up to date", "Aktuell"), maxLines = 1)
+                },
+                onMain = { if (n > 0) onUpdateAll(available.keys) else onCheck() },
+                menu = buildList {
+                    if (n > 0) add(MenuEntry(Icons.Search, if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else tr("Show only these", "Nur diese zeigen")) { onShowOnly(!showingOnly) })
+                    add(MenuEntry(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onCheck))
+                },
+                variant = BlockVariant.Secondary,
+                mainTooltip = if (n > 0) tr("Open the update manager", "Update-Manager öffnen") else tr("Check again", "Erneut suchen"),
+                header = at?.let { tr("Checked ", "Gesucht ") + ago(it) },
+            )
         }
     }
 }
