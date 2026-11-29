@@ -72,7 +72,9 @@ class InstanceSyncer(
             is Outcome.Failure -> return@withContext r
         }
         val manifest = readManifest(instance.gameDir).let { m ->
-            if (includeConfigs) m else m.copy(files = m.files.filterKeys { SyncDiff.categoryOf(it) != SyncCategory.CONFIG })
+            // OS junk (.DS_Store) synced by older versions: forget it instead of offering to delete it
+            val files = m.files.filterKeys { !PakkuDesiredState.isJunk(it.substringAfterLast('/')) }
+            m.copy(files = if (includeConfigs) files else files.filterKeys { SyncDiff.categoryOf(it) != SyncCategory.CONFIG })
         }
         val files = DiskFiles(instance.gameDir)
         val changes = SyncDiff.compute(desired, manifest, files)
@@ -97,10 +99,6 @@ class InstanceSyncer(
                 })
             if (manifest.packId != null && manifest.packId != pack.id.value)
                 add(tr("This instance was last synced with a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId})."))
-            // These apps manage their own files: only a problem while they're open (checked live when known).
-            if (instance.launcher in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER) &&
-                (launchers == null || launchers.state(instance.launcher) == dev.visualpakku.core.launchers.LauncherState.RUNNING))
-                add(tr("${instance.launcher.displayName} is open. Close it first: the app manages its own files and only notices new files on its next start.", "${instance.launcher.displayName} ist geöffnet. Bitte vorher schließen: Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."))
             if (unmanaged.isNotEmpty())
                 add(trn(unmanaged.size,
                     "1 file in the instance isn't part of the pack. It won't be touched.",
@@ -113,7 +111,9 @@ class InstanceSyncer(
         val blocked = if (launchers?.gameRunning(instance) == true)
             tr("Minecraft is running from this instance. Close the game first, then compare again.", "Minecraft läuft gerade aus dieser Instanz. Erst das Spiel schließen, dann erneut vergleichen.")
         else null
-        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked)
+        // These apps manage their own files: only a problem while they're open, which the UI checks live.
+        val closeFirst = instance.launcher.takeIf { it in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER) }
+        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked, closeFirst)
         pending[token] = Pending(pack, instance, desired, plan)
         Outcome.Ok(plan)
     }

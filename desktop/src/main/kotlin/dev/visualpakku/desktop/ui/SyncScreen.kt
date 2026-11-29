@@ -183,6 +183,14 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 TextButton(onClick = vm::replan) { Text(tr("Compare again", "Erneut vergleichen")) }
             }
         }
+        // live: disappears as soon as the launcher is closed
+        plan.closeFirst?.let { kind ->
+            val state = rememberLauncherState(kind)
+            if (state == null || state == dev.visualpakku.core.launchers.LauncherState.RUNNING)
+                WarningText(tr("${kind.displayName} is open. Close it first: the app manages its own files and only notices new files on its next start.",
+                    "${kind.displayName} ist geöffnet. Bitte vorher schließen: Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."),
+                    modifier = Modifier.padding(top = 6.dp))
+        }
         plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
         vm.blockedFiles(plan).takeIf { it.isNotEmpty() }?.let { BlockedDownloads(it, onOpenUrl) }
         Spacer(Modifier.height(12.dp))

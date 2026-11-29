@@ -100,7 +100,7 @@ internal object PakkuDesiredState {
             .orEmpty().mapNotNull { it.get() }
         for (p in overridePaths) {
             val src = packDir.resolve(p)
-            val sources = if (src.isDirectory()) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile() })
+            val sources = if (src.isDirectory()) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile() && !isJunk(it.name) })
             for (f in sources) {
                 val rel = packDir.relativize(f).invariantSeparatorsPathString
                 files += DesiredFile(rel, "config:$rel", rel, SyncCategory.CONFIG, Hashing.sha1(f), FileSource.Local(f), Origin.PACK_CONFIG)
@@ -119,5 +119,9 @@ internal object PakkuDesiredState {
 
     private fun walkFiles(dir: Path): List<Path> =
         if (!dir.isDirectory()) emptyList()
-        else dir.walk().filter { it.isRegularFile() && !it.name.startsWith(".") }.toList()
+        else dir.walk().filter { it.isRegularFile() && !it.name.startsWith(".") && !isJunk(it.name) }.toList()
+
+    /** Files the OS leaves around (Finder, Explorer): never part of a pack. */
+    fun isJunk(name: String): Boolean =
+        name == ".DS_Store" || name.startsWith("._") || name.equals("Thumbs.db", ignoreCase = true) || name.equals("desktop.ini", ignoreCase = true)
 }

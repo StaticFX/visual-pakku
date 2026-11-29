@@ -56,6 +56,8 @@ data class SyncPlan(
     val warnings: List<String>,
     /** Set when syncing must not happen right now (Minecraft is running from this instance). */
     val blockedReason: String? = null,
+    /** This launcher manages its own files and must be closed while syncing (shown live, as it can change). */
+    val closeFirst: dev.visualpakku.core.instances.LauncherKind? = null,
 ) {
     fun count(kind: ChangeKind) = changes.count { it.kind == kind }
     val actionable: List<SyncChange> get() = changes.filter { it.kind in setOf(ChangeKind.NEW, ChangeKind.UPDATED, ChangeKind.REMOVED, ChangeKind.CONFLICT) }
