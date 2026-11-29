@@ -45,14 +45,15 @@ class PackIssuesTest {
     }
 
     @Test
-    fun `two local files with the same mod and two versions of one mod`() {
+    fun `two local files with the same mod`() {
         fun local(id: String, file: String, modId: String) = mod(id, name = file, file = file, sha = "sha-$id", local = true)
             .let { it.copy(localFile = it.localFile!!.copy(modIds = setOf(modId))) }
         val twoLocal = analyze(local("local:a", "xaeros-minimap-24.0.jar", "xaerominimap"), local("local:b", "Xaeros_Minimap_25.1.jar", "xaerominimap")).single()
         assertEquals(IssueKind.DUPLICATE to IssueSeverity.ERROR, twoLocal.kind to twoLocal.severity)
 
-        val versions = analyze(mod("a", name = "Iris", slug = "iris", file = "iris-fabric-1.8.1.jar"), mod("b", name = "Iris Shaders", slug = "iris-shaders", file = "iris-fabric-1.7.0.jar")).single()
-        assertEquals(IssueKind.DUPLICATE to IssueSeverity.WARNING, versions.kind to versions.severity)
+        // platform projects with different slugs are different mods, even when the file names look alike
+        assertTrue(analyze(mod("a", name = "Create: Blocks & Bogies", file = "create_bb-1.0.8-1.21.1.jar"),
+            mod("b", name = "Create: Broken Bad ReBroken", file = "createbb-1.1.3.jar")).isEmpty())
 
         // different mods that only start alike are fine
         assertTrue(analyze(mod("a", file = "create-6.0.jar"), mod("b", file = "createaddition-1.2.jar")).isEmpty())
