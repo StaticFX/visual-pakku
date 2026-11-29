@@ -159,9 +159,8 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
     // cards at the left and right edge, the cable with its animation across the middle;
     // equal heights without intrinsics, so buttons can wrap onto a second line
     androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
-        val minGap = 72.dp.roundToPx()
-        val cardW = minOf(540.dp.roundToPx(), (c.maxWidth - minGap) / 2)
-        val gap = c.maxWidth - cardW * 2
+        val gap = 88.dp.roundToPx()
+        val cardW = (c.maxWidth - gap) / 2
         val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
         val h = maxOf(
             subcompose("m1") { PackSide(details, s, a, pack, Modifier) }.first().measure(loose).height,
@@ -294,7 +293,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
     val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
     val t = androidx.compose.animation.core.rememberInfiniteTransition()
     val flow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing)))
+        androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)))
     val tip = when {
         !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
         behind -> tr("Update instance", "Instanz aktualisieren")
@@ -302,23 +301,18 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
         else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // the tour's account links: dim pixels while not linked, bright packets running when linked
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val cy = size.height / 2
-            val h = 2.dp.toPx()
-            drawRect(color.copy(alpha = if (linked) 0.35f else 0.25f), androidx.compose.ui.geometry.Offset(0f, cy - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
-            if (linked) {
-                // a train of pixels every ~60dp, each with a short fading tail
-                val p = 4.dp.toPx()
-                val n = maxOf(2, (size.width / 60.dp.toPx()).toInt())
-                for (k in 0 until n) {
-                    val f = (flow + k / n.toFloat()) % 1f
-                    val x = f * (size.width - p)
-                    for (tail in 0..3) {
-                        val tx = x - tail * p * 1.5f
-                        if (tx < 0) continue
-                        drawRect(color.copy(alpha = 1f - tail * 0.28f), androidx.compose.ui.geometry.Offset(tx, cy - p / 2), androidx.compose.ui.geometry.Size(p, p))
-                    }
-                }
+            val steps = 12
+            for (k in 0..steps) {
+                val f = k / steps.toFloat()
+                val x = size.width * f
+                if (linked) {
+                    val phase = ((f - flow) % 0.25f + 0.25f) % 0.25f
+                    val alpha = if (phase < 0.06f) 1f else 0.25f
+                    drawRect(color.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(x - 3f, cy - 3f), androidx.compose.ui.geometry.Size(6f, 6f))
+                } else if (k % 2 == 0) drawRect(color.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x - 2f, cy - 2f), androidx.compose.ui.geometry.Size(4f, 4f))
             }
         }
         WithTooltip(tip) {
@@ -356,35 +350,49 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
         return
     }
     val launcher = s.launcher
-    Card(modifier) {
-        CardTop(launcher?.displayName ?: tr("Launcher", "Launcher"), lead = { launcher?.let { LauncherLogo(it, 14.dp) } },
-            tr("Instance settings", "Instanz-Einstellungen"), a.onInstanceSettings)
-        val facts = listOfNotNull(s.instanceMc?.let { "Minecraft $it" }, s.instanceLoader).joinToString("  ·  ")
-        val packMc = details.summary.mcVersions.firstOrNull()
-        val mismatch = s.instanceMc != null && packMc != null && s.instanceMc != packMc
-        Identity(
-            picture = { LocalImageIcon(s.instanceIcon, s.instanceName, 36.dp, 8.dp) },
-            name = s.instanceName, version = null,
-            facts = if (mismatch) tr("$facts · the pack is for $packMc", "$facts · das Pack ist für $packMc") else facts.ifEmpty { tr("Linked instance", "Verknüpfte Instanz") },
-            factsColor = if (mismatch) extra.warning else extra.muted,
-        )
-        val needs = s.notInGame
-        StateRow(buildList {
-            when {
-                needs == null -> add(Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …")))
-                needs > 0 -> add(Part(needsText(needs), onClick = a.onExport))
+    val needs = s.notInGame
+    Box(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
+        .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)) {
+    // settings in the top-right corner of the whole card, above Play
+    a.onInstanceSettings?.let { Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)) { IconAction(Icons.Settings, tr("Instance settings", "Instanz-Einstellungen"), onClick = it) } }
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardTop(launcher?.displayName ?: tr("Launcher", "Launcher"), lead = { launcher?.let { LauncherLogo(it, 14.dp) } }, "", null)
+            val facts = listOfNotNull(s.instanceMc?.let { "Minecraft $it" }, s.instanceLoader).joinToString("  ·  ")
+            val packMc = details.summary.mcVersions.firstOrNull()
+            val mismatch = s.instanceMc != null && packMc != null && s.instanceMc != packMc
+            Identity(
+                picture = { LocalImageIcon(s.instanceIcon, s.instanceName, 36.dp, 8.dp) },
+                name = s.instanceName, version = null,
+                facts = if (mismatch) tr("$facts · the pack is for $packMc", "$facts · das Pack ist für $packMc") else facts.ifEmpty { tr("Linked instance", "Verknüpfte Instanz") },
+                factsColor = if (mismatch) extra.warning else extra.muted,
+            )
+            StateRow(buildList {
+                when {
+                    needs == null -> add(Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …")))
+                    needs > 0 -> add(Part(needsText(needs), onClick = a.onExport))
+                }
+                if (s.onlyInGame > 0) add(Part(extraText(s.onlyInGame, s.onlyInGameAreMods), Tone.WARN, onClick = a.onTakeIntoPack))
+                if (isEmpty()) add(Part(tr("Matches the pack", "Entspricht dem Pack"), ok = true))
+            })
+            CardButtons {
+                if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
+                QuietButton(Icons.ListChecks, tr("Compare", "Vergleichen"), a.onCheckInstance)
+                QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), a.onOpenInstanceFolder)
             }
-            if (s.onlyInGame > 0) add(Part(extraText(s.onlyInGame, s.onlyInGameAreMods), Tone.WARN, onClick = a.onTakeIntoPack))
-            if (isEmpty()) add(Part(tr("Matches the pack", "Entspricht dem Pack"), ok = true))
-        })
-        CardButtons {
-            a.onPlay?.let { play ->
-                BlockButton(variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary, onClick = play) { IconLabel(Icons.Play, tr("Play", "Spielen")) }
-            }
-            if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
-            QuietButton(Icons.ListChecks, tr("Compare with the pack", "Mit dem Pack vergleichen"), a.onCheckInstance)
-            QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), a.onOpenInstanceFolder)
         }
+        // the main thing to do with an instance: big, on the right
+        a.onPlay?.let { play ->
+            Box(Modifier.fillMaxHeight().padding(end = 14.dp, start = 4.dp), contentAlignment = Alignment.Center) {
+                BlockButton(onClick = play, modifier = Modifier.height(56.dp), horizontalPadding = 22.dp,
+                    variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary) {
+                    AppIcon(Icons.Play, size = 20.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(tr("Play", "Spielen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 18.sp))
+                }
+            }
+        }
+    }
     }
 }
 
@@ -392,7 +400,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CardButtons(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 /** A written-out secondary action: a block button with its border, like the others. */
