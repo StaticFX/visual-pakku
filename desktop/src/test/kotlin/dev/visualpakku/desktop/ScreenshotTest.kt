@@ -984,4 +984,18 @@ class ScreenshotTest {
                 selection = PackSelection(selected = sodium.id, pakkuSettings = { PakkuSettingsActions(view, null, null, {}, {}) }))
         }
     }
+
+    @Test
+    fun `fix duplicates`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val game = Files.createTempDirectory("game")
+        val mods = Files.createDirectories(game.resolve("mods"))
+        listOf("sodium-fabric-0.6.13+mc1.21.1.jar", "sodium-fabric-0.6.9+mc1.21.1.jar", "xaeros-minimap-24.0.jar", "Xaeros_Minimap_25.1.0_Fabric.jar")
+            .forEachIndexed { i, n -> Files.write(mods.resolve(n), ByteArray(200_000 * (i + 1))) }
+        val dupes = listOf(
+            dev.visualpakku.core.sync.InstanceDuplicate("sodium", listOf("mods/sodium-fabric-0.6.13+mc1.21.1.jar", "mods/sodium-fabric-0.6.9+mc1.21.1.jar")),
+            dev.visualpakku.core.sync.InstanceDuplicate("xaerominimap", listOf("mods/Xaeros_Minimap_25.1.0_Fabric.jar", "mods/xaeros-minimap-24.0.jar")),
+        )
+        render("fix-duplicates.png", details) { DuplicateFixModal(dupes, game, setOf("mods/sodium-fabric-0.6.13+mc1.21.1.jar"), { null }, {}) }
+    }
 }

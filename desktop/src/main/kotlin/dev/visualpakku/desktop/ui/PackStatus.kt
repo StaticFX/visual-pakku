@@ -91,6 +91,8 @@ class PackFlowActions(
     val onPlay: (() -> Unit)? = null,
     /** The instance's settings page; null hides the gear. */
     val onInstanceSettings: (() -> Unit)? = null,
+    /** Pick which copy of a twice-installed mod stays. */
+    val onFixDuplicates: () -> Unit = {},
 )
 
 private enum class Tone { NORMAL, WARN, ERROR }
@@ -434,7 +436,7 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
     val launcher = s.launcher?.displayName?.substringBefore(' ') ?: tr("Launcher", "Launcher")
     // errors first, from both sides
     if (s.duplicatesInGame > 0) add(Attention(launcher, trn(s.duplicatesInGame, "1 mod is installed twice", "${s.duplicatesInGame} mods are installed twice",
-        "1 Mod ist doppelt installiert", "${s.duplicatesInGame} Mods sind doppelt installiert"), tr("Compare", "Vergleichen"), a.onCheckInstance, Tone.ERROR))
+        "1 Mod ist doppelt installiert", "${s.duplicatesInGame} Mods sind doppelt installiert"), tr("Fix duplicates", "Duplikate beheben"), a.onFixDuplicates, Tone.ERROR))
     packItems(s, a).filter { it.tone == Tone.ERROR }.forEach { add(Attention(pack, it.text, it.action, it.onClick, it.tone)) }
     if (s.instanceName != null) {
         val packMc = details.summary.mcVersions.firstOrNull()

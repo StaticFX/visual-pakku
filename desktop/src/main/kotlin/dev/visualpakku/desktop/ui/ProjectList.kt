@@ -67,6 +67,7 @@ class InstanceColumn(
     val onUpdate: () -> Unit,
     /** Files in the instance that are a second copy of a mod: path -> mod id. */
     val duplicateOf: Map<String, String> = emptyMap(),
+    val onFixDuplicates: () -> Unit = {},
 ) {
     fun stateOf(p: ProjectEntry): dev.visualpakku.core.sync.ChangeKind? =
         states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
@@ -383,15 +384,17 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
                     removed -> Text(tr("Removed from the pack", "Aus dem Pack entfernt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
                     dupe != null -> WithTooltip(tr("Another file in the instance contains the same mod ($dupe). Two copies usually crash the game: remove one.",
                         "Eine andere Datei in der Instanz enthält denselben Mod ($dupe). Zwei Kopien bringen das Spiel meist zum Absturz: entferne eine.")) {
-                        Text(tr("Installed twice", "Doppelt installiert"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                        Text(tr("Installed twice", "Doppelt installiert"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1,
+                            modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = instance.onFixDuplicates))
                     }
                     else -> Text(tr("Not in the pack", "Nicht im Pack"), style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1)
                 }
             }
             Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(if (removed) tr("Delete on update", "Beim Aktualisieren löschen") else tr("Add or remove…", "Übernehmen oder löschen…"),
+                val isDupe = !removed && path in instance.duplicateOf
+                Text(when { removed -> tr("Delete on update", "Beim Aktualisieren löschen"); isDupe -> tr("Pick one…", "Eine wählen…"); else -> tr("Add or remove…", "Übernehmen oder löschen…") },
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                    modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = if (removed) instance.onUpdate else instance.onReview).padding(horizontal = 6.dp, vertical = 4.dp))
+                    modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = when { removed -> instance.onUpdate; isDupe -> instance.onFixDuplicates; else -> instance.onReview }).padding(horizontal = 6.dp, vertical = 4.dp))
             }
             Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
         }

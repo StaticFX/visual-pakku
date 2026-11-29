@@ -261,7 +261,7 @@ private fun PackContentMain(
                 tab = PackTab.MODS
                 listFilter = listFilter.copy(states = setOf(dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE))
             }, onOpenInstanceFolder = a.onOpenInstanceFolder,
-            onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay,
+            onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay, onFixDuplicates = a.onFixDuplicates,
             onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
             // saving and putting online happen in the History tab
             onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
@@ -373,6 +373,7 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
         states = if (link.pending == null) null else link.states,
         extra = link.untracked.filter(::mine), removed = link.removed.filter(::mine),
         duplicateOf = link.duplicates.flatMap { d -> d.files.map { f -> f to d.modId } }.toMap(),
+        onFixDuplicates = selection.flowActions.onFixDuplicates,
         onReview = selection.flowActions.onTakeIntoPack, onUpdate = selection.flowActions.onExport,
     )
 }

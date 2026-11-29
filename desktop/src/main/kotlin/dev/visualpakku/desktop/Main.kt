@@ -311,6 +311,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var linkVersion by remember { mutableStateOf(0) }
     // how the linked instance is kept up to date (its settings page)
     var instanceOptions by remember { mutableStateOf(dev.visualpakku.core.config.InstanceOptions()) }
+    var duplicatesOpen by remember { mutableStateOf(false) }
     LaunchedEffect(selected, packState, syncVm == null, linkVersion) {
         launcherLink = null
         val d = (packState as? PackState.Success)?.details ?: run { linkedInstance = null; return@LaunchedEffect }
@@ -859,6 +860,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         Unit
                                     } },
                                     onInstanceSettings = linkedInstance?.let { { } },
+                                    onFixDuplicates = { duplicatesOpen = true },
                                 )),
                         )
                     }
@@ -931,6 +933,26 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     file,
                     onConfirm = { kind, side -> localFile = null; pack.addLocalFile(file, kind, side) },
                     onDismiss = { localFile = null },
+                )
+            }
+            // "installed twice": pick the file to keep, the rest goes to the instance's backups
+            if (duplicatesOpen) {
+                val inst = linkedInstance
+                val link = launcherLink
+                if (inst == null || link == null || link.duplicates.isEmpty()) duplicatesOpen = false
+                else dev.visualpakku.desktop.ui.DuplicateFixModal(
+                    link.duplicates, inst.gameDir,
+                    packFiles = link.duplicates.flatMap { it.files }.filter { it !in link.untracked }.toSet(),
+                    onRemove = { paths ->
+                        if (container.launchers.gameRunning(inst)) tr("Minecraft is running from ${inst.name}. Close the game first.", "Minecraft läuft gerade aus ${inst.name}. Bitte erst das Spiel schließen.")
+                        else runCatching { dev.visualpakku.core.sync.InstanceEdits.remove(inst.gameDir, paths) }.fold({ r ->
+                            container.events.toast(trn(paths.size, "Moved 1 file to the backups of ${inst.name}.", "Moved ${paths.size} files to the backups of ${inst.name}.",
+                                "1 Datei in die Sicherungen von ${inst.name} verschoben.", "${paths.size} Dateien in die Sicherungen von ${inst.name} verschoben."))
+                            linkVersion++
+                            null
+                        }, { it.message ?: it.toString() })
+                    },
+                    onClose = { duplicatesOpen = false },
                 )
             }
             if (settingsOpen) {
