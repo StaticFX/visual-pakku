@@ -71,10 +71,11 @@ fun UpdatesScreen(
     val companions = report?.companions.orEmpty()
     val needs: Map<String, Set<String>> = companions.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
     val conflicting = remember(report, available) { available.filter { it.projectId in companions && companions[it.projectId] == null } }
-    val fitting = available - conflicting.toSet()
-    LaunchedEffect(report) {
+    val together = available.filter { it.projectId in needs }
+    val fitting = available - conflicting.toSet() - together.toSet()
+    LaunchedEffect(report, updates, initial) {
         if (report != null) {
-            val kept = selected - (conflicting.map { it.projectId }.toSet() - initial.orEmpty())
+            val kept = selected - conflicting.map { it.projectId }.toSet()
             selected = kept + kept.flatMap { needs[it].orEmpty() }
         }
     }
@@ -92,6 +93,8 @@ fun UpdatesScreen(
         return if (from != null && to != null && from != to) from to to else (u.currentFile ?: from.orEmpty()) to (u.newFile ?: to.orEmpty())
     }
 
+    var confirm by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     WizardScreen(
         title = tr("Update mods", "Mods aktualisieren"),
         steps = emptyList(), step = 0, showSteps = false,
@@ -159,11 +162,19 @@ fun UpdatesScreen(
                         }
                         items(conflicting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                     }
+                    if (together.isNotEmpty()) {
+                        item(key = "h:together") {
+                            SectionHeader(tr("Update together", "Zusammen aktualisieren"), together, selected, { selected = it }, extra.warning,
+                                tr("Need another update to fit: selected together", "Passen nur mit einem anderen Update: zusammen ausgewählt"),
+                                Modifier.animateItem().padding(top = if (conflicting.isNotEmpty()) 14.dp else 0.dp))
+                        }
+                        items(together, key = { it.projectId }) { row(it, Modifier.animateItem()) }
+                    }
                     item(key = "h:fits") {
                         SectionHeader(
                             if (report != null) tr("Fit", "Passen") else tr("Updates", "Updates"), fitting, selected, { selected = it }, extra.muted,
                             if (report != null) tr("Fit the other mods", "Passen zu den anderen Mods") else null,
-                            Modifier.animateItem().padding(top = if (conflicting.isNotEmpty()) 14.dp else 0.dp),
+                            Modifier.animateItem().padding(top = if (conflicting.isNotEmpty() || together.isNotEmpty()) 14.dp else 0.dp),
                         ) {
                             BlockButton(variant = BlockVariant.Secondary, onClick = {
                                 val ids = fitting.map { it.projectId }.toSet()
@@ -179,13 +190,35 @@ fun UpdatesScreen(
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }) {
                     val conflicts = issues.isNotEmpty()
-                    BlockButton(enabled = selected.isNotEmpty(), variant = if (conflicts) BlockVariant.Warning else BlockVariant.Primary, onClick = { onApply(selected) }) {
+                    BlockButton(enabled = selected.isNotEmpty(), variant = if (conflicts) BlockVariant.Warning else BlockVariant.Primary, onClick = { if (conflicts) confirm = true else onApply(selected) }) {
                         IconLabel(if (conflicts) Icons.TriangleAlert else Icons.ArrowUp,
                             trn(selected.size, "Update 1 mod", "Update ${selected.size} mods", "1 Mod aktualisieren", "${selected.size} Mods aktualisieren"))
                     }
                 }
             }
         }
+    }
+    if (confirm) Modal({ confirm = false }, width = 560.dp) {
+        Text(tr("Update despite the conflicts?", "Trotz der Konflikte aktualisieren?"), style = MaterialTheme.typography.titleLarge)
+        Text(trn(issues.size, "With this selection a mod won't load, so the game won't start:",
+            "With this selection ${issues.size} mods won't load, so the game won't start:",
+            "Mit dieser Auswahl lädt ein Mod nicht, das Spiel startet also nicht:",
+            "Mit dieser Auswahl laden ${issues.size} Mods nicht, das Spiel startet also nicht:"), color = extra.muted)
+        Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            issues.forEach { WarningText(describeIssue(it, selected), color = MaterialTheme.colorScheme.error) }
+        }
+        Text(tr("They come along as notices in the planned changes, nothing is applied yet.",
+            "Sie stehen als Hinweise in den geplanten Änderungen, angewendet wird noch nichts."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = false }) { Text(tr("Cancel", "Abbrechen")) }
+            if (safe.isNotEmpty() && safe != selected) BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = false; onApply(safe) }) {
+                Text(trn(safe.size, "Only the one that fits", "Only the ${safe.size} that fit", "Nur das passende", "Nur die ${safe.size} passenden"))
+            }
+            BlockButton(variant = BlockVariant.Warning, onClick = { confirm = false; onApply(selected) }) {
+                IconLabel(Icons.TriangleAlert, tr("Update anyway", "Trotzdem aktualisieren"))
+            }
+        }
+    }
     }
 }
 
@@ -340,8 +373,8 @@ private fun UpdateRow(
     problems: @Composable () -> Unit = {},
 ) {
     val extra = AppTheme.extra
-    Column(modifier.fillMaxWidth().slot(border = if (fit == FitState.BREAKS) MaterialTheme.colorScheme.error else null)) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth().slot(border = if (fit == FitState.BREAKS) MaterialTheme.colorScheme.error else null).clickable(onClick = onExpand)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked, onCheck, enabled = !busy)
             ProjectIcon(meta?.iconUrl, u.name, 36.dp, 9.dp)
             Spacer(Modifier.width(12.dp))
