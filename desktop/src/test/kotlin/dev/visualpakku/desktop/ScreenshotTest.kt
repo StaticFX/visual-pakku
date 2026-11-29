@@ -82,6 +82,30 @@ class ScreenshotTest {
         val updates = UpdatesState.Checked(mapOf(sodium.id to AvailableUpdate(sodium.id, sodium.name, sodium.fileName, "sodium-fabric-0.9.0+mc1.21.1.jar")))
         val meta = metadata?.let { m -> runBlocking { m.metadata(details.projects) } }.orEmpty()
         render("main.png", details) { PackScreen(PackState.Success(details), updates, emptySet(), noActions, meta) }
+        run {
+            // an update that breaks a mod depending on it, read from the jars
+            val lith = details.projects.first { it.slugs[Platform.MODRINTH] == "lithium" }
+            val ups = UpdatesState.Checked(mapOf(
+                sodium.id to AvailableUpdate(sodium.id, sodium.name, sodium.fileName, "sodium-fabric-0.9.0+mc1.21.1.jar"),
+                lith.id to AvailableUpdate(lith.id, lith.name, lith.fileName, "lithium-fabric-0.16.0+mc1.21.1.jar"),
+            ))
+            fun m(p: String, name: String, id: String, v: String, vararg deps: Pair<String, String>) = dev.visualpakku.core.compat.PackMod(p, name, listOf(
+                dev.visualpakku.core.compat.ModInfo(id, v, deps.map { (d, r) -> dev.visualpakku.core.compat.ModDependency(d, listOf(r), dev.visualpakku.core.compat.RangeSyntax.FABRIC, true) })))
+            val report = dev.visualpakku.core.compat.CompatReport(
+                listOf(m(sodium.id, "Sodium", "sodium", "0.8.14"), m("iris", "Iris Shaders", "iris", "1.8.12", "sodium" to "~0.8"), m(lith.id, "Lithium", "lithium", "0.15.4")),
+                mapOf(sodium.id to m(sodium.id, "Sodium", "sodium", "0.9.0"), lith.id to m(lith.id, "Lithium", "lithium", "0.16.0")),
+            )
+            val compat = dev.visualpakku.desktop.state.CompatState.Ready(report)
+            render("update-conflict-row.png", details) {
+                androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compat) {
+                    PackScreen(PackState.Success(details), ups, emptySet(), noActions, meta)
+                }
+            }
+            val ids = ups.available.keys
+            render("update-conflict-dialog.png", details) {
+                dev.visualpakku.desktop.ui.UpdateConflictsModal(ids, report.check(ids), report.safeSubset(ids), ups.available.mapValues { it.value.name }, {}, {}, {})
+            }
+        }
         // only the interesting cards: updated, local, server-only
         val subset = details.copy(projects = details.projects.filter { it.isLocal || it.id == sodium.id || it.side == Side.SERVER })
         render("cards.png", subset) { PackScreen(PackState.Success(subset), updates, emptySet(), noActions, meta) }

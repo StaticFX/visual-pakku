@@ -45,6 +45,23 @@ sealed interface UpdatesState {
 sealed interface PackDialog {
     data class ConfirmRemoval(val plan: RemovalPlan) : PackDialog
     data class ConfirmAddition(val plan: AdditionPlan, val applying: Boolean = false) : PackDialog
+    /**
+     * Updating [requested] would leave mods with a version they don't accept ([issues]);
+     * [safe] is the part that fits.
+     */
+    data class UpdateConflicts(
+        val requested: Set<String>, val issues: List<dev.visualpakku.core.compat.CompatIssue>, val safe: Set<String>,
+        /** Update names by project id, for the text. */
+        val names: Map<String, String>,
+    ) : PackDialog
+}
+
+/** Whether the available updates fit the mods that depend on them (read from the jars). */
+sealed interface CompatState {
+    data object Idle : CompatState
+    data class Checking(val done: Int, val total: Int) : CompatState
+    data class Ready(val report: dev.visualpakku.core.compat.CompatReport) : CompatState
+    data class Failed(val message: String) : CompatState
 }
 
 class PackViewModel(
@@ -61,7 +78,34 @@ class PackViewModel(
     private val updateCache: dev.visualpakku.core.library.ModUpdateCache? = null,
     /** Whether to check by itself when a pack is opened and the last check is old. */
     private val autoCheckUpdates: () -> Boolean = { false },
+    /** Reads the jars of the pack and its updates, to see which updates break other mods. */
+    private val packCompat: dev.visualpakku.core.compat.PackCompat? = null,
+    /** The linked instance's game folder (its jars don't need downloading). */
+    private val gameDirFor: suspend (PackId) -> Path? = { null },
+    private val manualDownloads: dev.visualpakku.core.curseforge.ManualDownloads? = null,
 ) : ViewModel() {
+    private val _compat = MutableStateFlow<CompatState>(CompatState.Idle)
+    val compat: StateFlow<CompatState> = _compat.asStateFlow()
+    private var compatJob: kotlinx.coroutines.Job? = null
+
+    /** Looks at what the current updates do to the mods that depend on them. */
+    private fun checkCompat(id: PackId, updates: List<AvailableUpdate>) {
+        val pc = packCompat ?: return
+        compatJob?.cancel()
+        if (updates.isEmpty()) { _compat.value = CompatState.Idle; return }
+        _compat.value = CompatState.Checking(0, 0)
+        compatJob = scope.launch {
+            val r = pc.report(id.path, runCatching { gameDirFor(id) }.getOrNull(), updates, manualDownloads) { done, total ->
+                _compat.value = CompatState.Checking(done, total)
+            }
+            if (id != currentId) return@launch
+            _compat.value = when (r) {
+                is Outcome.Ok -> CompatState.Ready(r.value)
+                is Outcome.Failure -> CompatState.Failed(r.error.message)
+            }
+        }
+    }
+
     private val _state = MutableStateFlow<PackState>(PackState.NoSelection)
     val state: StateFlow<PackState> = _state.asStateFlow()
 
@@ -215,6 +259,7 @@ class PackViewModel(
         if (base != null) {
             val valid = dev.visualpakku.core.library.ModUpdateCache.stillValid(base.first, details)
             _updates.value = UpdatesState.Checked(valid.associateBy { it.projectId }, base.second)
+            checkCompat(id, valid)
             if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(at, valid)) }
         }
         val age = cached?.let { System.currentTimeMillis() - it.checkedAt }
@@ -236,6 +281,7 @@ class PackViewModel(
                     val now = System.currentTimeMillis()
                     _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId }, now)
                     updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(now, result.value))
+                    checkCompat(id, result.value)
                     if (result.value.isEmpty() && !quiet) events.toast(tr("Everything is up to date.", "Alles aktuell."))
                 }
                 is Outcome.Failure -> {
@@ -248,7 +294,22 @@ class PackViewModel(
         }
     }
 
+    /** Stages the updates, unless some of them don't fit the mods that depend on them: then asks first. */
     fun applyUpdates(ids: Set<String>) {
+        val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
+        val report = (_compat.value as? CompatState.Ready)?.report
+        val issues = report?.check(ids).orEmpty()
+        if (report != null && issues.isNotEmpty()) {
+            _dialog.value = PackDialog.UpdateConflicts(ids, issues, report.safeSubset(ids), available.mapValues { it.value.name })
+            return
+        }
+        applyUpdatesAnyway(ids)
+    }
+
+    /** Stages the updates without looking at what they break. */
+    fun applyUpdatesAnyway(ids: Set<String>) {
+        if (_dialog.value is PackDialog.UpdateConflicts) _dialog.value = null
+        if (ids.isEmpty()) return
         val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
         ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }
         events.toast(trn(ids.size, "1 update added to your changes.", "${ids.size} updates added to your changes.",

@@ -144,6 +144,9 @@ data class AvailableUpdate(
     val published: String? = null,
     /** Platform file ids of the new version (Modrinth version id, CurseForge file id). */
     val newFileIds: Map<Platform, String> = emptyMap(),
+    /** Download link and checksum of the new file (to read what the new jar needs). */
+    val newFileUrl: String? = null,
+    val newFileSha1: String? = null,
 ) {
     val isStable: Boolean get() = releaseType == null || releaseType == "release"
 }

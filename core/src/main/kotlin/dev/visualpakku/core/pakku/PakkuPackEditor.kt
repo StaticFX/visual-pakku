@@ -188,6 +188,8 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
                         val latest = files.maxByOrNull { it.datePublished } ?: return@mapNotNull null
                         PakkuMapper.platformOf(type)?.let { it to latest.id }
                     }.toMap(),
+                    newFileUrl = newFile?.url?.let { dev.visualpakku.core.curseforge.CurseForgeCdn.mirror(it) },
+                    newFileSha1 = newFile?.hashes?.get("sha1"),
                 )
             }.filter { it.currentFile != it.newFile }.sortedBy { it.name })
         }

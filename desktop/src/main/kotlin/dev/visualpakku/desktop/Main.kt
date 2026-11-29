@@ -104,6 +104,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val library = PackLibrary(initial.dataDir)
     /** The last mod update check per pack. */
     val modUpdates = dev.visualpakku.core.library.ModUpdateCache(initial.dataDir.resolve("mod-updates"))
+    /** Jars of packs and their updates, read to see which updates break other mods. */
+    val packCompat = dev.visualpakku.core.compat.PackCompat(initial.dataDir.resolve("jar-cache"))
     val events = AppEvents()
     val operations = Operations()
     val updater = dev.visualpakku.core.update.Updater()
@@ -211,7 +213,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val pack = remember {
         PackViewModel(container.repository, container.editor, container.metadata, container.installer, changes, container.events, container.operations,
             onSummaryChanged = { packList.reload() },
-            updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates })
+            updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates },
+            packCompat = container.packCompat,
+            gameDirFor = { id -> container.settings.read().syncTargets[id.value]?.let { root -> withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) }?.gameDir } },
+            manualDownloads = container.manualDownloads)
     }
     packRef = pack
     val appUpdate = remember { dev.visualpakku.desktop.state.UpdateViewModel(container.updater, container.settings, container.updateDir) }
@@ -228,6 +233,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val updates by pack.updates.collectAsState()
     val busy by pack.busy.collectAsState()
     val packDialog by pack.dialog.collectAsState()
+    val compatState by pack.compat.collectAsState()
     val meta by pack.meta.collectAsState()
     val deps by pack.deps.collectAsState()
     val selectedProject by pack.selected.collectAsState()
@@ -791,7 +797,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             UpdatesScreen(d, updates, meta, busy, onCheck = pack::checkUpdates, onApply = pack::applyUpdates,
                                 onPin = pack::setPinned, onClose = { updatesOpen = false })
                         }
-                        else -> PackScreen(
+                        else -> androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compatState) { PackScreen(
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
@@ -867,7 +873,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onInstanceSettings = linkedInstance?.let { { } },
                                     onFixDuplicates = { duplicatesOpen = true },
                                 )),
-                        )
+                        ) }
                     }
                     }
                 }
@@ -931,6 +937,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             when (val d = packDialog) {
                 is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
+                is PackDialog.UpdateConflicts -> dev.visualpakku.desktop.ui.UpdateConflictsModal(d.requested, d.issues, d.safe, d.names,
+                    onUpdate = { ids -> pack.dismissDialog(); pack.applyUpdates(ids) }, onUpdateAnyway = { pack.applyUpdatesAnyway(d.requested) }, onClose = pack::dismissDialog)
                 null -> Unit
             }
             localFile?.let { file ->

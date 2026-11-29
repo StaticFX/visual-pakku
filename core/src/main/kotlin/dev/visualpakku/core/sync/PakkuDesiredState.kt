@@ -31,6 +31,8 @@ internal object PakkuDesiredState {
     suspend fun clientFiles(
         packDir: Path,
         manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+        /** Also server-only projects (for looking at every jar of the pack, not for a client instance). */
+        includeServer: Boolean = false,
     ): Outcome<List<DesiredFile>> = withContext(Dispatchers.IO) {
         val lockPath = packDir.resolve(LockFile.FILE_NAME)
         val lock = LockFile.readToResultFrom(lockPath, inheritConfig = true).getOrElse {
@@ -42,7 +44,7 @@ internal object PakkuDesiredState {
 
         val allowed = buildSet {
             add(OverrideType.OVERRIDE); add(OverrideType.CLIENT_OVERRIDE)
-            if (config?.getExportServerSideProjectsToClient() == true) add(OverrideType.SERVER_OVERRIDE)
+            if (includeServer || config?.getExportServerSideProjectsToClient() == true) add(OverrideType.SERVER_OVERRIDE)
         }
 
         val files = mutableListOf<DesiredFile>()

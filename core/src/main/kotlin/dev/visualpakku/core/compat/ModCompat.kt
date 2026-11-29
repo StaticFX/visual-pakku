@@ -1,0 +1,110 @@
+package dev.visualpakku.core.compat
+
+/** A project of the pack with what its jar declares. [projectId] is the Pakku id (as in updates). */
+data class PackMod(val projectId: String, val name: String, val mods: List<ModInfo>) {
+    /** Every id this jar makes present, with the version it brings (bundled and `provides` included). */
+    val provided: Map<String, String?> by lazy {
+        buildMap {
+            fun add(m: ModInfo) {
+                putIfAbsent(m.id, m.version)
+                m.provides.forEach { putIfAbsent(it, m.version) }
+                m.bundled.forEach(::add)
+            }
+            mods.forEach { put(it.id, it.version); it.provides.forEach { p -> putIfAbsent(p, it.version) } }
+            mods.forEach { m -> m.bundled.forEach(::add) }
+        }
+    }
+    val version: String? get() = mods.firstOrNull()?.version
+}
+
+/** "[dependent] needs [modId] in [range], but it's [foundVersion] (or missing / incompatible)". */
+data class CompatIssue(
+    val kind: Kind,
+    val dependentProject: String,
+    val dependentName: String,
+    val dependentVersion: String?,
+    val modId: String,
+    /** The requirement as the jar writes it, e.g. "[6.0,6.1)" or ">=0.5". */
+    val range: String,
+    val providerProject: String?,
+    val providerName: String?,
+    val foundVersion: String?,
+    /** The updates (project ids) that bring this problem about. */
+    val causedBy: Set<String>,
+    /** Updating this project as well makes the problem go away. */
+    val fixedByAlsoUpdating: String? = null,
+) {
+    enum class Kind { WRONG_VERSION, MISSING, INCOMPATIBLE }
+    internal val key get() = Triple(kind, dependentProject, modId)
+}
+
+/**
+ * The pack as jars, and the new jars of the available updates. [check] says which problems a set of
+ * updates would bring that the pack doesn't have now.
+ */
+class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>) {
+    private val baseline by lazy { problems(current).map { it.key }.toSet() }
+
+    /** New problems after applying [apply] (project ids of updates). */
+    fun check(apply: Set<String>): List<CompatIssue> {
+        val world = current.map { m -> if (m.projectId in apply) updated[m.projectId] ?: m else m }
+        val before = providers(current)
+        return problems(world).filter { it.key !in baseline }.map { i ->
+            i.copy(causedBy = setOfNotNull(
+                i.dependentProject.takeIf { it in apply },
+                i.providerProject?.takeIf { it in apply },
+                before[i.modId]?.first?.projectId?.takeIf { it in apply },
+            ))
+        }.filter { it.causedBy.isNotEmpty() }
+    }
+
+    /** Per update: what it breaks on its own, with a hint when updating the other mod too fixes it. */
+    val perUpdate: Map<String, List<CompatIssue>> by lazy {
+        updated.keys.associateWith { u ->
+            check(setOf(u)).map { i ->
+                val other = listOf(i.dependentProject, i.providerProject).firstOrNull { it != null && it != u && it in updated }
+                if (other != null && check(setOf(u, other)).none { it.key == i.key }) i.copy(fixedByAlsoUpdating = other) else i
+            }
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    /** The largest part of [wanted] that brings no new problems (drops the updates involved, until stable). */
+    fun safeSubset(wanted: Set<String>): Set<String> {
+        var set = wanted
+        repeat(5) {
+            val issues = check(set)
+            if (issues.isEmpty()) return set
+            set = set - issues.flatMap { it.causedBy }.toSet()
+        }
+        return set
+    }
+
+    companion object {
+        private fun providers(world: List<PackMod>): Map<String, Pair<PackMod, String?>> = buildMap {
+            for (m in world) for ((id, v) in m.provided) putIfAbsent(id, m to v)
+            // a jar's own top-level mods win over bundled copies elsewhere
+            for (m in world) for (info in m.mods) put(info.id, m to info.version)
+        }
+
+        internal fun problems(world: List<PackMod>): List<CompatIssue> {
+            val present = providers(world)
+            return world.flatMap { d ->
+                d.mods.flatMap { info ->
+                    info.dependencies.mapNotNull { dep ->
+                        if (dep.modId in ModMetadata.PLATFORM_IDS || dep.modId in d.provided) return@mapNotNull null
+                        val found = present[dep.modId]
+                        val range = dep.ranges.joinToString(" || ").ifBlank { "*" }
+                        fun issue(kind: CompatIssue.Kind) = CompatIssue(kind, d.projectId, d.name, info.version, dep.modId, range,
+                            found?.first?.projectId, found?.first?.name, found?.second, emptySet())
+                        when {
+                            dep.incompatible -> if (found != null && VersionRanges.matches(found.second, dep) == true) issue(CompatIssue.Kind.INCOMPATIBLE) else null
+                            found == null -> if (dep.mandatory) issue(CompatIssue.Kind.MISSING) else null
+                            VersionRanges.matches(found.second, dep) == false -> issue(CompatIssue.Kind.WRONG_VERSION)
+                            else -> null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -37,6 +37,8 @@ class ModUpdateCache(private val dir: Path) {
         @SerialName("release_type") val releaseType: String? = null,
         val published: String? = null,
         @SerialName("new_file_ids") val newFileIds: Map<String, String> = emptyMap(),
+        @SerialName("new_file_url") val newFileUrl: String? = null,
+        @SerialName("new_file_sha1") val newFileSha1: String? = null,
     )
 
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
@@ -52,7 +54,8 @@ class ModUpdateCache(private val dir: Path) {
         val s = json.decodeFromString<Stored>(f.readText())
         Entry(s.checkedAt, s.updates.map { u ->
             AvailableUpdate(u.projectId, u.name, u.currentFile, u.newFile, u.releaseType, u.published,
-                u.newFileIds.mapNotNull { (k, v) -> runCatching { Platform.valueOf(k) }.getOrNull()?.let { it to v } }.toMap())
+                u.newFileIds.mapNotNull { (k, v) -> runCatching { Platform.valueOf(k) }.getOrNull()?.let { it to v } }.toMap(),
+                u.newFileUrl, u.newFileSha1)
         })
     }.getOrNull()
 
@@ -60,7 +63,7 @@ class ModUpdateCache(private val dir: Path) {
         runCatching {
             dir.createDirectories()
             file(pack).writeText(json.encodeToString(Stored.serializer(), Stored(entry.checkedAt, entry.updates.map { u ->
-                StoredUpdate(u.projectId, u.name, u.currentFile, u.newFile, u.releaseType, u.published, u.newFileIds.mapKeys { it.key.name })
+                StoredUpdate(u.projectId, u.name, u.currentFile, u.newFile, u.releaseType, u.published, u.newFileIds.mapKeys { it.key.name }, u.newFileUrl, u.newFileSha1)
             })))
         }
     }

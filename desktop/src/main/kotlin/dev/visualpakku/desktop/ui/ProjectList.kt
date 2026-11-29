@@ -269,10 +269,14 @@ private fun ProjectCard(
                 }
                 // second line only when there's something to act on
                 if (source != null) SourceSuggestion(source, linking = project.id in pending.linking) { actions.onLinkSource(source) }
-                if (update != null && !willUpdate) Text(
-                    tr("↑ ${update.newFile ?: "new version"}", "↑ ${update.newFile ?: "neue Version"}"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                if (update != null && !willUpdate) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr("↑ ${update.newFile ?: "new version"}", "↑ ${update.newFile ?: "neue Version"}"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    UpdateFit(project.id)
+                }
                 if (project.blockedOnCurseForge && project.requiresManualDownload) Text(
                     tr("CurseForge blocks third-party downloads: download it by hand", "CurseForge sperrt Downloads durch Drittanbieter: bitte manuell laden"),
                     style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -335,6 +339,30 @@ private val SideColumnWidth: androidx.compose.ui.unit.Dp @Composable get() = Loc
 /** Room for the "Update" button, so rows stay aligned with and without one. */
 private val UpdateSlotWide = 136.dp
 private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** Whether the available updates fit the mods around them (from the pack's view model). */
+val LocalCompat = androidx.compose.runtime.compositionLocalOf<dev.visualpakku.desktop.state.CompatState> { dev.visualpakku.desktop.state.CompatState.Idle }
+
+/** Under an update: a red tag when it breaks other mods, amber when updating another mod with it fixes that. */
+@Composable
+private fun UpdateFit(projectId: String) {
+    val report = (LocalCompat.current as? dev.visualpakku.desktop.state.CompatState.Ready)?.report ?: return
+    val issues = report.perUpdate[projectId] ?: return
+    val extra = AppTheme.extra
+    val together = issues.all { it.fixedByAlsoUpdating != null }
+    val text = when {
+        together -> {
+            val others = issues.map { i -> if (i.fixedByAlsoUpdating == i.dependentProject) i.dependentName else i.providerName ?: i.modId }.distinct().joinToString()
+            tr("Update together with $others", "Zusammen mit $others aktualisieren")
+        }
+        issues.size == 1 && issues[0].dependentProject == projectId -> tr("Needs ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}", "Braucht ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}")
+        issues.size == 1 -> tr("Breaks ${issues[0].dependentName}", "Bricht ${issues[0].dependentName}")
+        else -> dev.visualpakku.desktop.i18n.trn(issues.size, "Breaks 1 mod", "Breaks ${issues.size} mods", "Bricht 1 Mod", "Bricht ${issues.size} Mods")
+    }
+    WithTooltip(issues.joinToString("\n") { describeIssue(it, setOf(projectId)) }) {
+        Pill(text, if (together) extra.warning else MaterialTheme.colorScheme.error)
+    }
+}
 
 /** "Name … | In GDLauncher | Side" above a linked pack's list. */
 @Composable
