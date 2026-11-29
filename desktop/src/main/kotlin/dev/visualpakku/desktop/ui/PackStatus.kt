@@ -277,7 +277,7 @@ private fun Line(text: String?, action: String?, onClick: () -> Unit, tone: Tone
 @Composable
 private fun Arrow(both: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (both) "↕" else "↓", color = AppTheme.extra.subtle, style = MaterialTheme.typography.bodySmall)
+        AppIcon(if (both) Icons.RefreshCw else Icons.ChevronDown, AppTheme.extra.subtle, 12.dp)
     }
 }
 

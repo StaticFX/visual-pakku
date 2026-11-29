@@ -25,6 +25,8 @@ fun TopBar(
     onChanges: () -> Unit,
     onSettings: () -> Unit,
     accountLabel: String?,
+    /** The planned-changes button; hidden where the pack status already shows it. */
+    showChanges: Boolean = true,
     /** The app update control (shown only when there is one). */
     update: @Composable () -> Unit = {},
 ) {
@@ -50,7 +52,7 @@ fun TopBar(
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (packName != null) {
+            if (packName != null && showChanges) {
                 ChangesButton(changesCount, onChanges)
                 Spacer(Modifier.width(10.dp))
             }

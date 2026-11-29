@@ -476,7 +476,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                 )
                 Column(Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(6.dp)).clickable { onSelect(tab) }) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tab.label, style = MaterialTheme.typography.labelLarge, color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
+                        Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
                         counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
                         if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(AppTheme.extra.pending)) }
                     }

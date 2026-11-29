@@ -114,7 +114,10 @@ private val Inter = FontFamily(
     Font("fonts/inter-700.ttf", FontWeight.Bold),
 )
 
-/** Pixel font for headings, tabs and buttons. Body text stays Inter for readability. */
+/** The pixel face as a label: primary buttons and tabs. */
+val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, letterSpacing = 0.sp)
+
+/** Pixel font for headings, tabs and the primary button. Body text stays Inter for readability. */
 val Pixel = FontFamily(
     Font("fonts/monocraft-regular.ttf", FontWeight.Normal),
     Font("fonts/monocraft-bold.ttf", FontWeight.Bold),
@@ -131,7 +134,9 @@ private val AppTypography = Typography().run {
         titleMedium = titleMedium.inter().copy(fontWeight = FontWeight.SemiBold),
         titleSmall = titleSmall.inter().copy(fontWeight = FontWeight.SemiBold),
         bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
-        labelLarge = labelLarge.pixel(13),
+        // Inter for buttons, links and controls; the pixel face is reserved for titles, tabs and the
+        // one primary button per view (PixelLabel), so it still stands out.
+        labelLarge = labelLarge.inter().copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
         labelMedium = labelMedium.inter().copy(fontWeight = FontWeight.Medium),
         labelSmall = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
     )

@@ -88,7 +88,7 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
         ) {
             Box(Modifier.graphicsLayer { rotationZ = swing.value }) { AppIcon(Icons.Pickaxe, size = 16.dp) }
             Spacer(Modifier.width(8.dp))
-            Text(tr("Changes", "Änderungen"))
+            Text(tr("Planned", "Geplant"))
             if (count > 0) {
                 Spacer(Modifier.width(8.dp))
                 Box(

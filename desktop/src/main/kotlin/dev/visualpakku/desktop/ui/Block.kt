@@ -99,7 +99,8 @@ fun BlockButton(
         horizontalArrangement = Arrangement.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides fg) {
-            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color = fg)) { content() }
+            val style = if (variant == BlockVariant.Secondary) MaterialTheme.typography.labelLarge else dev.visualpakku.desktop.theme.PixelLabel
+            ProvideTextStyle(style.copy(color = fg)) { content() }
         }
     }
 }

@@ -13,6 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +84,6 @@ fun ProjectList(
     }
     val grouped = sections(projects)
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
         grouped.forEachIndexed { index, section ->
@@ -124,119 +126,129 @@ private fun ProjectCard(
     addedAt: Long? = null,
     source: dev.visualpakku.core.resync.ResyncFinding? = null,
 ) {
+    // A flat row: one line in the normal case, a second only for something to act on.
     val willRemove = project.id in pending.removed
     val willUpdate = project.id in pending.updating
     val pendingSide = pending.sides[project.id]
     val pendingPin = pending.pins[project.id]
-    val isPending = pending.isPending(project.id)
+    val problem = project.id in pending.problemIds && !willRemove
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
-    val actionsAlpha by animateFloatAsState(if (hovered && !busy) 1f else 0f)
     val bg by androidx.compose.animation.animateColorAsState(
         when {
-            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
             hovered -> extra.cardHover
-            else -> extra.card
+            else -> Color.Transparent
         },
         androidx.compose.animation.core.tween(Motion.SHORT),
     )
+    // one marker for a staged change, in the gutter
+    val (glyph, glyphColor) = when {
+        willRemove -> "−" to MaterialTheme.colorScheme.error
+        pendingSide != null || willUpdate || pendingPin != null -> "~" to extra.pending
+        else -> "" to Color.Transparent
+    }
 
-    val pendingColor = AppTheme.extra.pending
-    Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-            .background(bg)
-            // A gold edge marks projects with staged (not yet applied) changes.
-            .drawBehind { if (isPending) drawRect(pendingColor, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
-            .alpha(if (willRemove) 0.55f else 1f)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null) { actions.onSelect(project) }
-            .alpha(if (busy) 0.6f else 1f)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ProjectIcon(meta?.iconUrl, project.name, size = 42.dp, corner = 11.dp)
-        Spacer(Modifier.width(14.dp))
-
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (willRemove) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                when {
-                    project.id in pending.problemIds && !willRemove -> WithTooltip(tr("Your staged changes cause a problem here. See Changes.", "Deine vorgemerkten Änderungen verursachen hier ein Problem. Siehe Änderungen.")) {
-                        Pill(tr("⚠ problem", "⚠ Problem"), extra.warning, filled = true)
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(bg)
+                .hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null) { actions.onSelect(project) }
+                .alpha(if (busy) 0.6f else if (willRemove) 0.55f else 1f)
+                .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
+            ProjectIcon(meta?.iconUrl, project.name, size = 32.dp, corner = 8.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (willRemove) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                        modifier = Modifier.weight(1f, fill = false))
+                    Text(meta?.versionNumber ?: project.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                    project.releaseType?.takeIf { it != "release" }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warning) }
+                    if (project.kind != ProjectKind.MOD) Text(kindLabel(project.kind), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    if (project.isLocal) Text(tr("local file", "lokale Datei"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    else if (details.summary.targets.size == 1) project.slugs.keys.firstOrNull()?.takeIf { it !in details.summary.targets }?.let { p ->
+                        WithTooltip(tr("From ${p.displayName}", "Von ${p.displayName}")) { PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted) }
                     }
-                    willRemove -> Pill(tr("will be removed", "wird entfernt"), extra.pending, filled = true)
-                    willUpdate -> Pill(tr("will update", "wird aktualisiert"), extra.pending, filled = true)
-                    pendingSide != null -> Pill(tr("Side → ${sideLabel(pendingSide)}", "Wird: ${sideLabel(pendingSide)}"), extra.pending, filled = true)
-                    pendingPin != null -> Pill(if (pendingPin) tr("will be pinned", "wird festgehalten") else tr("will be unpinned", "wird freigegeben"), extra.pending, filled = true)
+                    if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
+                    addedAt?.let {
+                        Text(
+                            if (it < 0) tr("new", "neu")
+                            else java.time.format.DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
+                                .withLocale(java.util.Locale.forLanguageTag(dev.visualpakku.desktop.i18n.I18n.language.code))
+                                .format(java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault())),
+                            style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
+                        )
+                    }
                 }
-                if (project.kind != ProjectKind.MOD) Pill(kindLabel(project.kind), extra.muted)
-                project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.warning) }
-                if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 13.dp) }
-                OriginBadges(dev.visualpakku.core.model.Origin.of(project))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                meta?.versionNumber?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                }
-                Text(
-                    project.fileName ?: tr("No file", "Keine Datei"),
-                    style = MaterialTheme.typography.bodySmall, color = if (meta?.versionNumber != null) extra.subtle else extra.muted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                // second line only when there's something to act on
+                if (source != null) SourceSuggestion(source, linking = project.id in pending.linking) { actions.onLinkSource(source) }
+                if (update != null && !willUpdate) Text(
+                    tr("↑ ${update.newFile ?: "new version"}", "↑ ${update.newFile ?: "neue Version"}"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                addedAt?.let {
-                    Text(
-                        if (it < 0) tr("· not committed yet", "· noch nicht committet")
-                        else "· " + tr("added ", "hinzugefügt ") + java.time.format.DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
-                            .withLocale(java.util.Locale.forLanguageTag(dev.visualpakku.desktop.i18n.I18n.language.code))
-                            .format(java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault())),
-                        style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
-                    )
-                }
-            }
-            if (source != null) SourceSuggestion(source, linking = project.id in pending.linking) { actions.onLinkSource(source) }
-            if (update != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 13.dp)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        update.newFile ?: tr("New version", "Neue Version"),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            dependencyLine(project, details)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (project.blockedOnCurseForge) {
-                WarningText(
-                    if (project.requiresManualDownload)
-                        tr("CurseForge doesn't allow third-party downloads. Download the file manually and add it as a local file.",
-                            "CurseForge erlaubt keinen Download durch Drittanbieter. Datei manuell laden und als lokale Datei hinzufügen.")
-                    else tr("Blocked on CurseForge, downloaded from another platform instead.", "Auf CurseForge gesperrt, wird von einer anderen Plattform geladen."),
-                    color = if (project.requiresManualDownload) extra.warning else extra.muted,
-                    modifier = Modifier.padding(top = 2.dp),
+                if (project.blockedOnCurseForge && project.requiresManualDownload) Text(
+                    tr("CurseForge blocks third-party downloads: download it by hand", "CurseForge sperrt Downloads durch Drittanbieter: bitte manuell laden"),
+                    style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+            }
+            Spacer(Modifier.width(10.dp))
+            if (problem) WithTooltip(tr("Your planned changes cause a problem here.", "Deine geplanten Änderungen verursachen hier ein Problem.")) {
+                AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+            SideText(project, busy || willRemove, actions, pendingSide)
+            // fixed slots, so rows stay aligned
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (update != null && !willUpdate && !willRemove) IconAction(Icons.ArrowUp, tr("Update", "Aktualisieren"), MaterialTheme.colorScheme.secondary, enabled = !busy) { actions.onUpdate(project) }
+            }
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
+                else if (hovered && !busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), extra.muted) { actions.onRemove(project) }
             }
         }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    }
+}
 
-        Spacer(Modifier.width(12.dp))
-        SideControl(project, busy || willRemove, actions, pendingSide)
-        Spacer(Modifier.width(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Fixed slot so cards with and without an update stay aligned.
-            Box(Modifier.size(32.dp)) {
-                if (update != null && !willUpdate && !willRemove) {
-                    IconAction(Icons.ArrowUp, tr("Update", "Aktualisieren"), MaterialTheme.colorScheme.secondary, enabled = !busy) { actions.onUpdate(project) }
+/** Side as quiet colored text; a click opens the three choices. Staged: "Client → Both". */
+@Composable
+private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActions, pendingSide: Side?) {
+    val extra = AppTheme.extra
+    val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+        Row(
+            Modifier.clip(MaterialTheme.shapes.small)
+                .then(if (sideMatters && !busy) Modifier.clickable { open = true } else Modifier)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!sideMatters) Text("Client", style = MaterialTheme.typography.bodySmall, color = extra.sideClient)
+            else {
+                if (project.side == null) WithTooltip(tr("The platform declares no side; Pakku treats that as both.", "Die Plattform gibt keine Seite an; Pakku behandelt das als beide.")) {
+                    AppIcon(Icons.CircleHelp, extra.warning, 12.dp)
                 }
+                val now = project.side ?: Side.BOTH
+                if (pendingSide != null && pendingSide != now) {
+                    Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    Text("→", style = MaterialTheme.typography.bodySmall, color = extra.pending)
+                    Text(sideLabel(pendingSide), style = MaterialTheme.typography.bodySmall, color = sideColor(pendingSide), fontWeight = FontWeight.SemiBold)
+                } else Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = sideColor(now))
             }
-            // Removal only shows on hover to keep the list calm; space is reserved so nothing jumps.
-            if (willRemove) {
-                IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
-            } else Box(Modifier.alpha(actionsAlpha)) {
-                IconAction(Icons.Trash2, tr("Remove", "Entfernen"), extra.muted, enabled = hovered && !busy) { actions.onRemove(project) }
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            Side.entries.forEach { side ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(sideLabel(side), color = sideColor(side)) },
+                    trailingIcon = { if ((pendingSide ?: project.side) == side) AppIcon(Icons.Check, size = 14.dp) },
+                    onClick = { open = false; actions.onSideChange(project, side) },
+                )
             }
         }
     }
