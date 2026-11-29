@@ -35,14 +35,19 @@ fun LinkProjectDialog(
         Text(tr("Then it gets updates and dependencies from there, and other launchers can download it.",
             "Dann bekommt der Mod Updates und Abhängigkeiten von dort, und andere Launcher können ihn herunterladen."), color = extra.muted)
         Segmented(listOf(Platform.MODRINTH, Platform.CURSEFORGE), platform, { it.displayName }, onSelect = { platform = it; error = null })
-        val needsKey = platform == Platform.CURSEFORGE && !hasCurseForgeKey
+        // without a key, CurseForge works for files the pack already has (the file shows which version it is)
+        val needsKey = platform == Platform.CURSEFORGE && !hasCurseForgeKey && !project.isLocal
         if (needsKey) {
             WarningText(tr("CurseForge only shares project data with an API key (Settings). Without one, find the mod on curseforge.com and download it there: Visual Pakku picks the file up.",
                 "CurseForge gibt Projektdaten nur mit API-Key heraus (Einstellungen). Ohne Key such den Mod auf curseforge.com und lade ihn dort herunter: Visual Pakku übernimmt die Datei."))
         } else {
             TextInput(input, { input = it; error = null }, Modifier.fillMaxWidth(),
                 placeholder = if (platform == Platform.MODRINTH) "https://modrinth.com/mod/sodium" else "https://www.curseforge.com/minecraft/mc-mods/jei")
-            Text(tr("A link to the project page, its slug or its id.", "Ein Link zur Projektseite, ihr Slug oder ihre ID."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            Text(
+                if (platform == Platform.CURSEFORGE && !hasCurseForgeKey) tr("The project page link. If the file isn't found by its name, paste the link of its file page (…/files/<id>).",
+                    "Der Link zur Projektseite. Wird die Datei nicht über ihren Namen gefunden, füge den Link ihrer Dateiseite ein (…/files/<id>).")
+                else tr("A link to the project page, its slug or its id.", "Ein Link zur Projektseite, ihr Slug oder ihre ID."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {

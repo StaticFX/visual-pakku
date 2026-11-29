@@ -184,8 +184,7 @@ class PackResync(
         val pakkuPlatform = when (platform) {
             Platform.MODRINTH -> teksturepako.pakku.api.platforms.Modrinth
             Platform.CURSEFORGE -> if (hasCurseForgeKey()) teksturepako.pakku.api.platforms.CurseForge
-                else return Outcome.Failure(CoreError.Network(tr("Linking to CurseForge needs a CurseForge API key (Settings). Without one, find the mod on curseforge.com and download it there.",
-                    "Mit CurseForge verknüpfen braucht einen CurseForge-API-Key (Einstellungen). Ohne Key such den Mod auf curseforge.com und lade ihn dort herunter.")))
+                else return lookupCurseForgeWithoutKey(pack, projectId, input)
             Platform.GITHUB -> return Outcome.Failure(CoreError.Network(tr("GitHub projects can't be linked here.", "GitHub-Projekte lassen sich hier nicht verknüpfen.")))
         }
         val lock = PakkuSession.withPack(pack.path) { LockFile.readToResult().getOrElse { null } }
@@ -218,6 +217,26 @@ class PackResync(
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
+    /**
+     * CurseForge without an API key: a local file becomes a CurseForge project via its page (see
+     * [dev.visualpakku.core.curseforge.CurseForgeLink]); the file proves which version it is.
+     */
+    private suspend fun lookupCurseForgeWithoutKey(pack: PackId, projectId: String, input: String): Outcome<ResyncFinding> {
+        val local = LocalFiles.scan(pack.path).firstOrNull { it.id == projectId }
+            ?: return Outcome.Failure(CoreError.Network(tr("Without a CurseForge API key only local files can be linked to CurseForge.",
+                "Ohne CurseForge-API-Key lassen sich nur lokale Dateien mit CurseForge verknüpfen.")))
+        val path = LocalFiles.pathOf(pack.path, projectId) ?: return Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val project = when (val r = dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(input, local.kind, path.name, Files.readAllBytes(path))) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failure -> return r
+        }
+        val lock = PakkuSession.withPack(pack.path) { LockFile.readToResult().getOrElse { null } }
+        val key = "resync:$projectId"
+        found[key] = project
+        val switches = lock?.getProjectProvider()?.get()?.serialName == "modrinth"
+        return Outcome.Ok(ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(project), projectId, path.name, setOf(Platform.CURSEFORGE), switches))
+    }
+
     /** "https://modrinth.com/mod/sodium", "https://www.curseforge.com/minecraft/mc-mods/jei/files" -> the slug; else the input itself. */
     private fun parseInput(input: String): String? {
         val t = input.trim().trimEnd('/')
@@ -247,8 +266,14 @@ class PackResync(
                 val localId = key.removePrefix("resync:")
                 // A CurseForge project in a Modrinth-only pack: the pack has to target both platforms.
                 if ("curseforge" in project.slug && lock.getProjectProvider().get()?.serialName == "modrinth") lock.setTarget("multiplatform")
-                lock.add(project)
-                lock.linkProjectToDependents(project)
+                // the same project may already be in the pack from another platform: join them, don't drop it
+                val same = lock.getAllProjects().firstOrNull { p -> p.slug.values.any { it in project.slug.values } || p.id.values.any { it in project.id.values } }
+                if (same != null) {
+                    lock.update((same + project).getOrElse { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) })
+                } else {
+                    lock.add(project)
+                    lock.linkProjectToDependents(project)
+                }
                 LocalFiles.pathOf(pack.path, localId)?.deleteIfExists()
             }
             lock.write()?.let { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
