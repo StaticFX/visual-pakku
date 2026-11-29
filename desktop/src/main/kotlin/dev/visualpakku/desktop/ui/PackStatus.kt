@@ -156,10 +156,12 @@ class PackCardActions(
 @Composable
 fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pack: PackCardActions) {
     // the two cards keep a readable width instead of stretching across wide windows
+    // cards at the left and right edge, the cable with its animation across the middle;
     // equal heights without intrinsics, so buttons can wrap onto a second line
-    androidx.compose.ui.layout.SubcomposeLayout(Modifier.widthIn(max = 1120.dp)) { c ->
-        val gap = 52.dp.roundToPx()
-        val cardW = (c.maxWidth - gap) / 2
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
+        val minGap = 72.dp.roundToPx()
+        val cardW = minOf(540.dp.roundToPx(), (c.maxWidth - minGap) / 2)
+        val gap = c.maxWidth - cardW * 2
         val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
         val h = maxOf(
             subcompose("m1") { PackSide(details, s, a, pack, Modifier) }.first().measure(loose).height,
@@ -292,27 +294,36 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
     val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
     val t = androidx.compose.animation.core.rememberInfiniteTransition()
     val flow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)))
+        androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing)))
     val tip = when {
         !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
         behind -> tr("Update instance", "Instanz aktualisieren")
         s.notInGame == null -> tr("Comparing …", "Vergleiche …")
         else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
     }
-    Box(Modifier.width(52.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val cy = size.height / 2
             val h = 2.dp.toPx()
             drawRect(color.copy(alpha = if (linked) 0.35f else 0.25f), androidx.compose.ui.geometry.Offset(0f, cy - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
-            if (linked) for (k in 0..1) {
-                val f = (flow + k * 0.5f) % 1f
+            if (linked) {
+                // a train of pixels every ~60dp, each with a short fading tail
                 val p = 4.dp.toPx()
-                drawRect(color, androidx.compose.ui.geometry.Offset(f * (size.width - p), cy - p / 2), androidx.compose.ui.geometry.Size(p, p))
+                val n = maxOf(2, (size.width / 60.dp.toPx()).toInt())
+                for (k in 0 until n) {
+                    val f = (flow + k / n.toFloat()) % 1f
+                    val x = f * (size.width - p)
+                    for (tail in 0..3) {
+                        val tx = x - tail * p * 1.5f
+                        if (tx < 0) continue
+                        drawRect(color.copy(alpha = 1f - tail * 0.28f), androidx.compose.ui.geometry.Offset(tx, cy - p / 2), androidx.compose.ui.geometry.Size(p, p))
+                    }
+                }
             }
         }
         WithTooltip(tip) {
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.background)
+                Modifier.size(32.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.background)
                     .border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
                     .then(if (behind) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = a.onExport) else Modifier),
                 contentAlignment = Alignment.Center,
@@ -384,15 +395,10 @@ private fun CardButtons(content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
-/** A written-out secondary action without a box: icon and label. */
+/** A written-out secondary action: a block button with its border, like the others. */
 @Composable
 private fun QuietButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(36.dp),
-        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-        AppIcon(icon, AppTheme.extra.muted, 15.dp)
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
-    }
+    BlockButton(variant = BlockVariant.Secondary, onClick = onClick) { IconLabel(icon, label) }
 }
 
 /** A dashed rounded outline: the empty slot for an instance. */
