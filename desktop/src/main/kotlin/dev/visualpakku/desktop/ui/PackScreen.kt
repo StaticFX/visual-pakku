@@ -244,8 +244,6 @@ private fun PackContentMain(
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
     var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: dev.visualpakku.core.listing.ProjectFilter()) }
     var addOpen by remember { mutableStateOf(false) }
-    if (addOpen) AddModsWizard(onClose = { addOpen = false }, onModrinth = { addOpen = false; actions.onOpenSearch() },
-        onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() })
     val filter = listFilter.text
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -382,6 +380,9 @@ private fun PackContentMain(
         }
         }
     }
+    // drawn last, so it lies over the list
+    if (addOpen) AddModsWizard(onClose = { addOpen = false }, onModrinth = { addOpen = false; actions.onOpenSearch() },
+        onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() })
 }
 
 /** The launcher column of the list, for the mods tab ([kind] MOD) or the resources tab (null). */
