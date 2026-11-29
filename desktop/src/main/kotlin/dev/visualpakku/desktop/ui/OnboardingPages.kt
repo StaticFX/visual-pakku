@@ -1,0 +1,362 @@
+package dev.visualpakku.desktop.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.theme.AppTheme
+import dev.visualpakku.desktop.theme.Icons
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/*
+ * The tour pages for the bigger features: one launcher-independent pack, the update manager
+ * (as a live graph of how conflicts are found), and a page of the smaller helpers.
+ */
+
+/** Where [t] is between [from] and [to], as 0..1. */
+private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+
+private fun ease(p: Float) = 1f - (1f - p) * (1f - p)
+
+// -- LAUNCHERS --
+
+@Composable
+internal fun LaunchersPage(animate: Boolean) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        StepTitle(tr("One pack, any launcher", "Ein Pack, jeder Launcher"),
+            tr("The pack lives as plain Pakku files, not inside a launcher. Visual Pakku puts it into Prism, CurseForge, the Modrinth App or GDLauncher and keeps it up to date there.",
+                "Das Pack liegt als normale Pakku-Dateien vor, nicht in einem Launcher. Visual Pakku bringt es nach Prism, CurseForge, in die Modrinth App oder nach GDLauncher und hält es dort aktuell."))
+        LauncherHub(animate, Modifier.fillMaxWidth().height(250.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Point(Icons.Search, tr("Instance check", "Instanz-Check"),
+                tr("Compares the instance file by file: what's missing, changed or extra.", "Vergleicht die Instanz Datei für Datei: was fehlt, geändert oder zu viel ist."))
+            Point(Icons.RefreshCw, tr("One-click update", "Mit einem Klick aktuell"),
+                tr("Brings the instance to the pack. Configs you changed there are never overwritten without asking.",
+                    "Bringt die Instanz auf den Stand des Packs. Configs, die du dort geändert hast, werden nie ungefragt überschrieben."))
+            Point(Icons.Link2, tr("Switch any time", "Jederzeit wechseln"),
+                tr("Link another instance or another launcher. The pack stays the same.", "Verknüpfe eine andere Instanz oder einen anderen Launcher. Das Pack bleibt dasselbe."))
+        }
+    }
+}
+
+/** The pack in the middle; updates travel along the lines into each launcher, which lights up. */
+@Composable
+private fun LauncherHub(animate: Boolean, modifier: Modifier) {
+    val t = loop(animate, 5200, 0.999f)
+    val green = MaterialTheme.colorScheme.primary
+    val line = AppTheme.extra.subtle
+    val launchers = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
+    // left column top/bottom, right column top/bottom
+    val spots = listOf(Offset(0.13f, 0.24f), Offset(0.13f, 0.76f), Offset(0.87f, 0.24f), Offset(0.87f, 0.76f))
+    fun leave(i: Int) = 0.08f + i * 0.14f
+    fun arrive(i: Int) = leave(i) + 0.3f
+    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val center = Offset(w / 2, h / 2)
+        Canvas(Modifier.fillMaxSize()) {
+            spots.forEachIndexed { i, s ->
+                val to = Offset(s.x * w, s.y * h)
+                val done = t >= arrive(i)
+                drawLine(if (done) green.copy(alpha = 0.55f) else line.copy(alpha = 0.5f), center, to, 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 160f))
+                // the update on its way: a small block that eases into the launcher
+                val p = span(t, leave(i), arrive(i))
+                if (p > 0f && p < 1f) {
+                    val e = ease(p)
+                    val at = center + (to - center) * e
+                    val s2 = 9.dp.toPx()
+                    drawRect(green, at - Offset(s2 / 2, s2 / 2), Size(s2, s2))
+                    drawRect(green.copy(alpha = 0.25f), at - Offset(s2, s2), Size(s2 * 2, s2 * 2))
+                }
+            }
+        }
+        // the pack
+        val pulse = if (animate) 1f + 0.05f * sin(t * 2 * Math.PI.toFloat() * 3) else 1f
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PixelSlot(76.dp, Modifier.scale(pulse)) { AppLogoIcon(48.dp) }
+            Text(tr("Your pack", "Dein Pack"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+        launchers.forEachIndexed { i, kind ->
+            val done = t >= arrive(i)
+            val glow by animateFloatAsState(if (done) 1f else 0f, tween(300))
+            val nodeW = 150.dp
+            Column(
+                Modifier.width(nodeW).offset {
+                    IntOffset((spots[i].x * w - nodeW.toPx() / 2).roundToInt(), (spots[i].y * h - 44.dp.toPx()).roundToInt())
+                },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(56.dp).border(2.dp, green.copy(alpha = glow), RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+                    PixelSlot(52.dp) { PixelIcons.of(kind)?.let { PixelIcon(it, 32.dp, color = launcherColor(kind)) } }
+                }
+                Text(kind.displayName, style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.alpha(0.4f + 0.6f * glow)) {
+                    AppIcon(if (done) Icons.Check else Icons.RefreshCw, if (done) green else AppTheme.extra.subtle, 11.dp)
+                    Text(if (done) tr("up to date", "aktuell") else tr("updating …", "aktualisiere …"), style = MaterialTheme.typography.labelSmall,
+                        color = if (done) green else AppTheme.extra.subtle)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Point(icon: ImageVector, title: String, body: String) {
+    Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIcon(icon, MaterialTheme.colorScheme.primary, 16.dp)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+        Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+    }
+}
+
+// -- UPDATE MANAGER --
+
+@Composable
+internal fun UpdatesPage(animate: Boolean) {
+    // one loop through four phases; still frames show the "fix" phase
+    val t = loop(animate, 12_000, 0.62f)
+    val phase = (t * 4).toInt().coerceIn(0, 3)
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        StepTitle(tr("Updates that don't break your pack", "Updates, die dein Pack nicht kaputt machen"),
+            tr("Before an update goes in, Visual Pakku opens every mod file and reads which versions of other mods it needs. Conflicts show up here, not as a crash.",
+                "Bevor ein Update reinkommt, öffnet Visual Pakku jede Mod-Datei und liest, welche Versionen anderer Mods sie braucht. Konflikte siehst du hier, nicht als Absturz."))
+        Row(Modifier.fillMaxWidth().height(300.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            CompatGraph(t, Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhaseLine(0, phase, Icons.Search, tr("Read every jar", "Jede Datei lesen"),
+                    tr("Who needs whom, and in which versions.", "Wer wen braucht, und in welchen Versionen."))
+                PhaseLine(1, phase, Icons.TriangleAlert, tr("An update breaks a rule", "Ein Update bricht eine Regel"),
+                    tr("High Skies needs Aeronautics exactly 1.3.2.", "High Skies braucht Aeronautics genau 1.3.2."))
+                PhaseLine(2, phase, Icons.Plus, tr("Another update fixes it", "Ein anderes Update behebt es"),
+                    tr("They're selected together.", "Sie werden zusammen ausgewählt."))
+                PhaseLine(3, phase, Icons.X, tr("No fix yet: left out", "Noch kein Fix: bleibt weg"),
+                    tr("Shown as a conflict; you decide.", "Steht als Konflikt da; du entscheidest."))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseLine(index: Int, current: Int, icon: ImageVector, title: String, body: String) {
+    val active = index == current
+    val color = when (index) { 1, 3 -> MaterialTheme.colorScheme.error; 2 -> AppTheme.extra.warning; else -> MaterialTheme.colorScheme.primary }
+    val bg by animateColorAsState(if (active) color.copy(alpha = 0.12f) else Color.Transparent, tween(300))
+    val a by animateFloatAsState(if (active || index < current) 1f else 0.45f, tween(300))
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(bg).padding(horizontal = 12.dp, vertical = 10.dp).alpha(a),
+        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(22.dp).border(1.dp, color, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
+            Text("${index + 1}", style = MaterialTheme.typography.labelSmall, color = color)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppIcon(icon, color, 13.dp)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+        }
+    }
+}
+
+private class TourNode(val id: String, val name: String, val at: Offset, val from: String, val to: String? = null)
+
+/**
+ * The mods as a graph. Phase 0: a scan line reads the jars and the "needs" edges appear. 1: the
+ * Aeronautics update turns its edge from High Skies red. 2: the High Skies update arrives and both
+ * turn amber, the edge green. 3: Sodium's update clashes with Veil inside Sable: red, crossed out.
+ */
+@Composable
+private fun CompatGraph(t: Float, modifier: Modifier) {
+    val green = MaterialTheme.colorScheme.primary
+    val red = MaterialTheme.colorScheme.error
+    val amber = AppTheme.extra.warning
+    val line = AppTheme.extra.subtle
+    val muted = AppTheme.extra.muted
+    val nodes = listOf(
+        TourNode("create", "Create", Offset(0.17f, 0.44f), "6.0.6"),
+        TourNode("aero", "Aeronautics", Offset(0.50f, 0.15f), "1.3.2", "1.3.3"),
+        TourNode("skies", "High Skies", Offset(0.83f, 0.44f), "0.4.2", "0.4.3"),
+        TourNode("deco", "Create Deco", Offset(0.17f, 0.85f), "2.0.3"),
+        TourNode("sable", "Sable · Veil", Offset(0.50f, 0.66f), "4.3.2"),
+        TourNode("sodium", "Sodium", Offset(0.83f, 0.85f), "0.8.13", "0.8.14"),
+    )
+    val byId = nodes.associateBy { it.id }
+    // dependent -> dependency
+    val edges = listOf("aero" to "create", "skies" to "aero", "skies" to "create", "deco" to "create", "sodium" to "sable", "aero" to "sable")
+    val scan = span(t, 0f, 0.22f)
+    val p1 = span(t, 0.25f, 0.32f)   // Aeronautics updates
+    val p2 = span(t, 0.50f, 0.57f)   // High Skies comes along
+    val p3 = span(t, 0.75f, 0.82f)   // Sodium update clashes
+
+    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        fun pos(id: String) = byId.getValue(id).at.let { Offset(it.x * w, it.y * h) }
+        val hw = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
+        val hh = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
+        /** Where the line from [from] towards [to] leaves the node box around [from]. */
+        fun edgeOf(from: Offset, to: Offset): Offset {
+            val d = to - from
+            val k = minOf(if (d.x != 0f) hw / kotlin.math.abs(d.x) else Float.MAX_VALUE, if (d.y != 0f) hh / kotlin.math.abs(d.y) else Float.MAX_VALUE)
+            return from + d * k
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            // scan line, sweeping left to right once
+            if (scan in 0.01f..0.99f) {
+                val x = scan * w
+                drawRect(green.copy(alpha = 0.08f), Offset(0f, 0f), Size(x, h))
+                drawLine(green.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, h), 2.dp.toPx())
+            }
+            edges.forEach { (from, to) ->
+                val ca = pos(from); val cb = pos(to)
+                val a = edgeOf(ca, cb); val b = edgeOf(cb, ca)
+                // an edge shows once the scan passed both ends
+                val seen = span(scan * w, maxOf(ca.x, cb.x) - 40f, maxOf(ca.x, cb.x) + 40f)
+                if (seen <= 0f) return@forEach
+                val color = when {
+                    from == "skies" && to == "aero" -> when { p2 >= 1f -> green; p1 >= 1f -> red; else -> muted }
+                    from == "sodium" -> if (p3 >= 1f) red else muted
+                    else -> muted
+                }
+                val bad = color == red
+                val end = a + (b - a) * seen
+                drawLine(color.copy(alpha = if (bad) 0.9f else 0.7f), a, end, (if (bad) 3 else 2).dp.toPx(),
+                    pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 6f), -t * 300f) else null)
+                // arrow head at the dependency
+                if (seen >= 1f) {
+                    val dir = (b - a) / (b - a).getDistance()
+                    val tip = b
+                    val n = Offset(-dir.y, dir.x)
+                    drawLine(color, tip, tip - dir * 12f + n * 7f, 2.dp.toPx())
+                    drawLine(color, tip, tip - dir * 12f - n * 7f, 2.dp.toPx())
+                }
+            }
+            // a red pulse around the clash
+            if (p3 >= 1f) {
+                val m = (pos("sodium") + pos("sable")) / 2f
+                val r = 18f + 10f * sin(t * 60f)
+                drawCircle(red.copy(alpha = 0.25f), r, m, style = Stroke(3f))
+            }
+        }
+        nodes.forEach { n ->
+            val seen = scan * w >= n.at.x * w - 20f
+            val updated = when (n.id) { "aero" -> p1 >= 1f; "skies" -> p2 >= 1f; "sodium" -> p3 >= 1f; else -> false }
+            val state = when {
+                n.id == "aero" && p1 >= 1f && p2 < 1f -> NodeState.BROKEN
+                (n.id == "aero" || n.id == "skies") && p2 >= 1f -> NodeState.TOGETHER
+                n.id == "sodium" && p3 >= 1f -> NodeState.CONFLICT
+                else -> NodeState.OK
+            }
+            GraphNode(n, updated, state, seen, Modifier.offset {
+                IntOffset((n.at.x * w - 70.dp.toPx()).roundToInt(), (n.at.y * h - 22.dp.toPx()).roundToInt())
+            })
+        }
+    }
+}
+
+private enum class NodeState { OK, BROKEN, TOGETHER, CONFLICT }
+
+@Composable
+private fun GraphNode(n: TourNode, updated: Boolean, state: NodeState, seen: Boolean, modifier: Modifier) {
+    val extra = AppTheme.extra
+    val color = when (state) {
+        NodeState.OK -> if (seen) MaterialTheme.colorScheme.primary else extra.subtle
+        NodeState.BROKEN, NodeState.CONFLICT -> MaterialTheme.colorScheme.error
+        NodeState.TOGETHER -> extra.warning
+    }
+    val border by animateColorAsState(color, tween(350))
+    val a by animateFloatAsState(if (seen) 1f else 0.35f, tween(300))
+    Column(
+        modifier.width(140.dp).height(44.dp).alpha(a).slot(border = border.copy(alpha = if (state == NodeState.OK) 0.5f else 1f)).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(n.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val crossed = state == NodeState.CONFLICT
+            Text(if (updated && n.to != null) "${n.from} → ${n.to}" else n.from, style = MaterialTheme.typography.labelSmall,
+                color = if (updated) border else extra.muted, maxLines = 1,
+                textDecoration = if (crossed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+        }
+    }
+}
+
+// -- MORE --
+
+@Composable
+internal fun MorePage(animate: Boolean) {
+    val items = listOf(
+        Triple(Icons.Pin, tr("Pin a version", "Version festhalten"),
+            tr("Hold a mod where it is: updates skip it until you let go.", "Halte einen Mod, wo er ist: Updates überspringen ihn, bis du loslässt.")),
+        Triple(Icons.Download, tr("CurseForge without a key", "CurseForge ohne Key"),
+            tr("Download on curseforge.com like always; Visual Pakku picks the files up from your Downloads.",
+                "Lade wie gewohnt auf curseforge.com herunter; Visual Pakku holt sich die Dateien aus deinen Downloads.")),
+        Triple(Icons.GitBranch, tr("Versions and friends", "Versionen und Freunde"),
+            tr("Save versions to GitHub and sync with friends. Reset to GitHub's state any time; nothing saved gets lost.",
+                "Sichere Versionen auf GitHub und gleiche mit Freunden ab. Jederzeit auf den GitHub-Stand zurück; nichts Gesichertes geht verloren.")),
+        Triple(Icons.Link2, tr("Dependency graph", "Abhängigkeits-Graph"),
+            tr("See which mod pulls in which, and what breaks if you remove one.", "Sieh, welcher Mod welchen mitbringt, und was bricht, wenn du einen entfernst.")),
+        Triple(Icons.RefreshCw, tr("Instance follows the pack", "Instanz folgt dem Pack"),
+            tr("Optional: when the pack changes, the instance updates itself while the launcher is closed.",
+                "Optional: Ändert sich das Pack, aktualisiert sich die Instanz selbst, solange der Launcher zu ist.")),
+        Triple(Icons.Sparkles, tr("Source finder", "Quellen-Finder"),
+            tr("Local jars are matched to their Modrinth or CurseForge project, so they get updates too.",
+                "Lokale Jars werden ihrem Modrinth- oder CurseForge-Projekt zugeordnet und bekommen so auch Updates.")),
+    )
+    var shown by remember { mutableStateOf(if (animate) 0 else items.size) }
+    LaunchedEffect(Unit) { while (shown < items.size) { frameDelay(110); shown++ } }
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        StepTitle(tr("And a few more helpers", "Und noch ein paar Helfer"),
+            tr("Small things that save a lot of clicking.", "Kleine Dinge, die viele Klicks sparen."))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items.chunked(3).forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    row.forEachIndexed { c, (icon, title, body) ->
+                        Box(Modifier.weight(1f).fillMaxHeight()) { HelperCard(icon, title, body, visible = r * 3 + c < shown) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelperCard(icon: ImageVector, title: String, body: String, visible: Boolean) {
+    AnimatedVisibility(visible, enter = fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 4 }) {
+        Column(Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center) { AppIcon(icon, MaterialTheme.colorScheme.primary, 20.dp) }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
+        }
+    }
+}

@@ -60,10 +60,19 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One content width for every tour step, so they share a left edge. */
-private val TourWidth = 940.dp
+internal val TourWidth = 940.dp
+
+// The tour's pages, in order (0 is the welcome screen without header).
+internal const val FEATURES = 1
+internal const val LAUNCHERS = 2
+internal const val UPDATES = 3
+internal const val MORE = 4
+internal const val INSTANCES = 5
+internal const val ACCOUNTS = 6
+internal const val DONE = 7
 
 /** Waits [ms] on the frame clock (not wall time), so animations are deterministic and testable. */
-private suspend fun frameDelay(ms: Long) {
+internal suspend fun frameDelay(ms: Long) {
     val start = withFrameNanos { it }
     while (withFrameNanos { it } - start < ms * 1_000_000) Unit
 }
@@ -95,14 +104,14 @@ fun OnboardingScreen(
 ) {
     var step by remember { mutableStateOf(initialStep) }
     val running by vm.running.collectAsState()
-    val last = 4
+    val last = DONE
     LaunchedEffect(step) {
-        if (step == 2) vm.discover()
-        if (step == 3 && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
+        if (step == INSTANCES) vm.discover()
+        if (step == ACCOUNTS && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
     }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(step) { runCatching { focus.requestFocus() } }
-    fun next() { if (step == 2 && running) return; if (step < last) step++ else onFinish() }
+    fun next() { if (step == INSTANCES && running) return; if (step < last) step++ else onFinish() }
     fun back() { if (step == 0) onFinish() else step-- }
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -124,16 +133,19 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.weight(1f)) {
                         when (s) {
-                            1 -> Features(animate)
-                            2 -> Instances(vm, window, onOpenPack, animate)
-                            3 -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
+                            FEATURES -> Features(animate)
+                            LAUNCHERS -> LaunchersPage(animate)
+                            UPDATES -> UpdatesPage(animate)
+                            MORE -> MorePage(animate)
+                            INSTANCES -> Instances(vm, window, onOpenPack, animate)
+                            ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
                             else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
                         }
                     }
                     if (s < last) TourFooter(
                         onBack = { step = s - 1 },
                         next = tr("Continue", "Weiter"),
-                        nextEnabled = !(s == 2 && running),
+                        nextEnabled = !(s == INSTANCES && running),
                         onNext = { step = s + 1 },
                     )
                 }
@@ -234,7 +246,8 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("What it does", "Was es kann"), tr("Instances", "Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
+            Stepper(listOf(tr("Overview", "Überblick"), tr("Launchers", "Launcher"), tr("Updates", "Updates"), tr("More", "Mehr"),
+                tr("Instances", "Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
                 step - 1, onStep = { onStep(it + 1) })
             Spacer(Modifier.width(16.dp))
             if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
@@ -257,7 +270,7 @@ private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, o
 }
 
 @Composable
-private fun StepTitle(title: String, body: String) {
+internal fun StepTitle(title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
         Text(body, color = AppTheme.extra.muted)
@@ -357,7 +370,7 @@ private fun MiniDiff(animate: Boolean) {
 
 /** A looping 0..1 phase on the frame clock; fixed at [still] when not animating. */
 @Composable
-private fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
+internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
     if (!animate) return still
     val t = rememberInfiniteTransition()
     val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Restart))
