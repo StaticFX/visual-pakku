@@ -67,11 +67,15 @@ private data class Section(val title: String, val hint: String?, val projects: L
  * Projects grouped into: what the user picked, what came in as a dependency, and local files.
  * "Dependency" = something else in the pack requires it.
  */
-private fun sections(projects: List<ProjectEntry>): List<Section> {
-    val local = projects.filter { it.isLocal }
-    val deps = projects.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
-    val main = projects - local.toSet() - deps.toSet()
+private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emptySet()): List<Section> {
+    // after a check, mods with an update come first in their own section
+    val updating = projects.filter { it.id in withUpdate }
+    val rest = projects - updating.toSet()
+    val local = rest.filter { it.isLocal }
+    val deps = rest.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
+    val main = rest - local.toSet() - deps.toSet()
     return listOf(
+        Section(tr("Updates available", "Updates verfügbar"), null, updating),
         Section(tr("Added", "Hinzugefügt"), null, main),
         Section(tr("Dependencies", "Abhängigkeiten"), tr("Needed by other projects in the pack", "Werden von anderen Projekten im Pack gebraucht"), deps),
         Section(tr("Local files", "Lokale Dateien"), tr("Added manually, e.g. from CurseForge", "Manuell hinzugefügt, z. B. von CurseForge"), local),
@@ -100,7 +104,7 @@ fun ProjectList(
         CenteredMessage(emptyText, icon = Icons.Package)
         return
     }
-    val grouped = sections(projects)
+    val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet())
     // room for "Update" buttons only when some row has one
     val slot = if (projects.any { updates[it.id] != null && it.id !in pending.updating }) UpdateSlotWide else 0.dp
     androidx.compose.runtime.CompositionLocalProvider(LocalUpdateSlot provides slot) {
