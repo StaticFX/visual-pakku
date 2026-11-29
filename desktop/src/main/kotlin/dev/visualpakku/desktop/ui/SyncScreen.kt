@@ -1,6 +1,5 @@
 package dev.visualpakku.desktop.ui
 
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.border
 import dev.visualpakku.desktop.i18n.trn
 

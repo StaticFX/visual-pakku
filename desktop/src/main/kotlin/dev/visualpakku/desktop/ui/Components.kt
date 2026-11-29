@@ -30,6 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,31 +48,35 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import kotlin.math.absoluteValue
 
-private val AvatarHues = floatArrayOf(8f, 32f, 52f, 95f, 150f, 175f, 200f, 225f, 260f, 290f, 320f, 340f)
+/** Earthy hues (dirt, sand, moss, clay): no purple or blue tiles in the lists. */
+private val AvatarHues = floatArrayOf(12f, 28f, 40f, 55f, 85f, 110f, 140f, 165f)
 
 /** Placeholder icon: rounded tile with initials and a color derived from the name. */
 @Composable
 fun InitialsAvatar(name: String, size: Dp = 40.dp, corner: Dp = 10.dp) {
     val hue = AvatarHues[name.hashCode().absoluteValue % AvatarHues.size]
-    val bg = Color.hsl(hue, 0.35f, 0.28f)
-    val fg = Color.hsl(hue, 0.55f, 0.82f)
+    val bg = Color.hsl(hue, 0.28f, 0.25f)
+    val fg = Color.hsl(hue, 0.40f, 0.80f)
     val initials = name.split(' ', '-', '_').filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(corner)).background(bg),
+        Modifier.size(size).clip(RoundedCornerShape(minOf(corner, 4.dp))).background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, color = fg, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp)
+        Text(initials, color = fg, fontFamily = dev.visualpakku.desktop.theme.Pixel, fontSize = (size.value * 0.36f).sp)
     }
 }
 
+/** A small tag like an item label: square, neutral unless it carries a real state color. */
 @Composable
 fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
+    val shape = RoundedCornerShape(2.dp)
     Box(
         modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (filled) color.copy(alpha = 0.22f) else color.copy(alpha = 0.10f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .clip(shape)
+            .background(color.copy(alpha = if (filled) 0.20f else 0.12f))
+            .border(1.dp, color.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Text(text, color = color, style = MaterialTheme.typography.labelSmall)
     }
@@ -165,13 +172,12 @@ fun SideChip(side: Side?) {
 fun WithTooltip(text: String, content: @Composable () -> Unit) {
     TooltipArea(
         tooltip = {
-            Surface(
-                color = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                shape = RoundedCornerShape(8.dp),
-                shadowElevation = 4.dp,
+            // a dark slab with a hard edge, like the game's item tooltips (without the purple)
+            Box(
+                Modifier.border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(2.dp)).clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xF20F0F0F)).padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 320.dp), style = MaterialTheme.typography.bodySmall)
+                Text(text, Modifier.widthIn(max = 320.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         delayMillis = 400,
@@ -190,8 +196,7 @@ fun CenteredMessage(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) {
                 Box(
-                    Modifier.padding(bottom = 6.dp).size(56.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                    Modifier.padding(bottom = 6.dp).size(56.dp).slot(),
                     contentAlignment = Alignment.Center,
                 ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 26.dp) }
             }
@@ -208,6 +213,8 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val extra = AppTheme.extra
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -219,12 +226,12 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier,
+        interactionSource = interaction,
         decorationBox = { inner ->
             Box(
-                // Same height as BlockButton, so fields and buttons line up in toolbars.
-                Modifier.height(ControlHeight).clip(RoundedCornerShape(10.dp)).background(extra.card)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp),
+                // Same height as BlockButton, so fields and buttons line up in toolbars. An inset slot
+                // like Minecraft's chat box; white edge while typing.
+                Modifier.height(ControlHeight).slot(focused).padding(horizontal = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

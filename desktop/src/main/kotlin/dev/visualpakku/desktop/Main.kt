@@ -968,7 +968,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     "Wenn du ein Pack öffnest und die letzte Suche älter als 6 Stunden ist."),
                                     style = MaterialTheme.typography.bodySmall, color = dev.visualpakku.desktop.theme.AppTheme.extra.muted)
                             }
-                            androidx.compose.material3.Switch(autoMods, { on ->
+                            dev.visualpakku.desktop.ui.Switch(autoMods, { on ->
                                 autoMods = on
                                 scope.launch { container.settings.write(container.settings.read().copy(autoCheckModUpdates = on)) }
                             })

@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -30,25 +31,23 @@ import dev.visualpakku.desktop.theme.AppTheme
 @Composable
 fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .onPreviewKeyEvent { if (it.key == Key.Escape) { onDismiss(); true } else false },
         contentAlignment = Alignment.Center,
     ) {
         val visible = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
         androidx.compose.animation.AnimatedVisibility(visibleState = visible, enter = Motion.dialogEnter) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 16.dp,
-            modifier = Modifier.width(width)
-                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
+        // a raised panel with a hard edge, no soft shadow (block games have none)
+        Column(
+            Modifier.width(width)
+                .drawBehind { drawRect(Color.Black.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(4.dp.toPx(), 4.dp.toPx()), size) }
+                .panel(MaterialTheme.colorScheme.surface, corner = 4.dp)
                 // swallow clicks so they don't reach the scrim
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        ) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
-        }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+        )
         }
     }
 }
@@ -83,13 +82,9 @@ fun <T> Select(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AppTheme.extra.card)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
-                .clickable(enabled = enabled && items.isNotEmpty()) { open = true }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // a secondary block with the value and a chevron, like the Filter and Sort buttons
+        BlockButton(variant = BlockVariant.Secondary, enabled = enabled && items.isNotEmpty(), onClick = { open = true },
+            modifier = Modifier.fillMaxWidth(), horizontalPadding = 12.dp) {
             Text(
                 selected?.let(label) ?: placeholder, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
@@ -116,32 +111,31 @@ fun <T> Segmented(
     color: @Composable (T) -> Color = { MaterialTheme.colorScheme.primary },
     compact: Boolean = false,
 ) {
+    // an inset track; the chosen option is a small raised block in it (no colour tint)
     Row(
-        // outline keeps the track visible on page backgrounds too, not just inside cards
-        Modifier.clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(9.dp)).padding(2.dp),
+        Modifier.slot().padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { option ->
             val active = option == selected
             val on = enabled(option)
-            val c = color(option)
-            val bg by androidx.compose.animation.animateColorAsState(
-                if (active) c.copy(alpha = 0.22f) else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),
-            )
+            val extra = AppTheme.extra
             Box(
-                Modifier.clip(RoundedCornerShape(7.dp))
-                    .background(bg)
+                Modifier.height(if (compact) 22.dp else 28.dp)
+                    .then(if (active) Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A))
+                        .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 1.dp.toPx()) } else Modifier)
                     .clickable(enabled = on && !active) { onSelect(option) }
-                    .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 3.dp else 6.dp),
+                    .padding(horizontal = if (compact) 8.dp else 12.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label(option),
                     style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
                     color = when {
-                        !on -> AppTheme.extra.subtle.copy(alpha = 0.5f)
-                        active -> c
-                        else -> AppTheme.extra.muted
+                        !on -> extra.subtle.copy(alpha = 0.5f)
+                        active -> MaterialTheme.colorScheme.onSurface
+                        else -> extra.muted
                     },
                 )
             }
@@ -169,9 +163,7 @@ fun OperationsIndicator(running: List<Operations.Op>, modifier: Modifier = Modif
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         running.takeLast(4).forEach { op ->
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.panel(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)

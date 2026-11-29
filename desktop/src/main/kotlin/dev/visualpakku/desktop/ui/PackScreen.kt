@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.draw.drawBehind
 import dev.visualpakku.core.model.AvailableUpdate
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectEntry
@@ -523,28 +526,42 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
     }
 }
 
+/**
+ * Tabs like the creative inventory's: small blocks on a baseline; the open one is lifted, raised
+ * and joins the line, the others sit lower and darker.
+ */
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
-    // Export (files) and pack settings live in the ⋯ menu
-    // underline tabs across the content width
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val extra = AppTheme.extra
+    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        // the baseline the tabs stand on
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             PackTab.entries.filter { !it.hidden }.forEach { tab ->
                 val active = tab == selected
-                val line by androidx.compose.animation.animateColorAsState(
-                    if (active) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),
-                )
-                Column(Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(6.dp)).clickable { onSelect(tab) }) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
-                        counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
-                        if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(AppTheme.extra.pending)) }
-                    }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(line))
+                val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
+                Row(
+                    Modifier.height(if (active) 34.dp else 32.dp).clip(shape)
+                        .background(if (active) extra.card else MaterialTheme.colorScheme.surface)
+                        .drawBehind {
+                            val w = (if (active) 2 else 1).dp.toPx()
+                            // top and left light, right dark; no bottom edge, so the open tab joins the line
+                            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width, w))
+                            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(w, size.height))
+                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                            if (!active) drawRect(Color.Black.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+                        }
+                        .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+                        .clickable { onSelect(tab) }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else extra.muted)
+                    counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = extra.subtle) }
+                    if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
     }
 }
 

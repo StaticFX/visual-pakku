@@ -50,22 +50,12 @@ object Motion {
 }
 
 /**
- * Hover feedback for clickable surfaces: slight scale up on hover, down on press, hand cursor.
- * Uses its own interaction source so it can sit next to any clickable.
+ * Hover feedback for clickable surfaces: a hand cursor. (It used to zoom; block UIs don't, and the
+ * zoom made text shimmer.)
  */
-fun Modifier.hoverScale(hover: Float = 1.015f, press: Float = 0.985f, enabled: Boolean = true): Modifier = composed {
-    if (!enabled) return@composed this
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        when { pressed -> press; hovered -> hover; else -> 1f },
-        spring(dampingRatio = 0.7f, stiffness = 700f),
-    )
-    this.hoverable(interaction)
-        .pointerHoverIcon(PointerIcon.Hand)
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-}
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.hoverScale(hover: Float = 1f, press: Float = 1f, enabled: Boolean = true): Modifier =
+    if (!enabled) this else this.then(Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand))
 
 /** Content column with a readable max width, centered in wide windows. */
 fun Modifier.centered(maxWidth: androidx.compose.ui.unit.Dp): Modifier =

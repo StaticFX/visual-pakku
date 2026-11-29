@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -39,8 +38,8 @@ private val NodeY = 21.dp
 
 /** Lane colors: block-game greens, sky, gold, redstone … repeating. */
 private val laneColors = listOf(
-    Color(0xFF7BC74D), Color(0xFF5FB4E8), Color(0xFFF2C53D), Color(0xFFE0685A),
-    Color(0xFFB57EDC), Color(0xFF5FD8C0), Color(0xFFE89A4F),
+    Color(0xFF7BC74D), Color(0xFFD9B24A), Color(0xFFB5B2A8), Color(0xFFC98A5A),
+    Color(0xFF6FA88F), Color(0xFFD7685E),
 )
 private fun laneColor(i: Int) = laneColors[i % laneColors.size]
 

@@ -51,6 +51,35 @@ fun DrawScope.bevel(light: Color, dark: Color, pressed: Boolean, width: Float) {
     drawRect(bottom, Offset(size.width - width, 0f), androidx.compose.ui.geometry.Size(width, size.height))
 }
 
+/**
+ * Inset slot, like Minecraft's chat and anvil boxes: dark top/left inner edge, light bottom/right.
+ * For text fields, checkbox and switch tracks, segmented tracks.
+ */
+fun DrawScope.insetBevel(width: Float) {
+    val dark = Color(0x8C000000); val light = Color(0x0FFFFFFF)
+    drawRect(dark, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, width))
+    drawRect(dark, Offset.Zero, androidx.compose.ui.geometry.Size(width, size.height))
+    drawRect(light, Offset(0f, size.height - width), androidx.compose.ui.geometry.Size(size.width, width))
+    drawRect(light, Offset(size.width - width, 0f), androidx.compose.ui.geometry.Size(width, size.height))
+}
+
+/** An inset slot: [slot] fill, 1dp grey edge (white-ish when focused), inset bevel, 2dp corners. */
+fun Modifier.slot(focused: Boolean = false, corner: androidx.compose.ui.unit.Dp = 2.dp): Modifier = this.then(
+    Modifier.border(1.dp, if (focused) Color(0xFFBFBFBF) else Color(0xFF4A4A4A), RoundedCornerShape(corner))
+        .clip(RoundedCornerShape(corner)).background(Color(0xFF0F0F0F))
+        .drawBehind { insetBevel(2.dp.toPx()) }
+)
+
+/** A raised panel: card fill, hard outer edge, light top/left and dark bottom/right inner edge. */
+@Composable
+fun Modifier.panel(fill: Color = AppTheme.extra.card, corner: androidx.compose.ui.unit.Dp = 3.dp): Modifier {
+    val extra = AppTheme.extra
+    return this.then(
+        Modifier.border(1.dp, extra.outlineHard, RoundedCornerShape(corner)).clip(RoundedCornerShape(corner)).background(fill)
+            .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
+    )
+}
+
 /** Height shared by block buttons and text inputs, so they line up side by side. */
 val ControlHeight = 36.dp
 
@@ -68,10 +97,12 @@ fun BlockButton(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val (base, fg) = when (variant) {
-        BlockVariant.Primary -> Color(0xFF4F8A32) to Color(0xFFF3FCEB)
-        BlockVariant.Secondary -> extra.cardHover to MaterialTheme.colorScheme.onSurface
-        BlockVariant.Danger -> Color(0xFF9E322C) to Color(0xFFFFEEEC)
+    val (base, fg) = when {
+        // disabled looks the same for every variant: a flat grey block, not a faded colour
+        !enabled -> Color(0xFF262626) to extra.subtle
+        variant == BlockVariant.Primary -> Color(0xFF4F8A32) to Color(0xFFF3FCEB)
+        variant == BlockVariant.Secondary -> extra.cardHover to MaterialTheme.colorScheme.onSurface
+        else -> Color(0xFF9E322C) to Color(0xFFFFEEEC)
     }
     val bg by animateColorAsState(
         when {
@@ -82,15 +113,14 @@ fun BlockButton(
         },
         tween(Motion.SHORT),
     )
-    val shape = RoundedCornerShape(3.dp)
+    val shape = RoundedCornerShape(2.dp)
     Row(
         modifier
-            .alpha(if (enabled) 1f else 0.4f)
             .defaultMinSize(minHeight = ControlHeight)
-            .border(1.dp, Color.Black.copy(alpha = 0.55f), shape)
+            .border(1.dp, Color.Black.copy(alpha = 0.6f), shape)
             .clip(shape)
             .background(bg)
-            .drawBehind { bevel(extra.bevelLight, extra.bevelDark, pressed && enabled, 2.dp.toPx()) }
+            .drawBehind { if (enabled) bevel(extra.bevelLight, extra.bevelDark, pressed, 2.dp.toPx()) }
             .hoverable(interaction, enabled)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)

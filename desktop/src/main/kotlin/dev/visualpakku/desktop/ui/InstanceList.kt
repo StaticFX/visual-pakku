@@ -109,7 +109,7 @@ fun launcherColor(kind: LauncherKind): androidx.compose.ui.graphics.Color = when
     LauncherKind.PRISM -> androidx.compose.ui.graphics.Color(0xFF7BC74D)
     LauncherKind.CURSEFORGE -> AppTheme.extra.curseForge
     LauncherKind.MODRINTH_APP -> AppTheme.extra.modrinth
-    LauncherKind.GDLAUNCHER -> androidx.compose.ui.graphics.Color(0xFF3D6DB5) // GDLauncher blue
+    LauncherKind.GDLAUNCHER -> androidx.compose.ui.graphics.Color(0xFF7C8FA8) // GDLauncher blue, desaturated
     LauncherKind.FOLDER -> AppTheme.extra.muted
 }
 

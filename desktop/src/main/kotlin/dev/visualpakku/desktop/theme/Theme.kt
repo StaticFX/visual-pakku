@@ -39,32 +39,35 @@ data class ExtraColors(
     val bevelDark: Color,
     /** Pending (staged, not yet applied) changes. */
     val pending: Color,
+    /** Inset fields, checkbox/switch tracks: like Minecraft's chat and anvil boxes. */
+    val slot: Color,
+    /** The 1dp outer edge of blocks and panels. */
+    val outlineHard: Color,
 )
 
-// Deepslate
-private val Deep0 = Color(0xFF141417)
-private val Deep1 = Color(0xFF1B1B20)
-private val Deep2 = Color(0xFF232329)
-private val Deep3 = Color(0xFF2C2C33)
-private val Line = Color(0xFF3A3A43)
-private val Text = Color(0xFFE9E7E1)
+// Neutral deepslate / stone greys (no blue tint, so the grass green doesn't look acidic)
+private val Deep0 = Color(0xFF151515)
+private val Deep1 = Color(0xFF1C1C1C)
+private val Deep2 = Color(0xFF242424)
+private val Deep3 = Color(0xFF2E2E2E)
+private val Line = Color(0xFF3A3A3A)
+private val Slot = Color(0xFF0F0F0F)
+private val Text = Color(0xFFE8E6E1)
 private val Muted = Color(0xFFA8A59C)
 private val Subtle = Color(0xFF75736C)
-// Ores / blocks
+// Status: green does/ok, amber warns, red errors, gold is only for planned changes
 private val Grass = Color(0xFF7BC74D)
-private val Diamond = Color(0xFF5FD8DA)
-private val Gold = Color(0xFFF2C53D)
-private val Redstone = Color(0xFFE8574F)
-private val Lapis = Color(0xFF6C93F0)
-private val Copper = Color(0xFFE0894A)
-private val Amethyst = Color(0xFFB792F2)
+private val Amber = Color(0xFFE0A93B)
+private val Gold = Color(0xFFE8C547)
+private val Redstone = Color(0xFFE0625A)
 
 private val DarkScheme = darkColorScheme(
     primary = Grass,
     onPrimary = Color(0xFF13200B),
-    primaryContainer = Color(0xFF2E4321),
+    primaryContainer = Color(0xFF24341B),
     onPrimaryContainer = Color(0xFFD5F2C2),
-    secondary = Diamond,
+    // no second accent: updates and "new" things are green too
+    secondary = Grass,
     tertiary = Gold,
     background = Deep0,
     onBackground = Text,
@@ -75,10 +78,13 @@ private val DarkScheme = darkColorScheme(
     outline = Line,
     outlineVariant = Line,
     error = Redstone,
-    errorContainer = Color(0xFF3E1C1A),
+    errorContainer = Color(0xFF3F1F1B),
     onErrorContainer = Color(0xFFFFDAD6),
     inverseSurface = Text,
     inverseOnSurface = Deep0,
+    // menus and popups use these: plain surface, no tonal tint
+    surfaceContainer = Deep1, surfaceContainerLow = Deep1, surfaceContainerHigh = Deep1, surfaceContainerHighest = Deep2,
+    surfaceContainerLowest = Deep0, surfaceBright = Deep2, surfaceDim = Deep0, surfaceTint = Color.Transparent,
 )
 
 private val DarkExtras = ExtraColors(
@@ -87,16 +93,19 @@ private val DarkExtras = ExtraColors(
     cardHover = Deep3,
     muted = Muted,
     subtle = Subtle,
-    modrinth = Color(0xFF4FCB94),
-    curseForge = Color(0xFFF0865C),
+    modrinth = Color(0xFF5BB98B),
+    curseForge = Color(0xFFD9825A),
     github = Color(0xFFC3C1BA),
-    sideClient = Lapis,
-    sideServer = Copper,
-    sideBoth = Amethyst,
-    warning = Gold,
-    bevelLight = Color(0x33FFFFFF),
+    // sides carry no hue: client/server are quiet text, "both" (the default) quieter still
+    sideClient = Muted,
+    sideServer = Muted,
+    sideBoth = Subtle,
+    warning = Amber,
+    bevelLight = Color(0x17FFFFFF),
     bevelDark = Color(0x66000000),
     pending = Gold,
+    slot = Slot,
+    outlineHard = Color(0x99000000),
 )
 
 val LocalExtraColors = staticCompositionLocalOf { DarkExtras }
@@ -104,7 +113,7 @@ val LocalExtraColors = staticCompositionLocalOf { DarkExtras }
 object AppTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
     /** Window background as AWT colour, so native window paints never flash white. */
-    val windowBackground = java.awt.Color(0x14, 0x14, 0x17)
+    val windowBackground = java.awt.Color(0x15, 0x15, 0x15)
 }
 
 private val Inter = FontFamily(
@@ -142,11 +151,13 @@ private val AppTypography = Typography().run {
     )
 }
 
-/** Blockier corners than Material's defaults. */
+/** Block corners: 2dp controls, 3dp cards and panels, 4dp modals and menus. */
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(2.dp),
+    medium = RoundedCornerShape(3.dp),
+    large = RoundedCornerShape(3.dp),
+    extraLarge = RoundedCornerShape(4.dp),
 )
 
 @Composable
