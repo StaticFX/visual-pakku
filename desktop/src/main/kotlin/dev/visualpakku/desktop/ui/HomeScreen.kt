@@ -150,6 +150,27 @@ private fun CountSlot(pending: Int) {
     }
 }
 
+/** Where the pack plays, as a small block: launcher logo, launcher, instance. */
+@Composable
+private fun LinkChip(link: HomeLink?) {
+    val extra = AppTheme.extra
+    Row(
+        Modifier.height(24.dp).slot().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (link == null) {
+            AppIcon(Icons.Link2, extra.subtle, 13.dp)
+            Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+        } else {
+            LauncherLogo(link.launcher, 14.dp)
+            Text(link.launcher.displayName, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
+            Text("·", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            Text(link.instanceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
+        }
+    }
+}
+
 /** Footer of a card: where the pack plays (launcher logo + instance) and its update count. */
 @Composable
 private fun CardFooter(link: HomeLink?, updates: Int) {
@@ -159,7 +180,8 @@ private fun CardFooter(link: HomeLink?, updates: Int) {
             AppIcon(Icons.Link2, extra.subtle, 14.dp)
             Text(tr("Not linked", "Nicht verknüpft"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
         } else {
-            WithTooltip(link.launcher.displayName) { LauncherLogo(link.launcher, 14.dp) }
+            LauncherLogo(link.launcher, 14.dp)
+            Text(link.launcher.displayName.substringBefore(' '), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, softWrap = false)
             Text(link.instanceName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (updates > 0) WithTooltip(trn(updates, "1 mod update available", "$updates mod updates available", "1 Mod-Update verfügbar", "$updates Mod-Updates verfügbar")) {
@@ -189,7 +211,11 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
                 Spacer(Modifier.width(8.dp)); CountSlot(pending)
             }
             Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.widthIn(max = 420.dp)) { CardFooter(link, updates) }
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LinkChip(link)
+                if (updates > 0) Pill(trn(updates, "↑ 1 update", "↑ $updates updates", "↑ 1 Update", "↑ $updates Updates"), MaterialTheme.colorScheme.primary)
+            }
         }
         Spacer(Modifier.width(16.dp))
         // the buttons take the room they need
