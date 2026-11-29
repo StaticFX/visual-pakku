@@ -373,9 +373,10 @@ private fun UpdatesControl(
             available.isEmpty() -> {
                 AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
                 Text(tr("All up to date", "Alles aktuell"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                IconAction(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onClick = onCheck)
+                CheckedAgo(state, onCheck)
             }
             else -> {
+                CheckedAgo(state, onCheck)
                 val n = available.size
                 BlockButton(variant = BlockVariant.Secondary, onClick = { onShowOnly(!showingOnly) }) {
                     AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 15.dp)
@@ -386,6 +387,14 @@ private fun UpdatesControl(
             }
         }
     }
+}
+
+/** "checked 2 h ago ⟳": when the list was last checked, and checking again. */
+@Composable
+private fun CheckedAgo(state: UpdatesState, onCheck: () -> Unit) {
+    val at = (state as? UpdatesState.Checked)?.checkedAt
+    if (at != null) Text(tr("checked ", "gesucht ") + ago(at), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+    IconAction(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onClick = onCheck)
 }
 
 private data class MenuEntry(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val onClick: () -> Unit)

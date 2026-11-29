@@ -102,6 +102,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val packGit = dev.visualpakku.core.git.PackGit()
     val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
+    /** The last mod update check per pack. */
+    val modUpdates = dev.visualpakku.core.library.ModUpdateCache(initial.dataDir.resolve("mod-updates"))
     val events = AppEvents()
     val operations = Operations()
     val updater = dev.visualpakku.core.update.Updater()
@@ -206,7 +208,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     val pack = remember {
         PackViewModel(container.repository, container.editor, container.metadata, container.installer, changes, container.events, container.operations,
-            onSummaryChanged = { packList.reload() })
+            onSummaryChanged = { packList.reload() },
+            updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates })
     }
     packRef = pack
     val appUpdate = remember { dev.visualpakku.desktop.state.UpdateViewModel(container.updater, container.settings, container.updateDir) }
@@ -701,10 +704,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     }.toMap()
                                 }
                             }
+                            // updates found by each pack's last check
+                            val homeUpdates by produceState(emptyMap<dev.visualpakku.core.model.PackId, Int>(), listState, updates) {
+                                value = withContext(Dispatchers.IO) {
+                                    (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items.orEmpty()
+                                        .mapNotNull { it -> container.modUpdates.read(it.id)?.updates?.size?.takeIf { n -> n > 0 }?.let { n -> it.id to n } }.toMap()
+                                }
+                            }
                             HomeScreen(
                                 listState, allChanges.mapValues { it.value.size },
                                 onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
                                 links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath) },
+                                updateCounts = homeUpdates,
                                 onPlay = { id ->
                                     homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
                                         when (val r = container.launchers.launch(inst)) {
@@ -892,6 +903,20 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onOpenUrl = openBrowser,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
                     updateSection = {
+                        var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                androidx.compose.material3.Text(tr("Check for mod updates automatically", "Automatisch nach Mod-Updates suchen"))
+                                androidx.compose.material3.Text(tr("When you open a pack and its last check is more than 6 hours old.",
+                                    "Wenn du ein Pack öffnest und die letzte Suche älter als 6 Stunden ist."),
+                                    style = MaterialTheme.typography.bodySmall, color = dev.visualpakku.desktop.theme.AppTheme.extra.muted)
+                            }
+                            androidx.compose.material3.Switch(autoMods, { on ->
+                                autoMods = on
+                                scope.launch { container.settings.write(container.settings.read().copy(autoCheckModUpdates = on)) }
+                            })
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() })
                         AppLog.dir?.let { logs ->
                             Row(verticalAlignment = Alignment.CenterVertically) {

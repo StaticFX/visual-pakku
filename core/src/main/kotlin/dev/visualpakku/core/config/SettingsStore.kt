@@ -39,6 +39,8 @@ data class Settings(
     @SerialName("skipped_update") val skippedUpdate: String? = null,
     /** Pack id -> how its linked instance is kept up to date. */
     @SerialName("instance_options") val instanceOptions: Map<String, InstanceOptions> = emptyMap(),
+    /** Look for mod updates by itself when a pack is opened and the last check is old. */
+    @SerialName("auto_check_mod_updates") val autoCheckModUpdates: Boolean = true,
 )
 
 /** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */

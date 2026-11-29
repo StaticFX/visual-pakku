@@ -45,6 +45,8 @@ fun HomeScreen(
     links: Map<PackId, HomeLink> = emptyMap(),
     /** Starts a linked pack's instance; null hides Play. */
     onPlay: ((PackId) -> Unit)? = null,
+    /** Mod updates found by the last check, per pack. */
+    updateCounts: Map<PackId, Int> = emptyMap(),
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
@@ -76,7 +78,7 @@ fun HomeScreen(
                         val recent = items.firstOrNull { it is PackListItem.Loaded && it.lastOpened != null }
                         if (recent != null && query.isBlank()) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
-                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id],
+                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id], updateCounts[recent.id] ?: 0,
                                     onPlay?.takeIf { links[recent.id] != null }?.let { p -> { p(recent.id) } }) { onOpen(recent.id) }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
@@ -85,7 +87,7 @@ fun HomeScreen(
                         }
                         items(items, key = { it.id.value }) { item ->
                             ContextMenuArea(items = { listOf(ContextMenuItem(tr("Remove from list", "Aus Liste entfernen")) { onRemove(item.id) }) }) {
-                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], Modifier.animateItem()) { onOpen(item.id) }
+                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], updateCounts[item.id] ?: 0, Modifier.animateItem()) { onOpen(item.id) }
                             }
                         }
                         item(key = "create-import") {
@@ -118,7 +120,7 @@ private fun name(item: PackListItem) = when (item) {
 }
 
 @Composable
-private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, onPlay: (() -> Unit)?, onClick: () -> Unit) {
+private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, updates: Int, onPlay: (() -> Unit)?, onClick: () -> Unit) {
     val s = item.summary
     val extra = AppTheme.extra
     Row(
@@ -133,7 +135,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("CONTINUE WHERE YOU LEFT OFF", "WEITERMACHEN"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text(s.name, style = MaterialTheme.typography.headlineSmall)
-            PackFacts(item)
+            PackFacts(item, updates = updates)
             LinkLine(link)
         }
         if (pending > 0) Pill(trn(pending, "1 pending change", "$pending pending changes", "1 offene Änderung", "$pending offene Änderungen"), extra.pending, filled = true)
@@ -144,7 +146,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
 }
 
 @Composable
-private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, modifier: Modifier, onClick: () -> Unit) {
+private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, modifier: Modifier, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Column(
         modifier.height(168.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
@@ -167,7 +169,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, modifier
         }
         Spacer(Modifier.weight(1f))
         when (item) {
-            is PackListItem.Loaded -> { PackFacts(item, showOpened = false); LinkLine(link) }
+            is PackListItem.Loaded -> { PackFacts(item, showOpened = false, updates = updates); LinkLine(link) }
             is PackListItem.Broken -> WarningText(tr("Can't be read: ", "Nicht lesbar: ") + item.reason)
         }
     }
@@ -191,7 +193,7 @@ private fun LinkLine(link: HomeLink?) {
 }
 
 @Composable
-private fun PackFacts(item: PackListItem.Loaded, showOpened: Boolean = true) {
+private fun PackFacts(item: PackListItem.Loaded, showOpened: Boolean = true, updates: Int = 0) {
     val s = item.summary
     val extra = AppTheme.extra
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,6 +201,8 @@ private fun PackFacts(item: PackListItem.Loaded, showOpened: Boolean = true) {
         s.loaders.firstOrNull()?.let { Pill(it.displayName, MaterialTheme.colorScheme.primary) }
         Text(trn(s.projectCount, "1 project", "${s.projectCount} projects", "1 Projekt", "${s.projectCount} Projekte"),
             style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
+        if (updates > 0) Text(trn(updates, "↑ 1 update", "↑ $updates updates", "↑ 1 Update", "↑ $updates Updates"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, softWrap = false)
         if (showOpened) item.lastOpened?.let { Text("· " + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, softWrap = false) }
     }
 }

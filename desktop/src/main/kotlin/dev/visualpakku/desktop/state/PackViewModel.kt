@@ -38,7 +38,8 @@ sealed interface PackState {
 sealed interface UpdatesState {
     data object NotChecked : UpdatesState
     data object Checking : UpdatesState
-    data class Checked(val available: Map<String, AvailableUpdate>) : UpdatesState
+    /** [checkedAt] epoch millis of the check (null: just now, not saved). */
+    data class Checked(val available: Map<String, AvailableUpdate>, val checkedAt: Long? = null) : UpdatesState
 }
 
 sealed interface PackDialog {
@@ -56,6 +57,10 @@ class PackViewModel(
     private val operations: Operations,
     /** Called after changes that affect the sidebar (name, version). */
     private val onSummaryChanged: () -> Unit,
+    /** The last update check per pack, so results survive restarts. */
+    private val updateCache: dev.visualpakku.core.library.ModUpdateCache? = null,
+    /** Whether to check by itself when a pack is opened and the last check is old. */
+    private val autoCheckUpdates: () -> Boolean = { false },
 ) : ViewModel() {
     private val _state = MutableStateFlow<PackState>(PackState.NoSelection)
     val state: StateFlow<PackState> = _state.asStateFlow()
@@ -107,6 +112,7 @@ class PackViewModel(
             when (val r = repository.loadDetails(id)) {
                 is Outcome.Ok -> {
                     _state.value = PackState.Success(r.value)
+                    restoreUpdates(id, r.value)
                     val meta = metadata.metadata(r.value.projects)
                     if (id == currentId) _meta.update { it + meta }
                     val graph = metadata.dependencies(r.value.projects)
@@ -171,7 +177,26 @@ class PackViewModel(
         stage(Change.Remove(targetId, e.name, ids))
     }
 
-    fun checkUpdates() {
+    /**
+     * Brings back the last check for this pack (dropping what no longer applies), and checks again
+     * by itself when that's older than [AUTO_CHECK_AFTER_MS] and automatic checks are on.
+     */
+    private fun restoreUpdates(id: PackId, details: dev.visualpakku.core.model.PackDetails) {
+        if (_updates.value == UpdatesState.Checking) return
+        val cached = updateCache?.read(id)
+        val current = (_updates.value as? UpdatesState.Checked)
+        val base = current?.let { it.available.values.toList() to it.checkedAt } ?: cached?.let { it.updates to it.checkedAt }
+        if (base != null) {
+            val valid = dev.visualpakku.core.library.ModUpdateCache.stillValid(base.first, details)
+            _updates.value = UpdatesState.Checked(valid.associateBy { it.projectId }, base.second)
+            if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(at, valid)) }
+        }
+        val age = cached?.let { System.currentTimeMillis() - it.checkedAt }
+        if (autoCheckUpdates() && (age == null || age > AUTO_CHECK_AFTER_MS)) checkUpdates(quiet = true)
+    }
+
+    /** [quiet]: an automatic check, no "everything is up to date" toast. */
+    fun checkUpdates(quiet: Boolean = false) {
         val id = currentId ?: return
         if (_updates.value == UpdatesState.Checking) return
         _updates.value = UpdatesState.Checking
@@ -182,12 +207,16 @@ class PackViewModel(
             if (id != currentId) return@launch
             when (result) {
                 is Outcome.Ok -> {
-                    _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId })
-                    if (result.value.isEmpty()) events.toast(tr("Everything is up to date.", "Alles aktuell."))
+                    val now = System.currentTimeMillis()
+                    _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId }, now)
+                    updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(now, result.value))
+                    if (result.value.isEmpty() && !quiet) events.toast(tr("Everything is up to date.", "Alles aktuell."))
                 }
                 is Outcome.Failure -> {
-                    _updates.value = UpdatesState.NotChecked
-                    events.error(result.error.message)
+                    // keep what we knew; an automatic check fails silently (e.g. offline)
+                    if (_updates.value == UpdatesState.Checking) _updates.value = updateCache?.read(id)
+                        ?.let { UpdatesState.Checked(it.updates.associateBy { u -> u.projectId }, it.checkedAt) } ?: UpdatesState.NotChecked
+                    if (!quiet) events.error(result.error.message)
                 }
             }
         }
@@ -206,8 +235,8 @@ class PackViewModel(
     fun updateInfo(name: String, version: String, author: String) =
         stage(Change.EditInfo(name, version, author), tr("Pack info added to your changes.", "Pack-Infos zu deinen Änderungen hinzugefügt."))
 
-    /** Reload after the cart was applied. */
-    fun reloadAfterApply() { load(showSpinner = false); _updates.value = UpdatesState.NotChecked; onSummaryChanged() }
+    /** Reload after the cart was applied; the update list keeps what still applies. */
+    fun reloadAfterApply() { load(showSpinner = false); onSummaryChanged() }
 
     private fun mutate(
         label: String,
@@ -230,3 +259,6 @@ class PackViewModel(
         }
     }
 }
+
+/** An automatic mod update check runs when the last one is older than this (6 hours). */
+const val AUTO_CHECK_AFTER_MS = 6L * 60 * 60 * 1000
