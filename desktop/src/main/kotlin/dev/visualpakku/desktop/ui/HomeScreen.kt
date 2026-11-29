@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import dev.visualpakku.core.model.PackId
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
@@ -50,19 +52,21 @@ fun HomeScreen(
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 36.dp, vertical = 28.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Your modpacks", "Deine Modpacks"), style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.weight(1f))
-            SearchField(query, { query = it }, tr("Search packs …", "Packs suchen …"), Modifier.width(240.dp), leadingIcon = Icons.Search)
-            Spacer(Modifier.width(10.dp))
+    // same page padding as the pack screen; content capped and centered on very wide windows
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 1280.dp).fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Your modpacks", "Deine Modpacks"), style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
+            Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
+            SearchField(query, { query = it }, tr("Search packs …", "Packs suchen …"), Modifier.widthIn(min = 160.dp, max = 240.dp).width(240.dp), leadingIcon = Icons.Search)
+            Spacer(Modifier.width(8.dp))
             BlockButton(onClick = onCreate) { IconLabel(Icons.Plus, tr("Create / Import", "Erstellen / Importieren")) }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
         header()
 
         when (state) {
-            PackListState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            PackListState.Loading -> LoadingState(tr("Loading your packs …", "Lade deine Packs …"))
             is PackListState.Error -> WarningText(state.message)
             is PackListState.Success -> {
                 val items = state.items.filter { query.isBlank() || name(it).contains(query, ignoreCase = true) }
@@ -70,9 +74,9 @@ fun HomeScreen(
                     EmptyHome(onCreate)
                 } else {
                     LazyVerticalGrid(
-                        GridCells.Adaptive(260.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        GridCells.Adaptive(300.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 40.dp),
                     ) {
                         val recent = items.firstOrNull { it is PackListItem.Loaded && it.lastOpened != null }
@@ -82,7 +86,7 @@ fun HomeScreen(
                                     onPlay?.takeIf { links[recent.id] != null }?.let { p -> { p(recent.id) } }) { onOpen(recent.id) }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
-                                Text(tr("ALL PACKS", "ALLE PACKS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+                                Text(tr("ALL PACKS", "ALLE PACKS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 12.dp))
                             }
                         }
                         items(items, key = { it.id.value }) { item ->
@@ -91,14 +95,14 @@ fun HomeScreen(
                             }
                         }
                         item(key = "create-import") {
+                            // an empty inventory slot, the same size as a pack card
                             Column(
-                                Modifier.height(150.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
+                                Modifier.height(PackCardHeight).fillMaxWidth().slot(corner = 3.dp).hoverScale()
                                     .clickable(onClick = onCreate).padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 26.dp)
+                                AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 24.dp)
                                 Spacer(Modifier.height(10.dp))
                                 Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.height(4.dp))
@@ -112,11 +116,57 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
+
+/** Every card on the home grid is this tall, whatever it shows. */
+private val PackCardHeight = 148.dp
 
 private fun name(item: PackListItem) = when (item) {
     is PackListItem.Loaded -> item.summary.name
     is PackListItem.Broken -> item.id.path.fileName?.toString().orEmpty()
+}
+
+/** "NeoForge 1.21.1 · 296 projects": what the pack is, in one plain line. */
+private fun facts(item: PackListItem.Loaded): String {
+    val s = item.summary
+    // loader before version, like launchers label instances: "NeoForge 1.21.1"
+    val what = listOfNotNull(s.loaders.firstOrNull()?.displayName, s.mcVersions.firstOrNull()).joinToString(" ").ifBlank { null }
+    return listOfNotNull(what, trn(s.projectCount, "1 project", "${s.projectCount} projects", "1 Projekt", "${s.projectCount} Projekte")).joinToString("  ·  ")
+}
+
+/** The planned-changes count, gold like the top bar's; an empty slot when 0 so names end at the same place. */
+@Composable
+private fun CountSlot(pending: Int) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (pending > 0) WithTooltip(trn(pending, "1 planned change", "$pending planned changes", "1 geplante Änderung", "$pending geplante Änderungen")) {
+            Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(AppTheme.extra.pending).padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center) {
+                Text("$pending", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = Color(0xFF1A1400))
+            }
+        }
+    }
+}
+
+/** Footer of a card: where the pack plays (launcher logo + instance) and its update count. */
+@Composable
+private fun CardFooter(link: HomeLink?, updates: Int) {
+    val extra = AppTheme.extra
+    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (link == null) {
+            AppIcon(Icons.Link2, extra.subtle, 14.dp)
+            Text(tr("Not linked", "Nicht verknüpft"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+        } else {
+            WithTooltip(link.launcher.displayName) { LauncherLogo(link.launcher, 14.dp) }
+            Text(link.instanceName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (updates > 0) WithTooltip(trn(updates, "1 mod update available", "$updates mod updates available", "1 Mod-Update verfügbar", "$updates Mod-Updates verfügbar")) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 12.dp)
+                Text("$updates", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
 }
 
 @Composable
@@ -124,24 +174,28 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
     val s = item.summary
     val extra = AppTheme.extra
     Row(
-        Modifier.fillMaxWidth().hoverScale(1.006f).clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-            .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
-            .clickable(onClick = onClick).padding(20.dp),
+        Modifier.fillMaxWidth().height(112.dp).panel(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)).hoverScale()
+            .clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PackAvatar(s.id.path, s.name, 72.dp, 10.dp)
+        PackAvatar(s.id.path, s.name, 72.dp, 6.dp)
         Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("CONTINUE WHERE YOU LEFT OFF", "WEITERMACHEN"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text(s.name, style = MaterialTheme.typography.headlineSmall)
-            PackFacts(item, updates = updates)
-            LinkLine(link)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(tr("Continue where you left off", "Weitermachen"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp)); CountSlot(pending)
+            }
+            Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (pending > 0) Pill(trn(pending, "1 pending change", "$pending pending changes", "1 offene Änderung", "$pending offene Änderungen"), extra.pending, filled = true)
-        Spacer(Modifier.width(12.dp))
-        onPlay?.let { BlockButton(variant = BlockVariant.Secondary, onClick = it) { IconLabel(Icons.Play, tr("Play", "Spielen")) }; Spacer(Modifier.width(8.dp)) }
-        BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open", "Öffnen")) }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.width(220.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onPlay?.let { BlockButton(variant = BlockVariant.Secondary, onClick = it) { IconLabel(Icons.Play, tr("Play", "Spielen")) } }
+                BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open", "Öffnen")) }
+            }
+            CardFooter(link, updates)
+        }
     }
 }
 
@@ -149,61 +203,28 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
 private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, modifier: Modifier, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Column(
-        modifier.height(168.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
-            .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
-            // outline keeps the rounded shape visible where the dark bevel meets the background
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), MaterialTheme.shapes.large)
-            .clickable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.height(PackCardHeight).fillMaxWidth().panel().hoverScale()
+            .clickable(onClick = onClick).padding(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PackAvatar(item.id.path, name(item), 40.dp, 8.dp)
+            PackAvatar(item.id.path, name(item), 40.dp, 4.dp)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // always a second line, so titles line up across cards
-                Text(item.lastOpened?.let { tr("Opened ", "Geöffnet ") + ago(it) } ?: tr("Not opened yet", "Noch nicht geöffnet"),
-                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+                when (item) {
+                    is PackListItem.Loaded -> Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    is PackListItem.Broken -> WithTooltip(item.reason) {
+                        Text(tr("Can't be read", "Nicht lesbar"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                    }
+                }
             }
-            if (pending > 0) Pill("$pending", extra.pending, filled = true)
+            CountSlot(pending)
         }
         Spacer(Modifier.weight(1f))
-        when (item) {
-            is PackListItem.Loaded -> { PackFacts(item, showOpened = false, updates = updates); LinkLine(link) }
-            is PackListItem.Broken -> WarningText(tr("Can't be read: ", "Nicht lesbar: ") + item.reason)
-        }
-    }
-}
-
-/** "→ ■ GDLauncher · Willy Brandtmeister", or a quiet "Not linked to a launcher". */
-@Composable
-private fun LinkLine(link: HomeLink?) {
-    val extra = AppTheme.extra
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (link == null) {
-            AppIcon(Icons.Link2, extra.subtle, 13.dp)
-            Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
-        } else {
-            AppIcon(Icons.ArrowRight, extra.muted, 13.dp)
-            LauncherLogo(link.launcher, 13.dp)
-            Text(link.launcher.displayName.substringBefore(' '), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
-            Text(link.instanceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun PackFacts(item: PackListItem.Loaded, showOpened: Boolean = true, updates: Int = 0) {
-    val s = item.summary
-    val extra = AppTheme.extra
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        s.mcVersions.firstOrNull()?.let { Pill(it, MaterialTheme.colorScheme.onSurface) }
-        s.loaders.firstOrNull()?.let { Pill(it.displayName, MaterialTheme.colorScheme.primary) }
-        Text(trn(s.projectCount, "1 project", "${s.projectCount} projects", "1 Projekt", "${s.projectCount} Projekte"),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
-        if (updates > 0) Text(trn(updates, "↑ 1 update", "↑ $updates updates", "↑ 1 Update", "↑ $updates Updates"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, softWrap = false)
-        if (showOpened) item.lastOpened?.let { Text("· " + ago(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, softWrap = false) }
+        Text(item.lastOpened?.let { tr("Opened ", "Geöffnet ") + ago(it) } ?: tr("Not opened yet", "Noch nicht geöffnet"),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
+        CardFooter(link, updates)
     }
 }
 
