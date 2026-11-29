@@ -958,7 +958,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             if (!(onboardingOpen && loginState is dev.visualpakku.desktop.state.LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
                 onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 44.dp)) { data -> dev.visualpakku.desktop.ui.AppToast(data) }
         }
       }
     }

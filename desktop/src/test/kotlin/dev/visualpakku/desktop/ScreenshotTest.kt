@@ -929,4 +929,23 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun `toasts`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        fun data(msg: String, action: String?) = object : androidx.compose.material3.SnackbarData {
+            override val visuals = object : androidx.compose.material3.SnackbarVisuals {
+                override val message = msg; override val actionLabel = action
+                override val withDismissAction = true; override val duration = androidx.compose.material3.SnackbarDuration.Short
+            }
+            override fun performAction() {}
+            override fun dismiss() {}
+        }
+        render("toasts.png", details) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                AppToast(data("3 updates added to your changes.", null))
+                AppToast(data("Couldn't update Willy Brandtmeister: the folder is not writable.", "Show log"))
+            }
+        }
+    }
 }

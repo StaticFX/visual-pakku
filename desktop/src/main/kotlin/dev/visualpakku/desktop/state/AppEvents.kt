@@ -15,14 +15,20 @@ data class Toast(val message: String, val isError: Boolean = false)
 class AppEvents {
     private val channel = Channel<Toast>(Channel.BUFFERED)
     val messages = channel.receiveAsFlow()
-    fun toast(message: String) { channel.trySend(Toast(message)) }
+    fun toast(message: String) { if (!isNoise(message)) channel.trySend(Toast(message)) }
 
     /** Something went wrong: written to the log file and shown with a "Show log" action. */
     fun error(message: String, cause: Throwable? = null) {
         System.err.println("[${java.time.LocalTime.now().withNano(0)}] ERROR: $message")
         cause?.printStackTrace()
-        channel.trySend(Toast(message, isError = true))
+        if (!isNoise(message)) channel.trySend(Toast(message, isError = true))
     }
+
+    /**
+     * Messages not worth a toast: Pakku's "CurseForge requires the API key" comes for every
+     * CurseForge project while no key is set, and the app already works without one.
+     */
+    private fun isNoise(message: String) = message.contains("requires the CurseForge API key", ignoreCase = true)
 
     init { AppErrors.sink = { message, cause -> error(message, cause) } }
 }
