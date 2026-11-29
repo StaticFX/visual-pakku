@@ -321,7 +321,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var updatesOpen by remember { mutableStateOf(false) }
     var issuesOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
+    // "Check an instance": which files of the pack are missing in a launcher instance
+    var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
     val closeScreens: () -> Unit = {
+        checkVm?.dispose(); checkVm = null
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         importVm?.dispose(); importVm = null
@@ -411,14 +414,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     val openSync: () -> Unit = { openExport(false) }
-    // "Check an instance": which files of the pack are missing in a launcher instance
-    var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
     fun openInstanceCheck(startWith: dev.visualpakku.core.instances.GameInstance? = null) {
         currentDetails?.let { d ->
-            checkVm?.dispose()
+            closeScreens()
             checkVm = dev.visualpakku.desktop.state.InstanceCheckViewModel(d.summary, container.discovery, container.manualDownloads,
                 container.settings.read().syncTargets[d.summary.id.value]?.let { Path.of(it) },
-                startWith = startWith, changes = changes, stagingDir = config.dataDir.resolve("adopted-files"))
+                startWith = startWith, changes = changes, stagingDir = config.dataDir.resolve("adopted-files"),
+                launchers = container.launchers, events = container.events)
         }
     }
     val exportTo: (dev.visualpakku.core.instances.GameInstance) -> Unit = { inst ->
@@ -626,7 +628,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 val screen: Any = importVm ?: when {
                     selected == null -> HomeKey
                     changesOpen -> ChangesKey
-                    else -> syncVm ?: searchVm ?: when {
+                    else -> checkVm ?: syncVm ?: searchVm ?: when {
                         updatesOpen && currentDetails != null -> UpdatesKey
                         issuesOpen && currentDetails != null -> IssuesKey
                         else -> MainScreen
@@ -647,6 +649,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal, onOpenUrl = openBrowser)
+                        is dev.visualpakku.desktop.state.InstanceCheckViewModel -> dev.visualpakku.desktop.ui.InstanceCheckScreen(s, window,
+                            onFix = exportTo, onReveal = reveal,
+                            onReview = { closeScreens(); changesOpen = true },
+                            onClose = closeScreens)
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } },
                             onBrowseCurseForge = openCurseForgeBrowse)
                         ChangesKey -> currentDetails?.let { d ->
@@ -691,15 +697,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     }
                 }
                 Footer(onOpenUrl = openBrowser, update = appUpdate.pending?.version.takeIf { updateBannerHidden }, onUpdate = { appUpdate.check() })
-            }
-
-            // -- instance check, over the whole window --
-            checkVm?.let { c ->
-                dev.visualpakku.desktop.ui.InstanceCheckModal(c, window,
-                    onFix = { inst -> c.dispose(); checkVm = null; exportTo(inst) },
-                    onReveal = reveal,
-                    onReview = { c.dispose(); checkVm = null; closeScreens(); changesOpen = true },
-                    onClose = { c.dispose(); checkVm = null })
             }
 
             // -- browsing CurseForge in the browser, over the whole window --

@@ -821,62 +821,44 @@ class ScreenshotTest {
             dev.visualpakku.core.changes.ChangesetRunner(repo, dev.visualpakku.core.pakku.PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller()),
             dev.visualpakku.core.git.PackGit(), account, AppEvents(),
         ) {}
-        // a real instance folder: two files that aren't in the pack
         dir.resolve("mods").toFile().mkdirs()
-        java.util.zip.ZipOutputStream(Files.newOutputStream(dir.resolve("mods/compact_additions-2.3.0.jar"))).use { z ->
-            z.putNextEntry(java.util.zip.ZipEntry("META-INF/neoforge.mods.toml")); z.write("[[mods]]\nmodId=\"compact_additions\"".toByteArray()); z.closeEntry()
+        fun jar(name: String) = java.util.zip.ZipOutputStream(Files.newOutputStream(dir.resolve("mods/$name"))).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("META-INF/neoforge.mods.toml")); z.write("[[mods]]\nmodId=\"x\"".toByteArray()); z.closeEntry()
         }
-        Files.writeString(dir.resolve("mods/old-minimap-2.0.jar.disabled"), "x")
+        jar("compact_additions-2.3.0.jar"); jar("Terralith_1.21.x_v2.6.2.jar"); jar("old-minimap-2.0.jar")
+        Files.writeString(dir.resolve("mods/emi_loot-0.7.10-1.21-neoforge.jar.disabled"), "x")
         val vm = dev.visualpakku.desktop.state.InstanceCheckViewModel(details.summary, dev.visualpakku.core.instances.InstanceDiscovery(), null, null,
             changes = changes, stagingDir = Files.createTempDirectory("adopt"))
         runBlocking { withTimeout(10_000) { while ((vm.step.value as? dev.visualpakku.desktop.state.CheckStep.Choose)?.instances == null) delay(20) } }
-        render("instance-check-choose.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
-            InstanceCheckModal(vm, null, {}, {}, {})
-        }
+        render("instance-check-choose.png", details) { InstanceCheckScreen(vm, null, {}, {}, {}, {}) }
+
         fun f(label: String, file: String, st: dev.visualpakku.core.sync.CheckState, other: String? = null, browser: Boolean = false) =
             dev.visualpakku.core.sync.CheckedFile("mods/$file", label, dev.visualpakku.core.sync.SyncCategory.MOD, st, other, browser)
         val report = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir, listOf(
             f("Tempad to Map: Xaero's Minimap & Tempad Addon", "tempadtomapx-0.1.1+neoforge-1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
-            f("AE2 Molecular Assembler Plus", "AE2 Molecular Assembler Plus-1.2.1-neoforge-1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
             f("Create Goggles", "creategoggles-1.21.1-6.1.1-[NEOFORGE].jar", dev.visualpakku.core.sync.CheckState.MISSING),
-            f("Forgified Fabric API", "forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING),
             f("Create: Colored", "create_colored-1.1.4+1.21.1.jar", dev.visualpakku.core.sync.CheckState.MISSING, browser = true),
-            f("Sodium", "sodium-neoforge-0.6.13+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.OTHER_VERSION, "sodium-neoforge-0.6.9+mc1.21.1.jar"),
+            f("Terralith", "Terralith_1.21.1_v2.6.2_Neoforge.jar", dev.visualpakku.core.sync.CheckState.OTHER_VERSION, "Terralith_1.21.x_v2.6.2.jar"),
             f("Iris", "iris-neoforge-1.8.12+mc1.21.1.jar", dev.visualpakku.core.sync.CheckState.DISABLED),
-        ) + (1..286).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
-            listOf("mods/Terralith_1.21.x_v2.6.2.jar", "mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
+        ) + (1..288).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
+            listOf("mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar", "mods/emi_loot-0.7.10-1.21-neoforge.jar.disabled"))
         val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, "Willy Brandtmeister", dir, dir)
-        // take one file into the pack for real (not on Modrinth: local file)
-        val reportOnDisk = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir, emptyList(), listOf("mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
         runBlocking {
-            val f = vm.javaClass.getDeclaredField("_step").apply { isAccessible = true }
+            val field = vm.javaClass.getDeclaredField("_step").apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")
-            (f.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<dev.visualpakku.desktop.state.CheckStep>).value = dev.visualpakku.desktop.state.CheckStep.Done(inst, reportOnDisk)
-            vm.adopt("mods/compact_additions-2.3.0.jar")
-            withTimeout(20_000) { while (vm.adopted.value.values.none { it !is dev.visualpakku.desktop.state.AdoptState.Working }) delay(50) }
+            (field.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<dev.visualpakku.desktop.state.CheckStep>).value = dev.visualpakku.desktop.state.CheckStep.Done(inst, report)
+            vm.setSelected(listOf("mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar"), true)
+            vm.focus("mods/compact_additions-2.3.0.jar")
+            withTimeout(20_000) { while ("mods/compact_additions-2.3.0.jar" !in vm.identified.value) delay(50) }
         }
-        println("ADOPT ${vm.adopted.value} cart=${changes.changes.value[details.summary.id]}")
-        render("instance-check-report.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                androidx.compose.foundation.layout.Column(Modifier.width(760.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
-                    Report(vm, inst, report, {}, {})
-                }
-            }
-        }
-        val onlyExtras = dev.visualpakku.core.sync.InstanceCheckReport("Willy Brandtmeister", dir,
-            listOf(f("Terralith", "Terralith_1.21.1_v2.6.2_Neoforge.jar", dev.visualpakku.core.sync.CheckState.MISSING)) +
-                (1..292).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
-            listOf("mods/Terralith_1.21.x_v2.6.2.jar", "mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar.disabled"))
-        render("instance-check-extra.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions)
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                androidx.compose.foundation.layout.Column(Modifier.width(760.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
-                    Report(vm, inst, onlyExtras, {}, {})
-                }
-            }
-        }
-        vm.dispose()
+        render("instance-check-report.png", details) { InstanceCheckScreen(vm, null, {}, {}, {}, {}) }
+
+        // remove one untracked file for real: it goes to the backup, the check runs again, "Undo" appears
+        vm.clearSelection()
+        vm.removeFromInstance(listOf("mods/old-minimap-2.0.jar"))
+        runBlocking { withTimeout(20_000) { while (vm.lastRemoval.value == null || vm.busy.value) delay(50) } }
+        println("REMOVED ${vm.lastRemoval.value} exists=${Files.exists(dir.resolve("mods/old-minimap-2.0.jar"))}")
+        render("instance-check-removed.png", details) { InstanceCheckScreen(vm, null, {}, {}, {}, {}) }
+        vm.dispose(); changes.dispose(); account.dispose()
     }
 }

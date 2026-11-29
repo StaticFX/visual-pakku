@@ -43,7 +43,95 @@ class InstanceCheckViewModel(
     /** To take files that are only in the instance into the pack; null hides that. */
     private val changes: ChangesViewModel? = null,
     private val stagingDir: Path? = null,
+    /** To refuse removing files while Minecraft runs from the instance. */
+    private val launchers: dev.visualpakku.core.launchers.LauncherControl? = null,
+    private val events: AppEvents? = null,
 ) : ViewModel() {
+    // -- git-like selection --
+    private val _selected = MutableStateFlow<Set<String>>(emptySet())
+    /** Selected rows by relPath (pack files: their path; files only in the instance: theirs). */
+    val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+    private val _focused = MutableStateFlow<String?>(null)
+    val focused: StateFlow<String?> = _focused.asStateFlow()
+    private val _identified = MutableStateFlow<Map<String, dev.visualpakku.core.curseforge.DownloadedMod?>>(emptyMap())
+    /** Files only in the instance, identified on Modrinth when looked at. */
+    val identified: StateFlow<Map<String, dev.visualpakku.core.curseforge.DownloadedMod?>> = _identified.asStateFlow()
+    private val _lastRemoval = MutableStateFlow<dev.visualpakku.core.sync.InstanceEdits.Removal?>(null)
+    val lastRemoval: StateFlow<dev.visualpakku.core.sync.InstanceEdits.Removal?> = _lastRemoval.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    fun toggle(relPath: String) { _selected.value = if (relPath in _selected.value) _selected.value - relPath else _selected.value + relPath }
+    fun setSelected(paths: Collection<String>, on: Boolean) { _selected.value = if (on) _selected.value + paths else _selected.value - paths.toSet() }
+    fun clearSelection() { _selected.value = emptySet() }
+
+    fun focus(relPath: String?) {
+        _focused.value = relPath
+        val done = _step.value as? CheckStep.Done ?: return
+        if (relPath == null || relPath !in done.report.extra || relPath in _identified.value) return
+        scope.launch {
+            val mod = runCatching { dev.visualpakku.core.curseforge.DownloadIdentifier.identify(done.report.gameDir.resolve(relPath)) }.getOrNull()
+            _identified.value = _identified.value + (relPath to mod)
+        }
+    }
+
+    private fun current(): CheckStep.Done? = _step.value as? CheckStep.Done
+
+    private fun gameRunning(instance: GameInstance): Boolean = launchers?.gameRunning(instance) == true
+
+    /** Moves files that are only in the instance into a backup inside it (undoable). */
+    fun removeFromInstance(relPaths: Collection<String>) {
+        val done = current() ?: return
+        if (gameRunning(done.instance)) {
+            events?.error(tr("Minecraft is running from ${done.instance.name}. Close the game first.", "Minecraft läuft gerade aus ${done.instance.name}. Bitte erst das Spiel schließen."))
+            return
+        }
+        val paths = relPaths.filter { it in done.report.extra }
+        if (paths.isEmpty()) return
+        _busy.value = true
+        scope.launch {
+            val r = dev.visualpakku.core.sync.InstanceEdits.remove(done.report.gameDir, paths)
+            _lastRemoval.value = r
+            _selected.value = _selected.value - paths.toSet()
+            recheck()
+            _busy.value = false
+        }
+    }
+
+    fun undoRemoval() {
+        val r = _lastRemoval.value ?: return
+        val done = current() ?: return
+        scope.launch {
+            dev.visualpakku.core.sync.InstanceEdits.restore(done.report.gameDir, r)
+            _lastRemoval.value = null
+            recheck()
+        }
+    }
+
+    /** Switches disabled pack files back on (renames x.jar.disabled to x.jar). */
+    fun enable(relPaths: Collection<String>) {
+        val done = current() ?: return
+        scope.launch {
+            relPaths.forEach { dev.visualpakku.core.sync.InstanceEdits.enable(done.report.gameDir, it) }
+            _selected.value = _selected.value - relPaths.toSet()
+            recheck()
+        }
+    }
+
+    /** Compares again without leaving the report (keeps selection of what still exists). */
+    fun recheck() {
+        val done = current() ?: return
+        scope.launch {
+            when (val r = InstanceCheck.check(pack.id.path, done.instance, manual)) {
+                is Outcome.Ok -> {
+                    _step.value = CheckStep.Done(done.instance, r.value)
+                    val valid = r.value.files.map { it.relPath }.toSet() + r.value.extra
+                    _selected.value = _selected.value.filter { it in valid }.toSet()
+                }
+                is Outcome.Failure -> _step.value = CheckStep.Failed(r.error.message)
+            }
+        }
+    }
     private val _adopted = MutableStateFlow<Map<String, AdoptState>>(emptyMap())
     /** relPath of a file in the instance -> what happened when taking it into the pack. */
     val adopted: StateFlow<Map<String, AdoptState>> = _adopted.asStateFlow()
@@ -123,6 +211,9 @@ class InstanceCheckViewModel(
         }
     }
 
-    fun back() { _step.value = CheckStep.Choose(instances) }
+    fun back() {
+        _selected.value = emptySet(); _focused.value = null; _lastRemoval.value = null
+        _step.value = CheckStep.Choose(instances)
+    }
 
 }
