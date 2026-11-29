@@ -155,10 +155,23 @@ class PackCardActions(
  */
 @Composable
 fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pack: PackCardActions) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        PackSide(details, s, a, pack, Modifier.weight(1f).fillMaxHeight())
-        LinkConnector(s, a)
-        InstanceSide(s, a, details, Modifier.weight(1f).fillMaxHeight())
+    // the two cards keep a readable width instead of stretching across wide windows
+    // equal heights without intrinsics, so buttons can wrap onto a second line
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.widthIn(max = 1120.dp)) { c ->
+        val gap = 52.dp.roundToPx()
+        val cardW = (c.maxWidth - gap) / 2
+        val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
+        val h = maxOf(
+            subcompose("m1") { PackSide(details, s, a, pack, Modifier) }.first().measure(loose).height,
+            subcompose("m2") { InstanceSide(s, a, details, Modifier) }.first().measure(loose).height,
+        )
+        val fixed = androidx.compose.ui.unit.Constraints.fixed(cardW, h)
+        val left = subcompose("left") { PackSide(details, s, a, pack, Modifier.fillMaxSize()) }.first().measure(fixed)
+        val right = subcompose("right") { InstanceSide(s, a, details, Modifier.fillMaxSize()) }.first().measure(fixed)
+        val link = subcompose("link") { LinkConnector(s, a) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(gap, h))
+        layout(cardW * 2 + gap, h) {
+            left.place(0, 0); link.place(cardW, 0); right.place(cardW + gap, 0)
+        }
     }
 }
 
@@ -257,12 +270,11 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
                 ok = s.tracked, onClick = if (!s.tracked) a.onSetUpOnline else a.onOpenProblems))
         }
         StateRow(parts)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CardButtons {
             items.firstOrNull()?.let { next -> BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) } }
-            Spacer(Modifier.weight(1f))
-            IconAction(Icons.RefreshCw, tr("Check for mod updates", "Nach Mod-Updates suchen"), onClick = pack.onCheckUpdates)
-            IconAction(Icons.Upload, tr("Export as a file (.mrpack, CurseForge zip, server pack)", "Als Datei exportieren (.mrpack, CurseForge-Zip, Server-Pack)"), onClick = pack.onExportFile)
-            IconAction(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = pack.onOpenFolder)
+            QuietButton(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen"), pack.onCheckUpdates)
+            QuietButton(Icons.Upload, tr("Export file", "Als Datei exportieren"), pack.onExportFile)
+            QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), pack.onOpenFolder)
         }
     }
 }
@@ -354,15 +366,32 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
             if (s.onlyInGame > 0) add(Part(extraText(s.onlyInGame, s.onlyInGameAreMods), Tone.WARN, onClick = a.onTakeIntoPack))
             if (isEmpty()) add(Part(tr("Matches the pack", "Entspricht dem Pack"), ok = true))
         })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CardButtons {
             a.onPlay?.let { play ->
                 BlockButton(variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary, onClick = play) { IconLabel(Icons.Play, tr("Play", "Spielen")) }
             }
             if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
-            Spacer(Modifier.weight(1f))
-            IconAction(Icons.ListChecks, tr("Compare with the pack", "Mit dem Pack vergleichen"), onClick = a.onCheckInstance)
-            IconAction(Icons.FolderOpen, tr("Open instance folder", "Instanz-Ordner öffnen"), onClick = a.onOpenInstanceFolder)
+            QuietButton(Icons.ListChecks, tr("Compare with the pack", "Mit dem Pack vergleichen"), a.onCheckInstance)
+            QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), a.onOpenInstanceFolder)
         }
+    }
+}
+
+/** A card's buttons; they wrap onto a second line in narrow windows. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CardButtons(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+}
+
+/** A written-out secondary action without a box: icon and label. */
+@Composable
+private fun QuietButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(36.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+        AppIcon(icon, AppTheme.extra.muted, 15.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
