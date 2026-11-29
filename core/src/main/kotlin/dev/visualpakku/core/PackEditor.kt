@@ -37,10 +37,4 @@ interface PackEditor {
     suspend fun setProjectSettings(pack: PackId, projectId: String, settings: dev.visualpakku.core.model.ProjectSettings): Outcome<Unit> =
         Outcome.Failure(CoreError.Pakku("not supported"))
 
-    /** Why [json] isn't a valid pakku.json project entry, or null when it is. */
-    fun checkProjectConfigJson(json: String): String? = null
-
-    /** Replaces a project's pakku.json entry with [json] (checked first); blank removes the entry. */
-    suspend fun setProjectConfigJson(pack: PackId, projectId: String, json: String): Outcome<Unit> =
-        Outcome.Failure(CoreError.Pakku("not supported"))
 }

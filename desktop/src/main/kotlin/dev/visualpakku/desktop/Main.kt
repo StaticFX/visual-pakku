@@ -807,10 +807,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         view = pakkuView,
                                         plannedSide = pending.sides[p.id],
                                         planned = (staged as? dev.visualpakku.core.changes.Change.Settings)?.settings,
-                                        plannedJson = (staged as? dev.visualpakku.core.changes.Change.ConfigJson)?.json,
                                         onSide = { side -> pack.setSide(p, side) },
                                         onSettings = { st -> pack.stageSettings(p.id, st) },
-                                        onJson = { json -> pack.stageConfigJson(p.id, json) },
                                     )
                                 },
                                 flowActions = dev.visualpakku.desktop.ui.PackFlowActions(

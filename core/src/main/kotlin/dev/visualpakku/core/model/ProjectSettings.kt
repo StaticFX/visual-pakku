@@ -18,13 +18,9 @@ data class ProjectSettings(
     val aliases: Set<String> = emptySet(),
 )
 
-/** One project as it is written down in the pack's Pakku files. */
+/** A project's settings as they are in pakku.json. */
 data class ProjectInPakku(
     val settings: ProjectSettings,
     /** The key of its entry in pakku.json "projects" (null: no entry yet). */
     val configKey: String?,
-    /** Its pakku.json entry as JSON (null: no entry). */
-    val configJson: String?,
-    /** Its pakku-lock.json entry as JSON (read only: Pakku writes it). */
-    val lockJson: String,
 )

@@ -955,19 +955,12 @@ class ScreenshotTest {
         val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
         val editor = dev.visualpakku.core.pakku.PakkuPackEditor(repo)
         val view = runBlocking { (editor.projectInPakku(details.summary.id, sodium.id) as dev.visualpakku.core.Outcome.Ok).value }
-        val a = PakkuSettingsActions(view, null, view.settings.copy(pinned = true, subpath = "optional"), null, {}, {}, { null })
+        val a = PakkuSettingsActions(view, null, view.settings.copy(pinned = true, subpath = "optional"), {}, {})
         render("pakku-settings.png", details, height = 1000) {
             androidx.compose.foundation.layout.Row {
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 ProjectDetailPanel(sodium, details, null, null, {}, {}, {}, pakku = a)
             }
-        }
-        render("pakku-files.png", details) { PakkuFilesModal(sodium, view, a) {} }
-        // opened from the panel inside the real pack screen: over the whole screen, not in the panel
-        render("pakku-files-in-pack.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
-                selection = PackSelection(selected = sodium.id, pakkuSettings = { a }))
-            androidx.compose.runtime.LaunchedEffect(Unit) {}
         }
     }
 }

@@ -174,7 +174,6 @@ class PakkuPackEditorTest {
         val id = PackId.of(Fixtures.copyOf("demo"))
         val sodium = bySlug(id, "sodium")
         val before = editor.projectInPakku(id, sodium.id).orFail()
-        assertTrue("\"pakku_id\"" in before.lockJson, before.lockJson)
         assertFalse(before.settings.pinned)
 
         editor.setProjectSettings(id, sodium.id, before.settings.copy(side = null, pinned = true, export = false, subpath = "optional", aliases = setOf("rubidium"))).orFail()
@@ -186,13 +185,5 @@ class PakkuPackEditorTest {
         assertEquals(before.settings.side, after.settings.side, "side untouched when not given")
         assertTrue(bySlug(id, "sodium").pinned)
 
-        // hand-edited JSON: invalid is refused, valid replaces the entry, blank removes it
-        assertTrue(editor.checkProjectConfigJson("{ \"side\": \"SIDEWAYS\" }") != null)
-        editor.setProjectConfigJson(id, sodium.id, "{ \"side\": \"CLIENT\" }").orFail()
-        val edited = editor.projectInPakku(id, sodium.id).orFail()
-        assertEquals(Side.CLIENT, edited.settings.side)
-        assertFalse(edited.settings.pinned)
-        editor.setProjectConfigJson(id, sodium.id, "").orFail()
-        assertNull(editor.projectInPakku(id, sodium.id).orFail().configJson)
     }
 }

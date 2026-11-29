@@ -165,7 +165,7 @@ class ChangesViewModel(
                     is Change.AddLocalFile -> "Add ${it.file.fileName}"
                     is Change.EditInfo -> "Update pack info"
                     is Change.Resync -> it.label
-                    is Change.Settings, is Change.ConfigJson -> "Pakku settings of ${(it as? Change.Settings)?.name ?: (it as Change.ConfigJson).name}"
+                    is Change.Settings -> "Pakku settings of ${it.name}"
                 }
             }
             return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"

@@ -27,8 +27,6 @@ sealed interface Change {
     /** The project's pakku.json settings from the form in the detail panel. */
     data class Settings(override val projectId: String, val name: String, val settings: dev.visualpakku.core.model.ProjectSettings,
                         override val key: String = "settings:$projectId") : Change
-    /** The project's pakku.json entry edited as text. */
-    data class ConfigJson(override val projectId: String, val name: String, val json: String, override val key: String = "settings:$projectId") : Change
     data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
 }
 

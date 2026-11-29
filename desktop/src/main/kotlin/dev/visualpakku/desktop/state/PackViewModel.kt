@@ -110,15 +110,6 @@ class PackViewModel(
         else stage(Change.Settings(projectId, e.name, settings.copy(side = null)))
     }
 
-    /** Plans a hand-edited pakku.json entry; returns why it's invalid instead, if it is. */
-    fun stageConfigJson(projectId: String, json: String): String? {
-        editor.checkProjectConfigJson(json)?.let { return it }
-        val e = entry(projectId) ?: return null
-        if (json.trim() == _pakku.value?.configJson?.trim().orEmpty()) unstage("settings:$projectId")
-        else stage(Change.ConfigJson(projectId, e.name, json), tr("pakku.json entry of ${e.name} added to your changes.", "pakku.json-Eintrag von ${e.name} zu deinen Änderungen hinzugefügt."))
-        return null
-    }
-
     /** The planned settings change for a project, if any. */
     fun stagedSettings(projectId: String): Change? = currentId?.let { id -> changes.of(id).firstOrNull { it.key == "settings:$projectId" } }
 
