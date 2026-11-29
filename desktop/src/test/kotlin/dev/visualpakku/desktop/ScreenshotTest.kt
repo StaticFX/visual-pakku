@@ -948,4 +948,20 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun `pakku settings of a mod`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
+        val editor = dev.visualpakku.core.pakku.PakkuPackEditor(repo)
+        val view = runBlocking { (editor.projectInPakku(details.summary.id, sodium.id) as dev.visualpakku.core.Outcome.Ok).value }
+        val a = PakkuSettingsActions(view, null, view.settings.copy(pinned = true, subpath = "optional"), null, {}, {}, { null })
+        render("pakku-settings.png", details, height = 1000) {
+            androidx.compose.foundation.layout.Row {
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                ProjectDetailPanel(sodium, details, null, null, {}, {}, {}, pakku = a)
+            }
+        }
+        render("pakku-files.png", details) { PakkuFilesModal(sodium, view, a) {} }
+    }
 }

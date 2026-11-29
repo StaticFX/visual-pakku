@@ -28,4 +28,19 @@ interface PackEditor {
 
     /** Copies [file] into the pack as a manual override. [side] is ignored for client-only kinds. */
     suspend fun addLocalFile(pack: PackId, file: Path, kind: ProjectKind, side: Side): Outcome<Unit>
+
+    /** How a project is written down in pakku.json and pakku-lock.json. */
+    suspend fun projectInPakku(pack: PackId, projectId: String): Outcome<dev.visualpakku.core.model.ProjectInPakku> =
+        Outcome.Failure(CoreError.Pakku("not supported"))
+
+    /** Writes a project's pakku.json settings (unset fields are removed). */
+    suspend fun setProjectSettings(pack: PackId, projectId: String, settings: dev.visualpakku.core.model.ProjectSettings): Outcome<Unit> =
+        Outcome.Failure(CoreError.Pakku("not supported"))
+
+    /** Why [json] isn't a valid pakku.json project entry, or null when it is. */
+    fun checkProjectConfigJson(json: String): String? = null
+
+    /** Replaces a project's pakku.json entry with [json] (checked first); blank removes the entry. */
+    suspend fun setProjectConfigJson(pack: PackId, projectId: String, json: String): Outcome<Unit> =
+        Outcome.Failure(CoreError.Pakku("not supported"))
 }

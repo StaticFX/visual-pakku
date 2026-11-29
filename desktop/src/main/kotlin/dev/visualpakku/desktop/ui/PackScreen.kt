@@ -74,6 +74,8 @@ class PackSelection(
     /** Where the pack's changes are, from the game to GitHub. */
     val flow: PackFlowState? = null,
     val flowActions: PackFlowActions = PackFlowActions(),
+    /** The Pakku settings of the project open in the detail panel. */
+    val pakkuSettings: ((ProjectEntry) -> PakkuSettingsActions)? = null,
 )
 
 /**
@@ -202,6 +204,7 @@ private fun PackContent(
                     onClose = { selection.onSelect(null) },
                     onSelect = { selection.onSelect(it) },
                     onAddDependency = selection.onAddDependency,
+                    pakku = selection.pakkuSettings?.invoke(p),
                 )
               }
             }

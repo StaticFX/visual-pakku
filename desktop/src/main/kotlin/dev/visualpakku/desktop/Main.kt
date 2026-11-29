@@ -229,6 +229,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val meta by pack.meta.collectAsState()
     val deps by pack.deps.collectAsState()
     val selectedProject by pack.selected.collectAsState()
+    val pakkuView by pack.pakku.collectAsState()
     val allChanges by changes.changes.collectAsState()
     val review by changes.review.collectAsState()
     val githubSession by account.session.collectAsState()
@@ -800,6 +801,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         id !in pending.linking
                                     },
                                 ),
+                                pakkuSettings = { p ->
+                                    val staged = pending.let { _ -> pack.stagedSettings(p.id) }
+                                    dev.visualpakku.desktop.ui.PakkuSettingsActions(
+                                        view = pakkuView,
+                                        plannedSide = pending.sides[p.id],
+                                        planned = (staged as? dev.visualpakku.core.changes.Change.Settings)?.settings,
+                                        plannedJson = (staged as? dev.visualpakku.core.changes.Change.ConfigJson)?.json,
+                                        onSide = { side -> pack.setSide(p, side) },
+                                        onSettings = { st -> pack.stageSettings(p.id, st) },
+                                        onJson = { json -> pack.stageConfigJson(p.id, json) },
+                                    )
+                                },
                                 flowActions = dev.visualpakku.desktop.ui.PackFlowActions(
                                     onLinkInstance = { openInstanceCheck() },
                                     onCheckInstance = { openInstanceCheck(linkedInstance) },

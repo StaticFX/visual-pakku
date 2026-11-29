@@ -90,6 +90,8 @@ class ChangesetRunner(
                 is Change.Pin -> editor.setPinned(sandboxId, change.projectId, change.pinned)
                 is Change.AddLocalFile -> editor.addLocalFile(sandboxId, change.file, change.kind, change.side)
                 is Change.EditInfo -> editor.updatePackInfo(sandboxId, change.name, change.version, change.author)
+                is Change.Settings -> editor.setProjectSettings(sandboxId, change.projectId, change.settings)
+                is Change.ConfigJson -> editor.setProjectConfigJson(sandboxId, change.projectId, change.json)
                 is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
                     ?: Outcome.Failure(CoreError.Stale(tr("Resync isn't available.", "Resync ist nicht verfügbar.")))
             }
@@ -180,6 +182,8 @@ class ChangesetRunner(
         is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
         is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
+        is Change.Settings -> tr("Change the Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name} ändern")
+        is Change.ConfigJson -> tr("Edit the pakku.json entry of ${c.name}", "pakku.json-Eintrag von ${c.name} bearbeiten")
         is Change.Resync -> c.label
     }
 

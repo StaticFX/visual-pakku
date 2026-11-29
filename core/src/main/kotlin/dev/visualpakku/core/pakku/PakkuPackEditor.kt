@@ -238,6 +238,75 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
         }
 
+    // -- THE PROJECT IN PAKKU'S FILES --
+
+    override suspend fun projectInPakku(pack: PackId, projectId: String): Outcome<dev.visualpakku.core.model.ProjectInPakku> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val config = ConfigFile.readOrNew().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val key = config.projects.keys.firstOrNull { it in project }
+        val pc = key?.let { config.projects[it] }
+        val pakkuJson = teksturepako.pakku.api.data.json
+        Outcome.Ok(dev.visualpakku.core.model.ProjectInPakku(
+            settings = dev.visualpakku.core.model.ProjectSettings(
+                side = (pc?.side ?: project.side)?.let { fromPakku(it) },
+                pinned = (pc?.updateStrategy ?: project.updateStrategy) == teksturepako.pakku.api.projects.UpdateStrategy.NONE,
+                export = pc?.export,
+                redistributable = pc?.redistributable,
+                subpath = pc?.subpath,
+                aliases = pc?.aliases.orEmpty(),
+            ),
+            configKey = key,
+            configJson = pc?.let { pakkuJson.encodeToString(ConfigFile.ProjectConfig.serializer(), it) },
+            lockJson = pakkuJson.encodeToString(teksturepako.pakku.api.projects.Project.serializer(), project),
+        ))
+    }
+
+    override suspend fun setProjectSettings(pack: PackId, projectId: String, settings: dev.visualpakku.core.model.ProjectSettings): Outcome<Unit> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val config = ConfigFile.readOrNew().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val key = config.projects.keys.firstOrNull { it in project } ?: project.slug.values.firstOrNull()
+            ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        config.setProjectConfig(key, lock) {
+            // the side is its own change (SetSide); only touched when given, and only written
+            // when it differs from the lockfile (or was already set here)
+            if (settings.side != null) side = settings.side.toPakku().takeIf { it != project.side || side != null }
+            updateStrategy = if (settings.pinned) teksturepako.pakku.api.projects.UpdateStrategy.NONE else null
+            export = settings.export
+            redistributable = settings.redistributable
+            subpath = settings.subpath?.trim()?.takeIf { it.isNotEmpty() }
+            aliases = settings.aliases.map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet().takeIf { it.isNotEmpty() }
+        }?.let { return@guarded fail(it.rawMessage) }
+        config.write()?.let { return@guarded fail(it.rawMessage) }
+        if (settings.pinned) pendingUpdates[pack] = pendingUpdates[pack].orEmpty() - projectId
+        Outcome.Ok(Unit)
+    }
+
+    override fun checkProjectConfigJson(json: String): String? =
+        if (json.isBlank()) null
+        else runCatching { teksturepako.pakku.api.data.json.decodeFromString(ConfigFile.ProjectConfig.serializer(), json); null }
+            .getOrElse { it.message?.lineSequence()?.firstOrNull() ?: it.toString() }
+
+    override suspend fun setProjectConfigJson(pack: PackId, projectId: String, json: String): Outcome<Unit> = guarded(pack.path) {
+        val parsed = if (json.isBlank()) null else runCatching { teksturepako.pakku.api.data.json.decodeFromString(ConfigFile.ProjectConfig.serializer(), json) }
+            .getOrElse { return@guarded Outcome.Failure(CoreError.Pakku(tr("That's not a valid pakku.json entry: ", "Das ist kein gültiger pakku.json-Eintrag: ") + (it.message ?: ""))) }
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val config = ConfigFile.readOrNew().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val key = config.projects.keys.firstOrNull { it in project } ?: project.slug.values.firstOrNull()
+            ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        if (parsed == null || parsed == ConfigFile.ProjectConfig()) config.projects.remove(key) else config.projects[key] = parsed
+        config.write()?.let { return@guarded fail(it.rawMessage) }
+        Outcome.Ok(Unit)
+    }
+
+    private fun fromPakku(side: ProjectSide): Side = when (side) {
+        ProjectSide.CLIENT -> Side.CLIENT
+        ProjectSide.SERVER -> Side.SERVER
+        ProjectSide.BOTH -> Side.BOTH
+    }
+
     private fun Side.toPakku(): ProjectSide = when (this) {
         Side.CLIENT -> ProjectSide.CLIENT
         Side.SERVER -> ProjectSide.SERVER

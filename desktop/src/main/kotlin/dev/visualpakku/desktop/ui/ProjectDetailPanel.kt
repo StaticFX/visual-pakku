@@ -33,6 +33,8 @@ fun ProjectDetailPanel(
     onSelect: (String) -> Unit,
     onAddDependency: (DependencyEdge) -> Unit,
     modifier: Modifier = Modifier,
+    /** The project's Pakku settings (form + "Show in Pakku"); null hides them. */
+    pakku: PakkuSettingsActions? = null,
 ) {
     val extra = AppTheme.extra
     Column(
@@ -56,6 +58,8 @@ fun ProjectDetailPanel(
             SideChip(project.side)
         }
         project.fileName?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
+
+        pakku?.let { PakkuSettingsSection(project, it) }
 
         if (graph == null && !project.isLocal) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -154,6 +154,7 @@ private fun changeStyle(c: Change) = when (c) {
     is Change.Pin -> (if (c.pinned) Icons.Pin else Icons.PinOff) to AppTheme.extra.muted
     is Change.EditInfo -> Icons.Settings to AppTheme.extra.muted
     is Change.Resync -> Icons.Link2 to MaterialTheme.colorScheme.secondary
+    is Change.Settings, is Change.ConfigJson -> Icons.Settings to AppTheme.extra.muted
 }
 
 private fun changeTitle(c: Change) = when (c) {
@@ -165,6 +166,8 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
     is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
     is Change.Resync -> c.label
+    is Change.Settings -> tr("Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name}")
+    is Change.ConfigJson -> tr("pakku.json entry of ${c.name}", "pakku.json-Eintrag von ${c.name}")
 }
 
 private fun changeDetail(c: Change): String? = when (c) {

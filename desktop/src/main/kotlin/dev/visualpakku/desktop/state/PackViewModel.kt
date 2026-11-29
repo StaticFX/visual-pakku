@@ -86,7 +86,41 @@ class PackViewModel(
     /** Project whose detail panel is open. */
     private val _selected = MutableStateFlow<String?>(null)
     val selected: StateFlow<String?> = _selected.asStateFlow()
-    fun select(entryId: String?) { _selected.value = entryId }
+    fun select(entryId: String?) { _selected.value = entryId; loadPakku() }
+
+    /** The selected project as written in pakku.json / pakku-lock.json (detail panel). */
+    private val _pakku = MutableStateFlow<dev.visualpakku.core.model.ProjectInPakku?>(null)
+    val pakku: StateFlow<dev.visualpakku.core.model.ProjectInPakku?> = _pakku.asStateFlow()
+
+    private fun loadPakku() {
+        val pid = _selected.value
+        val pack = currentId
+        _pakku.value = null
+        if (pid == null || pack == null) return
+        scope.launch {
+            (editor.projectInPakku(pack, pid) as? Outcome.Ok)?.let { if (_selected.value == pid && currentId == pack) _pakku.value = it.value }
+        }
+    }
+
+    /** Plans the form's pakku.json settings for a project (the side is planned separately). */
+    fun stageSettings(projectId: String, settings: dev.visualpakku.core.model.ProjectSettings) {
+        val e = entry(projectId) ?: return
+        val now = _pakku.value?.settings?.copy(side = null)
+        if (settings.copy(side = null) == now) unstage("settings:$projectId")
+        else stage(Change.Settings(projectId, e.name, settings.copy(side = null)))
+    }
+
+    /** Plans a hand-edited pakku.json entry; returns why it's invalid instead, if it is. */
+    fun stageConfigJson(projectId: String, json: String): String? {
+        editor.checkProjectConfigJson(json)?.let { return it }
+        val e = entry(projectId) ?: return null
+        if (json.trim() == _pakku.value?.configJson?.trim().orEmpty()) unstage("settings:$projectId")
+        else stage(Change.ConfigJson(projectId, e.name, json), tr("pakku.json entry of ${e.name} added to your changes.", "pakku.json-Eintrag von ${e.name} zu deinen Änderungen hinzugefügt."))
+        return null
+    }
+
+    /** The planned settings change for a project, if any. */
+    fun stagedSettings(projectId: String): Change? = currentId?.let { id -> changes.of(id).firstOrNull { it.key == "settings:$projectId" } }
 
     private var currentId: PackId? = null
     private var loadJob: Job? = null
@@ -118,6 +152,7 @@ class PackViewModel(
                     val graph = metadata.dependencies(r.value.projects)
                     if (id == currentId) _deps.value = graph
                     if (_selected.value != null && r.value.projectById(_selected.value!!) == null) _selected.value = null
+                    loadPakku()
                 }
                 is Outcome.Failure -> _state.value = PackState.Error(id, r.error.message)
             }
