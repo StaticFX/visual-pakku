@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -46,226 +47,411 @@ private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).
 
 private fun ease(p: Float) = 1f - (1f - p) * (1f - p)
 
-// -- OVERVIEW --
 
-@Composable
-internal fun OverviewPage(animate: Boolean) {
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"))
-        OverviewHub(animate, Modifier.fillMaxWidth().height(520.dp))
+// -- THE STAGE: shared layout of the tour slides --
+
+/**
+ * A slide's own clock: 0..1 over [durationMs], looping. [seek] jumps to a phase (clicking a phase
+ * label). Without animation it stands at [still].
+ */
+@Stable
+internal class TourClock(private val durationMs: Long, still: Float) {
+    var t by mutableStateOf(still)
+        private set
+    private var origin = Long.MIN_VALUE
+    private var pending: Float? = null
+    private var running = false
+
+    suspend fun run() {
+        running = true
+        while (true) withFrameMillis { now ->
+            if (origin == Long.MIN_VALUE) origin = now
+            pending?.let { origin = now - (it * durationMs).toLong(); pending = null }
+            t = ((now - origin) % durationMs) / durationMs.toFloat()
+        }
     }
+
+    fun seek(to: Float) { if (running) pending = to else t = to }
 }
 
-private class HubItem(val icon: @Composable (Color) -> Unit, val title: String, val body: String, val angle: Float)
-
-/** Visual Pakku in the middle; its three foundations appear around it one after the other, joined by live lines. */
 @Composable
-private fun OverviewHub(animate: Boolean, modifier: Modifier) {
-    val items = listOf(
-        HubItem({ c -> PixelIcon(PixelIcons.GitHub, 22.dp, color = c) }, tr("Pack sharing", "Packs teilen"),
-            tr("The pack is a git repo: save versions, sync with friends on GitHub, reset to GitHub's state any time.",
-                "Das Pack ist ein Git-Repo: Versionen sichern, mit Freunden über GitHub abgleichen, jederzeit auf den GitHub-Stand zurück."), -150f),
-        HubItem({ c -> AppIcon(Icons.FilePlus, c, 22.dp) }, tr("Local jar files", "Lokale Jar-Dateien"),
-            tr("Mods from anywhere. Their Modrinth or CurseForge project is found, so they get updates too.",
-                "Mods von überall. Ihr Modrinth- oder CurseForge-Projekt wird gefunden, so bekommen sie auch Updates."), -30f),
-        HubItem({ c -> AppIcon(Icons.Pin, c, 22.dp) }, tr("Pinned versions", "Versionen festhalten"),
-            tr("Hold a mod where it is: updates skip it until you let go.", "Halte einen Mod, wo er ist: Updates überspringen ihn, bis du loslässt."), 30f),
-        HubItem({ c -> AppIcon(Icons.Link2, c, 22.dp) }, tr("Dependency resolution", "Abhängigkeiten auflösen"),
-            tr("What a mod needs comes along, and the graph shows what breaks if you remove one.",
-                "Was ein Mod braucht, kommt mit, und der Graph zeigt, was bricht, wenn du einen entfernst."), 90f),
-        HubItem({ c -> PixelIcon(PixelIcons.CurseForge, 22.dp, color = c) }, tr("CurseForge without a key", "CurseForge ohne Key"),
-            tr("Download on curseforge.com like always; Visual Pakku picks the files up from your Downloads.",
-                "Lade wie gewohnt auf curseforge.com; Visual Pakku holt die Dateien aus deinen Downloads."), 150f),
-    )
-    // each item: its line grows out of the centre, then the card fades in
-    val appear = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else items.size.toFloat()) }
-    LaunchedEffect(Unit) {
-        frameDelay(300)
-        appear.animateTo(items.size.toFloat(), tween(items.size * 500, easing = androidx.compose.animation.core.LinearEasing))
-    }
-    val shown = appear.value
-    val t = loop(animate, 2400, 0.3f)
-    val green = MaterialTheme.colorScheme.primary
-    val line = AppTheme.extra.subtle
-    BoxWithConstraints(modifier) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        val center = Offset(w / 2, h / 2 - 20f)
-        val rx = w * 0.36f; val ry = h * 0.40f
-        fun at(i: Int) = Math.toRadians(items[i].angle.toDouble()).let { a -> center + Offset((kotlin.math.cos(a) * rx).toFloat(), (sin(a) * ry).toFloat()) }
-        Canvas(Modifier.fillMaxSize()) {
-            items.indices.forEach { i ->
-                val grow = (shown - i).coerceIn(0f, 1f)
-                if (grow <= 0f) return@forEach
-                val to = at(i)
-                val d = to - center
-                val c = (center + to) / 2f + Offset(-d.y, d.x) * 0.12f
-                val path = androidx.compose.ui.graphics.Path().apply { moveTo(center.x, center.y); quadraticTo(c.x, c.y, to.x, to.y) }
-                val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
-                val seg = androidx.compose.ui.graphics.Path().also { m.getSegment(0f, m.length * ease(span(grow, 0f, 0.6f)), it, true) }
-                drawPath(seg, line.copy(alpha = 0.7f), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 64f)))
-                // a pulse running outwards once the line is there
-                if (grow >= 0.6f) {
-                    val p = m.getPosition(m.length * ((t + i * 0.33f) % 1f))
-                    drawRect(green, p - Offset(4f, 4f), Size(8f, 8f))
-                    drawRect(green.copy(alpha = 0.25f), p - Offset(8f, 8f), Size(16f, 16f))
-                }
-            }
-        }
-        // the app
-        Column(Modifier.offset { IntOffset((center.x - 60.dp.toPx()).roundToInt(), (center.y - 52.dp.toPx()).roundToInt()) }.width(120.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val pulse = if (animate) 1f + 0.04f * sin(t * 2 * Math.PI.toFloat()) else 1f
-            PixelSlot(80.dp, Modifier.scale(pulse)) { AppLogoIcon(52.dp) }
-            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 6.dp, vertical = 2.dp))
-        }
-        items.forEachIndexed { i, item ->
-            val a = span(shown - i, 0.45f, 0.9f)
-            val cardW = 270.dp
-            val p = at(i)
-            Column(
-                Modifier.width(cardW).offset {
-                    IntOffset((p.x - cardW.toPx() / 2).roundToInt(), (p.y - 44.dp.toPx() + (1f - a) * 12.dp.toPx()).roundToInt())
-                }.alpha(a).panel().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(34.dp).clip(MaterialTheme.shapes.medium).background(green.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { item.icon(green) }
-                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                }
-                Text(item.body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-            }
-        }
-    }
+internal fun rememberTourClock(animate: Boolean, durationMs: Long, still: Float): TourClock {
+    val clock = remember { TourClock(durationMs, still) }
+    if (animate) LaunchedEffect(clock) { clock.run() }
+    return clock
 }
 
-// -- SOURCES --
+/** A phase of a slide: where it starts on the clock and what it's called. */
+internal class Phase(val at: Float, val label: String)
 
+/**
+ * Every tour slide: a one-word title, one big stage with the animation, the phases below it (the
+ * current one lit and filling up, each clickable), and at most one tip.
+ */
 @Composable
-internal fun SourcesPage(animate: Boolean) {
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("One pack, many sources", "Ein Pack, viele Quellen"))
-        SourcesFlow(animate, Modifier.fillMaxWidth().height(330.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Point(Icons.Layers, tr("Mixed in one list", "Gemischt in einer Liste"),
-                tr("Each mod keeps where it comes from, and updates are checked there.", "Jeder Mod behält, woher er kommt, und Updates werden dort gesucht."))
-            Point(Icons.RefreshCw, tr("Switch a source", "Quelle wechseln"),
-                tr("Move a mod from CurseForge to Modrinth or back; local jars get linked to their project.",
-                    "Zieh einen Mod von CurseForge zu Modrinth oder zurück; lokale Jars werden mit ihrem Projekt verknüpft."))
-            Point(Icons.Package, tr("Export for either", "Für beide exportieren"),
-                tr("A Modrinth .mrpack or a CurseForge .zip from the same pack.", "Ein Modrinth-.mrpack oder ein CurseForge-.zip aus demselben Pack."))
-        }
-    }
-}
-
-private class Source(val name: String, val color: Color, val icon: @Composable (Color, androidx.compose.ui.unit.Dp) -> Unit)
-
-/** Mods fly from Modrinth, CurseForge, GitHub and local files into one pack list, each keeping its source badge. */
-@Composable
-private fun SourcesFlow(animate: Boolean, modifier: Modifier) {
+internal fun TourStage(title: String, phases: List<Phase>, clock: TourClock, tip: String? = null, stage: @Composable BoxScope.() -> Unit) {
     val extra = AppTheme.extra
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        StepTitle(title)
+        Box(Modifier.fillMaxWidth().height(400.dp).clip(MaterialTheme.shapes.large).background(extra.card), content = stage)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val t = clock.t
+            val current = phases.indexOfLast { t >= it.at }.coerceAtLeast(0)
+            phases.forEachIndexed { i, ph ->
+                val end = phases.getOrNull(i + 1)?.at ?: 1f
+                val fill = when { i < current -> 1f; i > current -> 0f; else -> span(t, ph.at, end) }
+                val active = i == current
+                Column(
+                    Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable { clock.seek(ph.at + 0.001f) }.padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
+                        Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                    }
+                    Text("${i + 1}  ${ph.label}", style = MaterialTheme.typography.labelLarge,
+                        color = if (active) MaterialTheme.colorScheme.onSurface else extra.subtle, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
+        tip?.let {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppIcon(Icons.Info, extra.warning, 14.dp)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            }
+        }
+    }
+}
+
+/** The pack as a Minecraft chest, drawn in pixels: the thread through the whole tour. */
+@Composable
+internal fun Chest(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val px = kotlin.math.floor(this.size.width / 14f).coerceAtLeast(1f)
+        val o = (this.size.width - px * 14) / 2
+        fun r(x: Int, y: Int, w: Int, h: Int, c: Color) = drawRect(c, Offset(o + x * px, o + y * px), Size(w * px, h * px))
+        val edge = Color(0xFF2A1A0B); val wood = Color(0xFF9C6A35); val dark = Color(0xFF6E4520); val light = Color(0xFFB98345)
+        r(0, 1, 14, 12, edge)
+        r(1, 2, 12, 4, wood); r(1, 2, 12, 1, light)          // lid
+        r(1, 6, 12, 1, edge)                                   // seam
+        r(1, 7, 12, 5, wood); r(1, 11, 12, 1, dark)           // body
+        r(6, 5, 2, 3, Color(0xFFCFCFCF)); r(6, 7, 2, 1, Color(0xFF8E8E8E)) // latch
+    }
+}
+
+// -- 1. COLLECT --
+
+private class Src(val name: String, val color: Color, val icon: @Composable (Color, androidx.compose.ui.unit.Dp) -> Unit)
+private class Item(val name: String, val src: Int, val update: Boolean = false)
+
+@Composable
+internal fun CollectPage(animate: Boolean) {
+    val clock = rememberTourClock(animate, 14_000, 0.99f)
+    TourStage(
+        tr("Collect", "Sammeln"),
+        listOf(Phase(0f, tr("From every source", "Aus jeder Quelle")), Phase(0.46f, tr("Updates from each", "Updates von jeder")),
+            Phase(0.74f, tr("Export for both", "Für beide exportieren"))),
+        clock,
+        tip = tr("CurseForge without a key: download on curseforge.com like always, Visual Pakku picks the file up.",
+            "CurseForge ohne Key: Lade wie gewohnt auf curseforge.com, Visual Pakku übernimmt die Datei."),
+    ) { ChestStage(clock.t) }
+}
+
+@Composable
+private fun ChestStage(t: Float) {
+    val extra = AppTheme.extra
+    val green = MaterialTheme.colorScheme.primary
     val sources = listOf(
-        Source("Modrinth", extra.modrinth) { c, d -> PixelIcon(PixelIcons.Modrinth, d, color = c) },
-        Source("CurseForge", extra.curseForge) { c, d -> PixelIcon(PixelIcons.CurseForge, d, color = c) },
-        Source("GitHub", extra.github) { c, d -> PixelIcon(PixelIcons.GitHub, d, color = c) },
-        Source(tr("Local file", "Lokale Datei"), extra.muted) { c, d -> AppIcon(Icons.FilePlus, c, d) },
+        Src("Modrinth", extra.modrinth) { c, d -> PixelIcon(PixelIcons.Modrinth, d, color = c) },
+        Src("CurseForge", extra.curseForge) { c, d -> PixelIcon(PixelIcons.CurseForge, d, color = c) },
+        Src("GitHub", extra.github) { c, d -> PixelIcon(PixelIcons.GitHub, d, color = c) },
+        Src(tr("Local file", "Lokale Datei"), extra.muted) { c, d -> AppIcon(Icons.FilePlus, c, d) },
     )
-    // (mod, source index)
-    val mods = listOf("Sodium" to 0, "Just Enough Items" to 1, "Create" to 0, "Simple Voice Chat" to 2, "my-tweaks.jar" to 3, "Iris Shaders" to 0, "Waystones" to 1)
-    val t = loop(animate, 9000, 0.999f)
-    fun fly(i: Int) = span(t, 0.04f + i * 0.1f, 0.04f + i * 0.1f + 0.12f)
-    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val rowH = with(density) { 36.dp.toPx() }
-        val tileW = with(density) { 150.dp.toPx() }; val tileH = with(density) { 54.dp.toPx() }
-        val left = with(density) { 24.dp.toPx() }
-        val listX = w * 0.50f; val listW = w * 0.46f
-        val listTop = with(density) { 46.dp.toPx() }
-        fun tileCenter(k: Int) = Offset(left + tileW / 2, h * (k + 0.5f) / sources.size)
-        fun rowAt(i: Int) = Offset(listX + with(density) { 14.dp.toPx() }, listTop + i * rowH + rowH / 2)
+    val items = listOf(
+        Item("Sodium", 0, update = true), Item("Just Enough Items", 1), Item("Create", 0), Item("Simple Voice Chat", 2, update = true),
+        Item("my-tweaks.jar", 3), Item("Iris Shaders", 0), Item("Waystones", 1, update = true), Item("Jade", 1), Item("Lithium", 0),
+        Item("Xaero's Minimap", 1, update = true), Item("server-utils.jar", 3), Item("FerriteCore", 0), Item("Mod Menu", 0), Item("Distant Horizons", 2),
+    )
+    fun land(i: Int) = 0.03f + i * 0.026f
+    fun fly(i: Int) = span(t, land(i) - 0.05f, land(i))
+    val sweep = span(t, 0.48f, 0.66f)
+    val export1 = span(t, 0.76f, 0.86f); val export2 = span(t, 0.81f, 0.91f)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        fun Float.px() = with(d) { this@px.dp.toPx() }
+        val w = constraints.maxWidth.toFloat()
+        val slot = 46f.px(); val gap = 4f.px(); val pad = 12f.px()
+        val invW = 9 * slot + 8 * gap + 2 * pad
+        // inventory plus the export column, centred on the stage
+        val groupW = invW + 90f.px() + 170f.px()
+        val invLeft = (w - groupW) / 2; val invTop = 140f.px()
+        val headerH = 26f.px()
+        fun slotTopLeft(i: Int) = Offset(invLeft + pad + (i % 9) * (slot + gap), invTop + headerH + (i / 9) * (slot + gap))
+        val tileW = 140f.px(); val tileH = 44f.px()
+        fun tileAt(k: Int) = Offset(invLeft + k * ((groupW - tileW) / 3f), 30f.px())
+        val exportX = invLeft + invW + 90f.px()
+        val files = listOf(Offset(exportX, 120f.px()), Offset(exportX, 250f.px()))
+
         Canvas(Modifier.fillMaxSize()) {
-            mods.forEachIndexed { i, (_, k) ->
+            // items on their way down
+            items.forEachIndexed { i, it ->
                 val p = fly(i)
                 if (p <= 0f || p >= 1f) return@forEachIndexed
-                val from = tileCenter(k) + Offset(tileW / 2, 0f)
-                val to = rowAt(i)
-                // an S-curve: leaves the source sideways, arrives at the row sideways
-                val dx = (to.x - from.x) * 0.5f
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(from.x, from.y); cubicTo(from.x + dx, from.y, to.x - dx, to.y, to.x, to.y)
-                }
+                val from = tileAt(it.src) + Offset(tileW / 2, tileH)
+                val to = slotTopLeft(i) + Offset(slot / 2, slot / 2)
+                val c = Offset((from.x + to.x) / 2, from.y - 20f)
+                val e = ease(p)
+                val q = from * ((1 - e) * (1 - e)) + c * (2 * (1 - e) * e) + to * (e * e)
+                val col = sources[it.src].color
+                drawRect(col.copy(alpha = 0.25f), q - Offset(12f, 12f), Size(24f, 24f))
+                drawRect(col, q - Offset(7f, 7f), Size(14f, 14f))
+            }
+            // export: two curves out of the chest
+            listOf(export1, export2).forEachIndexed { k, g ->
+                if (g <= 0f) return@forEachIndexed
+                val from = Offset(invLeft + invW, invTop + headerH + slot * 1.5f + gap)
+                val to = files[k] + Offset(0f, 24f.px())
+                val path = androidx.compose.ui.graphics.Path().apply { moveTo(from.x, from.y); cubicTo(from.x + 50f.px(), from.y, to.x - 50f.px(), to.y, to.x, to.y) }
                 val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
-                val at = m.length * ease(p)
-                val col = sources[k].color
-                val trail = androidx.compose.ui.graphics.Path().also { m.getSegment(maxOf(0f, at - 160f), at, it, true) }
-                drawPath(trail, col.copy(alpha = 0.35f), style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                val q = m.getPosition(at)
-                drawRect(col.copy(alpha = 0.25f), q - Offset(10f, 10f), Size(20f, 20f))
-                drawRect(col, q - Offset(6f, 6f), Size(12f, 12f))
+                val seg = androidx.compose.ui.graphics.Path().also { m.getSegment(0f, m.length * ease(g), it, true) }
+                drawPath(seg, green.copy(alpha = 0.8f), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 400f)))
             }
         }
         // the sources
         sources.forEachIndexed { k, src ->
-            val busy = mods.withIndex().any { (i, m) -> m.second == k && fly(i) in 0.01f..0.99f }
-            val glow by animateFloatAsState(if (busy) 1f else 0f, tween(200))
+            val busy = items.withIndex().any { (i, it) -> it.src == k && fly(i) in 0.01f..0.99f }
+            val glow by animateFloatAsState(if (busy) 1f else 0f, tween(150))
             Row(
-                Modifier.offset { val c = tileCenter(k); IntOffset((c.x - tileW / 2).roundToInt(), (c.y - tileH / 2).roundToInt()) }
-                    .width(150.dp).height(54.dp).slot(border = src.color.copy(alpha = 0.3f + 0.7f * glow)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.offset { tileAt(k).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }.width(140.dp).height(44.dp)
+                    .slot(border = src.color.copy(alpha = 0.35f + 0.65f * glow)).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                src.icon(src.color, 22.dp)
-                Text(src.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                src.icon(src.color, 18.dp)
+                Text(src.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        // the pack
-        Column(Modifier.offset { IntOffset(listX.roundToInt(), with(density) { 14.dp.toPx() }.roundToInt()) }.width(with(density) { listW.toDp() })) {
-            Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppLogoIcon(16.dp)
-                Text(tr("Your pack", "Dein Pack").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
-                Text("${mods.indices.count { fly(it) >= 1f }}", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+        // the chest's inventory
+        val landed = items.indices.count { t >= land(it) }
+        Column(Modifier.offset { IntOffset(invLeft.roundToInt(), invTop.roundToInt()) }.panel().padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+            Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chest(16.dp)
+                Text(tr("Your pack", "Dein Pack"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
+                Text("$landed", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                if (sweep > 0f) {
+                    val found = items.withIndex().count { (i, it) -> it.update && (i % 9 + 0.5f) / 9f <= sweep }
+                    Text(tr("· $found updates", "· $found Updates"), style = MaterialTheme.typography.labelSmall, color = green)
+                }
             }
-            mods.forEachIndexed { i, (name, k) ->
-                val a = if (fly(i) >= 1f) 1f else 0f
-                val shown by animateFloatAsState(a, tween(220))
-                Row(Modifier.fillMaxWidth().height(34.dp).padding(bottom = 2.dp).alpha(shown).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val src = sources[k]
-                    Row(Modifier.clip(RoundedCornerShape(2.dp)).background(src.color.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        src.icon(src.color, 11.dp)
-                        Text(src.name, style = MaterialTheme.typography.labelSmall, color = src.color)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(3) { r ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(9) { c ->
+                            val i = r * 9 + c
+                            val item = items.getOrNull(i)
+                            val here = item != null && t >= land(i)
+                            // the update check passing over this column
+                            val lit = sweep > 0f && sweep < 1f && kotlin.math.abs(sweep - (c + 0.5f) / 9f) < 0.08f
+                            val col = item?.let { sources[it.src].color } ?: extra.subtle
+                            Box(Modifier.size(46.dp).slot(border = if (here) col.copy(alpha = 0.8f) else null)
+                                .background(if (lit) col.copy(alpha = 0.25f) else Color.Transparent), contentAlignment = Alignment.Center) {
+                                if (here) {
+                                    Text(item!!.name.filter { it.isLetter() }.take(2).let { it[0].uppercase() + it.drop(1).lowercase() },
+                                        fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge, color = col)
+                                    if (item.update && (c + 0.5f) / 9f <= sweep) Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp).background(green),
+                                        contentAlignment = Alignment.Center) { AppIcon(Icons.ArrowUp, Color(0xFF0F1A0A), 11.dp) }
+                                }
+                            }
+                        }
                     }
+                }
+            }
+        }
+        // a Minecraft tooltip on the item that just landed
+        val latest = items.indices.lastOrNull { t >= land(it) }?.takeIf { t < 0.46f && t - land(it) < 0.05f }
+        latest?.let { i ->
+            val item = items[i]
+            val at = slotTopLeft(i) + Offset(slot * 0.7f, -30f.px())
+            Column(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+                .background(Color(0xF0100010)).border(2.dp, Color(0xFF3A0F8A)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Text(item.name, style = MaterialTheme.typography.labelMedium, color = Color.White, fontFamily = dev.visualpakku.desktop.theme.Pixel)
+                Text(sources[item.src].name, style = MaterialTheme.typography.labelSmall, color = sources[item.src].color)
+            }
+        }
+        // the two exports
+        listOf(Triple(".mrpack", "Modrinth", 0), Triple(".zip", "CurseForge", 1)).forEachIndexed { k, (ext, name, src) ->
+            val a = span(listOf(export1, export2)[k], 0.7f, 1f)
+            Row(
+                Modifier.offset { IntOffset(files[k].x.roundToInt(), files[k].y.roundToInt()) }.alpha(a).width(170.dp).height(48.dp)
+                    .slot(border = sources[src].color.copy(alpha = 0.8f)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                sources[src].icon(sources[src].color, 20.dp)
+                Column {
+                    Text(ext, style = MaterialTheme.typography.labelLarge, fontFamily = dev.visualpakku.desktop.theme.Pixel)
+                    Text(name, style = MaterialTheme.typography.labelSmall, color = extra.muted)
                 }
             }
         }
     }
 }
 
-// -- LAUNCHERS --
+// -- 2. CHECK --
 
 @Composable
-internal fun LaunchersPage(animate: Boolean) {
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("One pack, any launcher", "Ein Pack, jeder Launcher"))
-        LauncherHub(animate, Modifier.fillMaxWidth().height(250.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Point(Icons.Search, tr("Instance check", "Instanz-Check"),
-                tr("Compares the instance file by file: what's missing, changed or extra.", "Vergleicht die Instanz Datei für Datei: was fehlt, geändert oder zu viel ist."))
-            Point(Icons.RefreshCw, tr("One-click update", "Mit einem Klick aktuell"),
-                tr("Brings the instance to the pack. Configs you changed there are never overwritten without asking.",
-                    "Bringt die Instanz auf den Stand des Packs. Configs, die du dort geändert hast, werden nie ungefragt überschrieben."))
-            Point(Icons.Link2, tr("Switch any time", "Jederzeit wechseln"),
-                tr("Link another instance or another launcher. The pack stays the same.", "Verknüpfe eine andere Instanz oder einen anderen Launcher. Das Pack bleibt dasselbe."))
+internal fun CheckPage(animate: Boolean) {
+    val clock = rememberTourClock(animate, 12_000, 0.62f)
+    TourStage(
+        tr("Check", "Prüfen"),
+        listOf(Phase(0f, tr("Read every jar", "Jede Datei lesen")), Phase(0.25f, tr("A rule breaks", "Eine Regel bricht")),
+            Phase(0.5f, tr("Fixed together", "Zusammen behoben")), Phase(0.75f, tr("Left out", "Bleibt weg"))),
+        clock,
+        tip = tr("Pin a mod and updates skip it until you let go.", "Halte einen Mod fest, dann überspringen ihn Updates, bis du loslässt."),
+    ) { CompatGraph(clock.t, Modifier.fillMaxSize()) }
+}
+
+// -- 3. PLAY --
+
+@Composable
+internal fun PlayPage(animate: Boolean) {
+    val clock = rememberTourClock(animate, 6_000, 0.999f)
+    TourStage(
+        tr("Play", "Spielen"),
+        listOf(Phase(0f, tr("Into every launcher", "In jeden Launcher")), Phase(0.8f, tr("All up to date", "Alle aktuell"))),
+        clock,
+        tip = tr("The instance check compares the instance file by file; configs you changed there are never overwritten without asking.",
+            "Der Instanz-Check vergleicht Datei für Datei; Configs, die du dort geändert hast, werden nie ungefragt überschrieben."),
+    ) { LauncherHub(clock.t, animate, Modifier.fillMaxSize()) }
+}
+
+// -- 4. SHARE --
+
+@Composable
+internal fun SharePage(animate: Boolean) {
+    val clock = rememberTourClock(animate, 12_000, 0.99f)
+    TourStage(
+        tr("Share", "Teilen"),
+        listOf(Phase(0f, tr("Save versions", "Versionen sichern")), Phase(0.34f, tr("With friends", "Mit Freunden")),
+            Phase(0.67f, tr("Always a way back", "Immer ein Weg zurück"))),
+        clock,
+    ) { ShareStage(clock.t) }
+}
+
+@Composable
+private fun ShareStage(t: Float) {
+    val extra = AppTheme.extra
+    val green = MaterialTheme.colorScheme.primary
+    val red = MaterialTheme.colorScheme.error
+    val commits = listOf(tr("Create added", "Create dazu"), tr("Sodium 0.6", "Sodium 0.6"), tr("Configs", "Configs"), tr("Iris added", "Iris dazu"))
+    fun commitAt(i: Int) = 0.04f + i * 0.07f
+    val upload = span(t, 0.36f, 0.46f)
+    val toFriend = span(t, 0.48f, 0.60f)
+    val experiment = span(t, 0.69f, 0.74f)    // a local change nobody wants
+    val reset = span(t, 0.80f, 0.90f)         // reset to GitHub: it moves onto a backup branch
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        fun Float.px() = with(d) { this@px.dp.toPx() }
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val y = h * 0.36f
+        val chestX = 90f.px()
+        val lineFrom = chestX + 60f.px(); val lineTo = w * 0.62f
+        fun cx(i: Int) = lineFrom + (lineTo - lineFrom) * (i + 1) / (commits.size + 1.5f)
+        val extraX = cx(commits.size)
+        val hub = Offset(w * 0.84f, y)
+        val friend = Offset(w * 0.84f, h * 0.78f)
+        Canvas(Modifier.fillMaxSize()) {
+            val shown = commits.indices.count { t >= commitAt(it) }
+            // the main line, growing with each version
+            val end = if (shown == 0) lineFrom else cx(shown - 1)
+            drawLine(extra.muted, Offset(lineFrom, y), Offset(end, y), 3.dp.toPx())
+            commits.indices.forEach { i ->
+                val p = span(t, commitAt(i), commitAt(i) + 0.03f)
+                if (p > 0f) drawCircle(green, 8.dp.toPx() * ease(p), Offset(cx(i), y))
+            }
+            // upload to GitHub, then to the friend
+            if (upload > 0f) {
+                val a = Offset(cx(commits.size - 1) + 14f, y); val b = hub - Offset(40f.px(), 0f)
+                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(upload), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 300f))
+            }
+            if (toFriend > 0f) {
+                val a = hub + Offset(0f, 40f.px()); val b = friend - Offset(0f, 44f.px())
+                drawLine(green.copy(alpha = 0.6f), a, a + (b - a) * ease(toFriend), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), -t * 300f))
+            }
+            // the unwanted local change: on the line, then moved down onto a backup branch
+            if (experiment > 0f) {
+                val down = ease(reset) * 70f.px()
+                val at = Offset(extraX, y + down)
+                if (reset > 0f) drawLine(extra.subtle, Offset(cx(commits.size - 1), y), at, 2.dp.toPx())
+                else drawLine(red.copy(alpha = 0.6f), Offset(cx(commits.size - 1), y), at, 3.dp.toPx())
+                drawCircle(if (reset > 0f) extra.subtle else red, 8.dp.toPx() * ease(experiment), at)
+            }
+        }
+        // labels under the versions
+        commits.forEachIndexed { i, label ->
+            val a = span(t, commitAt(i), commitAt(i) + 0.04f)
+            Text(label, Modifier.offset { IntOffset((cx(i) - 40f.px()).roundToInt(), (y + 16f.px()).roundToInt()) }.width(80.dp).alpha(a),
+                style = MaterialTheme.typography.labelSmall, color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        if (experiment > 0f) {
+            val down = ease(reset) * 70f.px()
+            Text(if (reset > 0f) tr("kept on a backup branch", "liegt im Backup-Branch") else tr("experiment", "Experiment"),
+                Modifier.offset { IntOffset((extraX - 70f.px()).roundToInt(), (y + down + 16f.px()).roundToInt()) }.width(140.dp).alpha(experiment),
+                style = MaterialTheme.typography.labelSmall, color = if (reset > 0f) extra.subtle else MaterialTheme.colorScheme.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        // your pack
+        Column(Modifier.offset { IntOffset((chestX - 40f.px()).roundToInt(), (y - 40f.px()).roundToInt()) }.width(80.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PixelSlot(64.dp) { Chest(40.dp) }
+            Text(tr("You", "Du"), style = MaterialTheme.typography.labelMedium)
+        }
+        // GitHub
+        val online = upload >= 1f
+        Column(Modifier.offset { IntOffset((hub.x - 50f.px()).roundToInt(), (hub.y - 40f.px()).roundToInt()) }.width(100.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(68.dp).border(2.dp, green.copy(alpha = if (online) 1f else 0f), RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+                PixelSlot(64.dp) { PixelIcon(PixelIcons.GitHub, 36.dp, color = extra.github) }
+            }
+            Text("GitHub", style = MaterialTheme.typography.labelMedium)
+            if (reset >= 1f) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppIcon(Icons.Undo2, green, 11.dp)
+                Text(tr("reset to this", "darauf zurück"), style = MaterialTheme.typography.labelSmall, color = green)
+            }
+        }
+        // the friend, who gets the same pack
+        val got = toFriend >= 1f
+        Row(Modifier.offset { IntOffset((friend.x - 90f.px()).roundToInt(), (friend.y - 32f.px()).roundToInt()) }.width(180.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PixelSlot(56.dp) { Face(32.dp) }
+            Column {
+                Text(tr("A friend", "Ein Freund"), style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.alpha(if (got) 1f else 0.4f)) {
+                    Chest(14.dp)
+                    Text(if (got) tr("same pack", "dasselbe Pack") else tr("waiting …", "wartet …"), style = MaterialTheme.typography.labelSmall,
+                        color = if (got) green else extra.subtle)
+                }
+            }
         }
     }
 }
 
-/** The pack in the middle; updates travel along the lines into each launcher, which lights up. */
+/** A blocky player face, drawn in pixels (not any particular skin). */
 @Composable
-private fun LauncherHub(animate: Boolean, modifier: Modifier) {
-    val t = loop(animate, 5200, 0.999f)
+private fun Face(size: androidx.compose.ui.unit.Dp) {
+    Canvas(Modifier.size(size)) {
+        val px = this.size.width / 8f
+        fun r(x: Int, y: Int, w: Int, h: Int, c: Color) = drawRect(c, Offset(x * px, y * px), Size(w * px, h * px))
+        r(0, 0, 8, 8, Color(0xFFC79A74))                 // skin
+        r(0, 0, 8, 2, Color(0xFF4A3222)); r(0, 2, 1, 1, Color(0xFF4A3222)); r(7, 2, 1, 1, Color(0xFF4A3222)) // hair
+        r(1, 4, 2, 1, Color.White); r(2, 4, 1, 1, Color(0xFF3B5BA8))   // eyes
+        r(5, 4, 2, 1, Color.White); r(5, 4, 1, 1, Color(0xFF3B5BA8))
+        r(3, 6, 2, 1, Color(0xFF8A5A40))                 // mouth
+    }
+}
+
+// -- shared animations --
+
+@Composable
+private fun LauncherHub(t: Float, animate: Boolean, modifier: Modifier) {
     val green = MaterialTheme.colorScheme.primary
     val line = AppTheme.extra.subtle
     val launchers = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
@@ -273,7 +459,7 @@ private fun LauncherHub(animate: Boolean, modifier: Modifier) {
     val spots = listOf(Offset(0.13f, 0.24f), Offset(0.13f, 0.76f), Offset(0.87f, 0.24f), Offset(0.87f, 0.76f))
     fun leave(i: Int) = 0.08f + i * 0.14f
     fun arrive(i: Int) = leave(i) + 0.3f
-    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
+    BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         val center = Offset(w / 2, h / 2)
         Canvas(Modifier.fillMaxSize()) {
@@ -296,7 +482,7 @@ private fun LauncherHub(animate: Boolean, modifier: Modifier) {
         // the pack
         val pulse = if (animate) 1f + 0.05f * sin(t * 2 * Math.PI.toFloat() * 3) else 1f
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PixelSlot(76.dp, Modifier.scale(pulse)) { AppLogoIcon(48.dp) }
+            PixelSlot(76.dp, Modifier.scale(pulse)) { Chest(48.dp) }
             Text(tr("Your pack", "Dein Pack"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
         launchers.forEachIndexed { i, kind ->
@@ -323,63 +509,6 @@ private fun LauncherHub(animate: Boolean, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun RowScope.Point(icon: ImageVector, title: String, body: String) {
-    Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppIcon(icon, MaterialTheme.colorScheme.primary, 16.dp)
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        }
-        Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-    }
-}
-
-// -- UPDATE MANAGER --
-
-@Composable
-internal fun UpdatesPage(animate: Boolean) {
-    // one loop through four phases; still frames show the "fix" phase
-    val t = loop(animate, 12_000, 0.62f)
-    val phase = (t * 4).toInt().coerceIn(0, 3)
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("Updates that don't break your pack", "Updates, die dein Pack nicht kaputt machen"))
-        Row(Modifier.fillMaxWidth().height(300.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CompatGraph(t, Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PhaseLine(0, phase, Icons.Search, tr("Read every jar", "Jede Datei lesen"),
-                    tr("Who needs whom, and in which versions.", "Wer wen braucht, und in welchen Versionen."))
-                PhaseLine(1, phase, Icons.TriangleAlert, tr("An update breaks a rule", "Ein Update bricht eine Regel"),
-                    tr("High Skies needs Aeronautics exactly 1.3.2.", "High Skies braucht Aeronautics genau 1.3.2."))
-                PhaseLine(2, phase, Icons.Plus, tr("Another update fixes it", "Ein anderes Update behebt es"),
-                    tr("They're selected together.", "Sie werden zusammen ausgewählt."))
-                PhaseLine(3, phase, Icons.X, tr("No fix yet: left out", "Noch kein Fix: bleibt weg"),
-                    tr("Shown as a conflict; you decide.", "Steht als Konflikt da; du entscheidest."))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhaseLine(index: Int, current: Int, icon: ImageVector, title: String, body: String) {
-    val active = index == current
-    val color = when (index) { 1, 3 -> MaterialTheme.colorScheme.error; 2 -> AppTheme.extra.warning; else -> MaterialTheme.colorScheme.primary }
-    val bg by animateColorAsState(if (active) color.copy(alpha = 0.12f) else Color.Transparent, tween(300))
-    val a by animateFloatAsState(if (active || index < current) 1f else 0.45f, tween(300))
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(bg).padding(horizontal = 12.dp, vertical = 10.dp).alpha(a),
-        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(22.dp).border(1.dp, color, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
-            Text("${index + 1}", style = MaterialTheme.typography.labelSmall, color = color)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppIcon(icon, color, 13.dp)
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            }
-            Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-        }
-    }
-}
 
 private class TourNode(val id: String, val name: String, val at: Offset, val from: String, val to: String? = null)
 
@@ -412,7 +541,7 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
     val p2 = span(t, 0.50f, 0.55f)   // High Skies comes along
     val p3 = span(t, 0.75f, 0.80f)   // Sodium update clashes
 
-    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
+    BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         val density = androidx.compose.ui.platform.LocalDensity.current
         val hw = with(density) { 70.dp.toPx() }; val hh = with(density) { 22.dp.toPx() }

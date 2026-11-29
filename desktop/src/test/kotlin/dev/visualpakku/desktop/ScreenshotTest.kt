@@ -590,11 +590,10 @@ class ScreenshotTest {
 
         // the opening animation, frame by frame
         renderFrames("onboarding-welcome", listOf(600, 1100, 1600, 2300, 3400)) { screen(0, true) }
-        renderFrames("onboarding-overview", listOf(600, 1400, 3000)) { screen(2, true) }
-        renderFrames("onboarding-sources", listOf(1500, 4000, 8500)) { screen(1, true) }
-        renderFrames("onboarding-launchers", listOf(700, 2000, 4500)) { screen(4, true) }
-        renderFrames("onboarding-updates", listOf(900, 1800, 2700, 4200, 7000, 10500)) { screen(3, true) }
-        renderFrames("onboarding-updates-still", listOf(400)) { screen(3, false) }
+        renderFrames("onboarding-collect", listOf(1500, 4500, 8000, 12500)) { screen(1, true) }
+        renderFrames("onboarding-check", listOf(1800, 4200, 7000, 10500)) { screen(2, true) }
+        renderFrames("onboarding-play", listOf(2000, 5500)) { screen(3, true) }
+        renderFrames("onboarding-share", listOf(2500, 6500, 9000, 11500)) { screen(4, true) }
 
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }

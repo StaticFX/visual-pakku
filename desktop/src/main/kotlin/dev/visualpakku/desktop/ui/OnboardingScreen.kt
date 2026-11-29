@@ -63,10 +63,12 @@ import kotlin.math.min
 internal val TourWidth = 940.dp
 
 // The tour's pages, in order (0 is the welcome screen without header).
-internal const val SOURCES = 1
-internal const val OVERVIEW = 2
-internal const val UPDATES = 3
-internal const val LAUNCHERS = 4
+// The tour (watching): collect, check, play, share.
+internal const val COLLECT = 1
+internal const val CHECK = 2
+internal const val PLAY = 3
+internal const val SHARE = 4
+// Setting up (doing): instances, accounts, done.
 internal const val INSTANCES = 5
 internal const val ACCOUNTS = 6
 internal const val DONE = 7
@@ -121,6 +123,9 @@ fun OnboardingScreen(
                 when (e.key) {
                     androidx.compose.ui.input.key.Key.Enter -> { next(); true }
                     androidx.compose.ui.input.key.Key.Escape -> { back(); true }
+                    // arrows only on the tour slides: the setup steps have text fields
+                    androidx.compose.ui.input.key.Key.DirectionRight -> if (step in COLLECT..SHARE) { next(); true } else false
+                    androidx.compose.ui.input.key.Key.DirectionLeft -> if (step in COLLECT..SHARE) { back(); true } else false
                     else -> false
                 }
             },
@@ -129,14 +134,14 @@ fun OnboardingScreen(
             when (s) {
                 0 -> Welcome(animate, onStart = { step = 1 }, onSkip = onFinish, onLanguage = onLanguage)
                 else -> Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 28.dp)) {
-                    TourHeader(s, last, onSkip = onFinish, onStep = { if (it < s) step = it })
+                    TourHeader(s, last, onSkip = { if (s < INSTANCES) step = INSTANCES else onFinish() }, onStep = { step = it })
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.weight(1f)) {
                         when (s) {
-                            OVERVIEW -> OverviewPage(animate)
-                            SOURCES -> SourcesPage(animate)
-                            LAUNCHERS -> LaunchersPage(animate)
-                            UPDATES -> UpdatesPage(animate)
+                            COLLECT -> CollectPage(animate)
+                            CHECK -> CheckPage(animate)
+                            PLAY -> PlayPage(animate)
+                            SHARE -> SharePage(animate)
                             INSTANCES -> Instances(vm, window, onOpenPack, animate)
                             ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
                             else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
@@ -240,17 +245,34 @@ private fun BlockBuild(progress: Float, size: Dp) {
 
 @Composable
 private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -> Unit) {
+    val extra = AppTheme.extra
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogoIcon(28.dp)
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Sources", "Quellen"), tr("Overview", "Überblick"), tr("Updates", "Updates"), tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"),
-                tr("Accounts", "Konten"), tr("Done", "Fertig")),
-                step - 1, onStep = { onStep(it + 1) })
+            // two groups: the tour you watch (dots), and the setup you do (numbered steps)
+            val inTour = step in COLLECT..SHARE
+            Text(tr("Tour", "Tour"), style = MaterialTheme.typography.labelMedium, color = if (inTour) MaterialTheme.colorScheme.primary else extra.subtle)
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                (COLLECT..SHARE).forEach { i ->
+                    val color = if (i <= step) MaterialTheme.colorScheme.primary else extra.subtle
+                    Box(Modifier.size(if (i == step) 12.dp else 9.dp).clip(RoundedCornerShape(1.dp))
+                        .background(if (i <= step) color else Color.Transparent).border(1.dp, color, RoundedCornerShape(1.dp))
+                        .clickable { onStep(i) })
+                }
+            }
+            Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(18.dp).background(extra.subtle.copy(alpha = 0.5f)))
+            Text(tr("Set up", "Einrichten"), style = MaterialTheme.typography.labelMedium, color = if (!inTour) MaterialTheme.colorScheme.primary else extra.subtle)
+            Spacer(Modifier.width(10.dp))
+            Stepper(listOf(tr("Instances", "Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
+                step - INSTANCES, onStep = { onStep(it + INSTANCES) })
             Spacer(Modifier.width(16.dp))
-            if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
+            if (step < last) TextButton(onClick = onSkip) {
+                Text(if (inTour) tr("Skip tour", "Tour überspringen") else tr("Set up later", "Später einrichten"))
+            }
         }
         // overall progress, eases between steps
         val p by androidx.compose.animation.core.animateFloatAsState(step / last.toFloat(), tween(450))
@@ -259,8 +281,6 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
         }
     }
 }
-
-
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit) {
