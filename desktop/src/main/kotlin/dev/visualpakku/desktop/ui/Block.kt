@@ -36,7 +36,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.desktop.theme.AppTheme
 
-enum class BlockVariant { Primary, Secondary, Danger }
+enum class BlockVariant { Primary, Secondary, Danger, Warning }
 
 /**
  * Bevelled block: light top/left edge, dark bottom/right edge, inverted while pressed,
@@ -64,8 +64,8 @@ fun DrawScope.insetBevel(width: Float) {
 }
 
 /** An inset slot: [slot] fill, 1dp grey edge (white-ish when focused), inset bevel, 2dp corners. */
-fun Modifier.slot(focused: Boolean = false, corner: androidx.compose.ui.unit.Dp = 2.dp): Modifier = this.then(
-    Modifier.border(1.dp, if (focused) Color(0xFFBFBFBF) else Color(0xFF4A4A4A), RoundedCornerShape(corner))
+fun Modifier.slot(focused: Boolean = false, corner: androidx.compose.ui.unit.Dp = 2.dp, border: Color? = null): Modifier = this.then(
+    Modifier.border(1.dp, border ?: if (focused) Color(0xFFBFBFBF) else Color(0xFF4A4A4A), RoundedCornerShape(corner))
         .clip(RoundedCornerShape(corner)).background(Color(0xFF0F0F0F))
         .drawBehind { insetBevel(2.dp.toPx()) }
 )
@@ -102,6 +102,7 @@ fun BlockButton(
         !enabled -> Color(0xFF262626) to extra.subtle
         variant == BlockVariant.Primary -> Color(0xFF4F8A32) to Color(0xFFF3FCEB)
         variant == BlockVariant.Secondary -> extra.cardHover to MaterialTheme.colorScheme.onSurface
+        variant == BlockVariant.Warning -> Color(0xFFC48A1C) to Color(0xFF1E1400)
         else -> Color(0xFF9E322C) to Color(0xFFFFEEEC)
     }
     val bg by animateColorAsState(

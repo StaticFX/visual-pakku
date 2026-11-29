@@ -4,6 +4,7 @@ import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,9 +32,10 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * The update manager, a two-step wizard. 1) Choose: every update with its changelog and whether it
- * fits the mods around it (read from the jars), with the update that fixes a conflict one click
- * away. 2) Confirm: what gets updated and what's left to look out for, then into the planned changes.
+ * The update manager: every update with its changelog. The mod files are read to see whether the
+ * selection fits the mods around it; conflicts show in a banner (with the update that fixes one a
+ * click away) and as a red border on the row. Updating goes straight into the planned changes,
+ * conflicts included as notices there.
  */
 @Composable
 fun UpdatesScreen(
@@ -57,7 +59,6 @@ fun UpdatesScreen(
         mutableStateOf(initial?.filter { it in byId }?.toSet() ?: available.filter { it.isStable }.map { it.projectId }.toSet())
     }
     var expanded by remember { mutableStateOf<String?>(null) }
-    var step by remember { mutableStateOf(0) }
     var skipCheck by remember { mutableStateOf(false) }
 
     val report = (compat as? dev.visualpakku.desktop.state.CompatState.Ready)?.report
@@ -81,14 +82,10 @@ fun UpdatesScreen(
 
     WizardScreen(
         title = tr("Update mods", "Mods aktualisieren"),
-        steps = listOf(tr("Choose", "Auswählen"), tr("Confirm", "Bestätigen")), step = step,
-        backLabel = if (step > 0) tr("Back", "Zurück") else details.summary.name,
-        onBack = { if (step > 0) step-- else onClose() },
-        onCancel = onClose,
-        onStep = { if (it < step) step = it },
-        showSteps = available.isNotEmpty(),
+        steps = emptyList(), step = 0, showSteps = false,
+        backLabel = details.summary.name, onBack = onClose, onCancel = onClose,
         actions = {
-            if (step == 0) BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
+            BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
                 IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) tr("Checking …", "Prüfe …") else tr("Check again", "Erneut prüfen"))
             }
         },
@@ -98,159 +95,116 @@ fun UpdatesScreen(
                 LoadingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
             available.isEmpty() ->
                 CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)
-            else -> WizardBody(step) { current -> if (current == 0) Column(Modifier.fillMaxSize()) {
-              Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                // the updates
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(trn(available.size, "1 update", "${available.size} updates", "1 Update", "${available.size} Updates"), color = extra.muted, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { selected = byId.keys }) { Text(tr("All", "Alle")) }
-                        TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text(tr("Stable only", "Nur stabile")) }
-                        if (report != null) TextButton(onClick = { selected = report.safeSubset(byId.keys) }) { Text(tr("Everything that fits", "Alles, was passt")) }
-                        TextButton(onClick = { selected = emptySet() }) { Text(tr("None", "Keine")) }
-                    }
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                        items(available, key = { it.projectId }) { u ->
-                            val entry = details.projectById(u.projectId)
-                            val on = u.projectId in selected
-                            val mine = issues.filter { u.projectId in it.causedBy }
-                            val alone = report?.perUpdate?.get(u.projectId).orEmpty()
-                            val fit = when {
-                                checking -> FitState.CHECKING
-                                report == null -> FitState.UNKNOWN
-                                on && mine.isNotEmpty() -> FitState.BREAKS
-                                !on && alone.isNotEmpty() -> FitState.BREAKS_ALONE
-                                else -> FitState.FITS
-                            }
-                            UpdateRow(
-                                u, entry?.let { meta[it.id] }, infos[u.newFileIds[Platform.MODRINTH]], versions(u),
-                                checked = on, expanded = expanded == u.projectId, busy = u.projectId in busy,
-                                onCheck = { selected = if (it) selected + u.projectId else selected - u.projectId },
-                                onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
-                                onPin = { onPin(u.projectId, true) },
-                                modifier = Modifier.animateItem(),
-                                origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
-                                fit = fit,
-                                problems = { if (on) mine.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } } },
-                            )
-                        }
-                    }
-                    if (pinned.isNotEmpty()) PinnedStrip(pinned, onPin)
+            else -> Column(Modifier.weight(1f).fillMaxWidth()) {
+                CompatBanner(compat, skipCheck, issues, selected, safe, names,
+                    onSkip = { skipCheck = true }, onAdd = { selected = selected + it }, onSafe = { selected = safe })
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(trn(available.size, "1 update", "${available.size} updates", "1 Update", "${available.size} Updates"), color = extra.muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { selected = byId.keys }) { Text(tr("All", "Alle")) }
+                    TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text(tr("Stable only", "Nur stabile")) }
+                    if (report != null) TextButton(onClick = { selected = report.safeSubset(byId.keys) }) { Text(tr("Everything that fits", "Alles, was passt")) }
+                    TextButton(onClick = { selected = emptySet() }) { Text(tr("None", "Keine")) }
                 }
-                // what the selection does
-                SelectionPanel(compat, skipCheck, issues, selected, safe, names,
-                    onSkip = { skipCheck = true }, onAdd = { selected = selected + it }, onSafe = { selected = safe },
-                    modifier = Modifier.width(340.dp).fillMaxHeight())
-              }
-              WizardFooter(onBack = null) {
-                  BlockButton(enabled = selected.isNotEmpty() && !checking, onClick = { step = 1 }) {
-                      IconLabel(Icons.ArrowRight, trn(selected.size, "Continue with 1 update", "Continue with ${selected.size} updates",
-                          "Weiter mit 1 Update", "Weiter mit ${selected.size} Updates"))
-                  }
-              }
-            } else ConfirmStep(selected.mapNotNull { byId[it] }.sortedBy { it.name.lowercase() }, ::versions, issues, safe, names, meta,
-                onBack = { step = 0 }, onApply = onApply, modifier = Modifier.fillMaxSize()) }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    items(available, key = { it.projectId }) { u ->
+                        val entry = details.projectById(u.projectId)
+                        val on = u.projectId in selected
+                        val mine = issues.filter { u.projectId in it.causedBy }
+                        val alone = report?.perUpdate?.get(u.projectId).orEmpty()
+                        val fit = when {
+                            checking -> FitState.CHECKING
+                            report == null -> FitState.UNKNOWN
+                            on && mine.isNotEmpty() -> FitState.BREAKS
+                            !on && alone.isNotEmpty() -> FitState.BREAKS_ALONE
+                            else -> FitState.FITS
+                        }
+                        UpdateRow(
+                            u, entry?.let { meta[it.id] }, infos[u.newFileIds[Platform.MODRINTH]], versions(u),
+                            checked = on, expanded = expanded == u.projectId, busy = u.projectId in busy,
+                            onCheck = { selected = if (it) selected + u.projectId else selected - u.projectId },
+                            onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
+                            onPin = { onPin(u.projectId, true) },
+                            modifier = Modifier.animateItem(),
+                            origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
+                            fit = fit,
+                            problems = { if (on) mine.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } } },
+                        )
+                    }
+                }
+                if (pinned.isNotEmpty()) PinnedStrip(pinned, onPin)
+                WizardFooter(onBack = null, start = {
+                    if (issues.isNotEmpty()) Text(tr("The conflicts come along as notices in the planned changes.", "Die Konflikte kommen als Hinweise mit in die geplanten Änderungen."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }) {
+                    val conflicts = issues.isNotEmpty()
+                    BlockButton(enabled = selected.isNotEmpty(), variant = if (conflicts) BlockVariant.Warning else BlockVariant.Primary, onClick = { onApply(selected) }) {
+                        IconLabel(if (conflicts) Icons.TriangleAlert else Icons.ArrowUp,
+                            trn(selected.size, "Update 1 mod", "Update ${selected.size} mods", "1 Mod aktualisieren", "${selected.size} Mods aktualisieren"))
+                    }
+                }
+            }
         }
     }
 }
 
 private enum class FitState { CHECKING, UNKNOWN, FITS, BREAKS, BREAKS_ALONE }
 
+/** Above the list: the jar check's progress, or what it found for the current selection. */
 @Composable
-private fun SelectionPanel(
+private fun CompatBanner(
     compat: dev.visualpakku.desktop.state.CompatState, skipCheck: Boolean, issues: List<dev.visualpakku.core.compat.CompatIssue>,
     selected: Set<String>, safe: Set<String>, names: Map<String, String>,
-    onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit, modifier: Modifier,
+    onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit,
 ) {
     val extra = AppTheme.extra
-    val checking = compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck
-    Column(modifier.panel().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(trn(selected.size, "1 update selected", "${selected.size} updates selected", "1 Update ausgewählt", "${selected.size} Updates ausgewählt"),
-            style = MaterialTheme.typography.titleMedium)
-        Text(tr("Mods state in their files which versions of other mods they work with. Visual Pakku reads them for every update.",
-            "Mods geben in ihren Dateien an, mit welchen Versionen anderer Mods sie laufen. Visual Pakku liest das für jedes Update."),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        when {
-            checking -> {
-                val c = compat as dev.visualpakku.desktop.state.CompatState.Checking
-                Text(tr("Reading the mod files …", "Lese die Mod-Dateien …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                if (c.total > 0) LinearProgressIndicator({ c.done / c.total.toFloat() }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = onSkip, contentPadding = PaddingValues(0.dp)) { Text(tr("Don't wait for the check", "Nicht auf die Prüfung warten"), color = extra.muted) }
-            }
-            compat is dev.visualpakku.desktop.state.CompatState.Failed ->
-                WarningText(tr("Couldn't check the mod files (${compat.message}). You can still update.", "Konnte die Mod-Dateien nicht prüfen (${compat.message}). Aktualisieren geht trotzdem."))
-            compat !is dev.visualpakku.desktop.state.CompatState.Ready -> Unit
-            issues.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 16.dp)
-                Text(tr("Everything selected fits together.", "Alles Ausgewählte passt zusammen."), color = MaterialTheme.colorScheme.primary)
-            }
-            else -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppIcon(Icons.TriangleAlert, MaterialTheme.colorScheme.error, 16.dp)
-                    Text(trn(issues.size, "1 conflict: the game won't start", "${issues.size} conflicts: the game won't start",
-                        "1 Konflikt: Das Spiel startet nicht", "${issues.size} Konflikte: Das Spiel startet nicht"), color = MaterialTheme.colorScheme.error)
+    val error = MaterialTheme.colorScheme.error
+    var open by remember { mutableStateOf(false) }
+    val box = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+    when {
+        compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck -> Row(
+            box.background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(tr("Checking whether the updates fit the other mods …", "Prüfe, ob die Updates zu den anderen Mods passen …"), style = MaterialTheme.typography.bodyMedium)
+            if (compat.total > 0) LinearProgressIndicator({ compat.done / compat.total.toFloat() }, Modifier.weight(1f)) else LinearProgressIndicator(Modifier.weight(1f))
+            TextButton(onClick = onSkip) { Text(tr("Don't wait", "Nicht warten"), color = extra.muted) }
+        }
+        compat is dev.visualpakku.desktop.state.CompatState.Failed -> Row(box.background(extra.warning.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            WarningText(tr("Couldn't check the mod files (${compat.message}). You can still update.", "Konnte die Mod-Dateien nicht prüfen (${compat.message}). Aktualisieren geht trotzdem."))
+        }
+        compat !is dev.visualpakku.desktop.state.CompatState.Ready -> Unit
+        issues.isEmpty() -> Row(box.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 16.dp)
+            Text(tr("No conflicts: the selected updates fit the other mods.", "Keine Konflikte: Die ausgewählten Updates passen zu den anderen Mods."), color = MaterialTheme.colorScheme.primary)
+        }
+        else -> Column(box.background(error.copy(alpha = 0.12f)).border(1.dp, error.copy(alpha = 0.6f), MaterialTheme.shapes.small)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppIcon(Icons.TriangleAlert, error, 16.dp)
+                Text(trn(issues.size, "1 conflict found while checking the updates", "${issues.size} conflicts found while checking the updates",
+                    "1 Konflikt beim Prüfen der Updates gefunden", "${issues.size} Konflikte beim Prüfen der Updates gefunden"),
+                    color = error, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
+                    Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = { open = !open }) {
+                    IconLabel(if (open) Icons.ChevronUp else Icons.ChevronDown, if (open) tr("Hide conflicts", "Konflikte ausblenden") else tr("Show conflicts", "Konflikte anzeigen"))
+                }
+            }
+            AnimatedVisibility(open) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(start = 40.dp, end = 14.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     issues.forEach { i ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(i.causedBy.mapNotNull { names[it] }.joinToString(" + "), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                            Text(describeIssue(i, selected), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                            val fix = i.fixedByAlsoUpdating?.takeIf { it !in selected && it in names }
-                            if (fix != null) BlockButton(variant = BlockVariant.Secondary, onClick = { onAdd(fix) }) {
-                                IconLabel(Icons.Plus, tr("Also update ${names[fix]}", "${names[fix]} mitaktualisieren"))
-                            }
-                            else if (i.fixedByAlsoUpdating == null) Text(tr("No update fixes this yet: leave it out or wait for a new version.",
+                            IssueLine(i, selected, names, onAdd)
+                            if (i.fixedByAlsoUpdating == null) Text(tr("No update fixes this yet: leave it out or wait for a new version.",
                                 "Noch kein Update behebt das: Lass es weg oder warte auf eine neue Version."), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                         }
                     }
-                }
-                if (safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe, contentPadding = PaddingValues(0.dp)) {
-                    Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConfirmStep(
-    chosen: List<AvailableUpdate>, versions: (AvailableUpdate) -> Pair<String, String>,
-    issues: List<dev.visualpakku.core.compat.CompatIssue>, safe: Set<String>, names: Map<String, String>, meta: Map<String, ProjectMeta>,
-    onBack: () -> Unit, onApply: (Set<String>) -> Unit, modifier: Modifier,
-) {
-    val extra = AppTheme.extra
-    val all = chosen.map { it.projectId }.toSet()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f).widthIn(max = 820.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (issues.isNotEmpty()) Column(Modifier.fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tr("Notices", "Hinweise").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
-                issues.forEach { WarningText(describeIssue(it, all), color = MaterialTheme.colorScheme.error) }
-            }
-            Text(trn(chosen.size, "1 update", "${chosen.size} updates", "1 Update", "${chosen.size} Updates").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(chosen, key = { it.projectId }) { u ->
-                    val (from, to) = versions(u)
-                    val bad = issues.any { u.projectId in it.causedBy }
-                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProjectIcon(meta[u.projectId]?.iconUrl, u.name, 24.dp, 4.dp)
-                        Text(u.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("$from  →  $to", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 360.dp))
-                        if (bad) Pill(tr("Doesn't fit", "Passt nicht"), MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-        WizardFooter(onBack) {
-            if (issues.isEmpty()) BlockButton(onClick = { onApply(all) }) {
-                IconLabel(Icons.ArrowUp, trn(all.size, "Add 1 update to the planned changes", "Add ${all.size} updates to the planned changes",
-                    "1 Update zu den geplanten Änderungen", "${all.size} Updates zu den geplanten Änderungen"))
-            } else {
-                TextButton(onClick = { onApply(all) }) { Text(tr("Add all anyway", "Trotzdem alle übernehmen"), color = MaterialTheme.colorScheme.error) }
-                BlockButton(enabled = safe.isNotEmpty(), onClick = { onApply(safe) }) {
-                    IconLabel(Icons.ArrowUp, trn(safe.size, "Add only the one that fits", "Add only the ${safe.size} that fit", "Nur das passende übernehmen", "Nur die ${safe.size} passenden übernehmen"))
                 }
             }
         }
@@ -307,7 +261,7 @@ private fun UpdateRow(
     problems: @Composable () -> Unit = {},
 ) {
     val extra = AppTheme.extra
-    Column(modifier.fillMaxWidth().slot(focused = fit == FitState.BREAKS)) {
+    Column(modifier.fillMaxWidth().slot(border = if (fit == FitState.BREAKS) MaterialTheme.colorScheme.error else null)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked, onCheck, enabled = !busy)
             ProjectIcon(meta?.iconUrl, u.name, 36.dp, 9.dp)
