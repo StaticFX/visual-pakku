@@ -871,6 +871,7 @@ class ScreenshotTest {
             "flow-busy.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 3, notInGame = 7, planned = 4, tracked = true, hasRemote = true, notSaved = 2, notShared = 1, incoming = 3),
             "flow-synced.png" to PackFlowState("Willy Brandtmeister", L, notInGame = 0, tracked = true, hasRemote = true),
             "flow-new.png" to PackFlowState(),
+            "flow-extra.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 12, notInGame = 0, tracked = true, hasRemote = true),
         ).forEach { (file, flow) ->
             StatusStyle.entries.forEach { style ->
                 val name = file.removeSuffix(".png") + "-" + style.name.lowercase() + ".png"

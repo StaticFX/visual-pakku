@@ -134,9 +134,9 @@ private fun Workspace(
                 Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
-                group(Group.MISSING, tr("Missing in the instance", "Fehlt in der Instanz"), "", groups, colors, selected, focused, adopted, vm)
+                group(Group.MISSING, tr("Not installed yet", "Noch nicht installiert"), "", groups, colors, selected, focused, adopted, vm)
                 group(Group.CHANGED, tr("Different version", "Andere Version"), "", groups, colors, selected, focused, adopted, vm)
-                group(Group.UNTRACKED, tr("Only in the instance", "Nur in der Instanz"), tr("not part of the pack", "nicht Teil des Packs"), groups, colors, selected, focused, adopted, vm)
+                group(Group.UNTRACKED, tr("Not in the pack", "Nicht im Pack"), tr("installed in the launcher only", "nur im Launcher installiert"), groups, colors, selected, focused, adopted, vm)
                 group(Group.DISABLED, tr("Turned off", "Ausgeschaltet"), tr("in the launcher", "im Launcher"), groups, colors, selected, focused, adopted, vm)
             }
         }
@@ -157,7 +157,7 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (j
                 listOfNotNull(
                     if (bad == 0) tr("${r.ok} of ${r.files.size} pack files are there", "${r.ok} von ${r.files.size} Pack-Dateien sind da")
                     else tr("$bad of ${r.files.size} pack files differ", "$bad von ${r.files.size} Pack-Dateien weichen ab"),
-                    r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 only in the instance", "${it.size} only in the instance", "1 nur in der Instanz", "${it.size} nur in der Instanz") },
+                    r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 file not in the pack", "${it.size} files not in the pack", "1 Datei nicht im Pack", "${it.size} Dateien nicht im Pack") },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
@@ -295,8 +295,8 @@ private fun SidePanel(
                 Text(when (row.group) {
                     Group.MISSING -> tr("The pack has this file, the instance doesn't.", "Das Pack hat diese Datei, die Instanz nicht.")
                     Group.CHANGED -> row.hint ?: ""
-                    Group.UNTRACKED -> tr("Only in the instance. Players installing the pack don't get it; a server that has it refuses them.",
-                        "Nur in der Instanz. Wer das Pack installiert, bekommt sie nicht; ein Server, der sie hat, lässt diese Spieler nicht rein.")
+                    Group.UNTRACKED -> tr("Installed in the launcher, not part of the pack. Players installing the pack don't get it; a server that has it refuses them.",
+                        "Im Launcher installiert, nicht Teil des Packs. Wer das Pack installiert, bekommt sie nicht; ein Server, der sie hat, lässt diese Spieler nicht rein.")
                     Group.DISABLED -> tr("Part of the pack, but switched off in the launcher.", "Teil des Packs, aber im Launcher ausgeschaltet.")
                 }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 if (row.group == Group.UNTRACKED) {

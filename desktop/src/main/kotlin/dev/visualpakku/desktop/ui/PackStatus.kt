@@ -36,14 +36,16 @@ enum class StatusStyle { LINE, RAIL, BUTTONS }
  *
  *   linked instance ⇄ pack ← planned → versions (local history) ⇄ online (GitHub)
  *
- * Vocabulary (no git words): only in the instance (untracked) → Add to pack; to install (pack ahead
- * of the instance) → Update instance; planned (the cart) → Review; unsaved (uncommitted) → Save
+ * Vocabulary (no git words), with the linked instance as the subject: "Has 12 mods that aren't in the
+ * pack" (untracked) → Review; "Needs 7 changes from the pack" (pack ahead of it) → Update instance; planned (the cart) → Review; unsaved (uncommitted) → Save
  * version; to upload / new (ahead / behind) → Sync.
  */
 data class PackFlowState(
     val instanceName: String? = null,
     val launcher: dev.visualpakku.core.instances.LauncherKind? = null,
     val onlyInGame: Int = 0,
+    /** Whether everything in [onlyInGame] is a mod (else: also resource packs or shaders). */
+    val onlyInGameAreMods: Boolean = true,
     /** Files the instance is missing compared with the pack; null while comparing. */
     val notInGame: Int? = null,
     val planned: Int = 0,
@@ -91,12 +93,6 @@ private fun items(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buil
         trn(s.planned, "1 planned", "${s.planned} planned", "1 geplant", "${s.planned} geplant") +
             (if (s.plannedProblems > 0) tr(" · would cause ${s.plannedProblems} problem(s)", " · würde ${s.plannedProblems} Problem(e) verursachen") else ""),
         tr("Review", "Prüfen"), a.onReviewPlanned, if (s.plannedProblems > 0) Tone.WARN else Tone.NORMAL))
-    if (s.instanceName != null && (s.notInGame ?: 0) > 0) add(StatusItem(
-        trn(s.notInGame!!, "1 to install", "${s.notInGame} to install", "1 zu installieren", "${s.notInGame} zu installieren"),
-        tr("Update instance", "Instanz aktualisieren"), a.onExport))
-    if (s.onlyInGame > 0) add(StatusItem(
-        trn(s.onlyInGame, "1 only in the instance", "${s.onlyInGame} only in the instance", "1 nur in der Instanz", "${s.onlyInGame} nur in der Instanz"),
-        tr("Add to pack", "Ins Pack übernehmen"), a.onTakeIntoPack, Tone.WARN))
     if (s.notSaved > 0) add(StatusItem(
         trn(s.notSaved, "1 unsaved", "${s.notSaved} unsaved", "1 nicht gesichert", "${s.notSaved} nicht gesichert"),
         tr("Save version", "Version sichern"), a.onSave))
@@ -110,8 +106,23 @@ private fun items(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buil
     if (s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show", "Zeigen"), a.onOpenProblems, Tone.WARN))
     if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file has a source", "${s.linkable} local files have a source", "1 lokale Datei hat eine Quelle", "${s.linkable} lokale Dateien haben eine Quelle"),
         tr("Link", "Verknüpfen"), a.onLinkSources))
-    if (s.instanceName == null) add(StatusItem(tr("Not linked to an instance", "Mit keiner Instanz verknüpft"), tr("Link instance…", "Instanz verknüpfen…"), a.onLinkInstance))
 }
+
+// -- the linked instance's state, in sentences about the instance --
+
+/** "Needs 7 changes from the pack": the pack has things the instance doesn't have yet. */
+private fun needsText(n: Int) = trn(n, "Needs 1 change from the pack", "Needs $n changes from the pack",
+    "Braucht 1 Änderung aus dem Pack", "Braucht $n Änderungen aus dem Pack")
+
+/** "Has 12 mods that aren't in the pack": installed in the launcher, not part of the pack. */
+private fun extraText(n: Int, mods: Boolean) =
+    if (mods) trn(n, "Has 1 mod that isn't in the pack", "Has $n mods that aren't in the pack",
+        "Hat 1 Mod, der nicht im Pack ist", "Hat $n Mods, die nicht im Pack sind")
+    else trn(n, "Has 1 file that isn't in the pack", "Has $n files that aren't in the pack",
+        "Hat 1 Datei, die nicht im Pack ist", "Hat $n Dateien, die nicht im Pack sind")
+
+private fun matchesText() = tr("Matches the pack", "Entspricht dem Pack")
+private fun comparingText() = tr("Comparing with the pack …", "Vergleiche mit dem Pack …")
 
 @Composable
 private fun toneColor(t: Tone) = when (t) {
@@ -122,7 +133,7 @@ private fun toneColor(t: Tone) = when (t) {
 
 // -- the linked instance: one chip, the same menu everywhere --
 
-/** "Plays in Prism · Willy Brandtmeister ▾" with Check / Update / Open folder / Change. */
+/** "■ GDLauncher  Willy Brandtmeister ▾" with Update / Check / Open folder / Change. */
 @Composable
 fun InstanceChip(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier) {
     val extra = AppTheme.extra
@@ -135,11 +146,11 @@ fun InstanceChip(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modi
         ) {
             if (s.launcher != null) Box(Modifier.size(10.dp).clip(MaterialTheme.shapes.extraSmall).background(launcherColor(s.launcher)))
             else AppIcon(Icons.Link2, extra.muted, 14.dp)
-            if (s.instanceName == null) Text(tr("Not linked to an instance", "Mit keiner Instanz verknüpft"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+            if (s.instanceName == null) Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
             else {
-                Text(tr("Plays in", "Spielt in"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-                Text("${s.launcher?.displayName?.substringBefore(' ')} · ${s.instanceName}", style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp))
+                s.launcher?.let { Text(it.displayName.substringBefore(' '), style = MaterialTheme.typography.bodyMedium, color = extra.muted, maxLines = 1) }
+                Text(s.instanceName, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
                 AppIcon(Icons.ChevronDown, extra.muted, 12.dp)
             }
         }
@@ -161,30 +172,61 @@ fun InstanceChip(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modi
 @Composable
 fun StatusLine(s: PackFlowState, a: PackFlowActions, onOpenDrawer: () -> Unit, modifier: Modifier = Modifier) {
     val extra = AppTheme.extra
-    val list = items(s, a).filterNot { it.onClick == a.onLinkInstance }
+    val list = items(s, a)
     Column(modifier) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        // 1. the linked instance: where the pack is played, and how it compares
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             InstanceChip(s, a)
             Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outline))
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                if (list.isEmpty()) {
+                val needs = s.notInGame
+                val parts = buildList {
+                    if (s.instanceName == null) add(tr("Link it to play this pack and keep the game up to date", "Verknüpfe ihn, um das Pack zu spielen und aktuell zu halten") to Tone.NORMAL)
+                    else {
+                        if (needs == null) add(comparingText() to Tone.NORMAL) else if (needs > 0) add(needsText(needs) to Tone.NORMAL)
+                        if (s.onlyInGame > 0) add(extraText(s.onlyInGame, s.onlyInGameAreMods) to Tone.WARN)
+                    }
+                }
+                if (parts.isEmpty()) {
                     AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text(tr("Everything up to date", "Alles aktuell"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-                } else list.take(4).forEachIndexed { i, item ->
+                    Text(matchesText(), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                } else parts.forEachIndexed { i, (text, tone) ->
                     if (i > 0) Text("  ·  ", color = extra.subtle, style = MaterialTheme.typography.bodyMedium)
-                    Text(item.text, style = MaterialTheme.typography.bodyMedium, color = toneColor(item.tone), maxLines = 1,
-                        modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = item.onClick))
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (s.instanceName == null) extra.muted else toneColor(tone),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
-                if (list.size > 4) Text(tr("  ·  +${list.size - 4} more", "  ·  +${list.size - 4} weitere"), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                    modifier = Modifier.clickable(onClick = onOpenDrawer))
             }
-            list.firstOrNull()?.let { next ->
-                BlockButton(variant = if (next.tone == Tone.ERROR) BlockVariant.Danger else BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) }
-                Spacer(Modifier.width(4.dp))
+            when {
+                s.instanceName == null -> BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { Text(tr("Link instance…", "Instanz verknüpfen…")) }
+                else -> {
+                    if (s.onlyInGame > 0) TextButton(onClick = a.onTakeIntoPack) { Text(tr("Review…", "Ansehen…"), style = MaterialTheme.typography.labelLarge) }
+                    if ((s.notInGame ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { Text(tr("Update instance", "Instanz aktualisieren")) }
+                }
             }
+            Spacer(Modifier.width(4.dp))
             IconAction(Icons.ChevronRight, tr("Pack status", "Pack-Status"), onClick = onOpenDrawer)
+        }
+        // 2. the pack itself, only while something is open
+        if (list.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Pack", "Pack"), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outline))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    list.take(4).forEachIndexed { i, item ->
+                        if (i > 0) Text("  ·  ", color = extra.subtle, style = MaterialTheme.typography.bodyMedium)
+                        Text(item.text, style = MaterialTheme.typography.bodyMedium, color = toneColor(item.tone), maxLines = 1,
+                            modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = item.onClick))
+                    }
+                    if (list.size > 4) Text(tr("  ·  +${list.size - 4} more", "  ·  +${list.size - 4} weitere"), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
+                        modifier = Modifier.clickable(onClick = onOpenDrawer))
+                }
+                val next = list.first()
+                BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) }
+                Spacer(Modifier.width(40.dp))
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     }
@@ -194,18 +236,17 @@ fun StatusLine(s: PackFlowState, a: PackFlowActions, onOpenDrawer: () -> Unit, m
 @Composable
 fun StatusPipeline(s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier, compactWhenClean: Boolean = true) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Section(tr("Instance", "Instanz"), clean = s.instanceName != null && (s.notInGame ?: 0) == 0 && s.onlyInGame == 0, compactWhenClean,
-            cleanText = tr("up to date", "aktuell"), alwaysShow = true) {
+        Section(tr("Launcher instance", "Launcher-Instanz"), clean = s.instanceName != null && (s.notInGame ?: 0) == 0 && s.onlyInGame == 0, compactWhenClean,
+            cleanText = matchesText().lowercase(), alwaysShow = true) {
             InstanceChip(s, a, Modifier.offset(x = (-6).dp))
             if (s.instanceName == null) Line(null, tr("Link instance…", "Instanz verknüpfen…"), a.onLinkInstance, primary = true)
             else {
                 when (val n = s.notInGame) {
-                    null -> Line(tr("comparing …", "vergleiche …"), null, {})
+                    null -> Line(comparingText(), null, {})
                     0 -> {}
-                    else -> Line(trn(n, "1 to install", "$n to install", "1 zu installieren", "$n zu installieren"), tr("Update instance", "Instanz aktualisieren"), a.onExport)
+                    else -> Line(needsText(n), tr("Update instance", "Instanz aktualisieren"), a.onExport)
                 }
-                if (s.onlyInGame > 0) Line(trn(s.onlyInGame, "1 only in the instance", "${s.onlyInGame} only in the instance", "1 nur in der Instanz", "${s.onlyInGame} nur in der Instanz"),
-                    tr("Add to pack", "Ins Pack übernehmen"), a.onTakeIntoPack, Tone.WARN)
+                if (s.onlyInGame > 0) Line(extraText(s.onlyInGame, s.onlyInGameAreMods), tr("Review…", "Ansehen…"), a.onTakeIntoPack, Tone.WARN)
                 TextButton(onClick = a.onCheckInstance, contentPadding = PaddingValues(0.dp)) { Text(tr("Check instance…", "Instanz prüfen…"), style = MaterialTheme.typography.bodySmall) }
             }
         }

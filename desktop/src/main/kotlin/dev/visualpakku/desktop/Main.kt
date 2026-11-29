@@ -707,6 +707,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 flow = dev.visualpakku.desktop.ui.PackFlowState(
                                     instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher,
                                     onlyInGame = launcherLink?.untracked?.size ?: 0, notInGame = launcherLink?.pending,
+                                    onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
                                     notSaved = packGitStatus?.changes?.size ?: 0, notShared = packGitStatus?.ahead ?: 0, incoming = packGitStatus?.behind ?: 0,
