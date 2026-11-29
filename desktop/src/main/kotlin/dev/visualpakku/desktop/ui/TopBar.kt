@@ -52,9 +52,14 @@ fun TopBar(
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (packName != null && showChanges) {
-                ChangesButton(changesCount, onChanges)
-                Spacer(Modifier.width(10.dp))
+            // only while something is planned
+            androidx.compose.animation.AnimatedVisibility(packName != null && showChanges && changesCount > 0,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(expandFrom = Alignment.End),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.End)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChangesButton(changesCount, onChanges)
+                    Spacer(Modifier.width(10.dp))
+                }
             }
             update()
             accountLabel?.let { Text("@$it", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(end = 6.dp)) }
