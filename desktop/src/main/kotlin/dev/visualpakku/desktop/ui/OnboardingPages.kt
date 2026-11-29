@@ -139,6 +139,110 @@ private fun OverviewHub(animate: Boolean, modifier: Modifier) {
     }
 }
 
+// -- SOURCES --
+
+@Composable
+internal fun SourcesPage(animate: Boolean) {
+    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        StepTitle(tr("One pack, many sources", "Ein Pack, viele Quellen"))
+        SourcesFlow(animate, Modifier.fillMaxWidth().height(330.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Point(Icons.Layers, tr("Mixed in one list", "Gemischt in einer Liste"),
+                tr("Each mod keeps where it comes from, and updates are checked there.", "Jeder Mod behält, woher er kommt, und Updates werden dort gesucht."))
+            Point(Icons.RefreshCw, tr("Switch a source", "Quelle wechseln"),
+                tr("Move a mod from CurseForge to Modrinth or back; local jars get linked to their project.",
+                    "Zieh einen Mod von CurseForge zu Modrinth oder zurück; lokale Jars werden mit ihrem Projekt verknüpft."))
+            Point(Icons.Package, tr("Export for either", "Für beide exportieren"),
+                tr("A Modrinth .mrpack or a CurseForge .zip from the same pack.", "Ein Modrinth-.mrpack oder ein CurseForge-.zip aus demselben Pack."))
+        }
+    }
+}
+
+private class Source(val name: String, val color: Color, val icon: @Composable (Color, androidx.compose.ui.unit.Dp) -> Unit)
+
+/** Mods fly from Modrinth, CurseForge, GitHub and local files into one pack list, each keeping its source badge. */
+@Composable
+private fun SourcesFlow(animate: Boolean, modifier: Modifier) {
+    val extra = AppTheme.extra
+    val sources = listOf(
+        Source("Modrinth", extra.modrinth) { c, d -> PixelIcon(PixelIcons.Modrinth, d, color = c) },
+        Source("CurseForge", extra.curseForge) { c, d -> PixelIcon(PixelIcons.CurseForge, d, color = c) },
+        Source("GitHub", extra.github) { c, d -> PixelIcon(PixelIcons.GitHub, d, color = c) },
+        Source(tr("Local file", "Lokale Datei"), extra.muted) { c, d -> AppIcon(Icons.FilePlus, c, d) },
+    )
+    // (mod, source index)
+    val mods = listOf("Sodium" to 0, "Just Enough Items" to 1, "Create" to 0, "Simple Voice Chat" to 2, "my-tweaks.jar" to 3, "Iris Shaders" to 0, "Waystones" to 1)
+    val t = loop(animate, 9000, 0.999f)
+    fun fly(i: Int) = span(t, 0.04f + i * 0.1f, 0.04f + i * 0.1f + 0.12f)
+    BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val rowH = with(density) { 36.dp.toPx() }
+        val tileW = with(density) { 150.dp.toPx() }; val tileH = with(density) { 54.dp.toPx() }
+        val left = with(density) { 24.dp.toPx() }
+        val listX = w * 0.50f; val listW = w * 0.46f
+        val listTop = with(density) { 46.dp.toPx() }
+        fun tileCenter(k: Int) = Offset(left + tileW / 2, h * (k + 0.5f) / sources.size)
+        fun rowAt(i: Int) = Offset(listX + with(density) { 14.dp.toPx() }, listTop + i * rowH + rowH / 2)
+        Canvas(Modifier.fillMaxSize()) {
+            mods.forEachIndexed { i, (_, k) ->
+                val p = fly(i)
+                if (p <= 0f || p >= 1f) return@forEachIndexed
+                val from = tileCenter(k) + Offset(tileW / 2, 0f)
+                val to = rowAt(i)
+                // an S-curve: leaves the source sideways, arrives at the row sideways
+                val dx = (to.x - from.x) * 0.5f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(from.x, from.y); cubicTo(from.x + dx, from.y, to.x - dx, to.y, to.x, to.y)
+                }
+                val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+                val at = m.length * ease(p)
+                val col = sources[k].color
+                val trail = androidx.compose.ui.graphics.Path().also { m.getSegment(maxOf(0f, at - 160f), at, it, true) }
+                drawPath(trail, col.copy(alpha = 0.35f), style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                val q = m.getPosition(at)
+                drawRect(col.copy(alpha = 0.25f), q - Offset(10f, 10f), Size(20f, 20f))
+                drawRect(col, q - Offset(6f, 6f), Size(12f, 12f))
+            }
+        }
+        // the sources
+        sources.forEachIndexed { k, src ->
+            val busy = mods.withIndex().any { (i, m) -> m.second == k && fly(i) in 0.01f..0.99f }
+            val glow by animateFloatAsState(if (busy) 1f else 0f, tween(200))
+            Row(
+                Modifier.offset { val c = tileCenter(k); IntOffset((c.x - tileW / 2).roundToInt(), (c.y - tileH / 2).roundToInt()) }
+                    .width(150.dp).height(54.dp).slot(border = src.color.copy(alpha = 0.3f + 0.7f * glow)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                src.icon(src.color, 22.dp)
+                Text(src.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+        // the pack
+        Column(Modifier.offset { IntOffset(listX.roundToInt(), with(density) { 14.dp.toPx() }.roundToInt()) }.width(with(density) { listW.toDp() })) {
+            Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLogoIcon(16.dp)
+                Text(tr("Your pack", "Dein Pack").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                Text("${mods.indices.count { fly(it) >= 1f }}", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+            }
+            mods.forEachIndexed { i, (name, k) ->
+                val a = if (fly(i) >= 1f) 1f else 0f
+                val shown by animateFloatAsState(a, tween(220))
+                Row(Modifier.fillMaxWidth().height(34.dp).padding(bottom = 2.dp).alpha(shown).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val src = sources[k]
+                    Row(Modifier.clip(RoundedCornerShape(2.dp)).background(src.color.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        src.icon(src.color, 11.dp)
+                        Text(src.name, style = MaterialTheme.typography.labelSmall, color = src.color)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // -- LAUNCHERS --
 
 @Composable
