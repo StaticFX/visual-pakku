@@ -67,9 +67,8 @@ internal const val OVERVIEW = 1
 internal const val UPDATES = 2
 internal const val LAUNCHERS = 3
 internal const val INSTANCES = 4
-internal const val MORE = 5
-internal const val ACCOUNTS = 6
-internal const val DONE = 7
+internal const val ACCOUNTS = 5
+internal const val DONE = 6
 
 /** Waits [ms] on the frame clock (not wall time), so animations are deterministic and testable. */
 internal suspend fun frameDelay(ms: Long) {
@@ -136,7 +135,6 @@ fun OnboardingScreen(
                             OVERVIEW -> OverviewPage(animate)
                             LAUNCHERS -> LaunchersPage(animate)
                             UPDATES -> UpdatesPage(animate)
-                            MORE -> MorePage(animate)
                             INSTANCES -> Instances(vm, window, onOpenPack, animate)
                             ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
                             else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
@@ -247,7 +245,7 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
             Stepper(listOf(tr("Overview", "Überblick"), tr("Updates", "Updates"), tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"),
-                tr("More", "Mehr"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
+                tr("Accounts", "Konten"), tr("Done", "Fertig")),
                 step - 1, onStep = { onStep(it + 1) })
             Spacer(Modifier.width(16.dp))
             if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }

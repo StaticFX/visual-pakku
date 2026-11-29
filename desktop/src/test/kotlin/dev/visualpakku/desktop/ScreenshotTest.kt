@@ -594,7 +594,6 @@ class ScreenshotTest {
         renderFrames("onboarding-launchers", listOf(700, 2000, 4500)) { screen(3, true) }
         renderFrames("onboarding-updates", listOf(900, 1800, 2700, 4200, 7000, 10500)) { screen(2, true) }
         renderFrames("onboarding-updates-still", listOf(400)) { screen(2, false) }
-        renderFrames("onboarding-more", listOf(1500)) { screen(5, true) }
 
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
@@ -617,11 +616,11 @@ class ScreenshotTest {
             kotlin.test.assertTrue(vm.progress.value.values.any { it is dev.visualpakku.desktop.state.InstanceImport.Done })
             renderFrames("onboarding-instances-done", listOf(400)) { screen(4, false) }
         }
-        renderFrames("onboarding-accounts", listOf(400)) { screen(6, false) }
+        renderFrames("onboarding-accounts", listOf(400)) { screen(5, false) }
         renderFrames("onboarding-accounts-linked", listOf(700)) {
-            OnboardingScreen(vm, "StaticFX", "GitHub CLI", dev.visualpakku.desktop.state.LoginState.Idle, {}, {}, {}, {}, initialStep = 6, animate = true)
+            OnboardingScreen(vm, "StaticFX", "GitHub CLI", dev.visualpakku.desktop.state.LoginState.Idle, {}, {}, {}, {}, initialStep = 5, animate = true)
         }
-        renderFrames("onboarding-done", listOf(500, 3000)) { screen(7, true) }
+        renderFrames("onboarding-done", listOf(500, 3000)) { screen(6, true) }
         vm.dispose()
     }
 

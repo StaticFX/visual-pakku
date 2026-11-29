@@ -53,7 +53,7 @@ internal fun OverviewPage(animate: Boolean) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"),
             tr("A visual home for your Pakku modpacks. Everything stays plain files.", "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien."))
-        OverviewHub(animate, Modifier.fillMaxWidth().height(440.dp))
+        OverviewHub(animate, Modifier.fillMaxWidth().height(520.dp))
     }
 }
 
@@ -64,19 +64,25 @@ private class HubItem(val icon: @Composable (Color) -> Unit, val title: String, 
 private fun OverviewHub(animate: Boolean, modifier: Modifier) {
     val items = listOf(
         HubItem({ c -> PixelIcon(PixelIcons.GitHub, 22.dp, color = c) }, tr("Pack sharing", "Packs teilen"),
-            tr("The pack is a git repo: save versions, put it on GitHub, sync with friends.", "Das Pack ist ein Git-Repo: Versionen sichern, auf GitHub stellen, mit Freunden abgleichen."), -145f),
+            tr("The pack is a git repo: save versions, sync with friends on GitHub, reset to GitHub's state any time.",
+                "Das Pack ist ein Git-Repo: Versionen sichern, mit Freunden über GitHub abgleichen, jederzeit auf den GitHub-Stand zurück."), -150f),
         HubItem({ c -> AppIcon(Icons.FilePlus, c, 22.dp) }, tr("Local jar files", "Lokale Jar-Dateien"),
-            tr("Mods from anywhere, not just Modrinth and CurseForge. Their source is found when there is one.",
-                "Mods von überall, nicht nur Modrinth und CurseForge. Ihre Quelle wird gefunden, wenn es eine gibt."), -35f),
+            tr("Mods from anywhere. Their Modrinth or CurseForge project is found, so they get updates too.",
+                "Mods von überall. Ihr Modrinth- oder CurseForge-Projekt wird gefunden, so bekommen sie auch Updates."), -30f),
+        HubItem({ c -> AppIcon(Icons.Pin, c, 22.dp) }, tr("Pinned versions", "Versionen festhalten"),
+            tr("Hold a mod where it is: updates skip it until you let go.", "Halte einen Mod, wo er ist: Updates überspringen ihn, bis du loslässt."), 30f),
         HubItem({ c -> AppIcon(Icons.Link2, c, 22.dp) }, tr("Dependency resolution", "Abhängigkeiten auflösen"),
-            tr("Add a mod and what it needs comes along. Missing pieces are shown before you apply.",
-                "Füge einen Mod hinzu, und was er braucht, kommt mit. Fehlendes siehst du, bevor du anwendest."), 90f),
+            tr("What a mod needs comes along, and the graph shows what breaks if you remove one.",
+                "Was ein Mod braucht, kommt mit, und der Graph zeigt, was bricht, wenn du einen entfernst."), 90f),
+        HubItem({ c -> PixelIcon(PixelIcons.CurseForge, 22.dp, color = c) }, tr("CurseForge without a key", "CurseForge ohne Key"),
+            tr("Download on curseforge.com like always; Visual Pakku picks the files up from your Downloads.",
+                "Lade wie gewohnt auf curseforge.com; Visual Pakku holt die Dateien aus deinen Downloads."), 150f),
     )
     // each item: its line grows out of the centre, then the card fades in
     val appear = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else items.size.toFloat()) }
     LaunchedEffect(Unit) {
         frameDelay(300)
-        appear.animateTo(items.size.toFloat(), tween(items.size * 650, easing = androidx.compose.animation.core.LinearEasing))
+        appear.animateTo(items.size.toFloat(), tween(items.size * 500, easing = androidx.compose.animation.core.LinearEasing))
     }
     val shown = appear.value
     val t = loop(animate, 2400, 0.3f)
@@ -84,8 +90,8 @@ private fun OverviewHub(animate: Boolean, modifier: Modifier) {
     val line = AppTheme.extra.subtle
     BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        val center = Offset(w / 2, h / 2 - 10f)
-        val rx = w * 0.34f; val ry = h * 0.40f
+        val center = Offset(w / 2, h / 2 - 20f)
+        val rx = w * 0.36f; val ry = h * 0.40f
         fun at(i: Int) = Math.toRadians(items[i].angle.toDouble()).let { a -> center + Offset((kotlin.math.cos(a) * rx).toFloat(), (sin(a) * ry).toFloat()) }
         Canvas(Modifier.fillMaxSize()) {
             items.indices.forEach { i ->
@@ -425,58 +431,6 @@ private fun GraphNode(n: TourNode, updated: Boolean, state: NodeState, seen: Boo
             Text(if (updated && n.to != null) "${n.from} → ${n.to}" else n.from, style = MaterialTheme.typography.labelSmall,
                 color = if (updated) border else extra.muted, maxLines = 1,
                 textDecoration = if (crossed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-        }
-    }
-}
-
-// -- MORE --
-
-@Composable
-internal fun MorePage(animate: Boolean) {
-    val items = listOf(
-        Triple(Icons.Pin, tr("Pin a version", "Version festhalten"),
-            tr("Hold a mod where it is: updates skip it until you let go.", "Halte einen Mod, wo er ist: Updates überspringen ihn, bis du loslässt.")),
-        Triple(Icons.Download, tr("CurseForge without a key", "CurseForge ohne Key"),
-            tr("Download on curseforge.com like always; Visual Pakku picks the files up from your Downloads.",
-                "Lade wie gewohnt auf curseforge.com herunter; Visual Pakku holt sich die Dateien aus deinen Downloads.")),
-        Triple(Icons.GitBranch, tr("Versions and friends", "Versionen und Freunde"),
-            tr("Save versions to GitHub and sync with friends. Reset to GitHub's state any time; nothing saved gets lost.",
-                "Sichere Versionen auf GitHub und gleiche mit Freunden ab. Jederzeit auf den GitHub-Stand zurück; nichts Gesichertes geht verloren.")),
-        Triple(Icons.Link2, tr("Dependency graph", "Abhängigkeits-Graph"),
-            tr("See which mod pulls in which, and what breaks if you remove one.", "Sieh, welcher Mod welchen mitbringt, und was bricht, wenn du einen entfernst.")),
-        Triple(Icons.RefreshCw, tr("Instance follows the pack", "Instanz folgt dem Pack"),
-            tr("Optional: when the pack changes, the instance updates itself while the launcher is closed.",
-                "Optional: Ändert sich das Pack, aktualisiert sich die Instanz selbst, solange der Launcher zu ist.")),
-        Triple(Icons.Sparkles, tr("Source finder", "Quellen-Finder"),
-            tr("Local jars are matched to their Modrinth or CurseForge project, so they get updates too.",
-                "Lokale Jars werden ihrem Modrinth- oder CurseForge-Projekt zugeordnet und bekommen so auch Updates.")),
-    )
-    var shown by remember { mutableStateOf(if (animate) 0 else items.size) }
-    LaunchedEffect(Unit) { while (shown < items.size) { frameDelay(110); shown++ } }
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("And a few more helpers", "Und noch ein paar Helfer"),
-            tr("Small things that save a lot of clicking.", "Kleine Dinge, die viele Klicks sparen."))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            items.chunked(3).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    row.forEachIndexed { c, (icon, title, body) ->
-                        Box(Modifier.weight(1f).fillMaxHeight()) { HelperCard(icon, title, body, visible = r * 3 + c < shown) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HelperCard(icon: ImageVector, title: String, body: String, visible: Boolean) {
-    AnimatedVisibility(visible, enter = fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 4 }) {
-        Column(Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center) { AppIcon(icon, MaterialTheme.colorScheme.primary, 20.dp) }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
         }
     }
 }
