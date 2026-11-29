@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloat
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
@@ -97,7 +98,9 @@ private data class StatusItem(val text: String, val action: String, val onClick:
 
 /** The pack's open items in priority order: the first one is "the next thing to do". */
 private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buildList {
-    if (s.errors > 0) add(StatusItem(trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme"), tr("Show problems", "Probleme zeigen"), a.onOpenProblems, Tone.ERROR))
+    if (s.errors > 0) add(StatusItem(trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme") +
+        (if (s.warnings > 0) trn(s.warnings, " · 1 warning", " · ${s.warnings} warnings", " · 1 Warnung", " · ${s.warnings} Warnungen") else ""),
+        tr("Show problems", "Probleme zeigen"), a.onOpenProblems, Tone.ERROR))
     if (s.planned > 0) add(StatusItem(
         trn(s.planned, "1 planned change", "${s.planned} planned changes", "1 geplante Änderung", "${s.planned} geplante Änderungen") +
             (if (s.plannedProblems > 0) tr(" · would cause ${s.plannedProblems} problem(s)", " · würde ${s.plannedProblems} Problem(e) verursachen") else ""),
@@ -112,7 +115,7 @@ private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = 
         ).joinToString(" · "),
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare))
     if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 mod update", "${s.updates} mod updates", "1 Mod-Update", "${s.updates} Mod-Updates"), tr("Show updates", "Updates zeigen"), a.onOpenUpdates))
-    if (s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show", "Zeigen"), a.onOpenProblems, Tone.WARN))
+    if (s.errors == 0 && s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show warnings", "Warnungen zeigen"), a.onOpenProblems, Tone.WARN))
     if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file has a source", "${s.linkable} local files have a source", "1 lokale Datei hat eine Quelle", "${s.linkable} lokale Dateien haben eine Quelle"),
         tr("Link sources", "Quellen verknüpfen"), a.onLinkSources))
 }
@@ -138,33 +141,44 @@ private fun extraText(n: Int, mods: Boolean) =
 // -- the header: pack card ──▶ instance card --
 
 /**
- * The top of a pack: left what Visual Pakku tracks, right how it looks in the launcher, the arrow
- * between them updates the instance. [packButtons] is the pack's "Add mods" control, [packMenu] its ⋯.
+ * The top of a pack: left what Visual Pakku tracks, right how it looks in the launcher, the link
+ * between them updates the instance. [packMenu] is the pack's ⋯.
  */
 @Composable
 fun LinkedHeader(
     details: PackDetails, s: PackFlowState, a: PackFlowActions,
-    onPackSettings: () -> Unit, onChangeIcon: () -> Unit,
-    packButtons: @Composable RowScope.() -> Unit, packMenu: @Composable () -> Unit,
+    onPackSettings: () -> Unit, onChangeIcon: () -> Unit, packMenu: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        PackSide(details, s, a, onPackSettings, onChangeIcon, packButtons, packMenu, Modifier.weight(1f).fillMaxHeight())
+        PackSide(details, s, a, onPackSettings, onChangeIcon, packMenu, Modifier.weight(1f).fillMaxHeight())
         LinkArrow(s, a)
         InstanceSide(s, a, details, Modifier.weight(1f).fillMaxHeight())
     }
 }
 
 @Composable
-private fun SideLabel(text: String, lead: @Composable () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun SideLabel(text: String, lead: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         lead()
         Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted, letterSpacing = 1.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-        trailing()
     }
 }
 
-private val CardPadding = PaddingValues(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 14.dp)
+/** Bottom-right of a card: "⚙ Settings" and ⋯, quiet. */
+@Composable
+private fun CardTools(settingsLabel: String, onSettings: (() -> Unit)?, menu: @Composable () -> Unit) {
+    onSettings?.let {
+        androidx.compose.material3.TextButton(onClick = it, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            AppIcon(Icons.Settings, AppTheme.extra.muted, 15.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(settingsLabel, style = MaterialTheme.typography.labelLarge, color = AppTheme.extra.muted)
+        }
+    }
+    menu()
+}
+
+private val CardPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
 
 @Composable
 private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -194,16 +208,13 @@ private fun StateLine(text: String, tone: Tone = Tone.NORMAL, ok: Boolean = fals
 @Composable
 private fun PackSide(
     details: PackDetails, s: PackFlowState, a: PackFlowActions, onPackSettings: () -> Unit, onChangeIcon: () -> Unit,
-    packButtons: @Composable RowScope.() -> Unit, packMenu: @Composable () -> Unit, modifier: Modifier,
+    packMenu: @Composable () -> Unit, modifier: Modifier,
 ) {
     val sum = details.summary
     val extra = AppTheme.extra
     val items = packItems(s, a)
     Card(modifier) {
-        SideLabel("Visual Pakku", lead = { AppLogoIcon(14.dp) }) {
-            IconAction(Icons.Settings, tr("Pack settings", "Pack-Einstellungen"), onClick = onPackSettings)
-            packMenu()
-        }
+        SideLabel("Visual Pakku", lead = { AppLogoIcon(14.dp) })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WithTooltip(tr("Change icon", "Icon ändern")) {
                 Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 44.dp, corner = 10.dp) }
@@ -218,47 +229,76 @@ private fun PackSide(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // the pack's health is always there, so problems never go missing
+            if (s.errors == 0 && s.warnings == 0) StateLine(tr("No problems found", "Keine Probleme gefunden"), ok = true, onClick = a.onOpenProblems)
             val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }
             val counts = trn(mods, "1 mod", "$mods mods", "1 Mod", "$mods Mods") +
                 (details.projects.size - mods).takeIf { it > 0 }?.let { tr(" · $it resources", " · $it Ressourcen") }.orEmpty()
+            items.take(3).forEach { StateLine(it.text, it.tone, onClick = it.onClick) }
+            if (items.size > 3) Text(tr("+${items.size - 3} more", "+${items.size - 3} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 22.dp))
             when {
-                items.isNotEmpty() -> items.take(3).forEach { StateLine(it.text, it.tone, onClick = it.onClick) }
+                items.any { it.onClick == a.onSave || it.onClick == a.onShare || it.onClick == a.onGetNew } -> Unit
                 !s.tracked -> StateLine(tr("$counts · no saved versions yet", "$counts · noch keine gesicherten Versionen"), onClick = a.onSetUpOnline)
                 else -> StateLine("$counts · " + if (s.hasRemote) tr("saved and online", "gesichert und online") else tr("all saved", "alles gesichert"), ok = true)
             }
-            if (items.size > 3) Text(tr("+${items.size - 3} more", "+${items.size - 3} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(start = 22.dp))
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            packButtons()
-            items.firstOrNull()?.let { next -> BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) } }
+            items.firstOrNull()?.let { next ->
+                BlockButton(variant = BlockVariant.Secondary, onClick = next.onClick) { Text(next.action) }
+            }
+            Spacer(Modifier.weight(1f))
+            CardTools(tr("Settings", "Einstellungen"), onPackSettings, packMenu)
         }
     }
 }
 
-/** The link between the two sides: an arrow, which updates the instance when it's behind. */
+/**
+ * The link between the two sides, like the account links in the tour: a dim dotted line while not
+ * linked; linked, pixels stream from the pack to the instance: green when it matches, amber with a
+ * count when the instance is behind (a click updates it).
+ */
 @Composable
 private fun LinkArrow(s: PackFlowState, a: PackFlowActions) {
     val extra = AppTheme.extra
     val linked = s.instanceName != null
     val behind = (s.notInGame ?: 0) > 0
-    Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
-        val tip = when {
-            !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
-            behind -> tr("Update instance", "Instanz aktualisieren")
-            s.notInGame == null -> tr("Comparing …", "Vergleiche …")
-            else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
+    val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
+    val t = androidx.compose.animation.core.rememberInfiniteTransition()
+    val flow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(if (behind) 900 else 1600, easing = androidx.compose.animation.core.LinearEasing)))
+    val tip = when {
+        !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
+        behind -> tr("Update instance", "Instanz aktualisieren")
+        s.notInGame == null -> tr("Comparing …", "Vergleiche …")
+        else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
+    }
+    WithTooltip(tip) {
+        Box(
+            Modifier.width(72.dp).height(64.dp).clip(MaterialTheme.shapes.small)
+                .then(if (behind) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = a.onExport) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val cy = size.height / 2
+                val px = 6.dp.toPx()
+                val steps = 6
+                for (k in 0 until steps) {
+                    val f = (k + 0.5f) / steps
+                    val x = size.width * f
+                    if (!linked) {
+                        if (k % 2 == 0) drawRect(color.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x - px / 3, cy - px / 3), androidx.compose.ui.geometry.Size(px * 0.66f, px * 0.66f))
+                    } else {
+                        // packets travelling from the pack to the instance
+                        val phase = ((f - flow) % 0.34f + 0.34f) % 0.34f
+                        val alpha = if (phase < 0.09f) 1f else 0.25f
+                        drawRect(color.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(x - px / 2, cy - px / 2), androidx.compose.ui.geometry.Size(px, px))
+                    }
+                }
+            }
+            if (behind) Text("${s.notInGame}", style = MaterialTheme.typography.labelSmall, color = extra.pending, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
         }
-        WithTooltip(tip) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(if (behind) extra.pending.copy(alpha = 0.16f) else Color.Transparent)
-                    .border(1.dp, color.copy(alpha = if (linked) 0.7f else 0.4f), CircleShape)
-                    .then(if (behind) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = a.onExport) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) { AppIcon(if (linked) Icons.ArrowRight else Icons.Link2, color, 18.dp) }
-        }
-        if (behind) Text("${s.notInGame}", style = MaterialTheme.typography.labelSmall, color = extra.pending, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -288,23 +328,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
     val launcher = s.launcher
     var menu by remember { mutableStateOf(false) }
     Card(modifier) {
-        SideLabel(launcher?.displayName ?: tr("Launcher", "Launcher"),
-            lead = { Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(launcher?.let { launcherColor(it) } ?: extra.muted)) }) {
-            a.onInstanceSettings?.let { IconAction(Icons.Settings, tr("Instance settings", "Instanz-Einstellungen"), onClick = it) }
-            Box {
-                IconAction(Icons.Ellipsis, tr("More", "Mehr"), onClick = { menu = true })
-                DropdownMenu(menu, { menu = false }) {
-                    @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-                        DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { menu = false; onClick() })
-                    item(Icons.Download, tr("Update instance", "Instanz aktualisieren"), a.onExport)
-                    item(Icons.ListChecks, tr("Compare with the pack…", "Mit dem Pack vergleichen…"), a.onCheckInstance)
-                    item(Icons.FolderOpen, tr("Open instance folder", "Instanz-Ordner öffnen"), a.onOpenInstanceFolder)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    item(Icons.Link2, tr("Link another instance…", "Andere Instanz verknüpfen…"), a.onLinkInstance)
-                    item(Icons.Monitor, tr("Install in another launcher…", "In einem anderen Launcher installieren…"), a.onInstallElsewhere)
-                }
-            }
-        }
+        SideLabel(launcher?.displayName ?: tr("Launcher", "Launcher"), lead = { launcher?.let { LauncherLogo(it, 14.dp) } })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LocalImageIcon(s.instanceIcon, s.instanceName, 44.dp, 10.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -331,7 +355,22 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                 BlockButton(variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary, onClick = play) { IconLabel(Icons.Play, tr("Play", "Spielen")) }
             }
             if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
-            if (s.onlyInGame > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onTakeIntoPack) { Text(tr("Review extra mods", "Zusätzliche Mods ansehen")) }
+            Spacer(Modifier.weight(1f))
+            CardTools(tr("Settings", "Einstellungen"), a.onInstanceSettings) {
+                Box {
+                    IconAction(Icons.Ellipsis, tr("More", "Mehr"), onClick = { menu = true })
+                    DropdownMenu(menu, { menu = false }) {
+                        @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+                            DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { menu = false; onClick() })
+                        item(Icons.Download, tr("Update instance", "Instanz aktualisieren"), a.onExport)
+                        item(Icons.ListChecks, tr("Compare with the pack…", "Mit dem Pack vergleichen…"), a.onCheckInstance)
+                        item(Icons.FolderOpen, tr("Open instance folder", "Instanz-Ordner öffnen"), a.onOpenInstanceFolder)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        item(Icons.Link2, tr("Link another instance…", "Andere Instanz verknüpfen…"), a.onLinkInstance)
+                        item(Icons.Monitor, tr("Install in another launcher…", "In einem anderen Launcher installieren…"), a.onInstallElsewhere)
+                    }
+                }
+            }
         }
     }
 }

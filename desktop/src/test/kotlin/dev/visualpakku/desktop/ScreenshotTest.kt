@@ -903,4 +903,11 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun `add mods wizard`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        render("add-mods.png", details) { AddModsWizard({}, {}, {}, {}) }
+        render("add-mods-curseforge.png", details) { AddModsWizard({}, {}, {}, {}, startOnCurseForge = true) }
+    }
 }

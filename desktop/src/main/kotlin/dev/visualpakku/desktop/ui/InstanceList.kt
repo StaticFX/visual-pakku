@@ -112,3 +112,26 @@ fun launcherColor(kind: LauncherKind): androidx.compose.ui.graphics.Color = when
     LauncherKind.GDLAUNCHER -> AppTheme.extra.sideBoth
     LauncherKind.FOLDER -> AppTheme.extra.muted
 }
+
+/**
+ * The launcher's own logo from `resources/launchers/<id>.png` when it's there, else a small square
+ * in [launcherColor]. Ids: prism, curseforge, modrinth-app, gdlauncher.
+ */
+@Composable
+fun LauncherLogo(kind: LauncherKind, size: androidx.compose.ui.unit.Dp) {
+    val id = when (kind) {
+        LauncherKind.PRISM -> "prism"; LauncherKind.CURSEFORGE -> "curseforge"
+        LauncherKind.MODRINTH_APP -> "modrinth-app"; LauncherKind.GDLAUNCHER -> "gdlauncher"; LauncherKind.FOLDER -> null
+    }
+    val bitmap = androidx.compose.runtime.remember(id) {
+        id?.let { i ->
+            Thread.currentThread().contextClassLoader?.getResourceAsStream("launchers/$i.png")?.use {
+                runCatching { androidx.compose.ui.res.loadImageBitmap(it) }.getOrNull()
+            }
+        }
+    }
+    if (bitmap != null) androidx.compose.foundation.Image(bitmap, kind.displayName, androidx.compose.ui.Modifier.size(size))
+    else androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.size(size * 0.72f).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(launcherColor(kind)),
+    )
+}

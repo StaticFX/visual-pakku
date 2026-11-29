@@ -377,8 +377,8 @@ private fun Done(
             }
             val git = r.git
             when {
-                git == null -> Text(tr("This pack has no versions yet. Put it online in the Versions tab to keep its history.",
-                    "Dieses Pack hat noch keine Versionen. Stell es im Versionen-Tab online, um den Verlauf zu behalten."), color = extra.muted)
+                git == null -> Text(tr("This pack has no versions yet. Put it online in the History tab to keep its history.",
+                    "Dieses Pack hat noch keine Versionen. Stell es im Verlauf-Tab online, um den Verlauf zu behalten."), color = extra.muted)
                 r.committed -> {
                     Text(if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."), color = MaterialTheme.colorScheme.primary)
                     if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Upload now", "Jetzt hochladen")) }

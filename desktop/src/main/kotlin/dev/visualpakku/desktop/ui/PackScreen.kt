@@ -39,7 +39,7 @@ private enum class PackTab {
         MODS -> tr("Mods", "Mods")
         RESOURCES -> tr("Resources", "Ressourcen")
         GRAPH -> tr("Dependencies", "Abhängigkeiten")
-        GIT -> tr("Versions", "Versionen")
+        GIT -> tr("History", "Verlauf")
         EXPORT -> tr("Export", "Export")
         SETTINGS -> tr("Settings", "Einstellungen")
         INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
@@ -218,6 +218,9 @@ private fun PackContentMain(
 ) {
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
     var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: dev.visualpakku.core.listing.ProjectFilter()) }
+    var addOpen by remember { mutableStateOf(false) }
+    if (addOpen) AddModsWizard(onClose = { addOpen = false }, onModrinth = { addOpen = false; actions.onOpenSearch() },
+        onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() })
     val filter = listFilter.text
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
@@ -233,7 +236,7 @@ private fun PackContentMain(
             onOpenProblems = a.onOpenProblems, onOpenUpdates = a.onOpenUpdates, onOpenInstanceFolder = a.onOpenInstanceFolder,
             onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay,
             onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
-            // saving and putting online happen in the Versions tab
+            // saving and putting online happen in the History tab
             onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
             onLinkSources = {
                 selection.onLinkSources(selection.sources?.findings.orEmpty().filter { f ->
@@ -246,7 +249,6 @@ private fun PackContentMain(
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
         LinkedHeader(details, flow ?: PackFlowState(), flowActions,
             onPackSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
-            packButtons = { AddModsButton(actions) },
             packMenu = { PackMenu(actions, onExportFile = { tab = PackTab.EXPORT }) })
         Spacer(Modifier.height(16.dp))
 
@@ -274,6 +276,10 @@ private fun PackContentMain(
                     Spacer(Modifier.width(4.dp))
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     Text(tr("Checking for updates …", "Suche Updates …"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+                }
+                Spacer(Modifier.weight(1f))
+                BlockButton(onClick = { addOpen = true }) {
+                    IconLabel(Icons.Plus, if (tab == PackTab.MODS) tr("Add mods", "Mods hinzufügen") else tr("Add resources", "Ressourcen hinzufügen"))
                 }
             }
             ActiveFilters(listFilter) { listFilter = it }
@@ -337,20 +343,6 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
         states = if (link.pending == null) null else link.states,
         extra = link.untracked.filter(::mine), removed = link.removed.filter(::mine),
         onReview = selection.flowActions.onTakeIntoPack, onUpdate = selection.flowActions.onExport,
-    )
-}
-
-/** "+ Add mods ▾": Modrinth search, CurseForge in the browser, a local file. */
-@Composable
-private fun AddModsButton(actions: PackScreenActions) {
-    SplitButton(
-        main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
-        onMain = actions.onOpenSearch,
-        menu = listOf(
-            MenuEntry(Icons.Search, tr("Search Modrinth", "Modrinth durchsuchen"), actions.onOpenSearch),
-            MenuEntry(Icons.ExternalLink, tr("Add from CurseForge…", "Von CurseForge hinzufügen…"), actions.onBrowseCurseForge),
-            MenuEntry(Icons.FilePlus, tr("Add a local file…", "Lokale Datei hinzufügen…"), actions.onAddLocalFile),
-        ),
     )
 }
 

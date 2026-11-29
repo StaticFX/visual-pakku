@@ -183,7 +183,7 @@ private fun LinkLine(link: HomeLink?) {
             Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
         } else {
             AppIcon(Icons.ArrowRight, extra.muted, 13.dp)
-            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(launcherColor(link.launcher)))
+            LauncherLogo(link.launcher, 13.dp)
             Text(link.launcher.displayName.substringBefore(' '), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
             Text(link.instanceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
