@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -339,6 +340,9 @@ private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp
 /** Whether the available updates fit the mods around them (from the pack's view model). */
 val LocalCompat = androidx.compose.runtime.compositionLocalOf<dev.visualpakku.desktop.state.CompatState> { dev.visualpakku.desktop.state.CompatState.Idle }
 
+/** Opens the update manager with these updates selected. */
+val LocalOpenUpdates = androidx.compose.runtime.compositionLocalOf<(Set<String>) -> Unit> { {} }
+
 /** Under an update: a red tag when it breaks other mods, amber when updating another mod with it fixes that. */
 @Composable
 private fun UpdateFit(projectId: String) {
@@ -355,8 +359,13 @@ private fun UpdateFit(projectId: String) {
         issues.size == 1 -> tr("Breaks ${issues[0].dependentName}", "Bricht ${issues[0].dependentName}")
         else -> dev.visualpakku.desktop.i18n.trn(issues.size, "Breaks 1 mod", "Breaks ${issues.size} mods", "Bricht 1 Mod", "Bricht ${issues.size} Mods")
     }
+    val open = LocalOpenUpdates.current
+    // one click to the update manager, with the update that fixes it already selected
+    val pick = setOf(projectId) + issues.mapNotNull { it.fixedByAlsoUpdating }
     WithTooltip(issues.joinToString("\n") { describeIssue(it, setOf(projectId)) }) {
-        Pill(text, if (together) extra.warning else MaterialTheme.colorScheme.error)
+        Box(Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand).clickable { open(pick) }) {
+            Pill(text, if (together) extra.warning else MaterialTheme.colorScheme.error)
+        }
     }
 }
 

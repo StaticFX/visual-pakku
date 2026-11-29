@@ -45,8 +45,16 @@ data class CompatIssue(
 class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>) {
     private val baseline by lazy { problems(current).map { it.key }.toSet() }
 
-    /** New problems after applying [apply] (project ids of updates). */
-    fun check(apply: Set<String>): List<CompatIssue> {
+    /**
+     * New problems after applying [apply] (project ids of updates), each with the other update
+     * that makes it go away, when there is one.
+     */
+    fun check(apply: Set<String>): List<CompatIssue> = raw(apply).map { i ->
+        val other = listOfNotNull(i.dependentProject, i.providerProject).firstOrNull { it in updated && it !in apply }
+        if (other != null && raw(apply + other).none { it.key == i.key }) i.copy(fixedByAlsoUpdating = other) else i
+    }
+
+    private fun raw(apply: Set<String>): List<CompatIssue> {
         val world = current.map { m -> if (m.projectId in apply) updated[m.projectId] ?: m else m }
         val before = providers(current)
         return problems(world).filter { it.key !in baseline }.map { i ->
@@ -60,19 +68,14 @@ class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>
 
     /** Per update: what it breaks on its own, with a hint when updating the other mod too fixes it. */
     val perUpdate: Map<String, List<CompatIssue>> by lazy {
-        updated.keys.associateWith { u ->
-            check(setOf(u)).map { i ->
-                val other = listOf(i.dependentProject, i.providerProject).firstOrNull { it != null && it != u && it in updated }
-                if (other != null && check(setOf(u, other)).none { it.key == i.key }) i.copy(fixedByAlsoUpdating = other) else i
-            }
-        }.filterValues { it.isNotEmpty() }
+        updated.keys.associateWith { u -> check(setOf(u)) }.filterValues { it.isNotEmpty() }
     }
 
     /** The largest part of [wanted] that brings no new problems (drops the updates involved, until stable). */
     fun safeSubset(wanted: Set<String>): Set<String> {
         var set = wanted
         repeat(5) {
-            val issues = check(set)
+            val issues = raw(set)
             if (issues.isEmpty()) return set
             set = set - issues.flatMap { it.causedBy }.toSet()
         }

@@ -360,6 +360,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
+    /** What the update manager opens with selected (null: every stable update). */
+    var updatesInitial by remember { mutableStateOf<Set<String>?>(null) }
     var issuesOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
     // "Check an instance": which files of the pack are missing in a launcher instance
@@ -561,7 +563,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             }
         },
         onOpenSearch = { openSearch("") },
-        onOpenUpdates = { closeScreens(); updatesOpen = true },
+        onOpenUpdates = { closeScreens(); updatesInitial = null; updatesOpen = true },
         onOpenIssues = { closeScreens(); issuesOpen = true },
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
@@ -800,10 +802,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             )
                         }
                         UpdatesKey -> currentDetails?.let { d ->
-                            UpdatesScreen(d, updates, meta, busy, onCheck = pack::checkUpdates, onApply = pack::applyUpdates,
-                                onPin = pack::setPinned, onClose = { updatesOpen = false })
+                            UpdatesScreen(d, updates, meta, busy, onCheck = pack::checkUpdates,
+                                // into the planned changes, and show them
+                                onApply = { ids -> pack.applyUpdatesAnyway(ids); closeScreens(); changesOpen = true },
+                                onPin = pack::setPinned, onClose = { updatesOpen = false; updatesInitial = null },
+                                initial = updatesInitial, compat = compatState)
                         }
-                        else -> androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compatState) { PackScreen(
+                        else -> androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compatState,
+                            dev.visualpakku.desktop.ui.LocalOpenUpdates provides { ids: Set<String> -> pack.applyUpdates(ids) }) { PackScreen(
                             packState, updates, busy, actions, meta,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
@@ -943,9 +949,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             when (val d = packDialog) {
                 is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
-                is PackDialog.UpdateWizard -> dev.visualpakku.desktop.ui.UpdateWizard(
-                    (updates as? dev.visualpakku.desktop.state.UpdatesState.Checked)?.available.orEmpty(), d.initial, compatState,
-                    onConfirm = pack::applyUpdatesAnyway, onClose = pack::dismissDialog)
+                // updating opens the update manager with these selected
+                is PackDialog.UpdateWizard -> LaunchedEffect(d) {
+                    pack.dismissDialog(); closeScreens(); updatesInitial = d.initial; updatesOpen = true
+                }
                 null -> Unit
             }
             localFile?.let { file ->

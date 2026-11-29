@@ -102,11 +102,21 @@ class ScreenshotTest {
                 }
             }
             val ids = ups.available.keys
-            render("update-wizard.png", details, height = 900) {
-                dev.visualpakku.desktop.ui.UpdateWizard(ups.available, ids, compat, {}, {})
+            // Aeronautics-style: the update of one needs the other's update
+            val pair = dev.visualpakku.core.compat.CompatReport(
+                listOf(m(sodium.id, "Sodium", "sodium", "0.8.14"), m("iris", "Iris Shaders", "iris", "1.8.12", "sodium" to "~0.8"),
+                    m(lith.id, "Lithium", "lithium", "0.15.4"), m("p-ext", "Lithium Extras", "lithext", "1.0", "lithium" to "<0.16")),
+                mapOf(sodium.id to m(sodium.id, "Sodium", "sodium", "0.9.0"), lith.id to m(lith.id, "Lithium", "lithium", "0.16.0"),
+                    "iris" to m("iris", "Iris Shaders", "iris", "1.9.0", "sodium" to "~0.9")),
+            )
+            val withIris = UpdatesState.Checked(ups.available + ("iris" to AvailableUpdate("iris", "Iris Shaders", "iris-1.8.12.jar", "iris-1.9.0.jar")))
+            render("update-manager.png", details, height = 900) {
+                dev.visualpakku.desktop.ui.UpdatesScreen(details, withIris, meta, emptySet(), {}, {}, { _, _ -> }, {}, initial = ids,
+                    compat = dev.visualpakku.desktop.state.CompatState.Ready(pair))
             }
-            render("update-wizard-checking.png", details) {
-                dev.visualpakku.desktop.ui.UpdateWizard(ups.available, ids, dev.visualpakku.desktop.state.CompatState.Checking(120, 340), {}, {})
+            render("update-manager-checking.png", details) {
+                dev.visualpakku.desktop.ui.UpdatesScreen(details, ups, meta, emptySet(), {}, {}, { _, _ -> }, {}, initial = ids,
+                    compat = dev.visualpakku.desktop.state.CompatState.Checking(120, 340))
             }
         }
         // only the interesting cards: updated, local, server-only
