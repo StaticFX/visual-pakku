@@ -281,11 +281,13 @@ private fun ProjectCard(
             }
             Spacer(Modifier.width(8.dp))
             if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
-            SideText(project, busy || willRemove, actions, pendingSide)
+            SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
             // fixed slots, so rows stay aligned
             Box(Modifier.width(LocalUpdateSlot.current), contentAlignment = Alignment.CenterEnd) {
                 if (update != null && !willUpdate && !willRemove) WithTooltip(tr("Update to ${update.newFile ?: "the new version"}", "Auf ${update.newFile ?: "die neue Version"} aktualisieren")) {
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
+                    // quiet at rest, a real button when you point at the row
+                    if (hovered) BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
+                    else AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 16.dp)
                 }
             }
             Spacer(Modifier.width(4.dp))
@@ -361,7 +363,8 @@ private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.s
     Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
         if (instance.states == null) { Text("…", style = MaterialTheme.typography.bodySmall, color = extra.subtle); return@Box }
         val (text, color, tip) = when (kind) {
-            dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> Triple(tr("Installed", "Installiert"), extra.muted, null)
+            // installed is the normal case: say nothing
+            dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> return@Box
             dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
             dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
             dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the launcher", "Im Launcher geändert"), extra.warning, tr("Changed in the instance by hand. Only replaced if you pick it when updating.", "In der Instanz von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
@@ -430,7 +433,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
 
 /** Side as quiet colored text; a click opens the three choices. Staged: "Client → Both". */
 @Composable
-private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActions, pendingSide: Side?) {
+private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActions, pendingSide: Side?, showDefault: Boolean = true) {
     val extra = AppTheme.extra
     val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK
     var open by remember { mutableStateOf(false) }
@@ -451,7 +454,8 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
                     Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     Text("→", style = MaterialTheme.typography.bodySmall, color = extra.pending)
                     Text(sideLabel(pendingSide), style = MaterialTheme.typography.bodySmall, color = sideColor(pendingSide), fontWeight = FontWeight.SemiBold)
-                } else Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = sideColor(now))
+                // "both" is the default: only shown while pointing at the row (to change it)
+                } else if (now != Side.BOTH || project.side == null || showDefault) Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = sideColor(now))
             }
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {

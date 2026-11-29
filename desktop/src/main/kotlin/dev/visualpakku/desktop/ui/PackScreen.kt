@@ -325,16 +325,10 @@ private fun PackContentMain(
             // one row when it fits; else filters on top, updates and "Add mods" below; very narrow: facets as a select
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val w = maxWidth
-                if (w >= 1240.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    search(Modifier.width(220.dp)); facets(false); filters()
-                    Spacer(Modifier.weight(1f)); right(w >= 1380.dp)
-                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        search(Modifier.weight(1f).widthIn(max = 320.dp)); facets(w < 760.dp); filters()
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Spacer(Modifier.weight(1f)); right(w >= 900.dp)
-                    }
+                // few controls: search, filter (incl. sides), sort; updates as one menu; add
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    search(Modifier.width(if (w >= 1100.dp) 300.dp else 220.dp)); filters()
+                    Spacer(Modifier.weight(1f)); right(false)
                 }
             }
             ActiveFilters(listFilter) { listFilter = it }
@@ -405,38 +399,41 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
 }
 
 /**
- * Mod updates, where the mods are: check, then "3 updates" (shows only those) and "Update all",
- * or "Up to date" with a re-check.
+ * Mod updates as one control: "Check for updates" until checked; then "38 updates ▾" with
+ * everything you do with them in its menu (update all, show only those, check again).
  */
 @Composable
 private fun UpdatesControl(
     state: UpdatesState, available: Map<String, AvailableUpdate>, showingOnly: Boolean,
     onCheck: () -> Unit, onUpdateAll: (Set<String>) -> Unit, onShowOnly: (Boolean) -> Unit,
-    /** "checked 2 h ago" only where there's room. */
-    showChecked: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") showChecked: Boolean = true,
 ) {
     val extra = AppTheme.extra
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        when {
-            state == UpdatesState.Checking -> {
-                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                Text(tr("Checking for updates …", "Suche Updates …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+    var open by remember { mutableStateOf(false) }
+    when {
+        state == UpdatesState.Checking -> BlockButton(variant = BlockVariant.Secondary, enabled = false, onClick = {}) {
+            CircularProgressIndicator(Modifier.size(14.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Checking …", "Suche …"), maxLines = 1)
+        }
+        state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen")) }
+        else -> Box {
+            val n = available.size
+            val at = (state as? UpdatesState.Checked)?.checkedAt
+            BlockButton(variant = BlockVariant.Secondary, onClick = { open = true }) {
+                if (n > 0) AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 15.dp) else AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 15.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(if (n > 0) trn(n, "1 update", "$n updates", "1 Update", "$n Updates") else tr("Up to date", "Aktuell"), maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                AppIcon(Icons.ChevronDown, extra.muted, 14.dp)
             }
-            state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen")) }
-            available.isEmpty() -> {
-                AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
-                Text(tr("All up to date", "Alles aktuell"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                CheckedAgo(state, onCheck, showChecked)
-            }
-            else -> {
-                CheckedAgo(state, onCheck, showChecked)
-                val n = available.size
-                BlockButton(variant = BlockVariant.Secondary, onClick = { onShowOnly(!showingOnly) }) {
-                    AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 15.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else trn(n, "1 update", "$n updates", "1 Update", "$n Updates"))
+            DropdownMenu(open, { open = false }) {
+                at?.let { Text(tr("Checked ", "Gesucht ") + ago(it), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
+                @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+                    DropdownMenuItem(text = { Text(label) }, leadingIcon = { AppIcon(icon, size = 16.dp) }, onClick = { open = false; onClick() })
+                if (n > 0) {
+                    item(Icons.Download, trn(n, "Update it", "Update all $n", "Aktualisieren", "Alle $n aktualisieren")) { onUpdateAll(available.keys) }
+                    item(Icons.Search, if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else tr("Show only these", "Nur diese zeigen")) { onShowOnly(!showingOnly) }
                 }
-                BlockButton(variant = BlockVariant.Secondary, onClick = { onUpdateAll(available.keys) }) { IconLabel(Icons.Download, trn(n, "Update", "Update all", "Aktualisieren", "Alle aktualisieren")) }
+                item(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onCheck)
             }
         }
     }

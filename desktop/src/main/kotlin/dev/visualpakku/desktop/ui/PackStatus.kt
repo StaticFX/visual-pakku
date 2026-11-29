@@ -512,10 +512,7 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
             s.notShared.takeIf { it > 0 }?.let { trn(it, "1 version to upload", "$it versions to upload", "1 Version hochzuladen", "$it Versionen hochzuladen") },
         ).joinToString(" · ") + ".",
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare, error = false, fromLauncher = false))
-    s.updates?.takeIf { it > 0 }?.let { n -> add(Attention(
-        tr("Mod Updates Available", "Mod-Updates verfügbar"),
-        trn(n, "1 mod has a newer version.", "$n mods have a newer version.", "1 Mod hat eine neuere Version.", "$n Mods haben eine neuere Version."),
-        tr("Show", "Zeigen"), a.onOpenUpdates, error = false, fromLauncher = false)) }
+    // mod updates aren't here: the list shows them at the top and the toolbar has their button
     if (s.linkable > 0) add(Attention(
         tr("Local Files With A Source", "Lokale Dateien mit Quelle"),
         trn(s.linkable, "1 local file is on Modrinth or CurseForge.", "${s.linkable} local files are on Modrinth or CurseForge.",
