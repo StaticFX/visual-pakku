@@ -51,8 +51,7 @@ private fun ease(p: Float) = 1f - (1f - p) * (1f - p)
 @Composable
 internal fun OverviewPage(animate: Boolean) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"),
-            tr("A visual home for your Pakku modpacks. Everything stays plain files.", "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien."))
+        StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"))
         OverviewHub(animate, Modifier.fillMaxWidth().height(520.dp))
     }
 }
@@ -145,9 +144,7 @@ private fun OverviewHub(animate: Boolean, modifier: Modifier) {
 @Composable
 internal fun LaunchersPage(animate: Boolean) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("One pack, any launcher", "Ein Pack, jeder Launcher"),
-            tr("The pack lives as plain Pakku files, not inside a launcher. Visual Pakku puts it into Prism, CurseForge, the Modrinth App or GDLauncher and keeps it up to date there.",
-                "Das Pack liegt als normale Pakku-Dateien vor, nicht in einem Launcher. Visual Pakku bringt es nach Prism, CurseForge, in die Modrinth App oder nach GDLauncher und hält es dort aktuell."))
+        StepTitle(tr("One pack, any launcher", "Ein Pack, jeder Launcher"))
         LauncherHub(animate, Modifier.fillMaxWidth().height(250.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Point(Icons.Search, tr("Instance check", "Instanz-Check"),
@@ -242,9 +239,7 @@ internal fun UpdatesPage(animate: Boolean) {
     val t = loop(animate, 12_000, 0.62f)
     val phase = (t * 4).toInt().coerceIn(0, 3)
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("Updates that don't break your pack", "Updates, die dein Pack nicht kaputt machen"),
-            tr("Before an update goes in, Visual Pakku opens every mod file and reads which versions of other mods it needs. Conflicts show up here, not as a crash.",
-                "Bevor ein Update reinkommt, öffnet Visual Pakku jede Mod-Datei und liest, welche Versionen anderer Mods sie braucht. Konflikte siehst du hier, nicht als Absturz."))
+        StepTitle(tr("Updates that don't break your pack", "Updates, die dein Pack nicht kaputt machen"))
         Row(Modifier.fillMaxWidth().height(300.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CompatGraph(t, Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

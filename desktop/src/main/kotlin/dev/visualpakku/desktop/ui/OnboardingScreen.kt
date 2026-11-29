@@ -268,10 +268,10 @@ private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, o
 }
 
 @Composable
-internal fun StepTitle(title: String, body: String) {
+internal fun StepTitle(title: String, body: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(body, color = AppTheme.extra.muted)
+        body?.let { Text(it, color = AppTheme.extra.muted) }
     }
 }
 
