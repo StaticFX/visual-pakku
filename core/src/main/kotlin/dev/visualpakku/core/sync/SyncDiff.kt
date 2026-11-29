@@ -64,7 +64,7 @@ object SyncDiff {
         return changes.sortedWith(compareBy({ it.kind.ordinal }, { it.category.ordinal }, { it.label.lowercase() }))
     }
 
-    private fun categoryOf(path: String) = when (path.substringBefore('/')) {
+    fun categoryOf(path: String) = when (path.substringBefore('/')) {
         "mods" -> SyncCategory.MOD
         "resourcepacks", "shaderpacks", "datapacks" -> SyncCategory.RESOURCE
         else -> SyncCategory.CONFIG

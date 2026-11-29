@@ -888,4 +888,18 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun `instance settings`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val root = Files.createTempDirectory("inst")
+        val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.PRISM, "Willy Brandtmeister", root, root,
+            "1.21.1", "fabric", "0.16.14")
+        render("instance-settings.png", details) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(28.dp)) {
+                InstanceSettings(inst, "1.21.1", dev.visualpakku.core.config.InstanceOptions(autoUpdate = true),
+                    InstanceSettingsActions({}, {}, {}, {}))
+            }
+        }
+    }
 }

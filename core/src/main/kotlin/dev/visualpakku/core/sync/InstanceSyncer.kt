@@ -65,12 +65,15 @@ class InstanceSyncer(
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
         .followRedirects(HttpClient.Redirect.NORMAL).build()
 
-    suspend fun plan(pack: PackSummary, instance: GameInstance): Outcome<SyncPlan> = withContext(Dispatchers.IO) {
+    /** [includeConfigs] false leaves config files out entirely: none are written, none removed. */
+    suspend fun plan(pack: PackSummary, instance: GameInstance, includeConfigs: Boolean = true): Outcome<SyncPlan> = withContext(Dispatchers.IO) {
         val desired = when (val r = PakkuDesiredState.clientFiles(pack.id.path, manual)) {
-            is Outcome.Ok -> r.value
+            is Outcome.Ok -> r.value.filter { includeConfigs || it.category != SyncCategory.CONFIG }
             is Outcome.Failure -> return@withContext r
         }
-        val manifest = readManifest(instance.gameDir)
+        val manifest = readManifest(instance.gameDir).let { m ->
+            if (includeConfigs) m else m.copy(files = m.files.filterKeys { SyncDiff.categoryOf(it) != SyncCategory.CONFIG })
+        }
         val files = DiskFiles(instance.gameDir)
         val changes = SyncDiff.compute(desired, manifest, files)
 

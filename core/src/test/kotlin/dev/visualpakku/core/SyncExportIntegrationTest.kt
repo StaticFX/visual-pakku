@@ -84,6 +84,13 @@ class SyncExportIntegrationTest {
         assertEquals("a=user", instance.gameDir.resolve("config/test.toml").readText(), "conflict skipped by default")
         assertTrue(result3.backupDir!!.resolve("mods").listDirectoryEntries().any { it.name.startsWith("modmenu") }, "removed file is in backup")
         assertTrue(instance.gameDir.resolve("mods/users-own-mod.jar").exists())
+
+        // without configs: the config is neither written nor removed, mods still are
+        packDir.resolve("config/test.toml").writeText("a=3")
+        val plan4 = syncer.plan(pack, instance, includeConfigs = false).orFail()
+        assertTrue(plan4.changes.none { it.relPath.startsWith("config/") }, "configs left out: ${plan4.changes}")
+        syncer.apply(plan4.token).orFail()
+        assertEquals("a=user", instance.gameDir.resolve("config/test.toml").readText())
     }
 
     @Test

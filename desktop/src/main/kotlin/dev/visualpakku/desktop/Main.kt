@@ -305,15 +305,33 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var linkedInstance by remember { mutableStateOf<dev.visualpakku.core.instances.GameInstance?>(null) }
     // bumped when the pack is linked to another instance, to compare with that one
     var linkVersion by remember { mutableStateOf(0) }
+    // how the linked instance is kept up to date (its settings page)
+    var instanceOptions by remember { mutableStateOf(dev.visualpakku.core.config.InstanceOptions()) }
     LaunchedEffect(selected, packState, syncVm == null, linkVersion) {
         launcherLink = null
-        val d = (packState as? PackState.Success)?.details ?: return@LaunchedEffect
+        val d = (packState as? PackState.Success)?.details ?: run { linkedInstance = null; return@LaunchedEffect }
         if (syncVm != null) return@LaunchedEffect
-        val root = container.settings.read().syncTargets[d.summary.id.value] ?: return@LaunchedEffect
-        val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: return@LaunchedEffect
+        val settingsNow = container.settings.read()
+        instanceOptions = settingsNow.instanceOptions[d.summary.id.value] ?: dev.visualpakku.core.config.InstanceOptions()
+        val root = settingsNow.syncTargets[d.summary.id.value] ?: run { linkedInstance = null; return@LaunchedEffect }
+        val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: run { linkedInstance = null; return@LaunchedEffect }
         launcherLink = LauncherLink(inst.launcher, inst.name, null)
         linkedInstance = inst
-        val plan = (container.syncer.plan(d.summary, inst) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+        var plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+        // automatic update: only when nothing in the instance was changed by hand and nothing is open
+        if (instanceOptions.autoUpdate && plan.actionable.isNotEmpty() && plan.blockedReason == null &&
+            plan.changes.none { it.kind == dev.visualpakku.core.sync.ChangeKind.CONFLICT || it.kind == dev.visualpakku.core.sync.ChangeKind.MANUAL } &&
+            container.launchers.state(inst.launcher) != dev.visualpakku.core.launchers.LauncherState.RUNNING) {
+            val n = plan.actionable.size
+            when (val r = container.syncer.apply(plan.token)) {
+                is dev.visualpakku.core.Outcome.Ok -> {
+                    container.events.toast(trn(n, "Updated ${inst.name}: 1 change", "Updated ${inst.name}: $n changes",
+                        "${inst.name} aktualisiert: 1 Änderung", "${inst.name} aktualisiert: $n Änderungen"))
+                    plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+                }
+                is dev.visualpakku.core.Outcome.Failure -> container.events.toast(tr("Couldn't update ${inst.name}: ", "${inst.name} konnte nicht aktualisiert werden: ") + r.error.message)
+            }
+        }
         container.syncer.discard(plan.token)
         val states = buildMap {
             plan.changes.forEach { c ->
@@ -536,6 +554,27 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onBrowseCurseForge = openCurseForgeBrowse,
         onCheckInstance = { openInstanceCheck() },
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
+        instanceTab = {
+            dev.visualpakku.desktop.ui.InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
+                dev.visualpakku.desktop.ui.InstanceSettingsActions(
+                    onOptions = { o ->
+                        instanceOptions = o
+                        selected?.let { id -> scope.launch {
+                            container.settings.write(container.settings.read().let { st -> st.copy(instanceOptions = st.instanceOptions + (id.value to o)) })
+                            linkVersion++
+                        } }
+                    },
+                    onLinkAnother = { openInstanceCheck() },
+                    onUnlink = {
+                        selected?.let { id -> scope.launch {
+                            container.settings.write(container.settings.read().let { st -> st.copy(syncTargets = st.syncTargets - id.value, instanceOptions = st.instanceOptions - id.value) })
+                            linkedInstance = null; launcherLink = null; linkVersion++
+                            container.events.toast(tr("Unlinked. The instance stays in the launcher as it is.", "Verknüpfung gelöst. Die Instanz bleibt im Launcher, wie sie ist."))
+                        } }
+                    },
+                    onReveal = reveal,
+                ))
+        },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
         onChangeIcon = {
@@ -740,6 +779,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onOpenUpdates = { closeScreens(); updatesOpen = true },
                                     onOpenInstanceFolder = { linkedInstance?.let { reveal(it.gameDir) } },
                                     onInstallElsewhere = { openExport(true) },
+                                    onPlay = linkedInstance?.let { inst -> {
+                                        scope.launch(Dispatchers.IO) {
+                                            when (val r = container.launchers.launch(inst)) {
+                                                is dev.visualpakku.core.Outcome.Ok -> container.events.toast(
+                                                    if (r.value) tr("Starting ${inst.name} …", "Starte ${inst.name} …")
+                                                    else tr("${inst.launcher.displayName} is opening. Press Play on ${inst.name} there.", "${inst.launcher.displayName} öffnet sich. Drücke dort bei ${inst.name} auf Spielen."))
+                                                is dev.visualpakku.core.Outcome.Failure -> container.events.toast(r.error.message)
+                                            }
+                                        }
+                                        Unit
+                                    } },
+                                    onInstanceSettings = linkedInstance?.let { { } },
                                 )),
                         )
                     }

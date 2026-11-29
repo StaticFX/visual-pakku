@@ -33,7 +33,7 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, GIT, EXPORT, SETTINGS;
+    MODS, RESOURCES, GRAPH, GIT, EXPORT, SETTINGS, INSTANCE;
 
     val label: String get() = when (this) {
         MODS -> tr("Mods", "Mods")
@@ -42,7 +42,11 @@ private enum class PackTab {
         GIT -> tr("Versions", "Versionen")
         EXPORT -> tr("Export", "Export")
         SETTINGS -> tr("Settings", "Einstellungen")
+        INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
     }
+
+    /** Pages opened from the header, not tabs. */
+    val hidden: Boolean get() = this == EXPORT || this == SETTINGS || this == INSTANCE
 }
 
 /** Dependency data and selection for the pack screen. */
@@ -115,6 +119,8 @@ class PackScreenActions(
     /** Search curseforge.com in the browser and pick up the downloads. */
     val onBrowseCurseForge: () -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
+    /** The linked instance's settings page. */
+    val instanceTab: @Composable () -> Unit = {},
     val onChangeIcon: () -> Unit = {},
     /** Compare a launcher instance with the pack: which files are missing there. */
     val onCheckInstance: () -> Unit = {},
@@ -225,7 +231,8 @@ private fun PackContentMain(
             onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
             onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
             onOpenProblems = a.onOpenProblems, onOpenUpdates = a.onOpenUpdates, onOpenInstanceFolder = a.onOpenInstanceFolder,
-            onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay, onInstanceSettings = a.onInstanceSettings,
+            onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay,
+            onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
             // saving and putting online happen in the Versions tab
             onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
             onLinkSources = {
@@ -243,11 +250,15 @@ private fun PackContentMain(
             packMenu = { PackMenu(actions, onExportFile = { tab = PackTab.EXPORT }) })
         Spacer(Modifier.height(16.dp))
 
-        if (tab == PackTab.EXPORT || tab == PackTab.SETTINGS) {
+        if (tab.hidden) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackLink(tr("Mods", "Mods")) { tab = PackTab.MODS }
                 Spacer(Modifier.width(8.dp))
-                Text(if (tab == PackTab.EXPORT) tr("Export file", "Als Datei exportieren") else tr("Pack settings", "Pack-Einstellungen"), style = MaterialTheme.typography.titleLarge)
+                Text(when (tab) {
+                    PackTab.EXPORT -> tr("Export file", "Als Datei exportieren")
+                    PackTab.INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
+                    else -> tr("Pack settings", "Pack-Einstellungen")
+                }, style = MaterialTheme.typography.titleLarge)
             }
         } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
         Spacer(Modifier.height(14.dp))
@@ -311,6 +322,7 @@ private fun PackContentMain(
             PackTab.GIT -> actions.gitTab()
             PackTab.EXPORT -> actions.exportTab()
             PackTab.SETTINGS -> PackSettings(details, actions)
+            PackTab.INSTANCE -> actions.instanceTab()
         }
         }
     }
@@ -446,7 +458,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
     // underline tabs across the content width
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PackTab.entries.filter { it != PackTab.EXPORT && it != PackTab.SETTINGS }.forEach { tab ->
+            PackTab.entries.filter { !it.hidden }.forEach { tab ->
                 val active = tab == selected
                 val line by androidx.compose.animation.animateColorAsState(
                     if (active) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),

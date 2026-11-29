@@ -37,7 +37,17 @@ data class Settings(
     @SerialName("last_update_check") val lastUpdateCheck: Long? = null,
     /** A version the user chose to skip: no banner for it, a newer one shows again. */
     @SerialName("skipped_update") val skippedUpdate: String? = null,
-    /** How a pack's status is shown: LINE (default), RAIL or BUTTONS. */
+    /** Pack id -> how its linked instance is kept up to date. */
+    @SerialName("instance_options") val instanceOptions: Map<String, InstanceOptions> = emptyMap(),
+)
+
+/** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */
+@Serializable
+data class InstanceOptions(
+    /** Also put the pack's config files (overrides) into the instance. */
+    @SerialName("sync_configs") val syncConfigs: Boolean = true,
+    /** Update the instance by itself when the pack changes and nothing was changed by hand there. */
+    @SerialName("auto_update") val autoUpdate: Boolean = false,
 )
 
 class SettingsStore(private val dataDir: Path) {

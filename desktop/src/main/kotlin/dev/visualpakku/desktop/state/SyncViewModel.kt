@@ -115,7 +115,7 @@ class SyncViewModel(
     fun select(instance: GameInstance) {
         _step.value = SyncStep.Planning(instance)
         scope.launch {
-            _step.value = when (val r = operations.track(tr("Comparing with ${instance.name}", "Vergleiche mit ${instance.name}")) { syncer.plan(pack, instance) }) {
+            _step.value = when (val r = operations.track(tr("Comparing with ${instance.name}", "Vergleiche mit ${instance.name}")) { syncer.plan(pack, instance, settings.read().instanceOptions[pack.id.value]?.syncConfigs ?: true) }) {
                 is Outcome.Ok -> {
                     settings.write(settings.read().let { it.copy(syncTargets = it.syncTargets + (pack.id.value to instance.root.toString())) })
                     SyncStep.Review(instance, r.value).also { watchDownloads(instance, it) }
