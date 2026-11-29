@@ -28,7 +28,9 @@ compose.desktop {
         }
 
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
+            // Each is built on its own OS by the release workflow. Windows also gets an Inno Setup .exe
+            // (desktop/packaging/windows), Linux an AppImage (tools/linux/make_appimage.sh).
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Visual Pakku"
             packageVersion = project.version.toString() // from gradle.properties; jpackage requires MAJOR.MINOR.PATCH with MAJOR > 0
             description = "Visual Pakku: Minecraft modpack manager built on Pakku"
@@ -55,6 +57,12 @@ compose.desktop {
             }
             linux {
                 iconFile.set(project.file("packaging/icon.png"))
+                packageName = "visual-pakku"
+                debMaintainer = "visual-pakku@users.noreply.github.com"
+                menuGroup = "Game"
+                appCategory = "Game"
+                shortcut = true
+                rpmLicenseType = "EUPL-1.2"
             }
         }
     }

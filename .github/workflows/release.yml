@@ -1,4 +1,4 @@
-# Builds, smoke-tests and publishes a release.
+# Builds, smoke-tests and publishes a release for macOS, Windows and Linux (x64 and ARM64).
 #
 #   1. bump appVersion in gradle.properties and write release-notes/<appVersion>.md, commit
 #   2. git tag v<appVersion> && git push origin v<appVersion>
@@ -6,7 +6,11 @@
 # Every installer is installed and started on its own OS (`--smoke-test`) before anything is
 # published; a failing one stops the release. The release is then published right away with the
 # notes file (or GitHub's generated notes if there is none) and reaches the in-app updater.
-# Installer names are what the updater matches on: keep the -mac-arm64 / -mac-x64 / -windows-x64 suffixes.
+#
+# Dry run: "Run workflow" (workflow_dispatch) with publish = false builds and tests everything and
+# keeps the installers as workflow artifacts, without creating a release.
+#
+# Installer names are what the updater matches on: keep the -<os>-<arch> suffixes.
 name: Release
 
 on:
@@ -15,8 +19,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build (e.g. v1.0.0)"
-        required: true
+        description: "Tag to build (empty: the selected branch, as a dry run)"
+        required: false
+        default: ""
+      publish:
+        description: "Publish a release (needs a tag)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,29 +35,40 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  REF: ${{ github.event.inputs.tag || github.ref }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
           submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Tag matches appVersion
+      - name: Version
+        id: version
         shell: bash
         run: |
           version=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          if [ "v$version" != "$TAG" ]; then
-            echo "::error::Tag $TAG doesn't match appVersion=$version in gradle.properties"
-            exit 1
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tag="${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
+          publish=false
+          if [ -n "$tag" ]; then
+            if [ "v$version" != "$tag" ]; then
+              echo "::error::Tag $tag doesn't match appVersion=$version in gradle.properties"; exit 1
+            fi
+            if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event.inputs.publish }}" = "true" ]; then publish=true; fi
           fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Version $version, publish=$publish"
       - name: Core tests
         run: ./gradlew :core:test --console=plain
 
@@ -58,33 +78,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest      # Apple silicon
-            task: packageDmg
-            dir: dmg
-            suffix: mac-arm64
-          - os: macos-15-intel    # Intel Macs
-            task: packageDmg
-            dir: dmg
-            suffix: mac-x64
-          - os: windows-latest
-            task: packageMsi
-            dir: msi
-            suffix: windows-x64
+          - { os: macos-latest,      family: mac,     arch: arm64 }
+          - { os: macos-15-intel,    family: mac,     arch: x64 }
+          - { os: windows-latest,    family: windows, arch: x64 }
+          - { os: windows-11-arm,    family: windows, arch: arm64 }
+          - { os: ubuntu-latest,     family: linux,   arch: x64 }
+          - { os: ubuntu-24.04-arm,  family: linux,   arch: arm64 }
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
           submodules: recursive
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          # Temurin has no JDK 17 for Windows on ARM; Microsoft's build does.
+          distribution: ${{ matrix.family == 'windows' && matrix.arch == 'arm64' && 'microsoft' || 'temurin' }}
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build installer
-        run: ./gradlew :desktop:${{ matrix.task }} --console=plain
+      - name: Linux packaging tools
+        if: matrix.family == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm fakeroot
+
+      # ---- macOS ----
+      - name: Build dmg
+        if: matrix.family == 'mac'
+        run: ./gradlew :desktop:packageDmg --console=plain
       - name: Smoke test the installed app (macOS)
-        if: runner.os == 'macOS'
+        if: matrix.family == 'mac'
         shell: bash
         run: |
           dmg=$(ls desktop/build/compose/binaries/main/dmg/*.dmg | head -1)
@@ -93,42 +116,96 @@ jobs:
           "$mount/Visual Pakku.app/Contents/MacOS/Visual Pakku" --smoke-test || status=$?
           hdiutil detach -quiet "$mount" || true
           cat "$HOME/Library/Application Support/Visual Pakku/logs/visual-pakku.log" || true
+          mkdir -p out && cp "$dmg" "out/Visual-Pakku-$VERSION-mac-${{ matrix.arch }}.dmg"
           exit $status
-      - name: Smoke test the installed app (Windows)
-        if: runner.os == 'Windows'
+
+      # ---- Windows ----
+      - name: Build app image (Windows)
+        if: matrix.family == 'windows'
+        run: ./gradlew :desktop:createDistributable --console=plain
+      - name: Build MSI (Windows x64, for updates from 1.1.x)
+        if: matrix.family == 'windows' && matrix.arch == 'x64'
+        run: ./gradlew :desktop:packageMsi --console=plain
+      - name: Build installer (Inno Setup)
+        if: matrix.family == 'windows'
         shell: pwsh
         run: |
-          $msi = (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName
-          $install = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', 'msi-install.log' -Wait -PassThru
-          if ($install.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; throw "MSI install failed: $($install.ExitCode)" }
-          $exe = Get-ChildItem -Path "$env:ProgramFiles\Visual Pakku", "$env:LOCALAPPDATA\Programs\Visual Pakku" -Filter 'Visual Pakku.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { Get-Content msi-install.log -Tail 60; throw "Installed Visual Pakku.exe not found" }
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup not found" }
+          $src = (Resolve-Path "desktop/build/compose/binaries/main/app/Visual Pakku").Path
+          & $iscc.FullName "/DAppVersion=$env:VERSION" "/DArch=${{ matrix.arch }}" "/DSourceDir=$src" "/DOutputDir=$PWD\out" desktop\packaging\windows\visual-pakku.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          if ("${{ matrix.arch }}" -eq "x64") {
+            $msi = (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName
+            Copy-Item $msi "out/Visual-Pakku-$env:VERSION-windows-x64.msi"
+          }
+          Get-ChildItem out
+      - name: Smoke test the installed app (Windows)
+        if: matrix.family == 'windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem out/*.exe | Select-Object -First 1).FullName
+          $install = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/LOG=setup.log' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Get-Content setup.log -Tail 60; throw "Setup failed: $($install.ExitCode)" }
+          $exe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs\Visual Pakku", "$env:ProgramFiles\Visual Pakku" -Filter 'Visual Pakku.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Get-Content setup.log -Tail 60; throw "Installed Visual Pakku.exe not found" }
           $run = Start-Process $exe.FullName -ArgumentList '--smoke-test' -Wait -PassThru
           Get-Content "$env:APPDATA\Visual Pakku\logs\visual-pakku.log" -ErrorAction SilentlyContinue
           if ($run.ExitCode -ne 0) { throw "Installed app failed to start: exit $($run.ExitCode)" }
-      - name: Name it for the updater
+          if ("${{ matrix.arch }}" -eq "x64") {
+            $msi = (Get-ChildItem out/*.msi | Select-Object -First 1).FullName
+            $m = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', 'msi-install.log' -Wait -PassThru
+            if ($m.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; throw "MSI install failed: $($m.ExitCode)" }
+          }
+
+      # ---- Linux ----
+      - name: Build deb, rpm and AppImage
+        if: matrix.family == 'linux'
         shell: bash
         run: |
-          version="${TAG#v}"
-          src=$(ls desktop/build/compose/binaries/main/${{ matrix.dir }}/*.${{ matrix.dir }} | head -1)
+          ./gradlew :desktop:packageDeb :desktop:packageRpm :desktop:createDistributable --console=plain
           mkdir -p out
-          cp "$src" "out/Visual-Pakku-${version}-${{ matrix.suffix }}.${{ matrix.dir }}"
+          label=${{ matrix.arch }}
+          cp desktop/build/compose/binaries/main/deb/*.deb "out/Visual-Pakku-$VERSION-linux-$label.deb"
+          cp desktop/build/compose/binaries/main/rpm/*.rpm "out/Visual-Pakku-$VERSION-linux-$label.rpm"
+          tools/linux/make_appimage.sh "desktop/build/compose/binaries/main/app/Visual Pakku" "$VERSION" \
+            "$([ "$label" = arm64 ] && echo aarch64 || echo x86_64)" out
           ls -l out
+      - name: Smoke test (Linux)
+        if: matrix.family == 'linux'
+        shell: bash
+        run: |
+          status=0
+          chmod +x out/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./out/*.AppImage --smoke-test || status=$?
+          sudo apt-get install -y -q ./out/*.deb
+          app=$(dpkg -L visual-pakku | grep -E '/bin/Visual Pakku$' | head -1)
+          "$app" --smoke-test || status=$?
+          cat "$HOME/.config/visual-pakku/logs/visual-pakku.log" || true
+          exit $status
+
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.suffix }}
+          name: installer-${{ matrix.family }}-${{ matrix.arch }}
           path: out/*
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [test, build]
+    if: needs.test.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
           sparse-checkout: release-notes
       - uses: actions/download-artifact@v4
         with:
@@ -142,9 +219,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="release-notes/${TAG#v}.md"
+          notes="release-notes/$VERSION.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$TAG" out/* \
+          gh release create "v$VERSION" out/* \
             --repo "${{ github.repository }}" \
-            --title "Visual Pakku ${TAG#v}" \
+            --title "Visual Pakku $VERSION" \
             --latest "$@"
