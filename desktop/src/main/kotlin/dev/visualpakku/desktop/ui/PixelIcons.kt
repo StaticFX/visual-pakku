@@ -107,6 +107,58 @@ object PixelIcons {
         ),
     )
 
+    /** GDLauncher: the monkey head in a hexagon, 16x16 monochrome. */
+    val GDLauncher = PixelArt(
+        listOf(
+            ".......XX.......",
+            ".....XXXXXX.....",
+            "...XXXXXXXXXX...",
+            ".XXXXXXXXXXXXXX.",
+            "XXX..XXXXXX..XXX",
+            "XX....XXXX....XX",
+            "XX............XX",
+            "XX..XX....XX..XX",
+            "XX..XX....XX..XX",
+            "XX............XX",
+            "XXX..........XXX",
+            "XXXX..XXXX..XXXX",
+            ".XXXX......XXXX.",
+            "...XXXXXXXXXX...",
+            ".....XXXXXX.....",
+            ".......XX.......",
+        ),
+    )
+
+    /** Prism Launcher: a cube cut into its three faces, 16x16 monochrome. */
+    val Prism = PixelArt(
+        listOf(
+            ".......XX.......",
+            ".....XXXXXX.....",
+            "...XXXXXXXXXX...",
+            ".XXXXXXXXXXXXXX.",
+            "X.XXXXXXXXXXXX.X",
+            "XX..XXXXXXXX..XX",
+            "XXXX..XXXX..XXXX",
+            "XXXXXX....XXXXXX",
+            "XXXXXXX..XXXXXXX",
+            "XXXXXXX..XXXXXXX",
+            "XXXXXXX..XXXXXXX",
+            "XXXXXXX..XXXXXXX",
+            ".XXXXXX..XXXXXX.",
+            "...XXXX..XXXX...",
+            ".....XX..XX.....",
+            ".......XX.......",
+        ),
+    )
+
+    fun of(kind: dev.visualpakku.core.instances.LauncherKind): PixelArt? = when (kind) {
+        dev.visualpakku.core.instances.LauncherKind.PRISM -> Prism
+        dev.visualpakku.core.instances.LauncherKind.CURSEFORGE -> CurseForge
+        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP -> Modrinth
+        dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER -> GDLauncher
+        dev.visualpakku.core.instances.LauncherKind.FOLDER -> null
+    }
+
     fun of(platform: dev.visualpakku.core.model.Platform): PixelArt = when (platform) {
         dev.visualpakku.core.model.Platform.MODRINTH -> Modrinth
         dev.visualpakku.core.model.Platform.CURSEFORGE -> CurseForge
