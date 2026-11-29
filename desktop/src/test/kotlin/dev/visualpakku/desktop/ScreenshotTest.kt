@@ -379,8 +379,8 @@ class ScreenshotTest {
     }
 
     private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0,
-                       topBarUpdate: @Composable () -> Unit = {}, height: Int = 860, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(width = 1320, height = height, density = Density(1f)) {
+                       topBarUpdate: @Composable () -> Unit = {}, height: Int = 860, width: Int = 1320, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
@@ -875,7 +875,7 @@ class ScreenshotTest {
             "flow-new.png" to PackFlowState(),
             "flow-extra.png" to PackFlowState("Willy Brandtmeister", L, onlyInGame = 12, notInGame = 0, tracked = true, hasRemote = true),
         ).forEach { (file, flow) ->
-            render(file, details, height = if (file == "flow-busy.png") 1300 else 860) {
+            for ((suffix, w) in listOf("" to 1320, "-1100" to 1100, "-800" to 800)) render(file.replace(".png", "$suffix.png"), details, height = if (file == "flow-busy.png") 1300 else 860, width = w) {
                 PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                     selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0,
                         duplicatesInGame = if (file == "flow-busy.png") 1 else 0,

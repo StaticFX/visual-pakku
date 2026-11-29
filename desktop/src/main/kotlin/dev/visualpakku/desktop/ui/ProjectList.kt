@@ -114,18 +114,25 @@ fun ProjectList(
     sources: Map<String, dev.visualpakku.core.resync.ResyncFinding> = emptyMap(),
     /** The linked instance's side; null when the pack isn't linked. */
     instance: InstanceColumn? = null,
+    /** Content above the list that scrolls with it (the pack header, tabs, toolbar). */
+    header: (@Composable () -> Unit)? = null,
 ) {
     if (projects.isEmpty() && instance?.extra.isNullOrEmpty()) {
-        CenteredMessage(emptyText, icon = Icons.Package)
+        if (header == null) { CenteredMessage(emptyText, icon = Icons.Package); return }
+        LazyColumn { item(key = "header") { header() }; item(key = "empty") { CenteredMessage(emptyText, icon = Icons.Package) } }
         return
     }
     val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet())
     // room for "Update" buttons only when some row has one
-    val slot = if (projects.any { updates[it.id] != null && it.id !in pending.updating }) UpdateSlotWide else 0.dp
-    androidx.compose.runtime.CompositionLocalProvider(LocalUpdateSlot provides slot) {
+    androidx.compose.foundation.layout.BoxWithConstraints {
+    val narrow = maxWidth < 860.dp
+    val cols = if (narrow) ListColumns(124.dp, 64.dp, 112.dp) else ListColumns(168.dp, 132.dp, 136.dp)
+    val slot = if (projects.any { updates[it.id] != null && it.id !in pending.updating }) cols.update else 0.dp
+    androidx.compose.runtime.CompositionLocalProvider(LocalUpdateSlot provides slot, LocalListColumns provides cols) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
+        header?.let { h -> item(key = "header") { h() } }
         // the column header stays on top while the list scrolls
         stickyHeader(key = "columns") {
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { ColumnHeader(instance) }
@@ -151,6 +158,7 @@ fun ProjectList(
             items(instance.extra, key = { "extra:$it" }) { LauncherOnlyRow(it, removed = false, instance) }
             items(instance.removed, key = { "removed:$it" }) { LauncherOnlyRow(it, removed = true, instance) }
         }
+    }
     }
     }
 }
@@ -316,7 +324,11 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compos
     }
 }
 
-private val InstanceColumnWidth = 168.dp
+/** Column widths shrink on narrow windows, so names keep their room. */
+private class ListColumns(val instance: androidx.compose.ui.unit.Dp, val side: androidx.compose.ui.unit.Dp, val update: androidx.compose.ui.unit.Dp)
+private val LocalListColumns = androidx.compose.runtime.compositionLocalOf { ListColumns(168.dp, 132.dp, 136.dp) }
+private val InstanceColumnWidth: androidx.compose.ui.unit.Dp @Composable get() = LocalListColumns.current.instance
+private val SideColumnWidth: androidx.compose.ui.unit.Dp @Composable get() = LocalListColumns.current.side
 /** Room for the "Update" button, so rows stay aligned with and without one. */
 private val UpdateSlotWide = 136.dp
 private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp }
@@ -337,7 +349,7 @@ private fun ColumnHeader(instance: InstanceColumn?) {
         if (instance != null) Row(Modifier.width(InstanceColumnWidth), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, maxLines = 1)
         }
-        Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(132.dp).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(SideColumnWidth).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
     }
 }
@@ -404,7 +416,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
                     else -> Text(tr("Not in the pack", "Nicht im Pack"), style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1)
                 }
             }
-            Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.CenterEnd) {
                 val isDupe = !removed && path in instance.duplicateOf
                 Text(when { removed -> tr("Delete on update", "Beim Aktualisieren löschen"); isDupe -> tr("Pick one…", "Eine wählen…"); else -> tr("Add or remove…", "Übernehmen oder löschen…") },
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
@@ -422,7 +434,7 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
     val extra = AppTheme.extra
     val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.CenterEnd) {
         Row(
             Modifier.clip(MaterialTheme.shapes.small)
                 .then(if (sideMatters && !busy) Modifier.clickable { open = true } else Modifier)

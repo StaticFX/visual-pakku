@@ -161,6 +161,16 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
     // two cards of at most 560dp with a gap of 120–220dp for the cable, the group centered;
     // equal heights without intrinsics, so buttons can wrap onto a second line
     androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
+        // too narrow for two cards side by side: stack them, the sync button between them
+        if (c.maxWidth < 940.dp.roundToPx()) {
+            val full = androidx.compose.ui.unit.Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)
+            val top = subcompose("top") { PackSide(details, s, a, pack, Modifier) }.first().measure(full)
+            val mid = subcompose("mid") { LinkConnector(s, a, vertical = true) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, 108.dp.roundToPx()))
+            val bottom = subcompose("bottom") { InstanceSide(s, a, details, Modifier) }.first().measure(full)
+            return@SubcomposeLayout layout(c.maxWidth, top.height + mid.height + bottom.height) {
+                top.place(0, 0); mid.place(0, top.height); bottom.place(0, top.height + mid.height)
+            }
+        }
         val maxCard = 540.dp.roundToPx()
         val gap = (c.maxWidth - maxCard * 2).coerceIn(150.dp.roundToPx(), 200.dp.roundToPx())
         val cardW = minOf(maxCard, (c.maxWidth - gap) / 2)
@@ -297,7 +307,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
  * it links an instance.
  */
 @Composable
-private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
+private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolean = false) {
     val extra = AppTheme.extra
     val linked = s.instanceName != null
     val needs = s.notInGame
@@ -308,13 +318,17 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // the line joining both cards, behind the button
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val y = size.height / 2 - 12.dp.toPx()
             val h = 2.dp.toPx()
-            if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
-            else {
-                var x = 0f
-                val dash = 6.dp.toPx()
-                while (x < size.width) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x, y - h / 2), androidx.compose.ui.geometry.Size(dash, h)); x += dash * 2 }
+            val dash = 6.dp.toPx()
+            if (vertical) {
+                // stacked cards: the line runs down from one card to the other, beside the button
+                val x = size.width / 2
+                if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(x - h / 2, 0f), androidx.compose.ui.geometry.Size(h, size.height))
+                else { var y = 0f; while (y < size.height) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x - h / 2, y), androidx.compose.ui.geometry.Size(h, dash)); y += dash * 2 } }
+            } else {
+                val y = size.height / 2 - 12.dp.toPx()
+                if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
+                else { var x = 0f; while (x < size.width) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x, y - h / 2), androidx.compose.ui.geometry.Size(dash, h)); x += dash * 2 } }
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

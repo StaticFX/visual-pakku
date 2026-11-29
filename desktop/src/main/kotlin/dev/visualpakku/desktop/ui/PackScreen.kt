@@ -277,6 +277,9 @@ private fun PackContentMain(
         )
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+        // everything above the list: on the Mods and Resources tabs it scrolls with the list
+        // (only the table header stays), so small windows still show mods
+        val top: @Composable () -> Unit = { Column {
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
             onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
             onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
@@ -296,29 +299,49 @@ private fun PackContentMain(
         } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"), Modifier.width(220.dp), leadingIcon = Icons.Search)
+            val current = if (tab == PackTab.MODS) mods else resources
+            val search = @Composable { m: Modifier -> SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"), m, leadingIcon = Icons.Search) }
+            val facets = @Composable { asSelect: Boolean ->
                 // the quick facets replace the stats line: they show the counts and filter at once
-                val current = if (tab == PackTab.MODS) mods else resources
-                Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
+                if (asSelect) FacetSelect(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
+                else Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
+            }
+            val filters = @Composable {
                 FilterMenu(listFilter, { listFilter = it })
                 SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
-                Spacer(Modifier.weight(1f))
+            }
+            val right = @Composable { showChecked: Boolean ->
                 UpdatesControl(updates, available.filterKeys { id -> current.any { it.id == id } && id !in selection.pending.updating },
                     showingOnly = dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE in listFilter.states,
                     onCheck = actions.onCheckUpdates, onUpdateAll = actions.onApplyUpdates,
                     onShowOnly = { only ->
                         listFilter = listFilter.copy(states = if (only) listFilter.states + dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE
                             else listFilter.states - dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE)
-                    })
+                    }, showChecked = showChecked)
                 BlockButton(onClick = { addOpen = true }) {
                     IconLabel(Icons.Plus, if (tab == PackTab.MODS) tr("Add mods", "Mods hinzufügen") else tr("Add resources", "Ressourcen hinzufügen"))
+                }
+            }
+            // one row when it fits; else filters on top, updates and "Add mods" below; very narrow: facets as a select
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val w = maxWidth
+                if (w >= 1240.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    search(Modifier.width(220.dp)); facets(false); filters()
+                    Spacer(Modifier.weight(1f)); right(w >= 1380.dp)
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        search(Modifier.weight(1f).widthIn(max = 320.dp)); facets(w < 760.dp); filters()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(Modifier.weight(1f)); right(w >= 900.dp)
+                    }
                 }
             }
             ActiveFilters(listFilter) { listFilter = it }
             Spacer(Modifier.height(10.dp))
         }
 
+        } }
         val filterContext = remember(available, selection.pending, selection.issues, selection.addedDates) {
             dev.visualpakku.core.listing.ProjectFilter.Context(
                 updates = available.keys,
@@ -344,7 +367,7 @@ private fun PackContentMain(
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending,
+                available, busy, rows, meta, selection.selected, selection.pending, header = top,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, ProjectKind.MOD),
@@ -352,16 +375,16 @@ private fun PackContentMain(
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending,
+                available, busy, rows, meta, selection.selected, selection.pending, header = top,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, null),
             )
-            PackTab.GRAPH -> GraphView(details, selection.graph, meta, selection.selected, selection.onSelect)
-            PackTab.GIT -> actions.gitTab()
-            PackTab.EXPORT -> actions.exportTab()
-            PackTab.SETTINGS -> PackSettings(details, actions)
-            PackTab.INSTANCE -> actions.instanceTab()
+            PackTab.GRAPH -> Column { top(); GraphView(details, selection.graph, meta, selection.selected, selection.onSelect) }
+            PackTab.GIT -> Column { top(); actions.gitTab() }
+            PackTab.EXPORT -> Column { top(); actions.exportTab() }
+            PackTab.SETTINGS -> Column { top(); PackSettings(details, actions) }
+            PackTab.INSTANCE -> Column { top(); actions.instanceTab() }
         }
         }
     }
@@ -389,6 +412,8 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
 private fun UpdatesControl(
     state: UpdatesState, available: Map<String, AvailableUpdate>, showingOnly: Boolean,
     onCheck: () -> Unit, onUpdateAll: (Set<String>) -> Unit, onShowOnly: (Boolean) -> Unit,
+    /** "checked 2 h ago" only where there's room. */
+    showChecked: Boolean = true,
 ) {
     val extra = AppTheme.extra
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -401,10 +426,10 @@ private fun UpdatesControl(
             available.isEmpty() -> {
                 AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
                 Text(tr("All up to date", "Alles aktuell"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                CheckedAgo(state, onCheck)
+                CheckedAgo(state, onCheck, showChecked)
             }
             else -> {
-                CheckedAgo(state, onCheck)
+                CheckedAgo(state, onCheck, showChecked)
                 val n = available.size
                 BlockButton(variant = BlockVariant.Secondary, onClick = { onShowOnly(!showingOnly) }) {
                     AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 15.dp)
@@ -419,9 +444,9 @@ private fun UpdatesControl(
 
 /** "checked 2 h ago ⟳": when the list was last checked, and checking again. */
 @Composable
-private fun CheckedAgo(state: UpdatesState, onCheck: () -> Unit) {
+private fun CheckedAgo(state: UpdatesState, onCheck: () -> Unit, showText: Boolean = true) {
     val at = (state as? UpdatesState.Checked)?.checkedAt
-    if (at != null) Text(tr("checked ", "gesucht ") + ago(at), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+    if (at != null && showText) Text(tr("checked ", "gesucht ") + ago(at), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
     IconAction(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onClick = onCheck)
 }
 
@@ -642,6 +667,25 @@ private fun PackRemoval(actions: PackScreenActions) {
             BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = false; actions.onDeletePack() }) { IconLabel(Icons.Trash2, tr("Move to trash", "In den Papierkorb")) }
         }
     }
+}
+
+/** The facets as one select, for narrow windows: "All 302 ▾". */
+@Composable
+private fun FacetSelect(projects: List<ProjectEntry>, selected: dev.visualpakku.core.listing.ProjectFacet, onSelect: (dev.visualpakku.core.listing.ProjectFacet) -> Unit) {
+    val options = dev.visualpakku.core.listing.ProjectFacet.entries
+        .map { it to projects.count(it::matches) }
+        .filter { (f, n) -> f == dev.visualpakku.core.listing.ProjectFacet.ALL || n > 0 || f == selected }
+    fun label(f: dev.visualpakku.core.listing.ProjectFacet): String {
+        val n = options.firstOrNull { it.first == f }?.second ?: 0
+        return when (f) {
+            dev.visualpakku.core.listing.ProjectFacet.ALL -> tr("All $n", "Alle $n")
+            dev.visualpakku.core.listing.ProjectFacet.CLIENT -> "Client $n"
+            dev.visualpakku.core.listing.ProjectFacet.SERVER -> "Server $n"
+            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("No side $n", "Ohne Seite $n")
+            dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
+        }
+    }
+    Select(selected, options.map { it.first }, ::label, onSelect, Modifier.width(150.dp))
 }
 
 /** "All 293 | Client 22 | Server 9 | No side 52 | Local 6" — counts and filter in one. */

@@ -329,7 +329,8 @@ fun WarningText(text: String, color: Color = AppTheme.extra.warning, modifier: M
 fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     AppIcon(icon, size = 16.dp)
     Spacer(Modifier.width(8.dp))
-    Text(label)
+    // button labels never wrap: a squeezed button grows a line, not a tower
+    Text(label, maxLines = 1, softWrap = false)
 }
 
 /** Back link used at the top of full-area screens. */
