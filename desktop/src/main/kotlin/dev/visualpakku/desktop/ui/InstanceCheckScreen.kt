@@ -85,8 +85,8 @@ fun InstanceCheckScreen(
             Spacer(Modifier.weight(1f))
             if (step is CheckStep.Done) {
                 val inst = (step as CheckStep.Done).instance
-                if (vm.isLinked(inst)) Pill(tr("this pack's game", "Spielinstanz des Packs"), MaterialTheme.colorScheme.primary)
-                else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Use as this pack's game", "Als Spielinstanz verknüpfen")) }
+                if (vm.isLinked(inst)) Text(tr("linked to this pack", "mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
                 TextButton(onClick = vm::back) { IconLabel(Icons.ArrowLeft, tr("Other instance", "Andere Instanz")) }
                 BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
             }
@@ -134,10 +134,10 @@ private fun Workspace(
                 Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
-                group(Group.MISSING, tr("Missing", "Fehlt"), tr("in the pack, not in the instance", "im Pack, nicht in der Instanz"), groups, colors, selected, focused, adopted, vm)
-                group(Group.CHANGED, tr("Changed", "Geändert"), tr("another version or other content", "andere Version oder anderer Inhalt"), groups, colors, selected, focused, adopted, vm)
-                group(Group.UNTRACKED, tr("Untracked", "Ungetrackt"), tr("in the instance, not in the pack", "in der Instanz, nicht im Pack"), groups, colors, selected, focused, adopted, vm)
-                group(Group.DISABLED, tr("Disabled", "Deaktiviert"), tr("in the pack, switched off in the launcher", "im Pack, im Launcher ausgeschaltet"), groups, colors, selected, focused, adopted, vm)
+                group(Group.MISSING, tr("Missing in the instance", "Fehlt in der Instanz"), "", groups, colors, selected, focused, adopted, vm)
+                group(Group.CHANGED, tr("Different version", "Andere Version"), "", groups, colors, selected, focused, adopted, vm)
+                group(Group.UNTRACKED, tr("Only in the instance", "Nur in der Instanz"), tr("not part of the pack", "nicht Teil des Packs"), groups, colors, selected, focused, adopted, vm)
+                group(Group.DISABLED, tr("Turned off", "Ausgeschaltet"), tr("in the launcher", "im Launcher"), groups, colors, selected, focused, adopted, vm)
             }
         }
         SidePanel(vm, instance, groups, onFix, onReview, Modifier.width(340.dp).fillMaxHeight())
@@ -152,13 +152,12 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (j
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        CheckRing(r.ok, r.files.size, if (bad == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 listOfNotNull(
-                    if (bad == 0) tr("All pack files are there", "Alle Pack-Dateien sind da")
-                    else trn(bad, "1 pack file isn't right", "$bad pack files aren't right", "1 Pack-Datei stimmt nicht", "$bad Pack-Dateien stimmen nicht"),
-                    r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 untracked", "${it.size} untracked", "1 ungetrackt", "${it.size} ungetrackt") },
+                    if (bad == 0) tr("${r.ok} of ${r.files.size} pack files are there", "${r.ok} von ${r.files.size} Pack-Dateien sind da")
+                    else tr("$bad of ${r.files.size} pack files differ", "$bad von ${r.files.size} Pack-Dateien weichen ab"),
+                    r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 only in the instance", "${it.size} only in the instance", "1 nur in der Instanz", "${it.size} nur in der Instanz") },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
@@ -184,7 +183,7 @@ private fun LazyListScope.group(
             Checkbox(all, { vm.setSelected(keys, it) })
             Box(Modifier.size(8.dp).clip(MaterialTheme.shapes.extraSmall).background(color))
             Spacer(Modifier.width(8.dp))
-            Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(6.dp))
             Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.subtle)
             Spacer(Modifier.width(10.dp))
@@ -253,19 +252,19 @@ private fun SidePanel(
             if (selected.isEmpty()) Text(tr("Tick files on the left, or a whole group, to act on them.", "Hake links Dateien oder ganze Gruppen an, um etwas mit ihnen zu tun."),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
             if (toInstall.isNotEmpty()) BlockButton(onClick = { onFix(instance) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Download, tr("Install / replace (${toInstall.size})", "Installieren / ersetzen (${toInstall.size})"))
+                IconLabel(Icons.Download, tr("Install from the pack", "Aus dem Pack installieren"))
             }
             if (untrackedActive.isNotEmpty() && vm.canAdopt) BlockButton(onClick = { untrackedActive.forEach(vm::adopt) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Plus, tr("Add to the pack (${untrackedActive.size})", "Zum Pack hinzufügen (${untrackedActive.size})"))
+                IconLabel(Icons.Plus, tr("Add to pack", "Ins Pack übernehmen"))
             }
             if (untracked.isNotEmpty()) BlockButton(variant = BlockVariant.Danger, enabled = !busy, onClick = { vm.removeFromInstance(untracked) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Trash2, tr("Remove from the instance (${untracked.size})", "Aus der Instanz entfernen (${untracked.size})"))
+                IconLabel(Icons.Trash2, tr("Remove from instance", "Aus der Instanz entfernen"))
             }
             if (disabled.isNotEmpty()) BlockButton(variant = BlockVariant.Secondary, onClick = { vm.enable(disabled) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Check, tr("Enable (${disabled.size})", "Aktivieren (${disabled.size})"))
+                IconLabel(Icons.Check, tr("Turn on", "Einschalten"))
             }
-            if (untracked.isNotEmpty()) Text(tr("Removing moves the files into a backup inside the instance; you can undo it.",
-                "Entfernen verschiebt die Dateien in ein Backup in der Instanz; das lässt sich rückgängig machen."),
+            if (untracked.isNotEmpty()) Text(tr("Removed files go to a backup. You can undo.",
+                "Entfernte Dateien landen im Backup. Rückgängig möglich."),
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle)
         }
 

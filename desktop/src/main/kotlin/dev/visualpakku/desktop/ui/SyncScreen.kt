@@ -39,7 +39,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackLink(vm.pack.name, onClose)
             Spacer(Modifier.width(8.dp))
-            Text(tr("Export to launcher", "In Launcher exportieren"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Update instance", "Instanz aktualisieren"), style = MaterialTheme.typography.headlineSmall)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -63,9 +63,9 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
             is SyncStep.Done -> {
                 val r = s.result
                 CenteredMessage(
-                    if (r.errors.isEmpty()) tr("${s.instance.name} is in sync", "${s.instance.name} ist synchronisiert") else tr("Finished with errors", "Mit Fehlern abgeschlossen"),
+                    if (r.errors.isEmpty()) tr("${s.instance.name} is up to date", "${s.instance.name} ist aktuell") else tr("Finished with errors", "Mit Fehlern abgeschlossen"),
                     buildString {
-                        append(tr("${r.written} written, ${r.removed} removed", "${r.written} geschrieben, ${r.removed} entfernt"))
+                        append(tr("${r.written} installed, ${r.removed} removed", "${r.written} installiert, ${r.removed} entfernt"))
                         if (r.skipped > 0) append(tr(", ${r.skipped} skipped", ", ${r.skipped} übersprungen"))
                         append(".")
                         r.errors.forEach { append("\n• $it") }
@@ -86,7 +86,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                     }
                 }
             }
-            is SyncStep.Failed -> CenteredMessage(tr("Sync failed", "Synchronisieren fehlgeschlagen"), s.message) {
+            is SyncStep.Failed -> CenteredMessage(tr("Updating the instance failed", "Instanz aktualisieren fehlgeschlagen"), s.message) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlockButton(variant = BlockVariant.Secondary, onClick = vm::chooseOther) { Text(tr("Other instance", "Andere Instanz")) }
                     if (s.instance != null) BlockButton(onClick = vm::replan) { Text(tr("Try again", "Erneut versuchen")) }
@@ -134,7 +134,7 @@ private fun NewInLauncher(vm: SyncViewModel) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             installed.forEach { kind ->
                 val (body, action) = when (kind) {
-                    LauncherKind.PRISM -> tr("Creates a new instance and exports the pack into it.", "Legt eine neue Instanz an und exportiert das Pack hinein.") to vm::newPrismInstance
+                    LauncherKind.PRISM -> tr("Creates a new instance and installs the pack into it.", "Legt eine neue Instanz an und installiert das Pack hinein.") to vm::newPrismInstance
                     LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip; import it in the app (Create Custom Profile → Import).", "Exportiert eine CurseForge-Zip; in der App importieren (Eigenes Profil → Importieren).") to { vm.newProfileIn(kind) }
                     else -> tr("Opens the pack as a new profile in the app (.mrpack).", "Öffnet das Pack als neues Profil in der App (.mrpack).") to { vm.newProfileIn(kind) }
                 }
@@ -166,19 +166,24 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                     Text(instance.name, style = MaterialTheme.typography.titleMedium)
                     LauncherStatePill(rememberLauncherState(instance.launcher))
                 }
-                Text("${instance.launcher.displayName} · ${instance.gameDir}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                WithTooltip(instance.gameDir.toString()) {
+                    Text(instance.launcher.displayName, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                }
             }
             TextButton(onClick = vm::chooseOther) { Text(tr("Other instance", "Andere Instanz")) }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill(plan.count(ChangeKind.NEW).let { tr("$it new", "$it neu") }, MaterialTheme.colorScheme.secondary, filled = true)
-            Pill(plan.count(ChangeKind.UPDATED).let { tr("$it updated", "$it aktualisiert") }, MaterialTheme.colorScheme.primary, filled = true)
-            Pill(plan.count(ChangeKind.REMOVED).let { tr("$it removed", "$it entfernt") }, MaterialTheme.colorScheme.error, filled = true)
-            if (plan.count(ChangeKind.CONFLICT) > 0) Pill(plan.count(ChangeKind.CONFLICT).let { trn(it, "1 conflict", "$it conflicts", "1 Konflikt", "$it Konflikte") }, extra.warning, filled = true)
-            if (plan.count(ChangeKind.MANUAL) > 0) Pill(plan.count(ChangeKind.MANUAL).let { tr("$it manual", "$it manuell") }, extra.warning, filled = true)
-            Pill(plan.count(ChangeKind.UNCHANGED).let { tr("$it unchanged", "$it unverändert") }, extra.muted)
-        }
+        // one line, only what's actually going to happen
+        Text(
+            listOfNotNull(
+                plan.count(ChangeKind.NEW).takeIf { it > 0 }?.let { tr("$it to install", "$it zu installieren") },
+                plan.count(ChangeKind.UPDATED).takeIf { it > 0 }?.let { tr("$it to replace", "$it zu ersetzen") },
+                plan.count(ChangeKind.REMOVED).takeIf { it > 0 }?.let { tr("$it to remove", "$it zu entfernen") },
+                plan.count(ChangeKind.CONFLICT).takeIf { it > 0 }?.let { trn(it, "1 changed in the instance", "$it changed in the instance", "1 in der Instanz geändert", "$it in der Instanz geändert") },
+                plan.count(ChangeKind.MANUAL).takeIf { it > 0 }?.let { tr("$it to download by hand", "$it manuell zu laden") },
+            ).ifEmpty { listOf(tr("Nothing to do", "Nichts zu tun")) }.joinToString("  ·  "),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         plan.blockedReason?.let { reason ->
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WarningText(reason, color = MaterialTheme.colorScheme.error)
@@ -191,18 +196,34 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
 
         Box(Modifier.weight(1f)) {
             if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"), tr("The instance already matches the pack.", "Die Instanz entspricht bereits dem Pack."))
-            else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(visible, key = { it.kind.name + it.relPath }) { ChangeRow(it, it.relPath in overwrite) { vm.toggleOverwrite(it.relPath) } }
+            else LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 4.dp)) {
+                // grouped under what happens to them, instead of a badge on every row
+                visible.groupBy { it.kind }.toSortedMap(compareBy { it.ordinal }).forEach { (kind, list) ->
+                    item(key = "h:$kind") {
+                        Text(
+                            when (kind) {
+                                ChangeKind.NEW -> tr("To install", "Zu installieren")
+                                ChangeKind.UPDATED -> tr("To replace", "Zu ersetzen")
+                                ChangeKind.REMOVED -> tr("To remove", "Zu entfernen")
+                                ChangeKind.CONFLICT -> tr("Changed in the instance", "In der Instanz geändert")
+                                ChangeKind.MANUAL -> tr("Download by hand", "Manuell laden")
+                                ChangeKind.UNCHANGED -> ""
+                            } + "  ${list.size}",
+                            style = MaterialTheme.typography.labelLarge, color = extra.muted, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(list, key = { it.kind.name + it.relPath }) { ChangeRow(it, it.relPath in overwrite) { vm.toggleOverwrite(it.relPath) } }
+                }
             }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Text(
-                tr("Replaced and removed files are moved to .visualpakku/backup.", "Ersetzte und entfernte Dateien werden nach .visualpakku/backup verschoben."),
+                tr("Replaced files go to a backup.", "Ersetzte Dateien landen im Backup."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
             BlockButton(onClick = vm::apply, enabled = plan.blockedReason == null && (plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty())) {
-                IconLabel(Icons.RefreshCw, tr("Sync", "Synchronisieren"))
+                IconLabel(Icons.RefreshCw, tr("Update instance", "Instanz aktualisieren"))
             }
         }
     }
@@ -219,23 +240,25 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
         ChangeKind.MANUAL -> tr("Manual", "Manuell") to extra.warning
         ChangeKind.UNCHANGED -> "" to Color.Unspecified
     }
+    @Suppress("UNUSED_VARIABLE") val unused = label to color
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(84.dp)) { Pill(label, color, filled = true) }
         Column(Modifier.weight(1f)) {
-            Text(change.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(change.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = when {
                 change.kind == ChangeKind.UPDATED && change.oldRelPath != null && change.oldRelPath != change.relPath ->
                     "${change.oldRelPath.orEmpty().substringAfterLast('/')} → ${change.relPath.substringAfterLast('/')}"
                 change.kind == ChangeKind.CONFLICT -> tr("Changed in the instance. Only overwritten if selected.", "In der Instanz geändert. Wird nur überschrieben, wenn ausgewählt.")
                 change.kind == ChangeKind.MANUAL -> tr("Download in the browser (see above)", "Im Browser herunterladen (siehe oben)")
-                else -> change.relPath
+                else -> change.relPath.substringAfterLast('/')
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        change.desired?.origin?.let { Box(Modifier.padding(horizontal = 8.dp)) { OriginBadge(it) } }
+        change.desired?.origin?.takeIf { it == dev.visualpakku.core.model.Origin.LOCAL_FILE }?.let {
+            Text(tr("local file", "lokale Datei"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 8.dp))
+        }
         if (change.kind == ChangeKind.CONFLICT) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(overwrite, { onToggle() }, Modifier.size(28.dp))

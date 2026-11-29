@@ -60,7 +60,7 @@ fun GitHistory(
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Text(tr("Reading the history …", "Lese den Verlauf …"), color = extra.muted)
         }
-        history.isEmpty() -> Text(tr("No commits yet.", "Noch keine Commits."), modifier.padding(12.dp), color = extra.muted)
+        history.isEmpty() -> Text(tr("No versions yet.", "Noch keine Versionen."), modifier.padding(12.dp), color = extra.muted)
         else -> {
             val graphWidth = LaneWidth * (history.maxOf { it.graph.width }.coerceAtMost(8)) + 10.dp
             var expanded by remember { mutableStateOf(initiallyExpanded) }
@@ -100,7 +100,7 @@ private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpe
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChangeChips(e)
-                if (!e.pushed) Pill(tr("only local", "nur lokal"), extra.warning)
+                if (!e.pushed) Pill(tr("not uploaded", "nicht hochgeladen"), extra.warning)
                 Spacer(Modifier.weight(1f))
                 Text(e.shortId, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle)
             }
@@ -201,7 +201,7 @@ private fun Details(e: HistoryEntry, onOpenProject: (ProjectChange) -> Unit) {
             e.changes.otherFiles.take(15).forEach { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (e.changes.otherFiles.size > 15) Text(tr("and ${e.changes.otherFiles.size - 15} more", "und ${e.changes.otherFiles.size - 15} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
-        Text(tr("Commit ${e.id}", "Commit ${e.id}"), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
+        Text(tr("Version ${e.id}", "Version ${e.id}"), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

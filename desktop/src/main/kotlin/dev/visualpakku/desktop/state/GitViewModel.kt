@@ -210,6 +210,17 @@ class GitViewModel(
 
     fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
 
+    /** Get what's new online, then upload what's only here (one button instead of pull + push). */
+    fun sync() = withSession(tr("Syncing", "Gleiche ab")) { s ->
+        val st = (_state.value as? GitState.Ready)?.status
+        if (st != null && st.behind > 0) {
+            val p = git.pull(pack.id.path, s.token, s.identity)
+            if (p is Outcome.Failure) return@withSession p
+            events.toast(p.let { (it as Outcome.Ok).value }); onFilesChanged()
+        }
+        if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit)
+    }
+
     // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.
     fun checkout(name: String) = local(tr("Switching to $name", "Wechsle zu $name")) {
         git.checkout(pack.id.path, name).also { if (it is Outcome.Ok) { events.toast("Branch $name"); onFilesChanged() } }

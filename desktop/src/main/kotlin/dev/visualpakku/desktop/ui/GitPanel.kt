@@ -121,7 +121,7 @@ private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
     ) {
         AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
         Spacer(Modifier.width(10.dp))
-        Text(tr("Sign in with GitHub for pull, push and new repos.", "Für Pull, Push und neue Repos mit GitHub anmelden."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Sign in with GitHub to put packs online and keep them in sync.", "Mit GitHub anmelden, um Packs online zu stellen und abzugleichen."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         BlockButton(onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
     }
 }
@@ -138,7 +138,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     val extra = AppTheme.extra
 
     Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tr("This pack is not versioned yet. Connect it to GitHub to back up changes and get them on other machines.", "Dieses Pack ist noch nicht versioniert. Verknüpfe es mit GitHub, um Änderungen zu sichern und auf anderen Rechnern zu holen."),
+        Text(tr("Put this pack online to back it up, keep versions and share it.", "Stell das Pack online, um es zu sichern, Versionen zu behalten und es zu teilen."),
             color = extra.muted)
         LoginHint(session, onLogin)
 
@@ -146,14 +146,14 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(tr("New repo on GitHub", "Neues Repo auf GitHub"), fontWeight = FontWeight.SemiBold)
+            Text(tr("Put online on GitHub", "Auf GitHub online stellen"), fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
                 Segmented(listOf(true, false), private, { if (it) tr("Private", "Privat") else tr("Public", "Öffentlich") }, { private = it }, enabled = { session != null })
                 BlockButton(
                     modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
                     onClick = { vm.createAndConnect(name.trim(), private) },
-                ) { IconLabel(Icons.Plus, tr("Create & push", "Anlegen & pushen")) }
+                ) { IconLabel(Icons.Plus, tr("Put online", "Online stellen")) }
             }
         }
 
@@ -229,10 +229,10 @@ internal fun StuckCommits(
             AppIcon(Icons.TriangleAlert, error, 18.dp)
             Text(
                 when (kind) {
-                    dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> trn(status.ahead, "Your commit can't be pushed", "Your ${status.ahead} commits can't be pushed",
-                        "Dein Commit kann nicht gepusht werden", "Deine ${status.ahead} Commits können nicht gepusht werden")
-                    dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Your commits and GitHub's change the same files", "Deine Commits und die auf GitHub ändern dieselben Dateien")
-                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("This branch and GitHub have gone separate ways", "Dieser Branch und GitHub sind auseinandergelaufen")
+                    dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> trn(status.ahead, "Your version can't be uploaded", "Your ${status.ahead} versions can't be uploaded",
+                        "Deine Version kann nicht hochgeladen werden", "Deine ${status.ahead} Versionen können nicht hochgeladen werden")
+                    dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Your versions and the ones online change the same files", "Deine Versionen und die online ändern dieselben Dateien")
+                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("Your versions and the ones online went separate ways", "Deine Versionen und die online sind auseinandergelaufen")
                 },
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
             )
@@ -240,20 +240,15 @@ internal fun StuckCommits(
         }
         Text(
             when (kind) {
-                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You don't have permission to push to this repository. As long as your commits are only here, new commits from GitHub can't be pulled cleanly.",
-                    "Du darfst in dieses Repo nicht pushen. Solange deine Commits nur hier liegen, lassen sich neue Commits von GitHub nicht sauber holen.")
-                else -> tr("You have ${status.ahead} commit(s) GitHub doesn't, GitHub has ${status.behind} you don't. Nothing was changed.",
-                    "Du hast ${status.ahead} Commit(s), die GitHub nicht hat, GitHub hat ${status.behind}, die du nicht hast. Es wurde nichts verändert.")
+                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You can't upload to this pack online. Keep your versions apart to get new ones again.",
+                    "Du darfst in dieses Pack online nichts hochladen. Leg deine Versionen beiseite, um wieder neue zu holen.")
+                else -> tr("${status.ahead} only here, ${status.behind} only online. Nothing was changed.",
+                    "${status.ahead} nur hier, ${status.behind} nur online. Es wurde nichts verändert.")
             },
             style = MaterialTheme.typography.bodySmall, color = extra.muted,
         )
-        Text(
-            tr("Moving your commits to a branch keeps them safe and puts this branch back to GitHub's state, so pulling works again. You can merge or share them later.",
-                "Wenn du deine Commits in einen Branch verschiebst, bleiben sie erhalten und dieser Branch wird wieder auf den Stand von GitHub gesetzt, sodass Pull wieder funktioniert. Mergen oder teilen kannst du sie später."),
-            style = MaterialTheme.typography.bodySmall, color = extra.subtle,
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Move my commits to a branch", "Meine Commits in einen Branch verschieben")) }
+            BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Zweig behalten")) }
             if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null) TextButton(onClick = { openUrl(repoUrl) }) {
                 IconLabel(Icons.ExternalLink, tr("Ask for access on GitHub", "Zugriff auf GitHub anfragen"))
             }
@@ -286,9 +281,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
-                if (status.ahead > 0) Pill(tr("↑ ${status.ahead} to push", "↑ ${status.ahead} zu pushen"), MaterialTheme.colorScheme.primary, filled = true)
-                if (status.behind > 0) Pill(tr("↓ ${status.behind} to pull", "↓ ${status.behind} zu holen"), MaterialTheme.colorScheme.secondary, filled = true)
-                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill(tr("in sync", "synchron"), extra.muted)
+                if (status.ahead > 0) Pill(tr("↑${status.ahead} to upload", "↑${status.ahead} hochzuladen"), MaterialTheme.colorScheme.primary, filled = true)
+                if (status.behind > 0) Pill(tr("↓${status.behind} new", "↓${status.behind} neu"), MaterialTheme.colorScheme.secondary, filled = true)
+                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill(tr("up to date", "aktuell"), extra.muted)
                 val openUrl = LocalOpenUrl.current
                 dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let { web ->
                     BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(web) }) {
@@ -298,11 +293,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 WithTooltip(tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)")) {
                     BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { vm.refresh(fetch = true) }) { AppIcon(Icons.RefreshCw, size = 16.dp) }
                 }
-                BlockButton(variant = BlockVariant.Secondary, enabled = !busy && session != null, onClick = vm::pull) {
-                    IconLabel(Icons.Download, "Pull")
-                }
-                BlockButton(enabled = !busy && session != null && status.ahead > 0, onClick = vm::push) {
-                    IconLabel(Icons.Upload, "Push")
+                BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
+                    enabled = !busy && session != null && status.remoteUrl != null, onClick = vm::sync) {
+                    IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
                 }
             }
 
@@ -310,11 +303,11 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             val history by vm.history.collectAsState()
             var showHistory by remember(vm) { mutableStateOf(status.isClean) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ViewTab(tr("Changes", "Änderungen"), status.changes.size.takeIf { it > 0 }, !showHistory) { showHistory = false }
-                ViewTab(tr("History", "Verlauf"), history?.size, showHistory) { showHistory = true }
+                ViewTab(tr("Unsaved", "Nicht gesichert"), status.changes.size.takeIf { it > 0 }, !showHistory) { showHistory = false }
+                ViewTab(tr("Versions", "Versionen"), history?.size, showHistory) { showHistory = true }
             }
             if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject)
-            else if (status.isClean) Text(tr("Nothing to commit. Everything is saved in the history.", "Nichts zu committen. Alles ist im Verlauf gesichert."),
+            else if (status.isClean) Text(tr("All saved.", "Alles gesichert."),
                 color = extra.muted, style = MaterialTheme.typography.bodySmall)
             else {
                 LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -334,12 +327,14 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                         }
                     }
                 }
-                TextInput(message, { message = it }, placeholder = tr("What did you change? (e.g. \"Updated Sodium\")", "Was hast du geändert? (z. B. „Sodium aktualisiert“)"))
+                TextInput(message, { message = it }, placeholder = tr("What changed? e.g. Updated Sodium", "Was hat sich geändert? z. B. Sodium aktualisiert"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy && message.isNotBlank() && session != null,
-                        onClick = { vm.commit(message, andPush = false); message = "" }) { IconLabel(Icons.Check, "Commit") }
+                    // saving uploads right away when the pack is online; most people never want a local-only version
+                    val online = status.remoteUrl != null && status.hasUpstream
                     BlockButton(enabled = !busy && message.isNotBlank() && session != null,
-                        onClick = { vm.commit(message, andPush = true); message = "" }) { IconLabel(Icons.Upload, tr("Commit & push", "Commit & Push")) }
+                        onClick = { vm.commit(message, andPush = online); message = "" }) { IconLabel(Icons.Check, tr("Save version", "Version sichern")) }
+                    if (online) TextButton(enabled = !busy && message.isNotBlank() && session != null,
+                        onClick = { vm.commit(message, andPush = false); message = "" }) { Text(tr("Save without uploading", "Ohne Hochladen sichern")) }
                     working?.let {
                         Spacer(Modifier.width(6.dp))
                         CircularProgressIndicator(Modifier.size(16.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
@@ -349,10 +344,13 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             }
         }
 
-        // branches
-        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // branches: an advanced thing, shown when there are several (or on request)
+        val info by vm.branches.collectAsState()
+        var showBranches by remember(vm) { mutableStateOf(false) }
+        val several = (info?.local?.size ?: 0) > 1 || (info?.remoteOnly?.isNotEmpty() == true)
+        if (several || showBranches) Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Branches(vm, status, busy)
-        }
+        } else TextButton(onClick = { showBranches = true }) { Text(tr("Branches…", "Zweige…"), color = extra.muted) }
     }
 }
 
