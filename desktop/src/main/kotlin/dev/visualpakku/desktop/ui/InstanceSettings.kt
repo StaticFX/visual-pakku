@@ -31,6 +31,7 @@ class InstanceSettingsActions(
     val onLinkAnother: () -> Unit,
     val onUnlink: () -> Unit,
     val onReveal: (Path) -> Unit,
+    val onInstallElsewhere: () -> Unit = {},
 )
 
 /**
@@ -57,6 +58,9 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
                 Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onLinkAnother) { Text(tr("Link another…", "Andere verknüpfen…")) }
+        }
+        TextButton(onClick = actions.onInstallElsewhere, contentPadding = PaddingValues(0.dp)) {
+            IconLabel(Icons.Monitor, tr("Install this pack in another launcher too…", "Dieses Pack auch in einem anderen Launcher installieren…"))
         }
         if (instance.mcVersion != null && packMc != null && instance.mcVersion != packMc)
             WarningText(tr("The instance uses Minecraft ${instance.mcVersion}, the pack $packMc. Change the version in the launcher.",

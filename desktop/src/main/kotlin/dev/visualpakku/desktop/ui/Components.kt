@@ -245,7 +245,44 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 /** Lucide icon in the current content color (or [tint]). */
 @Composable
 fun AppIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color = androidx.compose.material3.LocalContentColor.current, size: Dp = 16.dp) {
-    androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    // every icon in the Minecraft look: the vector rasterized onto a 16x16 grid, drawn as square pixels
+    val mask = pixelMask(icon)
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val n = PIXEL_GRID
+        val cell = this.size.width / n
+        for (y in 0 until n) for (x in 0 until n) if (mask[y * n + x]) {
+            val l = kotlin.math.round(x * cell); val t = kotlin.math.round(y * cell)
+            val r = kotlin.math.round((x + 1) * cell); val b = kotlin.math.round((y + 1) * cell)
+            drawRect(tint, androidx.compose.ui.geometry.Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t))
+        }
+    }
+}
+
+private const val PIXEL_GRID = 16
+private val pixelMasks = java.util.concurrent.ConcurrentHashMap<String, BooleanArray>()
+
+/** [icon] drawn at 4x supersampling, then each 4x4 block becomes one pixel when enough of it is covered. */
+@Composable
+private fun pixelMask(icon: androidx.compose.ui.graphics.vector.ImageVector): BooleanArray {
+    pixelMasks[icon.name]?.let { return it }
+    val painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(icon)
+    return androidx.compose.runtime.remember(icon.name) {
+        val ss = 4
+        val big = PIXEL_GRID * ss
+        val bmp = androidx.compose.ui.graphics.ImageBitmap(big, big)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(big.toFloat(), big.toFloat()),
+        ) { with(painter) { draw(this@draw.size, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)) } }
+        val px = IntArray(big * big)
+        bmp.readPixels(px)
+        BooleanArray(PIXEL_GRID * PIXEL_GRID) { i ->
+            val cx = i % PIXEL_GRID; val cy = i / PIXEL_GRID
+            var cov = 0f
+            for (dy in 0 until ss) for (dx in 0 until ss) cov += ((px[(cy * ss + dy) * big + cx * ss + dx] ushr 24) and 0xFF) / 255f
+            cov / (ss * ss) >= 0.32f
+        }.also { pixelMasks[icon.name] = it }
+    }
 }
 
 /** Small square icon button with tooltip. */

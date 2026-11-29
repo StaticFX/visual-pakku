@@ -910,4 +910,23 @@ class ScreenshotTest {
         render("add-mods.png", details) { AddModsWizard({}, {}, {}, {}) }
         render("add-mods-curseforge.png", details) { AddModsWizard({}, {}, {}, {}, startOnCurseForge = true) }
     }
+
+    @Test
+    fun `pixel app icons`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val all = listOf("ArrowLeft" to dev.visualpakku.desktop.theme.Icons.ArrowLeft, "ArrowRight" to dev.visualpakku.desktop.theme.Icons.ArrowRight, "ArrowUp" to dev.visualpakku.desktop.theme.Icons.ArrowUp, "Box" to dev.visualpakku.desktop.theme.Icons.Box, "Check" to dev.visualpakku.desktop.theme.Icons.Check, "ChevronDown" to dev.visualpakku.desktop.theme.Icons.ChevronDown, "ChevronRight" to dev.visualpakku.desktop.theme.Icons.ChevronRight, "CircleCheck" to dev.visualpakku.desktop.theme.Icons.CircleCheck, "CircleHelp" to dev.visualpakku.desktop.theme.Icons.CircleHelp, "CircleX" to dev.visualpakku.desktop.theme.Icons.CircleX, "Clock" to dev.visualpakku.desktop.theme.Icons.Clock, "Download" to dev.visualpakku.desktop.theme.Icons.Download, "Ellipsis" to dev.visualpakku.desktop.theme.Icons.Ellipsis, "ExternalLink" to dev.visualpakku.desktop.theme.Icons.ExternalLink, "Eye" to dev.visualpakku.desktop.theme.Icons.Eye, "FileDiff" to dev.visualpakku.desktop.theme.Icons.FileDiff, "FilePlus" to dev.visualpakku.desktop.theme.Icons.FilePlus, "FolderInput" to dev.visualpakku.desktop.theme.Icons.FolderInput, "FolderOpen" to dev.visualpakku.desktop.theme.Icons.FolderOpen, "GitBranch" to dev.visualpakku.desktop.theme.Icons.GitBranch, "GitCommitHorizontal" to dev.visualpakku.desktop.theme.Icons.GitCommitHorizontal, "GitMerge" to dev.visualpakku.desktop.theme.Icons.GitMerge, "HardDriveDownload" to dev.visualpakku.desktop.theme.Icons.HardDriveDownload, "House" to dev.visualpakku.desktop.theme.Icons.House, "Languages" to dev.visualpakku.desktop.theme.Icons.Languages, "Layers" to dev.visualpakku.desktop.theme.Icons.Layers, "Link2" to dev.visualpakku.desktop.theme.Icons.Link2, "ListChecks" to dev.visualpakku.desktop.theme.Icons.ListChecks, "LoaderCircle" to dev.visualpakku.desktop.theme.Icons.LoaderCircle, "Monitor" to dev.visualpakku.desktop.theme.Icons.Monitor, "Package" to dev.visualpakku.desktop.theme.Icons.Package, "Pickaxe" to dev.visualpakku.desktop.theme.Icons.Pickaxe, "Pin" to dev.visualpakku.desktop.theme.Icons.Pin, "PinOff" to dev.visualpakku.desktop.theme.Icons.PinOff, "Play" to dev.visualpakku.desktop.theme.Icons.Play, "Plus" to dev.visualpakku.desktop.theme.Icons.Plus, "RefreshCw" to dev.visualpakku.desktop.theme.Icons.RefreshCw, "Search" to dev.visualpakku.desktop.theme.Icons.Search, "Server" to dev.visualpakku.desktop.theme.Icons.Server, "Settings" to dev.visualpakku.desktop.theme.Icons.Settings, "ShoppingBasket" to dev.visualpakku.desktop.theme.Icons.ShoppingBasket, "Sparkles" to dev.visualpakku.desktop.theme.Icons.Sparkles, "Trash2" to dev.visualpakku.desktop.theme.Icons.Trash2, "TriangleAlert" to dev.visualpakku.desktop.theme.Icons.TriangleAlert, "Undo2" to dev.visualpakku.desktop.theme.Icons.Undo2, "Upload" to dev.visualpakku.desktop.theme.Icons.Upload, "X" to dev.visualpakku.desktop.theme.Icons.X)
+        render("app-icons.png", details, home = true) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(24.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+                all.forEach { (n, i) ->
+                    androidx.compose.foundation.layout.Column(Modifier.width(110.dp)) {
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            AppIcon(i, size = 16.dp); AppIcon(i, size = 32.dp)
+                        }
+                        androidx.compose.material3.Text(n, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
 }

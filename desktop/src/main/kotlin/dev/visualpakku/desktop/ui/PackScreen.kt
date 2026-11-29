@@ -247,9 +247,9 @@ private fun PackContentMain(
         )
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
-        LinkedHeader(details, flow ?: PackFlowState(), flowActions,
-            onPackSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
-            packMenu = { PackMenu(actions, onExportFile = { tab = PackTab.EXPORT }) })
+        LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
+            onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon, onCheckUpdates = actions.onCheckUpdates,
+            onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
         Spacer(Modifier.height(16.dp))
 
         if (tab.hidden) {
@@ -441,6 +441,9 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(tr("Changing the version and loader of an existing pack is coming later.", "Version und Loader eines bestehenden Packs zu ändern kommt später."), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+        PackRemoval(actions)
     }
 }
 
@@ -507,28 +510,26 @@ private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 
-/** "⋯" in the top-right corner: less frequent and destructive actions. */
+/** Bottom of the pack settings: take the pack off the list, or delete it. */
 @Composable
-private fun PackMenu(actions: PackScreenActions, onExportFile: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
+private fun PackRemoval(actions: PackScreenActions) {
     var confirmDelete by remember { mutableStateOf(false) }
-    Box {
-        IconAction(Icons.Ellipsis, tr("More", "Mehr"), onClick = { open = true })
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) },
-                    onClick = { open = false; onClick() },
-                )
-            item(Icons.HardDriveDownload, tr("Check for updates", "Nach Updates suchen"), onClick = actions.onCheckUpdates)
-            item(Icons.Download, tr("Export file…", "Als Datei exportieren…"), onClick = onExportFile)
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            item(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = actions.onRevealFolder)
-            item(Icons.Box, tr("Change icon…", "Icon ändern…"), onClick = actions.onChangeIcon)
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            item(Icons.X, tr("Remove from list", "Aus der Liste entfernen"), AppTheme.extra.muted, actions.onRemoveFromList)
-            item(Icons.Trash2, tr("Delete pack …", "Pack löschen …"), MaterialTheme.colorScheme.error) { confirmDelete = true }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tr("Remove from the list", "Aus der Liste entfernen"), fontWeight = FontWeight.SemiBold)
+            Text(tr("The folder stays where it is; you can open it again any time.", "Der Ordner bleibt, wo er ist; du kannst ihn jederzeit wieder öffnen."),
+                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
         }
+        BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRemoveFromList) { Text(tr("Remove", "Entfernen")) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tr("Delete pack", "Pack löschen"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+            Text(tr("Moves the pack folder to the trash. Copies on GitHub and in launchers are not touched.",
+                "Verschiebt den Pack-Ordner in den Papierkorb. Kopien auf GitHub und in Launchern bleiben unberührt."),
+                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+        }
+        BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = true }) { IconLabel(Icons.Trash2, tr("Delete …", "Löschen …")) }
     }
     if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
         Text(tr("Delete this pack?", "Dieses Pack löschen?"), style = MaterialTheme.typography.titleLarge)

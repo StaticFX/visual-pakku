@@ -573,6 +573,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         } }
                     },
                     onReveal = reveal,
+                    onInstallElsewhere = { openExport(true) },
                 ))
         },
         onNewPack = { openNewPack() },

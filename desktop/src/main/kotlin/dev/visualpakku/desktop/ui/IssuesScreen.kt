@@ -124,7 +124,7 @@ private fun IssueCard(
     val color = severityColor(issue.severity)
     Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(color))
-        Column(Modifier.weight(1f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(if (issue.severity == IssueSeverity.INFO) Icons.CircleHelp else Icons.TriangleAlert, color, 16.dp)
                 Spacer(Modifier.width(8.dp))
@@ -149,19 +149,20 @@ private fun IssueCard(
                 }
             }
         }
-        // stacked actions share the widest button's width, so their edges line up
-        Column(Modifier.padding(14.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // actions side by side with short labels: the title already names the mod
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
             issue.fixes.filter { it !is IssueFix.Inspect }.forEachIndexed { i, fix ->
-                val icon = when (fix) {
-                    is IssueFix.Remove -> Icons.Trash2
-                    is IssueFix.AddDependency -> Icons.Plus
-                    is IssueFix.AddLocalFile -> Icons.FilePlus
-                    is IssueFix.ViewProject -> Icons.Eye
-                    is IssueFix.Inspect -> Icons.ChevronRight
-                    is IssueFix.SetSide -> Icons.Monitor
+                val (icon, label) = when (fix) {
+                    is IssueFix.Remove -> Icons.Trash2 to tr("Remove", "Entfernen")
+                    is IssueFix.AddDependency -> Icons.Plus to tr("Add", "Hinzufügen")
+                    is IssueFix.AddLocalFile -> Icons.FilePlus to tr("Add file", "Datei hinzufügen")
+                    is IssueFix.ViewProject -> Icons.Eye to tr("View", "Ansehen")
+                    is IssueFix.Inspect -> Icons.ChevronRight to fix.label
+                    is IssueFix.SetSide -> Icons.Monitor to fix.label
                 }
-                if (i == 0) BlockButton(onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
-                else BlockButton(variant = BlockVariant.Secondary, onClick = { onFix(fix) }, modifier = Modifier.fillMaxWidth()) { IconLabel(icon, fix.label) }
+                WithTooltip(fix.label) {
+                    BlockButton(variant = if (i == 0) BlockVariant.Primary else BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, label) }
+                }
             }
             WithTooltip(tr("Hide this problem, e.g. when a mod declares a dependency wrongly. You can undo it below.",
                 "Dieses Problem ausblenden, z. B. wenn eine Mod eine Abhängigkeit falsch angibt. Lässt sich unten rückgängig machen.")) {
