@@ -71,6 +71,25 @@ class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>
         updated.keys.associateWith { u -> check(setOf(u)) }.filterValues { it.isNotEmpty() }
     }
 
+    /**
+     * Per update that breaks something on its own: the other updates it needs to fit (Create needs
+     * the new Aeronautics), or null when no set of available updates makes it fit: a real conflict.
+     */
+    val companions: Map<String, Set<String>?> by lazy {
+        perUpdate.keys.associateWith { u ->
+            var group = setOf(u)
+            var result: Set<String>? = null
+            for (round in 0 until 6) {
+                val issues = check(group)
+                if (issues.isEmpty()) { result = group - u; break }
+                val fixes = issues.map { it.fixedByAlsoUpdating }
+                if (fixes.any { it == null }) break
+                group = group + fixes.filterNotNull()
+            }
+            result
+        }
+    }
+
     /** The largest part of [wanted] that brings no new problems (drops the updates involved, until stable). */
     fun safeSubset(wanted: Set<String>): Set<String> {
         var set = wanted

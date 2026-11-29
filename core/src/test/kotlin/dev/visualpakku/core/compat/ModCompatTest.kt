@@ -97,6 +97,9 @@ class ModCompatTest {
         assertEquals("p-create", report.perUpdate.getValue("p-aero")[0].fixedByAlsoUpdating)
         // both together: fine
         assertTrue(report.check(setOf("p-create", "p-aero")).isEmpty())
+        // so each one only needs the other: a notice, not a conflict
+        assertEquals(setOf("p-aero"), report.companions["p-create"])
+        assertEquals(setOf("p-create"), report.companions["p-aero"])
     }
 
     @Test
@@ -106,6 +109,8 @@ class ModCompatTest {
             mapOf("a" to mod("a", "a", "2.0"), "c" to mod("c", "c", "1.1")),
         )
         assertEquals(setOf("c"), report.safeSubset(setOf("a", "c")))
+        // b has no update that takes a 2.0: a real conflict
+        assertEquals(null, report.companions.getValue("a"))
     }
 
     @Test

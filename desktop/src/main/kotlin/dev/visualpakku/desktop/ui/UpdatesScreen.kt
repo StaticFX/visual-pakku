@@ -66,11 +66,17 @@ fun UpdatesScreen(
     val safe = remember(report, selected) { report?.safeSubset(selected) ?: selected }
     val checking = compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck
     val names = byId.mapValues { it.value.name }
-    // updates that break something even on their own: their own list, left out unless asked for
-    val conflicting = remember(report, available) { available.filter { report?.perUpdate?.get(it.projectId).orEmpty().isNotEmpty() } }
+    // Updates that only fit together with others (Create + Aeronautics) are a notice and get selected
+    // together; updates no available update can make fit are conflicts: their own list, left out.
+    val companions = report?.companions.orEmpty()
+    val needs: Map<String, Set<String>> = companions.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+    val conflicting = remember(report, available) { available.filter { it.projectId in companions && companions[it.projectId] == null } }
     val fitting = available - conflicting.toSet()
     LaunchedEffect(report) {
-        if (report != null) selected = selected - (conflicting.map { it.projectId }.toSet() - initial.orEmpty())
+        if (report != null) {
+            val kept = selected - (conflicting.map { it.projectId }.toSet() - initial.orEmpty())
+            selected = kept + kept.flatMap { needs[it].orEmpty() }
+        }
     }
 
     // Version numbers + changelogs for the new Modrinth versions.
@@ -104,10 +110,10 @@ fun UpdatesScreen(
             else -> Column(Modifier.weight(1f).fillMaxWidth()) {
                 // everything the check found: the selection's conflicts plus those of the updates left out
                 val found = remember(issues, conflicting, report) {
-                    (issues + conflicting.flatMap { report?.perUpdate?.get(it.projectId).orEmpty() })
+                    (issues + conflicting.flatMap { report?.perUpdate?.get(it.projectId).orEmpty().filter { i -> i.fixedByAlsoUpdating == null } })
                         .distinctBy { listOf(it.dependentProject, it.dependentVersion, it.modId, it.providerProject, it.foundVersion) }
                 }
-                CompatBanner(compat, skipCheck, found, issues.isEmpty(), selected, safe, names,
+                CompatBanner(compat, skipCheck, found, issues.isEmpty(), selected.count { it in needs }, selected, safe, names,
                     onSkip = { skipCheck = true }, onAdd = { selected = selected + it }, onSafe = { selected = safe })
                 Spacer(Modifier.height(12.dp))
                 @Composable
@@ -120,21 +126,28 @@ fun UpdatesScreen(
                         checking -> FitState.CHECKING
                         report == null -> FitState.UNKNOWN
                         on && mine.isNotEmpty() -> FitState.BREAKS
+                        u.projectId in needs -> FitState.TOGETHER
                         !on && alone.isNotEmpty() -> FitState.BREAKS_ALONE
                         else -> FitState.FITS
                     }
                     UpdateRow(
                         u, entry?.let { meta[it.id] }, infos[u.newFileIds[Platform.MODRINTH]], versions(u),
                         checked = on, expanded = expanded == u.projectId, busy = u.projectId in busy,
-                        onCheck = { selected = if (it) selected + u.projectId else selected - u.projectId },
+                        onCheck = { selected = if (it) selected + u.projectId + needs[u.projectId].orEmpty() else selected - u.projectId },
                         onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
                         onPin = { onPin(u.projectId, true) },
                         modifier = modifier,
                         origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
                         fit = fit,
                         problems = {
-                            val shown = if (on) mine else alone
-                            shown.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
+                            val with = needs[u.projectId]
+                            when {
+                                on && mine.isNotEmpty() -> mine.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
+                                with != null -> NoticeLine(
+                                    tr("Needs ${with.joinToString { names[it] ?: it }} updated too", "Braucht auch das Update von ${with.joinToString { names[it] ?: it }}"),
+                                    if (on) tr("selected together", "zusammen ausgewählt") else tr("ticking it selects both", "Anhaken wählt beide aus"))
+                                !on -> alone.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
+                            }
                         },
                     )
                 }
@@ -176,7 +189,17 @@ fun UpdatesScreen(
     }
 }
 
-private enum class FitState { CHECKING, UNKNOWN, FITS, BREAKS, BREAKS_ALONE }
+private enum class FitState { CHECKING, UNKNOWN, FITS, TOGETHER, BREAKS, BREAKS_ALONE }
+
+/** A heads-up, not a problem: e.g. that an update brings another one along. */
+@Composable
+private fun NoticeLine(text: String, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppIcon(Icons.Info, AppTheme.extra.warning, 13.dp)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+        Text(detail, style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+    }
+}
 
 /** Above the list: the jar check's progress, or what it found for the current selection. */
 @Composable
@@ -184,6 +207,8 @@ private fun CompatBanner(
     compat: dev.visualpakku.desktop.state.CompatState, skipCheck: Boolean, issues: List<dev.visualpakku.core.compat.CompatIssue>,
     /** None of the conflicts is in the selection. */
     selectionFits: Boolean,
+    /** Selected updates that come with another one. */
+    together: Int,
     selected: Set<String>, safe: Set<String>, names: Map<String, String>,
     onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit,
 ) {
@@ -208,6 +233,9 @@ private fun CompatBanner(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 16.dp)
             Text(tr("No conflicts: the selected updates fit the other mods.", "Keine Konflikte: Die ausgewählten Updates passen zu den anderen Mods."), color = MaterialTheme.colorScheme.primary)
+            if (together > 0) Text(trn(together, "1 of them needs another update and comes with it.", "$together of them need another update and come with it.",
+                "1 davon braucht ein anderes Update und kommt mit ihm.", "$together davon brauchen ein anderes Update und kommen mit ihm."),
+                style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         else -> Column(box.background(error.copy(alpha = 0.12f)).border(1.dp, error.copy(alpha = 0.6f), MaterialTheme.shapes.small)) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -216,7 +244,7 @@ private fun CompatBanner(
                 Text(trn(issues.size, "1 conflict found while checking the updates", "${issues.size} conflicts found while checking the updates",
                     "1 Konflikt beim Prüfen der Updates gefunden", "${issues.size} Konflikte beim Prüfen der Updates gefunden"),
                     color = error, fontWeight = FontWeight.SemiBold)
-                Text(if (selectionFits) tr("Those updates aren't selected.", "Diese Updates sind nicht ausgewählt.")
+                Text(if (selectionFits) trn(issues.size, "The update isn't selected.", "Those updates aren't selected.", "Das Update ist nicht ausgewählt.", "Diese Updates sind nicht ausgewählt.")
                     else tr("Selected updates are involved.", "Ausgewählte Updates sind betroffen."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.weight(1f))
                 if (!selectionFits && safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
@@ -341,6 +369,7 @@ private fun UpdateRow(
                 FitState.BREAKS -> Pill(tr("Doesn't fit", "Passt nicht"), MaterialTheme.colorScheme.error)
                 FitState.BREAKS_ALONE -> Pill(tr("Doesn't fit alone", "Passt allein nicht"), extra.subtle)
                 FitState.FITS -> if (checked) Pill(tr("Fits", "Passt"), MaterialTheme.colorScheme.primary)
+                FitState.TOGETHER -> Pill(tr("Comes with another", "Kommt mit einem anderen"), extra.warning)
                 FitState.UNKNOWN -> Unit
             }
             Spacer(Modifier.width(4.dp))
