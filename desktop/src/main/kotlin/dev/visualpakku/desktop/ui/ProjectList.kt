@@ -2,6 +2,7 @@ package dev.visualpakku.desktop.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -233,7 +234,7 @@ private fun ProjectCard(
                         modifier = Modifier.weight(1f, fill = false))
                     Text(meta?.versionNumber ?: project.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                    project.releaseType?.takeIf { it != "release" }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warning) }
+                    project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.muted) }
                     if (project.kind != ProjectKind.MOD) Text(kindLabel(project.kind), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     if (project.isLocal) Text(tr("local file", "lokale Datei"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     else if (details.summary.targets.size == 1) project.slugs.keys.firstOrNull()?.takeIf { it !in details.summary.targets }?.let { p ->
@@ -336,8 +337,8 @@ private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.s
         if (instance.states == null) { Text("…", style = MaterialTheme.typography.bodySmall, color = extra.subtle); return@Box }
         val (text, color, tip) = when (kind) {
             dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> Triple(tr("Installed", "Installiert"), extra.muted, null)
-            dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.pending, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
-            dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.pending, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
+            dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
+            dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
             dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the launcher", "Im Launcher geändert"), extra.warning, tr("Changed in the instance by hand. Only replaced if you pick it when updating.", "In der Instanz von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
             dev.visualpakku.core.sync.ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("CurseForge blocks third-party downloads for this one.", "CurseForge sperrt Downloads durch Drittanbieter für diesen."))
             else -> Triple("–", extra.subtle, null)
@@ -349,7 +350,7 @@ private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.s
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (kind == dev.visualpakku.core.sync.ChangeKind.UNCHANGED) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary.copy(alpha = if (willRemove) 0.5f else 1f), 13.dp)
-                else if (kind != null) Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                else if (kind != null) Box(Modifier.size(6.dp).border(1.dp, color))
                 Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
             }
         }
