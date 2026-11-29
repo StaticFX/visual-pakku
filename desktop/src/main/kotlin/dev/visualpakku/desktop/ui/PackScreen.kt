@@ -233,7 +233,12 @@ private fun PackContentMain(
         PackFlowActions(
             onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
             onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
-            onOpenProblems = a.onOpenProblems, onOpenUpdates = a.onOpenUpdates, onOpenInstanceFolder = a.onOpenInstanceFolder,
+            onOpenProblems = a.onOpenProblems,
+            // updates are handled in the list: show the mods that have one
+            onOpenUpdates = {
+                tab = PackTab.MODS
+                listFilter = listFilter.copy(states = setOf(dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE))
+            }, onOpenInstanceFolder = a.onOpenInstanceFolder,
             onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay,
             onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
             // saving and putting online happen in the History tab
@@ -248,7 +253,7 @@ private fun PackContentMain(
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
-            onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon, onCheckUpdates = actions.onCheckUpdates,
+            onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
             onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
         Spacer(Modifier.height(16.dp))
 
@@ -272,12 +277,14 @@ private fun PackContentMain(
                 Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
                 FilterMenu(listFilter, { listFilter = it })
                 SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
-                if (updates == UpdatesState.Checking) {
-                    Spacer(Modifier.width(4.dp))
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Text(tr("Checking for updates …", "Suche Updates …"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-                }
                 Spacer(Modifier.weight(1f))
+                UpdatesControl(updates, available.filterKeys { id -> current.any { it.id == id } && id !in selection.pending.updating },
+                    showingOnly = dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE in listFilter.states,
+                    onCheck = actions.onCheckUpdates, onUpdateAll = actions.onApplyUpdates,
+                    onShowOnly = { only ->
+                        listFilter = listFilter.copy(states = if (only) listFilter.states + dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE
+                            else listFilter.states - dev.visualpakku.core.listing.ProjectState.UPDATE_AVAILABLE)
+                    })
                 BlockButton(onClick = { addOpen = true }) {
                     IconLabel(Icons.Plus, if (tab == PackTab.MODS) tr("Add mods", "Mods hinzufügen") else tr("Add resources", "Ressourcen hinzufügen"))
                 }
@@ -344,6 +351,41 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
         extra = link.untracked.filter(::mine), removed = link.removed.filter(::mine),
         onReview = selection.flowActions.onTakeIntoPack, onUpdate = selection.flowActions.onExport,
     )
+}
+
+/**
+ * Mod updates, where the mods are: check, then "3 updates" (shows only those) and "Update all",
+ * or "Up to date" with a re-check.
+ */
+@Composable
+private fun UpdatesControl(
+    state: UpdatesState, available: Map<String, AvailableUpdate>, showingOnly: Boolean,
+    onCheck: () -> Unit, onUpdateAll: (Set<String>) -> Unit, onShowOnly: (Boolean) -> Unit,
+) {
+    val extra = AppTheme.extra
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            state == UpdatesState.Checking -> {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text(tr("Checking for updates …", "Suche Updates …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            }
+            state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen")) }
+            available.isEmpty() -> {
+                AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
+                Text(tr("All up to date", "Alles aktuell"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                IconAction(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onClick = onCheck)
+            }
+            else -> {
+                val n = available.size
+                BlockButton(variant = BlockVariant.Secondary, onClick = { onShowOnly(!showingOnly) }) {
+                    AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, 15.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else trn(n, "1 update", "$n updates", "1 Update", "$n Updates"))
+                }
+                BlockButton(variant = BlockVariant.Secondary, onClick = { onUpdateAll(available.keys) }) { IconLabel(Icons.Download, trn(n, "Update", "Update all", "Aktualisieren", "Alle aktualisieren")) }
+            }
+        }
+    }
 }
 
 private data class MenuEntry(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val onClick: () -> Unit)

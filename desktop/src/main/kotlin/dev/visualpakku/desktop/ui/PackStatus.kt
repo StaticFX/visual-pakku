@@ -144,7 +144,6 @@ private fun extraText(n: Int, mods: Boolean) =
 class PackCardActions(
     val onSettings: () -> Unit,
     val onChangeIcon: () -> Unit,
-    val onCheckUpdates: () -> Unit,
     val onExportFile: () -> Unit,
     val onOpenFolder: () -> Unit,
 )
@@ -262,7 +261,6 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
     val items = packItems(s, a)
     Card(modifier, footer = {
         CardButtons {
-            QuietButton(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen"), pack.onCheckUpdates)
             QuietButton(Icons.Upload, tr("Export file", "Exportieren"), pack.onExportFile)
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), pack.onOpenFolder)
         }
