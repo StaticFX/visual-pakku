@@ -37,7 +37,15 @@ fun describeRange(range: String): String {
     return range
 }
 
-private fun required(i: CompatIssue) = i.providerName ?: i.modId
+private fun required(i: CompatIssue) = when {
+    i.providerName == null -> i.modId
+    // the mod sits inside another jar: name the mod, not the jar ("Veil (in Sable)")
+    i.insideProvider -> tr("${modName(i.modId)} (in ${i.providerName})", "${modName(i.modId)} (in ${i.providerName})")
+    else -> i.providerName
+}
+
+/** "create_sa" -> "Create Sa": jars only give the id, this reads better than the raw id. */
+private fun modName(id: String) = id.split('_', '-').filter { it.isNotEmpty() }.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
 /** One sentence per problem, for the dialog and the row's tooltip. */
 fun describeIssue(i: CompatIssue, updated: Set<String>): String {

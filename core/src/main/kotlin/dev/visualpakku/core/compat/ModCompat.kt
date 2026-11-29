@@ -33,6 +33,8 @@ data class CompatIssue(
     val causedBy: Set<String>,
     /** Updating this project as well makes the problem go away. */
     val fixedByAlsoUpdating: String? = null,
+    /** [modId] isn't [providerName] itself but bundled inside its jar (or provided by it): Veil inside Sable. */
+    val insideProvider: Boolean = false,
 ) {
     enum class Kind { WRONG_VERSION, MISSING, INCOMPATIBLE }
     internal val key get() = Triple(kind, dependentProject, modId)
@@ -117,7 +119,8 @@ class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>
                         val found = present[dep.modId]
                         val range = dep.ranges.joinToString(" || ").ifBlank { "*" }
                         fun issue(kind: CompatIssue.Kind) = CompatIssue(kind, d.projectId, d.name, info.version, dep.modId, range,
-                            found?.first?.projectId, found?.first?.name, found?.second, emptySet())
+                            found?.first?.projectId, found?.first?.name, found?.second, emptySet(),
+                            insideProvider = found != null && found.first.mods.none { it.id == dep.modId })
                         when {
                             dep.incompatible -> if (found != null && VersionRanges.matches(found.second, dep) == true) issue(CompatIssue.Kind.INCOMPATIBLE) else null
                             found == null -> if (dep.mandatory) issue(CompatIssue.Kind.MISSING) else null

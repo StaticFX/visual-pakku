@@ -136,4 +136,20 @@ class ModCompatTest {
         assertEquals(listOf("newdep"), issues.map { it.modId })
         assertEquals(CompatIssue.Kind.MISSING, issues[0].kind)
     }
+
+    @Test
+    fun `a conflict with a mod bundled in another jar names that jar as where it sits`() {
+        // Sable bundles Veil 4.3.2; the new Sodium breaks Veil below 4.3.3
+        val sable = PackMod("sable", "Sable", listOf(ModInfo("sable", "2.0.5", emptyList(), bundled = listOf(ModInfo("veil", "4.3.2", emptyList())))))
+        val report = CompatReport(
+            listOf(sable, mod("sodium", "sodium", "0.8.13")),
+            mapOf("sodium" to PackMod("sodium", "Sodium", listOf(ModInfo("sodium", "0.8.14", listOf(
+                ModDependency("veil", listOf("(,4.3.3)"), RangeSyntax.MAVEN, mandatory = false, incompatible = true)))))),
+        )
+        val i = report.perUpdate.getValue("sodium").single()
+        assertEquals("veil", i.modId)
+        assertEquals("Sable", i.providerName)
+        assertEquals("4.3.2", i.foundVersion)
+        assertTrue(i.insideProvider)
+    }
 }
