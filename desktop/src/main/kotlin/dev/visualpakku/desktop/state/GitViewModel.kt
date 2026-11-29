@@ -208,6 +208,18 @@ class GitViewModel(
         }
     }
 
+    /** Back to exactly what GitHub's main branch has; unpushed commits are kept on a backup branch. */
+    fun resetToRemote(onDone: () -> Unit = {}) = local(tr("Resetting to GitHub", "Setze auf GitHub-Stand zurück")) {
+        git.resetToRemote(pack.id.path, account.session.value?.token).also { r ->
+            if (r is Outcome.Ok) {
+                events.toast(r.value.backupBranch?.let { tr("Reset to ${r.value.branch}. Your unuploaded versions are on the branch $it.",
+                    "Auf ${r.value.branch} zurückgesetzt. Deine nicht hochgeladenen Versionen liegen im Branch $it.") }
+                    ?: tr("Reset to ${r.value.branch} as on GitHub.", "Auf ${r.value.branch} wie auf GitHub zurückgesetzt."))
+                onFilesChanged(); onDone()
+            }
+        }
+    }
+
     fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
 
     /** Get what's new online, then upload what's only here (one button instead of pull + push). */

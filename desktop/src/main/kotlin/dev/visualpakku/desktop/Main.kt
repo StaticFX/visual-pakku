@@ -577,7 +577,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         },
         onSearchFor = { q -> openSearch(q) },
         onCheckInstance = { openInstanceCheck() },
-        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
+        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject,
+            linkedInstance = linkedInstance?.let { i -> "${i.launcher.displayName}: ${i.name}" }, onSyncLauncher = openSync) } },
         instanceTab = {
             dev.visualpakku.desktop.ui.InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
                 dev.visualpakku.desktop.ui.InstanceSettingsActions(

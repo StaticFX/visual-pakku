@@ -64,3 +64,6 @@ data class BranchInfo(
     /** Branches that only exist on the remote (as of the last fetch). */
     val remoteOnly: List<String>,
 )
+
+/** After a reset to GitHub: the branch now checked out, and where unpushed commits were kept (if any). */
+data class ResetResult(val branch: String, val backupBranch: String?)

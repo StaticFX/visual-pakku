@@ -29,7 +29,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {}) {
+fun GitPanel(
+    vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {},
+    /** The linked launcher instance ("GDLauncher: Willy Brandtmeister"), null if none: offered for an update after a reset. */
+    linkedInstance: String? = null, onSyncLauncher: () -> Unit = {},
+) {
     val state by vm.state.collectAsState()
     when (val s = state) {
         GitState.Loading -> CenteredMessage(tr("Reading Git status …", "Lese Git-Status …"), icon = Icons.Link2)
@@ -40,7 +44,7 @@ fun GitPanel(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onO
             Connect(vm, session, onLogin, s.working)
             val plan by vm.link.collectAsState()
             (plan as? dev.visualpakku.desktop.state.LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
-        } else Repo(vm, s.status, s.working, session, onLogin, onOpenProject)
+        } else Repo(vm, s.status, s.working, session, onLogin, onOpenProject, linkedInstance, onSyncLauncher)
     }
 }
 
@@ -258,10 +262,12 @@ internal fun StuckCommits(
 
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
-                 onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit) {
+                 onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
     val extra = AppTheme.extra
     var message by remember { mutableStateOf("") }
     val busy = working != null
+    var confirmReset by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -288,6 +294,11 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let { web ->
                     BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(web) }) {
                         IconLabel(Icons.ExternalLink, if ("github.com" in web) tr("Open on GitHub", "Auf GitHub öffnen") else tr("Open in browser", "Im Browser öffnen"))
+                    }
+                }
+                if (status.remoteUrl != null) WithTooltip(tr("Throw away what's only here and take GitHub's main branch", "Verwerfen, was nur hier ist, und den main-Branch von GitHub nehmen")) {
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { confirmReset = true }) {
+                        IconLabel(Icons.Undo2, tr("Reset to GitHub…", "Auf GitHub-Stand…"))
                     }
                 }
                 BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
@@ -347,6 +358,49 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
         val several = (info?.local?.size ?: 0) > 1 || (info?.remoteOnly?.isNotEmpty() == true)
         if (several || showBranches) Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Branches(vm, status, busy)
+        }
+    }
+    if (confirmReset) ResetDialog(status, linkedInstance, onClose = { confirmReset = false }) { thenSync ->
+        confirmReset = false
+        vm.resetToRemote(onDone = { if (thenSync) onSyncLauncher() })
+    }
+    }
+}
+
+/** "Reset to GitHub": what gets thrown away, what's kept, and optionally updating the launcher afterwards. */
+@Composable
+private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () -> Unit, onReset: (thenSync: Boolean) -> Unit) {
+    val extra = AppTheme.extra
+    var thenSync by remember { mutableStateOf(linkedInstance != null) }
+    Modal(onClose, width = 560.dp) {
+        Text(tr("Reset to GitHub?", "Auf GitHub-Stand zurücksetzen?"), style = MaterialTheme.typography.titleLarge)
+        Text(tr("The pack becomes exactly what the main branch on GitHub has.", "Das Pack wird genau das, was der main-Branch auf GitHub hat."), color = extra.muted)
+        Column(Modifier.fillMaxWidth().slot().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val lost = status.changes.size
+            if (lost > 0) WarningText(trn(lost, "1 unsaved change is thrown away.", "$lost unsaved changes are thrown away.",
+                "1 nicht gesicherte Änderung wird verworfen.", "$lost nicht gesicherte Änderungen werden verworfen."), color = MaterialTheme.colorScheme.error)
+            if (status.ahead > 0) Text(trn(status.ahead, "1 saved version that isn't on GitHub is kept on a backup branch.",
+                "${status.ahead} saved versions that aren't on GitHub are kept on a backup branch.",
+                "1 gesicherte Version, die nicht auf GitHub ist, bleibt in einem Backup-Branch.",
+                "${status.ahead} gesicherte Versionen, die nicht auf GitHub sind, bleiben in einem Backup-Branch."), style = MaterialTheme.typography.bodySmall)
+            if (status.branch != null && status.branch !in setOf("main", "master")) Text(tr("Switches from ${status.branch} to main; ${status.branch} stays as it is.",
+                "Wechselt von ${status.branch} zu main; ${status.branch} bleibt wie er ist."), style = MaterialTheme.typography.bodySmall)
+            if (lost == 0 && status.ahead == 0) Text(tr("Nothing unsaved here: this just takes what's new on GitHub.",
+                "Hier ist nichts ungesichert: Das holt nur, was auf GitHub neu ist."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        if (linkedInstance != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { thenSync = !thenSync }.padding(end = 8.dp)) {
+            Checkbox(thenSync, { thenSync = it })
+            Column {
+                Text(tr("Then update the launcher instance", "Danach die Launcher-Instanz aktualisieren"))
+                Text(linkedInstance, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
+            BlockButton(variant = BlockVariant.Danger, onClick = { onReset(thenSync && linkedInstance != null) }) {
+                IconLabel(Icons.Undo2, tr("Reset", "Zurücksetzen"))
+            }
         }
     }
 }

@@ -290,6 +290,43 @@ class PackGit {
         }
     }
 
+    /**
+     * Throws away everything that's only here: switches to the remote's main branch and makes the pack
+     * exactly what GitHub has (uncommitted changes and new files are gone). Commits that aren't on
+     * GitHub are kept on a backup branch first, so a reset never loses a saved version.
+     */
+    suspend fun resetToRemote(dir: Path, token: String?): Outcome<ResetResult> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val url = git.repository.config.getString("remote", "origin", "url")
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("The pack isn't linked to GitHub.", "Das Pack ist nicht mit GitHub verknüpft.")))
+            val main = fetchRemote(git, url, token)
+            val target = git.repository.resolve("refs/remotes/origin/$main")
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("\"$main\" doesn't exist on GitHub.", "\"$main\" gibt es auf GitHub nicht.")))
+            // saved versions that GitHub doesn't have: onto a backup branch
+            val head = git.repository.resolve(org.eclipse.jgit.lib.Constants.HEAD)
+            val backup = if (head != null && head != target) org.eclipse.jgit.revwalk.RevWalk(git.repository).use { w ->
+                val unpushed = !w.isMergedInto(w.parseCommit(head), w.parseCommit(target))
+                val onAnotherRemoteBranch = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
+                    .any { r -> w.isMergedInto(w.parseCommit(head), w.parseCommit(r.objectId)) }
+                if (unpushed && !onAnotherRemoteBranch) {
+                    val name = uniqueBranch(git, "backup-" + java.time.LocalDate.now())
+                    git.branchCreate().setName(name).setStartPoint(head.name).call()
+                    name
+                } else null
+            } else null
+            // drop uncommitted work, then main = GitHub's main
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).call()
+            git.clean().setCleanDirectories(true).call()
+            if (git.repository.branch != main) {
+                val exists = git.repository.findRef("refs/heads/$main") != null
+                git.checkout().setName(main).setCreateBranch(!exists).setForced(true)
+                    .apply { if (!exists) setStartPoint("origin/$main").setUpstreamMode(org.eclipse.jgit.api.CreateBranchCommand.SetupUpstreamMode.TRACK) }.call()
+            }
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).setRef(target.name).call()
+            Outcome.Ok(ResetResult(main, backup))
+        }
+    }
+
     /** The newest [max] commits of all branches (local and GitHub), with graph and pack changes. */
     suspend fun history(dir: Path, max: Int = 150): Outcome<List<HistoryEntry>> = run(dir) {
         if (!dir.resolve(".git").exists()) return@run Outcome.Ok(emptyList())

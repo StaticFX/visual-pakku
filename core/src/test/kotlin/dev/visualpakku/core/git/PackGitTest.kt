@@ -248,4 +248,35 @@ class PackGitTest {
         git.pull(a, null, me).orFail()
         assertTrue(git.branches(a).orFail().local.contains("me/local"), "my commit is kept")
     }
+
+    @Test
+    fun `reset to GitHub drops local changes and keeps unpushed commits on a backup branch`() = runTest {
+        val remote = bareRemote()
+        val pack = Fixtures.copyOf("demo")
+        git.initAndPush(pack, remote, "unused-token", me).orFail()
+        val original = pack.resolve("pakku.json").readText()
+
+        // a saved but unpushed version, a side branch, an uncommitted edit and a new file
+        pack.resolve("pakku.json").writeText(original.replace("Demo Pack", "Saved here"))
+        git.commit(pack, "Local only", me).orFail()
+        git.createBranch(pack, "experiment").orFail()
+        git.checkout(pack, "experiment").orFail()
+        pack.resolve("pakku.json").writeText(original.replace("Demo Pack", "Not saved"))
+        pack.resolve("stray.txt").writeText("x")
+
+        val r = git.resetToRemote(pack, null).orFail()
+        assertEquals("main", r.branch)
+        val s = git.status(pack).orFail()
+        assertEquals("main", s.branch)
+        assertTrue(s.isClean && s.ahead == 0, s.toString())
+        assertEquals(original, pack.resolve("pakku.json").readText())
+        assertTrue(!pack.resolve("stray.txt").exists())
+        // the unpushed commit survives on the backup branch
+        val backup = r.backupBranch ?: error("no backup branch")
+        Git.open(pack.toFile()).use { g ->
+            assertEquals("Local only", g.log().add(g.repository.resolve(backup)).setMaxCount(1).call().first().shortMessage)
+        }
+        // nothing to keep the second time
+        assertEquals(null, git.resetToRemote(pack, null).orFail().backupBranch)
+    }
 }
