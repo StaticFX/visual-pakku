@@ -846,6 +846,13 @@ class ScreenshotTest {
         ) + (1..288).map { f("Mod $it", "mod-$it.jar", dev.visualpakku.core.sync.CheckState.OK) },
             listOf("mods/compact_additions-2.3.0.jar", "mods/old-minimap-2.0.jar", "mods/emi_loot-0.7.10-1.21-neoforge.jar.disabled"))
         val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, "Willy Brandtmeister", dir, dir)
+        run {
+            val field = vm.javaClass.getDeclaredField("_step").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (field.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<dev.visualpakku.desktop.state.CheckStep>).value =
+                dev.visualpakku.desktop.state.CheckStep.Checking(dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER, "Willy Brandtmeister", dir, dir))
+            render("instance-check-checking.png", details) { InstanceCheckScreen(vm, null, {}, {}, {}, {}) }
+        }
         runBlocking {
             val field = vm.javaClass.getDeclaredField("_step").apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")

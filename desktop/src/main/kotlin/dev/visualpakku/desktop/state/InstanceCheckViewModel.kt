@@ -203,7 +203,11 @@ class InstanceCheckViewModel(
     fun check(instance: GameInstance) {
         _step.value = CheckStep.Checking(instance)
         scope.launch {
-            _step.value = when (val r = InstanceCheck.check(pack.id.path, instance, manual)) {
+            val started = System.currentTimeMillis()
+            val r = InstanceCheck.check(pack.id.path, instance, manual)
+            // let the magnifier do a lap or two: a check that blinks past feels like nothing happened
+            kotlinx.coroutines.delay((MIN_CHECK_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            _step.value = when (r) {
                 is Outcome.Ok -> CheckStep.Done(instance, r.value)
                 is Outcome.Failure -> CheckStep.Failed(r.error.message)
             }
@@ -223,3 +227,6 @@ class InstanceCheckViewModel(
     }
 
 }
+
+/** The instance check shows its animation at least this long. */
+private const val MIN_CHECK_MS = 1800L

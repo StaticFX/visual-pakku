@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +97,7 @@ fun InstanceCheckScreen(
                     InstanceChooser(vm, s.instances, window)
                 }
             }
-            is CheckStep.Checking -> LoadingState(tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"))
+            is CheckStep.Checking -> CheckingAnimation(s.instance, tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"))
             is CheckStep.Failed -> WarningText(s.message, color = MaterialTheme.colorScheme.error)
             is CheckStep.Done -> Workspace(vm, s.instance, s.report, onFix, onReveal, onReview)
         }
@@ -319,6 +320,38 @@ private fun SidePanel(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Checking an instance: the launcher's logo, big and pixel-sharp, with a magnifying glass going
+ * over it in a slow figure of eight, like someone looking closely at every file.
+ */
+@Composable
+private fun CheckingAnimation(instance: GameInstance, text: String) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition()
+    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing)))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                // the launcher, in a slot
+                Box(Modifier.size(128.dp).slot(), contentAlignment = Alignment.Center) {
+                    PixelIcons.of(instance.launcher)?.let { PixelIcon(it, 96.dp, color = launcherColor(instance.launcher)) }
+                        ?: AppIcon(Icons.FolderOpen, AppTheme.extra.muted, 64.dp)
+                }
+                // the magnifier: a figure of eight over the logo (snapped to 2dp, so it moves in pixel steps)
+                val x = (kotlin.math.sin(phase) * 34f / 2f).toInt() * 2
+                val y = (kotlin.math.sin(phase * 2) * 16f / 2f).toInt() * 2
+                Box(Modifier.offset(x = x.dp + 18.dp, y = y.dp + 12.dp).size(80.dp), contentAlignment = Alignment.Center) {
+                    // the lens shows the logo a bit lighter, like it's magnified; a hard pixel shadow under the glass
+                    Box(Modifier.size(40.dp).offset(x = (-8).dp, y = (-8).dp).background(Color.White.copy(alpha = 0.12f)))
+                    Box(Modifier.offset(x = 4.dp, y = 4.dp)) { AppIcon(Icons.Search, Color.Black.copy(alpha = 0.7f), 80.dp) }
+                    AppIcon(Icons.Search, Color(0xFFE8E6E1), 80.dp)
+                }
+            }
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
         }
     }
 }

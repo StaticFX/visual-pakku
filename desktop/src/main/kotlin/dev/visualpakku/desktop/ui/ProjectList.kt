@@ -254,6 +254,9 @@ private fun ProjectCard(
                         WithTooltip(tr("From ${p.displayName}", "Von ${p.displayName}")) { PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted) }
                     }
                     if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
+                    // only what differs from the usual: a side other than both, a state in the launcher
+                    SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
+                    if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
                     addedAt?.let {
                         Text(
                             if (it < 0) tr("new", "neu")
@@ -280,8 +283,6 @@ private fun ProjectCard(
                 AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
             }
             Spacer(Modifier.width(8.dp))
-            if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
-            SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
             // fixed slots, so rows stay aligned
             Box(Modifier.width(LocalUpdateSlot.current), contentAlignment = Alignment.CenterEnd) {
                 if (update != null && !willUpdate && !willRemove) WithTooltip(tr("Update to ${update.newFile ?: "the new version"}", "Auf ${update.newFile ?: "die neue Version"} aktualisieren")) {
@@ -348,10 +349,6 @@ private fun ColumnHeader(instance: InstanceColumn?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(tr("NAME", "NAME"), style = style, color = color, modifier = Modifier.weight(1f))
-        if (instance != null) Row(Modifier.width(InstanceColumnWidth), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, maxLines = 1)
-        }
-        Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(SideColumnWidth).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
     }
 }
@@ -360,8 +357,8 @@ private fun ColumnHeader(instance: InstanceColumn?) {
 @Composable
 private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.sync.ChangeKind?, willRemove: Boolean) {
     val extra = AppTheme.extra
-    Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
-        if (instance.states == null) { Text("…", style = MaterialTheme.typography.bodySmall, color = extra.subtle); return@Box }
+    Box(contentAlignment = Alignment.CenterStart) {
+        if (instance.states == null) return@Box
         val (text, color, tip) = when (kind) {
             // installed is the normal case: say nothing
             dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> return@Box
@@ -372,14 +369,10 @@ private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.s
             else -> Triple("–", extra.subtle, null)
         }
         val content = @Composable {
-            Row(
-                Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (kind == dev.visualpakku.core.sync.ChangeKind.NEW || kind == dev.visualpakku.core.sync.ChangeKind.UPDATED)
-                    Modifier.clickable(onClick = instance.onUpdate) else Modifier).padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (kind == dev.visualpakku.core.sync.ChangeKind.UNCHANGED) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary.copy(alpha = if (willRemove) 0.5f else 1f), 13.dp)
-                else if (kind != null) Box(Modifier.size(6.dp).border(1.dp, color))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
+            // a tag that says it's about the launcher: "GDLauncher: not installed"
+            Box(Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (kind == dev.visualpakku.core.sync.ChangeKind.NEW || kind == dev.visualpakku.core.sync.ChangeKind.UPDATED)
+                Modifier.clickable(onClick = instance.onUpdate) else Modifier)) {
+                Pill("${instance.launcher}: " + text.replaceFirstChar { it.lowercase() }, color)
             }
         }
         if (tip != null) WithTooltip(tip) { content() } else content()
@@ -437,14 +430,14 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
     val extra = AppTheme.extra
     val sideMatters = project.kind == ProjectKind.MOD || project.kind == ProjectKind.DATA_PACK
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.CenterEnd) {
+    Box {
         Row(
             Modifier.clip(MaterialTheme.shapes.small)
                 .then(if (sideMatters && !busy) Modifier.clickable { open = true } else Modifier)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (!sideMatters) Text("Client", style = MaterialTheme.typography.bodySmall, color = extra.sideClient)
+            if (!sideMatters) Unit
             else {
                 if (project.side == null) WithTooltip(tr("The platform declares no side; Pakku treats that as both.", "Die Plattform gibt keine Seite an; Pakku behandelt das als beide.")) {
                     AppIcon(Icons.CircleHelp, extra.warning, 12.dp)
@@ -455,7 +448,7 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
                     Text("→", style = MaterialTheme.typography.bodySmall, color = extra.pending)
                     Text(sideLabel(pendingSide), style = MaterialTheme.typography.bodySmall, color = sideColor(pendingSide), fontWeight = FontWeight.SemiBold)
                 // "both" is the default: only shown while pointing at the row (to change it)
-                } else if (now != Side.BOTH || project.side == null || showDefault) Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = sideColor(now))
+                } else if (now != Side.BOTH || project.side == null || showDefault) Pill(sideLabel(now), extra.muted)
             }
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
