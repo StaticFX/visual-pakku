@@ -148,6 +148,8 @@ fun main(args: Array<String>) {
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
             LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
+            // smaller than this the pack screen gets cramped; below it the layout still adapts down to it
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(960, 640) }
             // Started in the background (e.g. from a script while you're working): don't grab focus.
             if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") {
                 remember { window.isAutoRequestFocus = false }
