@@ -76,6 +76,9 @@ class PackSelection(
     val flowActions: PackFlowActions = PackFlowActions(),
     /** The Pakku settings of the project open in the detail panel. */
     val pakkuSettings: ((ProjectEntry) -> PakkuSettingsActions)? = null,
+    /** Links a project to a platform project the user names; returns why it didn't work. */
+    val onLinkLookup: suspend (ProjectEntry, dev.visualpakku.core.model.Platform, String) -> String? = { _, _, _ -> null },
+    val hasCurseForgeKey: Boolean = false,
 )
 
 /**
@@ -120,6 +123,10 @@ class PackScreenActions(
     val exportTab: @Composable () -> Unit = {},
     /** Search curseforge.com in the browser and pick up the downloads. */
     val onBrowseCurseForge: () -> Unit = {},
+    /** The same, searching for [query] right away. */
+    val onFindOnCurseForge: (String) -> Unit = {},
+    /** Modrinth search in the app for [query]. */
+    val onSearchFor: (String) -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
     /** The linked instance's settings page. */
     val instanceTab: @Composable () -> Unit = {},
@@ -173,42 +180,51 @@ private fun PackContent(
     initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
 ) {
     val selectedProject = selection.selected?.let(details::projectById)
-    // The detail panel is a drawer over the content, so the list keeps its width.
-    Box(Modifier.fillMaxSize()) {
-    PackContentMain(details, updates, busy, actions, meta, initialTab, selection, initialFilter)
-    // Dim the list behind the drawer; clicking it closes the drawer.
-    androidx.compose.animation.AnimatedVisibility(
-        visible = selectedProject != null,
-        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
-    ) {
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f))
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { selection.onSelect(null) })
+    // left click opens a project's page, right click its menu; editing is a window over the screen
+    var modrinthPage by remember { mutableStateOf<ProjectEntry?>(null) }
+    var curseForgePage by remember { mutableStateOf<ProjectEntry?>(null) }
+    var linking by remember { mutableStateOf<Pair<ProjectEntry, dev.visualpakku.core.model.Platform>?>(null) }
+    val rows = actions.project.let { p ->
+        ProjectActions(
+            onSideChange = p.onSideChange, onRemove = p.onRemove, onUpdate = p.onUpdate, onSelect = p.onSelect, onLinkSource = p.onLinkSource,
+            onOpenPage = { e ->
+                when {
+                    dev.visualpakku.core.model.Platform.MODRINTH in e.slugs -> modrinthPage = e
+                    dev.visualpakku.core.model.Platform.CURSEFORGE in e.slugs -> curseForgePage = e
+                    else -> selection.onSelect(e.id)
+                }
+            },
+            onEdit = { e -> selection.onSelect(e.id) },
+            onFindOnModrinth = { e -> actions.onSearchFor(e.name) },
+            onFindOnCurseForge = { e -> actions.onFindOnCurseForge(e.name) },
+            onLinkTo = { e, platform -> linking = e to platform },
+        )
     }
-    androidx.compose.animation.AnimatedVisibility(
-        visible = selectedProject != null,
-        modifier = Modifier.align(Alignment.CenterEnd),
-        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(Motion.MEDIUM, easing = Motion.Emphasized)) { it } +
-            androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(Motion.SHORT)) { it } +
-            androidx.compose.animation.fadeOut(),
-    ) {
-        // keep showing the last project while sliding out
-        var shown by remember { mutableStateOf(selectedProject) }
-        if (selectedProject != null) shown = selectedProject
-        shown?.let { p ->
-            Surface(shadowElevation = 24.dp, color = MaterialTheme.colorScheme.surface) {
-              Row {
-                VerticalDivider(color = MaterialTheme.colorScheme.outline)
-                ProjectDetailPanel(
-                    p, details, meta[p.id], selection.graph,
-                    onClose = { selection.onSelect(null) },
-                    onSelect = { selection.onSelect(it) },
-                    onAddDependency = selection.onAddDependency,
-                    pakku = selection.pakkuSettings?.invoke(p),
-                )
-              }
-            }
+    Box(Modifier.fillMaxSize()) {
+    PackContentMain(details, updates, busy, actions, meta, initialTab, selection, initialFilter, rows)
+    selectedProject?.let { p ->
+        Modal({ selection.onSelect(null) }, width = 560.dp) {
+            ProjectDetailPanel(
+                p, details, meta[p.id], selection.graph,
+                onClose = { selection.onSelect(null) },
+                onSelect = { selection.onSelect(it) },
+                onAddDependency = selection.onAddDependency,
+                pakku = selection.pakkuSettings?.invoke(p),
+                modifier = Modifier.heightIn(max = 640.dp),
+                width = null,
+            )
         }
+    }
+    modrinthPage?.let { e -> ModrinthPageModal(e.slugs[dev.visualpakku.core.model.Platform.MODRINTH]!!, e.name, onClose = { modrinthPage = null }) }
+    curseForgePage?.let { e ->
+        val slug = e.slugs[dev.visualpakku.core.model.Platform.CURSEFORGE]!!
+        CurseForgeOpenConfirm(e.name, "https://www.curseforge.com/minecraft/${dev.visualpakku.core.curseforge.CurseForgeBrowse.classSlug(e.kind)}/$slug") { curseForgePage = null }
+    }
+    linking?.let { (e, platform) ->
+        LinkProjectDialog(e, platform, selection.hasCurseForgeKey,
+            onLookup = { pl, input -> selection.onLinkLookup(e, pl, input) },
+            onFindOnCurseForge = { actions.onFindOnCurseForge(e.name) },
+            onClose = { linking = null })
     }
     }
 }
@@ -218,6 +234,7 @@ private fun PackContentMain(
     details: PackDetails, updates: UpdatesState, busy: Set<String>, actions: PackScreenActions,
     meta: Map<String, ProjectMeta>, initialTab: String?, selection: PackSelection,
     initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
+    rows: ProjectActions = actions.project,
 ) {
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.let(PackTab::valueOf) ?: PackTab.MODS) }
     var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: dev.visualpakku.core.listing.ProjectFilter()) }
@@ -321,7 +338,7 @@ private fun PackContentMain(
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
-                available, busy, actions.project, meta, selection.selected, selection.pending,
+                available, busy, rows, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, ProjectKind.MOD),
@@ -329,7 +346,7 @@ private fun PackContentMain(
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
-                available, busy, actions.project, meta, selection.selected, selection.pending,
+                available, busy, rows, meta, selection.selected, selection.pending,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, null),

@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,13 @@ class ProjectActions(
     val onSelect: (ProjectEntry) -> Unit = {},
     /** Stage "link this local file / project to the platform source that was found". */
     val onLinkSource: (dev.visualpakku.core.resync.ResyncFinding) -> Unit = {},
+    /** Left click: the project's page (Modrinth in the app, CurseForge in the browser). */
+    val onOpenPage: ((ProjectEntry) -> Unit)? = null,
+    /** Right click menu. */
+    val onEdit: (ProjectEntry) -> Unit = {},
+    val onFindOnModrinth: (ProjectEntry) -> Unit = {},
+    val onFindOnCurseForge: (ProjectEntry) -> Unit = {},
+    val onLinkTo: (ProjectEntry, dev.visualpakku.core.model.Platform) -> Unit = { _, _ -> },
 )
 
 /**
@@ -150,6 +159,7 @@ private fun SectionHeader(section: Section, first: Boolean) {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun ProjectCard(
     project: ProjectEntry,
@@ -190,11 +200,22 @@ private fun ProjectCard(
         else -> "" to Color.Transparent
     }
 
-    Column(modifier.fillMaxWidth()) {
+    var menu by remember { mutableStateOf(false) }
+    var menuX by remember { mutableStateOf(0.dp) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().background(bg)
                 .hoverable(interaction)
-                .clickable(interactionSource = interaction, indication = null) { actions.onSelect(project) }
+                // right click: the project's menu, where the pointer is
+                .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { e ->
+                    if (e.buttons.isSecondaryPressed) {
+                        menuX = with(density) { e.changes.first().position.x.toDp() }
+                        menu = true
+                    }
+                }
+                .clickable(interactionSource = interaction, indication = null) { (actions.onOpenPage ?: actions.onSelect)(project) }
                 .alpha(if (busy) 0.6f else if (willRemove) 0.55f else 1f)
                 .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -257,6 +278,32 @@ private fun ProjectCard(
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    }
+    ProjectMenu(project, menu, menuX, actions) { menu = false }
+    }
+}
+
+/** Right click on a project: open its page, edit its settings, find or link it on a platform, remove it. */
+@Composable
+private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compose.ui.unit.Dp, actions: ProjectActions, onDismiss: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(open, onDismiss, offset = androidx.compose.ui.unit.DpOffset(x, 0.dp)) {
+        @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+            androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { onDismiss(); onClick() })
+        val platforms = project.slugs.keys
+        if (dev.visualpakku.core.model.Platform.MODRINTH in platforms || dev.visualpakku.core.model.Platform.CURSEFORGE in platforms)
+            item(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { actions.onOpenPage?.invoke(project) }
+        item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms) {
+            item(Icons.Search, tr("Find on Modrinth", "Auf Modrinth suchen")) { actions.onFindOnModrinth(project) }
+            item(Icons.Link2, tr("Link to a Modrinth project…", "Mit Modrinth-Projekt verknüpfen…")) { actions.onLinkTo(project, dev.visualpakku.core.model.Platform.MODRINTH) }
+        }
+        if (dev.visualpakku.core.model.Platform.CURSEFORGE !in platforms) {
+            item(Icons.Search, tr("Find on CurseForge", "Auf CurseForge suchen")) { actions.onFindOnCurseForge(project) }
+            item(Icons.Link2, tr("Link to a CurseForge project…", "Mit CurseForge-Projekt verknüpfen…")) { actions.onLinkTo(project, dev.visualpakku.core.model.Platform.CURSEFORGE) }
+        }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        item(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }
     }
 }
 

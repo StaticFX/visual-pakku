@@ -33,13 +33,15 @@ fun ProjectDetailPanel(
     onSelect: (String) -> Unit,
     onAddDependency: (DependencyEdge) -> Unit,
     modifier: Modifier = Modifier,
-    /** The project's Pakku settings (form + "Show in Pakku"); null hides them. */
+    /** The project's Pakku settings; null hides them. */
     pakku: PakkuSettingsActions? = null,
+    /** Fixed width as a side panel; null fills the parent (e.g. a window). */
+    width: androidx.compose.ui.unit.Dp? = 360.dp,
 ) {
     val extra = AppTheme.extra
     Column(
-        modifier.fillMaxHeight().width(360.dp).background(MaterialTheme.colorScheme.surface)
-            .padding(20.dp).verticalScroll(rememberScrollState()),
+        (if (width != null) modifier.fillMaxHeight().width(width).background(MaterialTheme.colorScheme.surface).padding(20.dp) else modifier.fillMaxWidth())
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {

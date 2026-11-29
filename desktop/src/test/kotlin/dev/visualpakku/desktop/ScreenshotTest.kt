@@ -963,4 +963,23 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun `mod page, curseforge confirm, link and edit`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
+        if (System.getenv("NETWORK_TESTS") == "1") {
+            val page = runBlocking { (dev.visualpakku.core.meta.ModrinthPage.load("sodium") as dev.visualpakku.core.Outcome.Ok).value }
+            render("mod-page.png", details) { ModrinthPageModal("sodium", "Sodium", preloaded = page) {} }
+        }
+        render("curseforge-confirm.png", details) { CurseForgeOpenConfirm("Just Enough Items", "https://www.curseforge.com/minecraft/mc-mods/jei") {} }
+        render("link-project.png", details) { LinkProjectDialog(sodium, Platform.CURSEFORGE, false, { _, _ -> null }, {}, {}) }
+        render("link-project-modrinth.png", details) { LinkProjectDialog(sodium, Platform.MODRINTH, false, { _, _ -> null }, {}, {}) }
+        val editor = dev.visualpakku.core.pakku.PakkuPackEditor(repo)
+        val view = runBlocking { (editor.projectInPakku(details.summary.id, sodium.id) as dev.visualpakku.core.Outcome.Ok).value }
+        render("edit-project.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                selection = PackSelection(selected = sodium.id, pakkuSettings = { PakkuSettingsActions(view, null, null, {}, {}) }))
+        }
+    }
 }

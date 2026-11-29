@@ -556,6 +556,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         onBrowseCurseForge = openCurseForgeBrowse,
+        onFindOnCurseForge = { q ->
+            currentDetails?.let { d ->
+                cfBrowse?.dispose()
+                cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"))
+                    .also { it.openCurseForge(q) }
+            }
+        },
+        onSearchFor = { q -> openSearch(q) },
         onCheckInstance = { openInstanceCheck() },
         gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject) } },
         instanceTab = {
@@ -801,6 +809,21 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         id !in pending.linking
                                     },
                                 ),
+                                hasCurseForgeKey = config.hasCurseForgeKey,
+                                onLinkLookup = { p, platform, input ->
+                                    val id = selected
+                                    when (val r = id?.let { container.resync.lookup(it, p.id, platform, input) }) {
+                                        null -> null
+                                        is dev.visualpakku.core.Outcome.Ok -> {
+                                            val f = r.value
+                                            changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f), projectId = p.id))
+                                            container.events.toast(tr("${p.name}: link to ${platform.displayName} added to your changes.",
+                                                "${p.name}: Verknüpfung mit ${platform.displayName} zu deinen Änderungen hinzugefügt."))
+                                            null
+                                        }
+                                        is dev.visualpakku.core.Outcome.Failure -> r.error.message
+                                    }
+                                },
                                 pakkuSettings = { p ->
                                     val staged = pending.let { _ -> pack.stagedSettings(p.id) }
                                     dev.visualpakku.desktop.ui.PakkuSettingsActions(

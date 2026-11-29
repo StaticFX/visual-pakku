@@ -174,6 +174,64 @@ class PackResync(
         return an.any { x -> bn.any { y -> x == y || (x.length > 4 && y.length > 4 && (x.contains(y) || y.contains(x))) } }
     }
 
+    /**
+     * Links a project of the pack to a project the user names: [input] is a page URL, slug or id on
+     * [platform]. [projectId] is a Pakku id or a local file's id. The result is a finding that can be
+     * planned like the automatic ones. CurseForge needs the API key.
+     */
+    suspend fun lookup(pack: PackId, projectId: String, platform: Platform, input: String): Outcome<ResyncFinding> = try {
+        val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(tr("Paste a project page link, slug or id.", "Füge einen Link zur Projektseite, einen Slug oder eine ID ein.")))
+        val pakkuPlatform = when (platform) {
+            Platform.MODRINTH -> teksturepako.pakku.api.platforms.Modrinth
+            Platform.CURSEFORGE -> if (hasCurseForgeKey()) teksturepako.pakku.api.platforms.CurseForge
+                else return Outcome.Failure(CoreError.Network(tr("Linking to CurseForge needs a CurseForge API key (Settings). Without one, find the mod on curseforge.com and download it there.",
+                    "Mit CurseForge verknüpfen braucht einen CurseForge-API-Key (Einstellungen). Ohne Key such den Mod auf curseforge.com und lade ihn dort herunter.")))
+            Platform.GITHUB -> return Outcome.Failure(CoreError.Network(tr("GitHub projects can't be linked here.", "GitHub-Projekte lassen sich hier nicht verknüpfen.")))
+        }
+        val lock = PakkuSession.withPack(pack.path) { LockFile.readToResult().getOrElse { null } }
+            ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, tr("pakku-lock.json can't be read.", "pakku-lock.json ist nicht lesbar.")))
+        val existing = lock.getAllProjects().firstOrNull { it.pakkuId == projectId }
+        val local = if (existing == null) LocalFiles.scan(pack.path).firstOrNull { it.id == projectId } else null
+        if (existing == null && local == null) return Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val found = runCatching {
+            PakkuSession.withPack(Path.of(".")) {
+                pakkuPlatform.requestProjectWithFiles(lock.getMcVersions(), lock.getLoaders(), wanted, projectType = existing?.type).get()
+            }
+        }.getOrNull()
+        if (found == null || found.files.isEmpty()) return Outcome.Failure(CoreError.Network(
+            tr("No ${platform.displayName} project \"$wanted\" with a file for this pack's Minecraft version and loader.",
+                "Kein ${platform.displayName}-Projekt „$wanted“ mit einer Datei für Minecraft-Version und Loader dieses Packs.")))
+        if (existing != null) {
+            if (platform.name.lowercase() in existing.slug) return Outcome.Failure(CoreError.Network(tr("It's already linked to ${platform.displayName}.", "Es ist schon mit ${platform.displayName} verknüpft.")))
+            val key = "resync:${existing.pakkuId}:${platform.name.lowercase()}"
+            this.found[key] = found
+            Outcome.Ok(ResyncFinding.AlsoOnPlatform(key, PakkuMapper.preferredName(existing), projectId, platform, PakkuMapper.preferredName(found)))
+        } else {
+            val key = "resync:$projectId"
+            this.found[key] = found
+            val switches = platform == Platform.CURSEFORGE && lock.getProjectProvider().get()?.serialName == "modrinth"
+            Outcome.Ok(ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(found), projectId, local!!.fileName ?: local.name, setOf(platform), switches))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+        Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
+    }
+
+    /** "https://modrinth.com/mod/sodium", "https://www.curseforge.com/minecraft/mc-mods/jei/files" -> the slug; else the input itself. */
+    private fun parseInput(input: String): String? {
+        val t = input.trim().trimEnd('/')
+        if (t.isEmpty()) return null
+        if (!t.contains("://") && !t.startsWith("www.") && !t.contains(".com/")) return t
+        val path = t.substringAfter("://").substringAfter('/').split('/').filter { it.isNotEmpty() }
+        // modrinth.com/<type>/<slug>/…, curseforge.com/minecraft/<class>/<slug>/…
+        return when {
+            t.contains("modrinth.com") -> path.getOrNull(1)
+            t.contains("curseforge.com") -> if (path.firstOrNull() == "minecraft") path.getOrNull(2) else path.getOrNull(1)
+            else -> path.lastOrNull()
+        }
+    }
+
     /** Applies one finding to [pack] (normally the changeset sandbox). */
     suspend fun apply(pack: PackId, key: String): Outcome<String> = try {
         val project = found[key] ?: return Outcome.Failure(CoreError.Stale(tr("Run the resync again.", "Bitte den Resync erneut starten.")))
