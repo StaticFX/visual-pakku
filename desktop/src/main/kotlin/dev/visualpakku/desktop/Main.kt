@@ -691,10 +691,31 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 ) { s ->
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
-                        HomeKey -> HomeScreen(
-                            listState, allChanges.mapValues { it.value.size },
-                            onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
-                        )
+                        HomeKey -> {
+                            // which instance each pack plays in
+                            val homeInstances by produceState(emptyMap<dev.visualpakku.core.model.PackId, dev.visualpakku.core.instances.GameInstance>(), listState, linkVersion) {
+                                value = withContext(Dispatchers.IO) {
+                                    container.settings.read().syncTargets.mapNotNull { (id, root) ->
+                                        container.discovery.inspect(Path.of(root))?.let { dev.visualpakku.core.model.PackId(id) to it }
+                                    }.toMap()
+                                }
+                            }
+                            HomeScreen(
+                                listState, allChanges.mapValues { it.value.size },
+                                onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
+                                links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath) },
+                                onPlay = { id ->
+                                    homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
+                                        when (val r = container.launchers.launch(inst)) {
+                                            is dev.visualpakku.core.Outcome.Ok -> container.events.toast(
+                                                if (r.value) tr("Starting ${inst.name} …", "Starte ${inst.name} …")
+                                                else tr("${inst.launcher.displayName} is opening. Press Play on ${inst.name} there.", "${inst.launcher.displayName} öffnet sich. Drücke dort bei ${inst.name} auf Spielen."))
+                                            is dev.visualpakku.core.Outcome.Failure -> container.events.toast(r.error.message)
+                                        }
+                                    } }
+                                },
+                            )
+                        }
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal, onOpenUrl = openBrowser)

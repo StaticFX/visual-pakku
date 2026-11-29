@@ -28,6 +28,9 @@ import dev.visualpakku.desktop.theme.Icons
 import java.time.Duration
 import java.time.Instant
 
+/** The launcher instance a pack is linked to, as the home page shows it. */
+data class HomeLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val icon: java.nio.file.Path?)
+
 /** Start page: continue where you left off, all packs by last use, create/import. */
 @Composable
 fun HomeScreen(
@@ -38,6 +41,10 @@ fun HomeScreen(
     onCreate: () -> Unit,
     /** Shown above the packs, e.g. the setup card. */
     header: @Composable () -> Unit = {},
+    /** Which launcher instance each pack is linked to. */
+    links: Map<PackId, HomeLink> = emptyMap(),
+    /** Starts a linked pack's instance; null hides Play. */
+    onPlay: ((PackId) -> Unit)? = null,
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
@@ -69,7 +76,8 @@ fun HomeScreen(
                         val recent = items.firstOrNull { it is PackListItem.Loaded && it.lastOpened != null }
                         if (recent != null && query.isBlank()) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
-                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0) { onOpen(recent.id) }
+                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id],
+                                    onPlay?.takeIf { links[recent.id] != null }?.let { p -> { p(recent.id) } }) { onOpen(recent.id) }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
                                 Text(tr("ALL PACKS", "ALLE PACKS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
@@ -77,7 +85,7 @@ fun HomeScreen(
                         }
                         items(items, key = { it.id.value }) { item ->
                             ContextMenuArea(items = { listOf(ContextMenuItem(tr("Remove from list", "Aus Liste entfernen")) { onRemove(item.id) }) }) {
-                                PackCard(item, pendingCounts[item.id] ?: 0, Modifier.animateItem()) { onOpen(item.id) }
+                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], Modifier.animateItem()) { onOpen(item.id) }
                             }
                         }
                         item(key = "create-import") {
@@ -110,7 +118,7 @@ private fun name(item: PackListItem) = when (item) {
 }
 
 @Composable
-private fun ContinueCard(item: PackListItem.Loaded, pending: Int, onClick: () -> Unit) {
+private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, onPlay: (() -> Unit)?, onClick: () -> Unit) {
     val s = item.summary
     val extra = AppTheme.extra
     Row(
@@ -126,18 +134,20 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, onClick: () ->
             Text(tr("CONTINUE WHERE YOU LEFT OFF", "WEITERMACHEN"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text(s.name, style = MaterialTheme.typography.headlineSmall)
             PackFacts(item)
+            LinkLine(link)
         }
         if (pending > 0) Pill(trn(pending, "1 pending change", "$pending pending changes", "1 offene Änderung", "$pending offene Änderungen"), extra.pending, filled = true)
         Spacer(Modifier.width(12.dp))
+        onPlay?.let { BlockButton(variant = BlockVariant.Secondary, onClick = it) { IconLabel(Icons.Play, tr("Play", "Spielen")) }; Spacer(Modifier.width(8.dp)) }
         BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open", "Öffnen")) }
     }
 }
 
 @Composable
-private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, modifier: Modifier, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Column(
-        modifier.height(150.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
+        modifier.height(168.dp).fillMaxWidth().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(extra.card)
             .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
             // outline keeps the rounded shape visible where the dark bevel meets the background
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), MaterialTheme.shapes.large)
@@ -157,8 +167,25 @@ private fun PackCard(item: PackListItem, pending: Int, modifier: Modifier, onCli
         }
         Spacer(Modifier.weight(1f))
         when (item) {
-            is PackListItem.Loaded -> PackFacts(item, showOpened = false)
+            is PackListItem.Loaded -> { PackFacts(item, showOpened = false); LinkLine(link) }
             is PackListItem.Broken -> WarningText(tr("Can't be read: ", "Nicht lesbar: ") + item.reason)
+        }
+    }
+}
+
+/** "→ ■ GDLauncher · Willy Brandtmeister", or a quiet "Not linked to a launcher". */
+@Composable
+private fun LinkLine(link: HomeLink?) {
+    val extra = AppTheme.extra
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (link == null) {
+            AppIcon(Icons.Link2, extra.subtle, 13.dp)
+            Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+        } else {
+            AppIcon(Icons.ArrowRight, extra.muted, 13.dp)
+            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(launcherColor(link.launcher)))
+            Text(link.launcher.displayName.substringBefore(' '), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, softWrap = false)
+            Text(link.instanceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
