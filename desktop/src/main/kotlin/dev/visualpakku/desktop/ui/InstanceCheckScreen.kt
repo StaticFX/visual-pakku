@@ -127,6 +127,12 @@ private fun Workspace(
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Summary(instance, report, onReveal)
+            // the same mod twice in the mods folder: name both files, so it's clear which to remove
+            report.duplicates.forEach { d ->
+                WarningText(tr("Installed twice: ${d.files.joinToString(" and ") { it.substringAfterLast('/') }} (both contain \"${d.modId}\"). Remove one, or the game usually won't start.",
+                    "Doppelt installiert: ${d.files.joinToString(" und ") { it.substringAfterLast('/') }} (beide enthalten „${d.modId}“). Entferne eine, sonst startet das Spiel meist nicht."),
+                    color = MaterialTheme.colorScheme.error)
+            }
             if (all.isEmpty()) CenteredMessage(tr("Everything matches", "Alles stimmt überein"),
                 trn(report.files.size, "The pack's 1 file is there, nothing extra.", "All ${report.files.size} files of the pack are there, nothing extra.",
                     "Die 1 Datei des Packs ist da, nichts Zusätzliches.", "Alle ${report.files.size} Dateien des Packs sind da, nichts Zusätzliches."), icon = Icons.CircleCheck)

@@ -68,6 +68,8 @@ data class PackFlowState(
     val instanceMc: String? = null,
     val instanceLoader: String? = null,
     val instanceIcon: java.nio.file.Path? = null,
+    /** Mods that are in the instance's mods folder more than once. */
+    val duplicatesInGame: Int = 0,
 )
 
 class PackFlowActions(
@@ -383,6 +385,8 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                     factsColor = if (mismatch) extra.warning else extra.muted,
                 )
                 StateRow(buildList {
+                    if (s.duplicatesInGame > 0) add(Part(trn(s.duplicatesInGame, "1 mod is installed twice", "${s.duplicatesInGame} mods are installed twice",
+                        "1 Mod ist doppelt installiert", "${s.duplicatesInGame} Mods sind doppelt installiert"), Tone.ERROR, onClick = a.onCheckInstance))
                     when {
                         needs == null -> add(Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …")))
                         needs > 0 -> add(Part(needsText(needs), onClick = a.onExport))

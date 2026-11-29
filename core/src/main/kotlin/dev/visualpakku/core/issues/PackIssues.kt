@@ -85,6 +85,14 @@ object PackIssues {
                 a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, tr("Same file (identical checksum).", "Gleiche Datei (identische Prüfsumme)."), IssueSeverity.ERROR)
                 a.fileName != null && a.fileName == b.fileName -> duplicate(a, b, tr("Same file name \"${a.fileName}\".", "Gleicher Dateiname „${a.fileName}“."), IssueSeverity.ERROR)
                 !a.isLocal && !b.isLocal && normalize(a.name) == normalize(b.name) -> duplicate(a, b, tr("Two projects with the same name.", "Zwei Projekte mit demselben Namen."), IssueSeverity.WARNING)
+                a.isLocal && b.isLocal && a.localFile?.modIds.orEmpty().map(::normalize).any { it in b.localFile?.modIds.orEmpty().map(::normalize) } -> {
+                    val id = a.localFile!!.modIds.first { normalize(it) in b.localFile!!.modIds.map(::normalize) }
+                    duplicate(a, b, tr("Both local files contain the mod \"$id\".", "Beide lokalen Dateien enthalten den Mod „$id“."), IssueSeverity.ERROR)
+                }
+                !a.isLocal && !b.isLocal && a.fileName != null && b.fileName != null &&
+                    dev.visualpakku.core.sync.InstanceCheck.stem(a.fileName).let { st -> st.length >= 4 && st == dev.visualpakku.core.sync.InstanceCheck.stem(b.fileName) } ->
+                    duplicate(a, b, tr("\"${a.fileName}\" and \"${b.fileName}\" look like two versions of the same mod.",
+                        "„${a.fileName}“ und „${b.fileName}“ sehen aus wie zwei Versionen desselben Mods."), IssueSeverity.WARNING)
                 a.isLocal != b.isLocal -> {
                     // A local jar that declares the same mod id as a platform project's slug is the same mod.
                     val (local, platform) = if (a.isLocal) a to b else b to a

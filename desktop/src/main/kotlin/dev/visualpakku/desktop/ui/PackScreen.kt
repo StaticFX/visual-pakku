@@ -102,6 +102,8 @@ data class LauncherLink(
     val states: Map<String, dev.visualpakku.core.sync.ChangeKind> = emptyMap(),
     /** Files the pack put into the instance earlier but no longer has (removed on the next update). */
     val removed: List<String> = emptyList(),
+    /** Mods that are in the instance's mods folder more than once. */
+    val duplicates: List<dev.visualpakku.core.sync.InstanceDuplicate> = emptyList(),
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
@@ -369,6 +371,7 @@ private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): Instan
         launcher = link.launcher.displayName.substringBefore(' '),
         states = if (link.pending == null) null else link.states,
         extra = link.untracked.filter(::mine), removed = link.removed.filter(::mine),
+        duplicateOf = link.duplicates.flatMap { d -> d.files.map { f -> f to d.modId } }.toMap(),
         onReview = selection.flowActions.onTakeIntoPack, onUpdate = selection.flowActions.onExport,
     )
 }

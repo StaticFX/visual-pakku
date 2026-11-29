@@ -346,7 +346,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
         launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT },
             untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") },
-            states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath })
+            states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath },
+            duplicates = withContext(Dispatchers.IO) { dev.visualpakku.core.sync.InstanceDuplicates.find(inst.gameDir) })
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
@@ -796,6 +797,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onlyInGame = launcherLink?.untracked?.size ?: 0, notInGame = launcherLink?.pending,
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
+                                    duplicatesInGame = launcherLink?.duplicates?.size ?: 0,
                                     instanceLoader = linkedInstance?.let { i -> listOfNotNull(i.loader?.replaceFirstChar { it.uppercase() }, i.loaderVersion).joinToString(" ").ifBlank { null } },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,

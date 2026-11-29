@@ -45,6 +45,8 @@ data class InstanceCheckReport(
     val files: List<CheckedFile>,
     /** Jars/zips in the instance that aren't part of the pack. */
     val extra: List<String>,
+    /** Mods that are in the mods folder more than once. */
+    val duplicates: List<InstanceDuplicate> = emptyList(),
 ) {
     fun of(state: CheckState) = files.filter { it.state == state }
     val ok: Int get() = files.count { it.state == CheckState.OK }
@@ -111,7 +113,8 @@ object InstanceCheck {
             }
         }
         val extra = (present - wantedPaths - claimed).filter { p -> p.substringAfterLast('.').lowercase() in setOf("jar", "zip", "disabled") }.sorted()
-        InstanceCheckReport(instance.name, dir, files.sortedWith(compareBy({ it.state.ordinal }, { it.label.lowercase() })), extra)
+        InstanceCheckReport(instance.name, dir, files.sortedWith(compareBy({ it.state.ordinal }, { it.label.lowercase() })), extra,
+            InstanceDuplicates.find(dir))
     }
 
     /**

@@ -65,6 +65,8 @@ class InstanceColumn(
     val removed: List<String>,
     val onReview: () -> Unit,
     val onUpdate: () -> Unit,
+    /** Files in the instance that are a second copy of a mod: path -> mod id. */
+    val duplicateOf: Map<String, String> = emptyMap(),
 ) {
     fun stateOf(p: ProjectEntry): dev.visualpakku.core.sync.ChangeKind? =
         states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
@@ -376,8 +378,15 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             }
             Spacer(Modifier.width(18.dp))
             Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
-                Text(if (removed) tr("Removed from the pack", "Aus dem Pack entfernt") else tr("Not in the pack", "Nicht im Pack"),
-                    style = MaterialTheme.typography.bodySmall, color = if (removed) MaterialTheme.colorScheme.error else extra.warning, maxLines = 1)
+                val dupe = instance.duplicateOf[path]
+                when {
+                    removed -> Text(tr("Removed from the pack", "Aus dem Pack entfernt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                    dupe != null -> WithTooltip(tr("Another file in the instance contains the same mod ($dupe). Two copies usually crash the game: remove one.",
+                        "Eine andere Datei in der Instanz enthält denselben Mod ($dupe). Zwei Kopien bringen das Spiel meist zum Absturz: entferne eine.")) {
+                        Text(tr("Installed twice", "Doppelt installiert"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                    }
+                    else -> Text(tr("Not in the pack", "Nicht im Pack"), style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1)
+                }
             }
             Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
                 Text(if (removed) tr("Delete on update", "Beim Aktualisieren löschen") else tr("Add or remove…", "Übernehmen oder löschen…"),

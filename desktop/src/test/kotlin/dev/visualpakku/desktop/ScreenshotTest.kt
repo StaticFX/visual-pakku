@@ -877,6 +877,7 @@ class ScreenshotTest {
             render(file, details, height = if (file == "flow-busy.png") 1300 else 860) {
                 PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                     selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0,
+                        duplicatesInGame = if (file == "flow-busy.png") 1 else 0,
                         instanceMc = flow.instanceName?.let { "1.21.1" }, instanceLoader = flow.instanceName?.let { "Fabric 0.16.14" }),
                         flowActions = PackFlowActions(onPlay = {}, onInstanceSettings = {}),
                         launcherLink = flow.instanceName?.let { name ->
@@ -884,7 +885,8 @@ class ScreenshotTest {
                             LauncherLink(L, name, flow.notInGame,
                                 untracked = List(flow.onlyInGame) { "mods/extra-mod-${it + 1}.jar" }.take(3),
                                 states = details.projects.mapIndexed { i, p -> p.id to if (file == "flow-busy.png") busyStates[i % busyStates.size] else dev.visualpakku.core.sync.ChangeKind.UNCHANGED }.toMap(),
-                                removed = if (file == "flow-busy.png") listOf("mods/old-minimap-2.0.jar") else emptyList())
+                                removed = if (file == "flow-busy.png") listOf("mods/old-minimap-2.0.jar") else emptyList(),
+                                duplicates = if (file == "flow-busy.png") listOf(dev.visualpakku.core.sync.InstanceDuplicate("extramod", listOf("mods/extra-mod-1.jar", "mods/extra-mod-2.jar"))) else emptyList())
                         }))
             }
         }
