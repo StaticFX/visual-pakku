@@ -96,6 +96,7 @@ private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emp
     ).filter { it.projects.isNotEmpty() }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ProjectList(
     details: PackDetails,
@@ -125,7 +126,10 @@ fun ProjectList(
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
-        item(key = "columns") { ColumnHeader(instance) }
+        // the column header stays on top while the list scrolls
+        stickyHeader(key = "columns") {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { ColumnHeader(instance) }
+        }
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
                 Box(Modifier.animateItem()) { SectionHeader(section, first = false) }

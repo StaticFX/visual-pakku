@@ -176,32 +176,31 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
     val s = item.summary
     val extra = AppTheme.extra
     Row(
-        Modifier.fillMaxWidth().height(112.dp).panel(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)).hoverScale()
+        Modifier.fillMaxWidth().height(124.dp).panel(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)).hoverScale()
             .clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PackAvatar(s.id.path, s.name, 72.dp, 6.dp)
         Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(tr("Continue where you left off", "Weitermachen"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp)); CountSlot(pending)
             }
             Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.widthIn(max = 420.dp)) { CardFooter(link, updates) }
         }
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.width(220.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                onPlay?.let {
-                    BlockButton(variant = BlockVariant.Secondary, onClick = it) {
-                        if (link?.launchesDirectly != false) IconLabel(Icons.Play, tr("Play", "Spielen"))
-                        else IconLabel(Icons.ExternalLink, tr("Open ${link.launcher.displayName.substringBefore(' ')}", "${link.launcher.displayName.substringBefore(' ')} öffnen"))
-                    }
+        // the buttons take the room they need
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            onPlay?.let {
+                BlockButton(variant = BlockVariant.Secondary, onClick = it) {
+                    if (link?.launchesDirectly != false) IconLabel(Icons.Play, tr("Play", "Spielen"))
+                    else IconLabel(Icons.ExternalLink, tr("Open ${link.launcher.displayName.substringBefore(' ')}", "${link.launcher.displayName.substringBefore(' ')} öffnen"))
                 }
-                BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open", "Öffnen")) }
             }
-            CardFooter(link, updates)
+            BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open pack", "Pack öffnen")) }
         }
     }
 }

@@ -651,7 +651,8 @@ class ScreenshotTest {
         ))
         render("home.png", details, home = true) {
             HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {},
-                links = mapOf(details.summary.id to HomeLink(dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER, "Willy Brandtmeister", null)), onPlay = {})
+                links = mapOf(details.summary.id to HomeLink(dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER, "Willy Brandtmeister", null, launchesDirectly = false)),
+                onPlay = {}, updateCounts = mapOf(details.summary.id to 38))
         }
         render("pixel-icons.png", details, home = true) {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(40.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
