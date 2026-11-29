@@ -620,6 +620,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             onUpdate = { entry: ProjectEntry -> pack.applyUpdates(setOf(entry.id)) },
             onSelect = { entry: ProjectEntry -> pack.select(if (selectedProject == entry.id) null else entry.id) },
             onLinkSource = { f -> linkSources(listOf(f)) },
+            onPin = { entry: ProjectEntry, pinned: Boolean -> pack.setPinned(entry.id, pinned) },
         ),
     )
     /** One place for all one-click issue fixes (Problems screen and Changes). */

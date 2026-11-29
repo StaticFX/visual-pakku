@@ -192,7 +192,7 @@ private fun PackContent(
     var linking by remember { mutableStateOf<Pair<ProjectEntry, dev.visualpakku.core.model.Platform>?>(null) }
     val rows = actions.project.let { p ->
         ProjectActions(
-            onSideChange = p.onSideChange, onRemove = p.onRemove, onUpdate = p.onUpdate, onSelect = p.onSelect, onLinkSource = p.onLinkSource,
+            onSideChange = p.onSideChange, onRemove = p.onRemove, onUpdate = p.onUpdate, onSelect = p.onSelect, onLinkSource = p.onLinkSource, onPin = p.onPin,
             onOpenPage = { e ->
                 when {
                     dev.visualpakku.core.model.Platform.MODRINTH in e.slugs -> modrinthPage = e

@@ -55,6 +55,8 @@ class ProjectActions(
     val onFindOnModrinth: (ProjectEntry) -> Unit = {},
     val onFindOnCurseForge: (ProjectEntry) -> Unit = {},
     val onLinkTo: (ProjectEntry, dev.visualpakku.core.model.Platform) -> Unit = { _, _ -> },
+    /** Pin (true) or unpin the version: pinned mods are skipped by updates. */
+    val onPin: ((ProjectEntry, Boolean) -> Unit)? = null,
 )
 
 /**
@@ -250,7 +252,7 @@ private fun ProjectCard(
                     else if (details.summary.targets.size == 1) project.slugs.keys.firstOrNull()?.takeIf { it !in details.summary.targets }?.let { p ->
                         WithTooltip(tr("From ${p.displayName}", "Von ${p.displayName}")) { PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted) }
                     }
-                    if (project.pinned) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
+                    if (project.pinned && actions.onPin == null) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
                     // only what differs from the usual: a side other than both, a state in the launcher
                     SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
                     if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
@@ -291,6 +293,19 @@ private fun ProjectCard(
                 }
             }
             Spacer(Modifier.width(4.dp))
+            actions.onPin?.let { pin ->
+                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                    // a planned pin / unpin shows as if done, in the pending colour
+                    val planned = pending.pins[project.id]
+                    val pinned = planned ?: project.pinned
+                    if (!willRemove) {
+                        if (pinned) IconAction(Icons.Pin, tr("Version pinned: skipped by updates. Click to unpin.",
+                            "Version festgehalten: wird bei Updates übersprungen. Klicken zum Lösen."), if (planned != null) extra.pending else extra.warning) { pin(project, false) }
+                        else IconAction(Icons.Pin, tr("Pin this version: updates skip it", "Diese Version festhalten: Updates überspringen sie"),
+                            if (hovered) extra.muted else extra.subtle.copy(alpha = 0.6f)) { pin(project, true) }
+                    }
+                }
+            }
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
                 else if (!busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), if (hovered) MaterialTheme.colorScheme.error else extra.subtle) { actions.onRemove(project) }

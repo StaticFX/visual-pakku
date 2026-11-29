@@ -60,7 +60,7 @@ import kotlin.test.assertTrue
 /** Renders screens offscreen with real pack data, so the UI can be reviewed without a display. */
 class ScreenshotTest {
     private val repo = PakkuPackRepository()
-    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}))
+    private val noActions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}, onPin = { _, _ -> }))
     private val network = System.getenv("NETWORK_TESTS") == "1"
     private val metadata = if (network) dev.visualpakku.core.meta.ModrinthMetadataService(Files.createTempDirectory("meta")) else null
 
