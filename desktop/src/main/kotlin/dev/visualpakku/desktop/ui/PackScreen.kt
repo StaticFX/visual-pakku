@@ -173,7 +173,10 @@ private fun PackContent(
     initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
 ) {
     val selectedProject = selection.selected?.let(details::projectById)
+    // "Show in Pakku" opens over the whole pack screen, not inside the narrow detail panel
+    var pakkuFiles by remember { mutableStateOf<Pair<ProjectEntry, PakkuSettingsActions>?>(null) }
     // The detail panel is a drawer over the content, so the list keeps its width.
+    CompositionLocalProvider(LocalShowPakkuFiles provides { p, a -> pakkuFiles = p to a }) {
     Box(Modifier.fillMaxSize()) {
     PackContentMain(details, updates, busy, actions, meta, initialTab, selection, initialFilter)
     // Dim the list behind the drawer; clicking it closes the drawer.
@@ -209,6 +212,12 @@ private fun PackContent(
               }
             }
         }
+    }
+    pakkuFiles?.let { (p, _) ->
+        // the panel's actions are rebuilt on every change; take the current ones for this project
+        val current = selection.pakkuSettings?.invoke(p) ?: pakkuFiles!!.second
+        PakkuFilesModal(p, current.view, current) { pakkuFiles = null }
+    }
     }
     }
 }

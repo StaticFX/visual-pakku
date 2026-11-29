@@ -48,6 +48,12 @@ class PakkuSettingsActions(
 )
 
 /**
+ * Opens "Show in Pakku" over the whole pack screen (provided there); without it the section shows
+ * the window itself, e.g. in tests.
+ */
+val LocalShowPakkuFiles = androidx.compose.runtime.compositionLocalOf<((ProjectEntry, PakkuSettingsActions) -> Unit)?> { null }
+
+/**
  * The project's settings in pakku.json as a form: side, pinned, export, CurseForge downloads,
  * subfolder, aliases. Every change becomes a planned change like everything else. "Show in Pakku"
  * opens both of its JSON entries.
@@ -57,6 +63,7 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
     val extra = AppTheme.extra
     val view = a.view
     var showFiles by remember(project.id) { mutableStateOf(false) }
+    val showOutside = LocalShowPakkuFiles.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("IN PAKKU", "IN PAKKU"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.weight(1f))
@@ -89,7 +96,7 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
                 a.onSettings(s.copy(aliases = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()))
             }
         }
-        BlockButton(variant = BlockVariant.Secondary, onClick = { showFiles = true }) { IconLabel(Icons.FileDiff, tr("Show in Pakku", "In Pakku zeigen")) }
+        BlockButton(variant = BlockVariant.Secondary, onClick = { showOutside?.invoke(project, a) ?: run { showFiles = true } }) { IconLabel(Icons.FileDiff, tr("Show in Pakku", "In Pakku zeigen")) }
     }
     if (showFiles) PakkuFilesModal(project, view, a) { showFiles = false }
 }

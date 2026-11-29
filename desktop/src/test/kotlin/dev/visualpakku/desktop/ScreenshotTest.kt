@@ -963,5 +963,11 @@ class ScreenshotTest {
             }
         }
         render("pakku-files.png", details) { PakkuFilesModal(sodium, view, a) {} }
+        // opened from the panel inside the real pack screen: over the whole screen, not in the panel
+        render("pakku-files-in-pack.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                selection = PackSelection(selected = sodium.id, pakkuSettings = { a }))
+            androidx.compose.runtime.LaunchedEffect(Unit) {}
+        }
     }
 }
