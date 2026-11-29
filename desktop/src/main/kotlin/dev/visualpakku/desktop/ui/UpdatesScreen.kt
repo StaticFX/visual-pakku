@@ -66,6 +66,12 @@ fun UpdatesScreen(
     val safe = remember(report, selected) { report?.safeSubset(selected) ?: selected }
     val checking = compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck
     val names = byId.mapValues { it.value.name }
+    // updates that break something even on their own: their own list, left out unless asked for
+    val conflicting = remember(report, available) { available.filter { report?.perUpdate?.get(it.projectId).orEmpty().isNotEmpty() } }
+    val fitting = available - conflicting.toSet()
+    LaunchedEffect(report) {
+        if (report != null) selected = selected - (conflicting.map { it.projectId }.toSet() - initial.orEmpty())
+    }
 
     // Version numbers + changelogs for the new Modrinth versions.
     val metadata = LocalMetadata.current
@@ -96,42 +102,63 @@ fun UpdatesScreen(
             available.isEmpty() ->
                 CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)
             else -> Column(Modifier.weight(1f).fillMaxWidth()) {
-                CompatBanner(compat, skipCheck, issues, selected, safe, names,
+                // everything the check found: the selection's conflicts plus those of the updates left out
+                val found = remember(issues, conflicting, report) {
+                    (issues + conflicting.flatMap { report?.perUpdate?.get(it.projectId).orEmpty() })
+                        .distinctBy { listOf(it.dependentProject, it.dependentVersion, it.modId, it.providerProject, it.foundVersion) }
+                }
+                CompatBanner(compat, skipCheck, found, issues.isEmpty(), selected, safe, names,
                     onSkip = { skipCheck = true }, onAdd = { selected = selected + it }, onSafe = { selected = safe })
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(trn(available.size, "1 update", "${available.size} updates", "1 Update", "${available.size} Updates"), color = extra.muted, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { selected = byId.keys }) { Text(tr("All", "Alle")) }
-                    TextButton(onClick = { selected = available.filter { it.isStable }.map { it.projectId }.toSet() }) { Text(tr("Stable only", "Nur stabile")) }
-                    if (report != null) TextButton(onClick = { selected = report.safeSubset(byId.keys) }) { Text(tr("Everything that fits", "Alles, was passt")) }
-                    TextButton(onClick = { selected = emptySet() }) { Text(tr("None", "Keine")) }
+                @Composable
+                fun row(u: AvailableUpdate, modifier: Modifier) {
+                    val entry = details.projectById(u.projectId)
+                    val on = u.projectId in selected
+                    val mine = issues.filter { u.projectId in it.causedBy }
+                    val alone = report?.perUpdate?.get(u.projectId).orEmpty()
+                    val fit = when {
+                        checking -> FitState.CHECKING
+                        report == null -> FitState.UNKNOWN
+                        on && mine.isNotEmpty() -> FitState.BREAKS
+                        !on && alone.isNotEmpty() -> FitState.BREAKS_ALONE
+                        else -> FitState.FITS
+                    }
+                    UpdateRow(
+                        u, entry?.let { meta[it.id] }, infos[u.newFileIds[Platform.MODRINTH]], versions(u),
+                        checked = on, expanded = expanded == u.projectId, busy = u.projectId in busy,
+                        onCheck = { selected = if (it) selected + u.projectId else selected - u.projectId },
+                        onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
+                        onPin = { onPin(u.projectId, true) },
+                        modifier = modifier,
+                        origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
+                        fit = fit,
+                        problems = {
+                            val shown = if (on) mine else alone
+                            shown.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
+                        },
+                    )
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(available, key = { it.projectId }) { u ->
-                        val entry = details.projectById(u.projectId)
-                        val on = u.projectId in selected
-                        val mine = issues.filter { u.projectId in it.causedBy }
-                        val alone = report?.perUpdate?.get(u.projectId).orEmpty()
-                        val fit = when {
-                            checking -> FitState.CHECKING
-                            report == null -> FitState.UNKNOWN
-                            on && mine.isNotEmpty() -> FitState.BREAKS
-                            !on && alone.isNotEmpty() -> FitState.BREAKS_ALONE
-                            else -> FitState.FITS
+                    if (conflicting.isNotEmpty()) {
+                        item(key = "h:conflicts") {
+                            SectionHeader(tr("Conflicts", "Konflikte"), conflicting, selected, { selected = it }, MaterialTheme.colorScheme.error,
+                                tr("Break other mods on their own: not selected", "Brechen allein schon andere Mods: nicht ausgewählt"), Modifier.animateItem())
                         }
-                        UpdateRow(
-                            u, entry?.let { meta[it.id] }, infos[u.newFileIds[Platform.MODRINTH]], versions(u),
-                            checked = on, expanded = expanded == u.projectId, busy = u.projectId in busy,
-                            onCheck = { selected = if (it) selected + u.projectId else selected - u.projectId },
-                            onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
-                            onPin = { onPin(u.projectId, true) },
-                            modifier = Modifier.animateItem(),
-                            origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
-                            fit = fit,
-                            problems = { if (on) mine.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } } },
-                        )
+                        items(conflicting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                     }
+                    item(key = "h:fits") {
+                        SectionHeader(
+                            if (report != null) tr("Fit", "Passen") else tr("Updates", "Updates"), fitting, selected, { selected = it }, extra.muted,
+                            if (report != null) tr("Fit the other mods", "Passen zu den anderen Mods") else null,
+                            Modifier.animateItem().padding(top = if (conflicting.isNotEmpty()) 14.dp else 0.dp),
+                        ) {
+                            BlockButton(variant = BlockVariant.Secondary, onClick = {
+                                val ids = fitting.map { it.projectId }.toSet()
+                                selected = selected - ids + fitting.filter { it.isStable }.map { it.projectId }
+                            }) { Text(tr("Only stable", "Nur stabile")) }
+                        }
+                    }
+                    items(fitting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                 }
                 if (pinned.isNotEmpty()) PinnedStrip(pinned, onPin)
                 WizardFooter(onBack = null, start = {
@@ -155,6 +182,8 @@ private enum class FitState { CHECKING, UNKNOWN, FITS, BREAKS, BREAKS_ALONE }
 @Composable
 private fun CompatBanner(
     compat: dev.visualpakku.desktop.state.CompatState, skipCheck: Boolean, issues: List<dev.visualpakku.core.compat.CompatIssue>,
+    /** None of the conflicts is in the selection. */
+    selectionFits: Boolean,
     selected: Set<String>, safe: Set<String>, names: Map<String, String>,
     onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit,
 ) {
@@ -186,8 +215,11 @@ private fun CompatBanner(
                 AppIcon(Icons.TriangleAlert, error, 16.dp)
                 Text(trn(issues.size, "1 conflict found while checking the updates", "${issues.size} conflicts found while checking the updates",
                     "1 Konflikt beim Prüfen der Updates gefunden", "${issues.size} Konflikte beim Prüfen der Updates gefunden"),
-                    color = error, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
+                    color = error, fontWeight = FontWeight.SemiBold)
+                Text(if (selectionFits) tr("Those updates aren't selected.", "Diese Updates sind nicht ausgewählt.")
+                    else tr("Selected updates are involved.", "Ausgewählte Updates sind betroffen."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.weight(1f))
+                if (!selectionFits && safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
                     Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
                 }
                 TextButton(onClick = { open = !open }) {
@@ -208,6 +240,25 @@ private fun CompatBanner(
                 }
             }
         }
+    }
+}
+
+/** A list section: a checkbox for all of it, the name and count, a hint, and actions on the right. */
+@Composable
+private fun SectionHeader(
+    title: String, updates: List<AvailableUpdate>, selected: Set<String>, onSelect: (Set<String>) -> Unit,
+    color: androidx.compose.ui.graphics.Color, hint: String?, modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val ids = updates.map { it.projectId }.toSet()
+    val on = ids.count { it in selected }
+    Row(modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Checkbox(on == ids.size && ids.isNotEmpty(), { all -> onSelect(if (all) selected + ids else selected - ids) }, partial = on in 1 until ids.size)
+        Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+        Text("${ids.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+        Box(Modifier.weight(1f)) { hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        actions()
     }
 }
 

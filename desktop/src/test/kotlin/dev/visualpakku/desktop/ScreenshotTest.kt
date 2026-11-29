@@ -109,9 +109,11 @@ class ScreenshotTest {
                 mapOf(sodium.id to m(sodium.id, "Sodium", "sodium", "0.9.0"), lith.id to m(lith.id, "Lithium", "lithium", "0.16.0"),
                     "iris" to m("iris", "Iris Shaders", "iris", "1.9.0", "sodium" to "~0.9")),
             )
-            val withIris = UpdatesState.Checked(ups.available + ("iris" to AvailableUpdate("iris", "Iris Shaders", "iris-1.8.12.jar", "iris-1.9.0.jar")))
+            val withIris = UpdatesState.Checked(ups.available + ("iris" to AvailableUpdate("iris", "Iris Shaders", "iris-1.8.12.jar", "iris-1.9.0.jar")) +
+                ("ferrite" to AvailableUpdate("ferrite", "FerriteCore", "ferritecore-7.0.0.jar", "ferritecore-7.0.2.jar")) +
+                ("jei" to AvailableUpdate("jei", "Just Enough Items", "jei-19.21.0.jar", "jei-19.22.1.jar")))
             render("update-manager.png", details, height = 900) {
-                dev.visualpakku.desktop.ui.UpdatesScreen(details, withIris, meta, emptySet(), {}, {}, { _, _ -> }, {}, initial = ids,
+                dev.visualpakku.desktop.ui.UpdatesScreen(details, withIris, meta, emptySet(), {}, {}, { _, _ -> }, {}, initial = null,
                     compat = dev.visualpakku.desktop.state.CompatState.Ready(pair))
             }
             render("update-manager-checking.png", details) {

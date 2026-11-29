@@ -40,6 +40,8 @@ private val GreenInk = Color(0xFFF3FCEB)
 fun Checkbox(
     checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") colors: androidx.compose.material3.CheckboxColors? = null,
+    /** Some but not all of a group: a dash in the slot. */
+    partial: Boolean = false,
 ) {
     Box(
         modifier.size(28.dp).then(if (onCheckedChange != null && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand)
@@ -55,6 +57,7 @@ fun Checkbox(
             contentAlignment = Alignment.Center,
         ) {
             if (checked) AppIcon(Icons.Check, if (enabled) GreenInk else AppTheme.extra.subtle, 12.dp)
+            else if (partial) AppIcon(Icons.Minus, if (enabled) Green else AppTheme.extra.subtle, 12.dp)
         }
     }
 }
