@@ -57,4 +57,18 @@ class CurseForgeLinkResyncTest {
         assertEquals("jei", jei.slugs[dev.visualpakku.core.model.Platform.MODRINTH])
         assertEquals(true, after.none { it.isLocal && it.fileName == jar.fileName.toString() }, "local copy removed")
     }
+
+    @Test
+    fun `a browser download becomes a CurseForge project`() = runBlocking {
+        if (System.getenv("NETWORK_TESTS") != "1") return@runBlocking
+        val id = dev.visualpakku.core.model.PackId.of(dev.visualpakku.core.Fixtures.copyOf("demo"))
+        val repo = dev.visualpakku.core.pakku.PakkuPackRepository()
+        val file = java.nio.file.Files.createTempDirectory("dl").resolve("some-download.jar")
+        java.nio.file.Files.write(file, "downloaded".toByteArray())
+        val resync = dev.visualpakku.core.resync.PackResync(hasCurseForgeKey = { false })
+        val key = assertIs<Outcome.Ok<String>>(resync.prepareCurseForgeDownload(file, "jei", 9885462L, ProjectKind.MOD)).value
+        assertIs<Outcome.Ok<String>>(resync.apply(id, key))
+        val jei = (repo.loadDetails(id) as Outcome.Ok).value.projects.first { it.slugs[dev.visualpakku.core.model.Platform.CURSEFORGE] == "jei" }
+        assertEquals(false, jei.isLocal)
+    }
 }

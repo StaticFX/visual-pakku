@@ -129,7 +129,11 @@ private fun DownloadRow(item: BrowseItem, vm: CurseForgeBrowseViewModel, modifie
             Text(mod?.modrinth?.name ?: item.fileName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val (text, color) = when (s) {
                 BrowseState.Checking -> tr("Checking …", "Prüfe …") to extra.muted
-                is BrowseState.Added -> (if (s.asModrinth) tr("Added, with its dependencies", "Hinzugefügt, mit Abhängigkeiten") else tr("Added as a local file", "Als lokale Datei hinzugefügt")) to extra.muted
+                is BrowseState.Added -> (when {
+                    s.asCurseForge -> tr("Added from CurseForge", "Von CurseForge hinzugefügt")
+                    s.asModrinth -> tr("Added, with its dependencies", "Hinzugefügt, mit Abhängigkeiten")
+                    else -> tr("Added as a local file", "Als lokale Datei hinzugefügt")
+                }) to extra.muted
                 is BrowseState.NeedsDecision -> s.reason to extra.warning
                 is BrowseState.AlreadyInPack -> tr("Already in the pack", "Schon im Pack") to extra.muted
                 is BrowseState.Undone -> tr("Not added", "Nicht hinzugefügt") to extra.subtle

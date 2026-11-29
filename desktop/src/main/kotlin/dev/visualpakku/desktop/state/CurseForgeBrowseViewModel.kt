@@ -28,7 +28,9 @@ data class BrowseItem(val fileName: String, val state: BrowseState)
 sealed interface BrowseState {
     data object Checking : BrowseState
     /** In the changes: as a Modrinth project ([asModrinth]) or as a local file. */
-    data class Added(val mod: DownloadedMod, val changeKey: String, val asModrinth: Boolean, val warning: String? = null) : BrowseState
+    data class Added(val mod: DownloadedMod, val changeKey: String, val asModrinth: Boolean, val warning: String? = null,
+        /** Added as the CurseForge project it was downloaded from. */
+        val asCurseForge: Boolean = false) : BrowseState
     /** Not added automatically, e.g. made for another loader. */
     data class NeedsDecision(val mod: DownloadedMod, val reason: String) : BrowseState
     data class AlreadyInPack(val mod: DownloadedMod, val name: String) : BrowseState
@@ -47,6 +49,8 @@ class CurseForgeBrowseViewModel(
     /** Downloads are copied here, so deleting them from Downloads doesn't break the change. */
     private val stagingDir: Path,
     val watchedDirs: List<Path> = ManualDownloads.defaultDownloadDirs(),
+    /** Turns a download into a proper CurseForge project (no API key needed); null: local files only. */
+    private val resync: dev.visualpakku.core.resync.PackResync? = null,
 ) : ViewModel() {
     private val pack = details.summary
     val mcVersion: String? = pack.mcVersions.firstOrNull()
@@ -103,21 +107,29 @@ class CurseForgeBrowseViewModel(
         add(name, staged)
     }
 
-    private fun add(name: String, mod: DownloadedMod) {
+    private suspend fun add(name: String, mod: DownloadedMod) {
         // a pack that only targets CurseForge can't take Modrinth projects
         val useModrinth = mod.modrinth != null && pack.target != PackTarget.CURSEFORGE
-        val change = if (useModrinth) Change.Add(mod.modrinth!!, mod.kind) else Change.AddLocalFile(mod.file, mod.kind, mod.side)
+        // came from a curseforge.com page and Modrinth isn't the pick: link it to that CurseForge project
+        val cf = mod.curseForge?.slug?.takeIf { !useModrinth && resync != null }?.let { slug ->
+            (resync!!.prepareCurseForgeDownload(mod.file, slug, mod.curseForge?.fileId, mod.kind) as? dev.visualpakku.core.Outcome.Ok)?.value
+        }
+        val change = when {
+            cf != null -> Change.Resync(cf, tr("Add ${mod.file.name} from CurseForge", "${mod.file.name} von CurseForge hinzufügen"))
+            useModrinth -> Change.Add(mod.modrinth!!, mod.kind)
+            else -> Change.AddLocalFile(mod.file, mod.kind, mod.side)
+        }
         changes.add(pack.id, change)
         val warning = mcVersion?.takeIf { mod.modrinthGameVersions.isNotEmpty() && it !in mod.modrinthGameVersions }?.let {
             tr("This file is for Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}; the newest version for $it is added instead.",
                 "Diese Datei ist für Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}; stattdessen wird die neueste Version für $it hinzugefügt.")
         }
-        set(name, BrowseState.Added(mod, change.key, useModrinth, warning))
+        set(name, BrowseState.Added(mod, change.key, useModrinth && cf == null, warning, asCurseForge = cf != null))
     }
 
     fun addAnyway(item: BrowseItem) {
         val mod = (item.state as? BrowseState.NeedsDecision)?.mod ?: (item.state as? BrowseState.Undone)?.mod ?: return
-        add(item.fileName, mod)
+        scope.launch { add(item.fileName, mod) }
     }
 
     fun undo(item: BrowseItem) {

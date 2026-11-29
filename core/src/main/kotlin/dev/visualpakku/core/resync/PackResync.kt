@@ -237,6 +237,27 @@ class PackResync(
         return Outcome.Ok(ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(project), projectId, path.name, setOf(Platform.CURSEFORGE), switches))
     }
 
+    /**
+     * A file downloaded from curseforge.com (its page and file id recorded by the browser) as a
+     * proper CurseForge project, without an API key. Returns the key to plan as a [dev.visualpakku.core.changes.Change.Resync];
+     * applying it adds the project (or joins one the pack has from another platform).
+     */
+    suspend fun prepareCurseForgeDownload(file: Path, slug: String, fileId: Long?, kind: dev.visualpakku.core.model.ProjectKind): Outcome<String> = try {
+        val link = "https://www.curseforge.com/minecraft/${dev.visualpakku.core.curseforge.CurseForgeBrowse.classSlug(kind)}/$slug" + (fileId?.let { "/files/$it" } ?: "")
+        when (val r = dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(link, kind, file.name, Files.readAllBytes(file))) {
+            is Outcome.Ok -> {
+                val key = "resync:cf-download:$slug:${fileId ?: file.name}"
+                found[key] = r.value
+                Outcome.Ok(key)
+            }
+            is Outcome.Failure -> r
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+        Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
+    }
+
     /** "https://modrinth.com/mod/sodium", "https://www.curseforge.com/minecraft/mc-mods/jei/files" -> the slug; else the input itself. */
     private fun parseInput(input: String): String? {
         val t = input.trim().trimEnd('/')

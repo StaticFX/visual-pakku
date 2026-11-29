@@ -521,7 +521,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val openCurseForgeBrowse: () -> Unit = {
         currentDetails?.let { d ->
             cfBrowse?.dispose()
-            cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"))
+            cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
                 .also { it.openCurseForge() }
         }
     }
@@ -563,7 +563,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onFindOnCurseForge = { q ->
             currentDetails?.let { d ->
                 cfBrowse?.dispose()
-                cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"))
+                cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
                     .also { it.openCurseForge(q) }
             }
         },
