@@ -251,9 +251,7 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        BackLink(tr("Back", "Zurück"), onBack)
-        Spacer(Modifier.weight(1f))
+    WizardFooter(onBack) {
         BlockButton(onClick = onNext, enabled = nextEnabled) { IconLabel(Icons.ChevronRight, next) }
     }
 }

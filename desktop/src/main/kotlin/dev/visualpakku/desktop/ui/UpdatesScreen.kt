@@ -79,26 +79,27 @@ fun UpdatesScreen(
         return if (from != null && to != null && from != to) from to to else (u.currentFile ?: from.orEmpty()) to (u.newFile ?: to.orEmpty())
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink(details.summary.name, onClose)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Update mods", "Mods aktualisieren"), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.width(24.dp))
-            if (available.isNotEmpty()) Stepper(listOf(tr("Choose", "Auswählen"), tr("Confirm", "Bestätigen")), step) { if (it < step) step = it }
-            Spacer(Modifier.weight(1f))
+    WizardScreen(
+        title = tr("Update mods", "Mods aktualisieren"),
+        steps = listOf(tr("Choose", "Auswählen"), tr("Confirm", "Bestätigen")), step = step,
+        backLabel = if (step > 0) tr("Back", "Zurück") else details.summary.name,
+        onBack = { if (step > 0) step-- else onClose() },
+        onCancel = onClose,
+        onStep = { if (it < step) step = it },
+        showSteps = available.isNotEmpty(),
+        actions = {
             if (step == 0) BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
                 IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) tr("Checking …", "Prüfe …") else tr("Check again", "Erneut prüfen"))
             }
-        }
-        Spacer(Modifier.height(16.dp))
-
+        },
+    ) {
         when {
             updates == UpdatesState.NotChecked || updates == UpdatesState.Checking ->
                 LoadingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
             available.isEmpty() ->
                 CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)
-            step == 0 -> Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            else -> WizardBody(step) { current -> if (current == 0) Column(Modifier.fillMaxSize()) {
+              Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 // the updates
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -140,10 +141,16 @@ fun UpdatesScreen(
                 // what the selection does
                 SelectionPanel(compat, skipCheck, issues, selected, safe, names,
                     onSkip = { skipCheck = true }, onAdd = { selected = selected + it }, onSafe = { selected = safe },
-                    onContinue = { step = 1 }, modifier = Modifier.width(340.dp).fillMaxHeight())
-            }
-            else -> ConfirmStep(selected.mapNotNull { byId[it] }.sortedBy { it.name.lowercase() }, ::versions, issues, safe, names, meta,
-                onBack = { step = 0 }, onApply = onApply, modifier = Modifier.weight(1f))
+                    modifier = Modifier.width(340.dp).fillMaxHeight())
+              }
+              WizardFooter(onBack = null) {
+                  BlockButton(enabled = selected.isNotEmpty() && !checking, onClick = { step = 1 }) {
+                      IconLabel(Icons.ArrowRight, trn(selected.size, "Continue with 1 update", "Continue with ${selected.size} updates",
+                          "Weiter mit 1 Update", "Weiter mit ${selected.size} Updates"))
+                  }
+              }
+            } else ConfirmStep(selected.mapNotNull { byId[it] }.sortedBy { it.name.lowercase() }, ::versions, issues, safe, names, meta,
+                onBack = { step = 0 }, onApply = onApply, modifier = Modifier.fillMaxSize()) }
         }
     }
 }
@@ -154,7 +161,7 @@ private enum class FitState { CHECKING, UNKNOWN, FITS, BREAKS, BREAKS_ALONE }
 private fun SelectionPanel(
     compat: dev.visualpakku.desktop.state.CompatState, skipCheck: Boolean, issues: List<dev.visualpakku.core.compat.CompatIssue>,
     selected: Set<String>, safe: Set<String>, names: Map<String, String>,
-    onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit, onContinue: () -> Unit, modifier: Modifier,
+    onSkip: () -> Unit, onAdd: (String) -> Unit, onSafe: () -> Unit, modifier: Modifier,
 ) {
     val extra = AppTheme.extra
     val checking = compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck
@@ -203,11 +210,6 @@ private fun SelectionPanel(
                 }
             }
         }
-        // the conflicts take the room (and scroll); otherwise push the button down
-        if (compat !is dev.visualpakku.desktop.state.CompatState.Ready || issues.isEmpty() || checking) Spacer(Modifier.weight(1f))
-        BlockButton(enabled = selected.isNotEmpty() && !checking, onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-            IconLabel(Icons.ArrowRight, tr("Continue", "Weiter"))
-        }
     }
 }
 
@@ -241,9 +243,7 @@ private fun ConfirmStep(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
-            Spacer(Modifier.weight(1f))
+        WizardFooter(onBack) {
             if (issues.isEmpty()) BlockButton(onClick = { onApply(all) }) {
                 IconLabel(Icons.ArrowUp, trn(all.size, "Add 1 update to the planned changes", "Add ${all.size} updates to the planned changes",
                     "1 Update zu den geplanten Änderungen", "${all.size} Updates zu den geplanten Änderungen"))

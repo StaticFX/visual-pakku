@@ -40,20 +40,14 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
         is ImportStep.Preview -> 2
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Fixed slots on every step, so title and stepper never move.
-            Box(Modifier.widthIn(min = 110.dp)) {
-                if (vm.canGoBack) BackLink(tr("Back", "Zurück"), vm::back) else BackLink(tr("Home", "Start"), onClose)
-            }
-            Text(tr("Create or import a pack", "Pack erstellen oder importieren"), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), index, onStep = { if (it == 0) vm.toSource() else if (it < index) vm.back() })
-            Spacer(Modifier.width(12.dp))
-            TextButton(onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
-        }
-        Spacer(Modifier.height(20.dp))
-
+    WizardScreen(
+        title = tr("Create or import a pack", "Pack erstellen oder importieren"),
+        steps = listOf(tr("Source", "Quelle"), tr("Selection", "Auswahl"), tr("Preview", "Vorschau")), step = index,
+        backLabel = if (vm.canGoBack) tr("Back", "Zurück") else tr("Home", "Start"),
+        onBack = { if (vm.canGoBack) vm.back() else onClose() },
+        onCancel = onClose,
+        onStep = { if (it == 0) vm.toSource() else if (it < index) vm.back() },
+    ) {
         when (val s = step) {
             ImportStep.ChooseSource -> SourceChoice(vm, window, onOpenPakkuFolder, onNewPack)
             is ImportStep.ChooseInstance -> Column {
@@ -73,37 +67,6 @@ fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpe
                 BlockButton(variant = BlockVariant.Secondary, onClick = vm::back) { Text(tr("Back", "Zurück")) }
             }
             is ImportStep.Preview -> PreviewStep(vm, s, window)
-        }
-    }
-}
-
-@Composable
-internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = {}) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        steps.forEachIndexed { i, label ->
-            val active = i <= current
-            val color = if (active) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle
-            // Finished steps can be clicked to go back.
-            Row(
-                Modifier.clip(MaterialTheme.shapes.small).then(if (i < current) Modifier.hoverScale(1.05f).clickable { onStep(i) } else Modifier).padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-            Box(
-                Modifier.size(22.dp).clip(RoundedCornerShape(1.dp))
-                    .background(if (i == current) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background)
-                    .border(1.dp, color, RoundedCornerShape(2.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                // trimmed line height: the digit sits in the optical center of the circle
-                Text("${i + 1}", color = color, style = MaterialTheme.typography.labelSmall.copy(
-                    lineHeight = MaterialTheme.typography.labelSmall.fontSize,
-                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
-                ))
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = color)
-            }
-            if (i < steps.lastIndex) Box(Modifier.width(18.dp).height(1.dp).background(AppTheme.extra.subtle.copy(alpha = 0.4f)))
         }
     }
 }
