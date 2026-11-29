@@ -191,84 +191,87 @@ private fun PhaseLine(index: Int, current: Int, icon: ImageVector, title: String
 private class TourNode(val id: String, val name: String, val at: Offset, val from: String, val to: String? = null)
 
 /**
- * The mods as a graph. Phase 0: a scan line reads the jars and the "needs" edges appear. 1: the
- * Aeronautics update turns its edge from High Skies red. 2: the High Skies update arrives and both
- * turn amber, the edge green. 3: Sodium's update clashes with Veil inside Sable: red, crossed out.
+ * The mods as a graph. Phase 0: a magnifying glass goes from mod to mod, reading each jar, and the
+ * "needs" arrows grow in. 1: the Aeronautics update turns the arrow from High Skies red. 2: the
+ * High Skies update arrives, both turn amber, the arrow green. 3: Sodium's update clashes with Veil
+ * inside Sable: red, crossed out. The glass stays on whatever the phase is about.
  */
 @Composable
 private fun CompatGraph(t: Float, modifier: Modifier) {
     val green = MaterialTheme.colorScheme.primary
     val red = MaterialTheme.colorScheme.error
-    val amber = AppTheme.extra.warning
-    val line = AppTheme.extra.subtle
     val muted = AppTheme.extra.muted
     val nodes = listOf(
         TourNode("create", "Create", Offset(0.17f, 0.44f), "6.0.6"),
-        TourNode("aero", "Aeronautics", Offset(0.50f, 0.15f), "1.3.2", "1.3.3"),
-        TourNode("skies", "High Skies", Offset(0.83f, 0.44f), "0.4.2", "0.4.3"),
         TourNode("deco", "Create Deco", Offset(0.17f, 0.85f), "2.0.3"),
+        TourNode("aero", "Aeronautics", Offset(0.50f, 0.15f), "1.3.2", "1.3.3"),
         TourNode("sable", "Sable · Veil", Offset(0.50f, 0.66f), "4.3.2"),
+        TourNode("skies", "High Skies", Offset(0.83f, 0.44f), "0.4.2", "0.4.3"),
         TourNode("sodium", "Sodium", Offset(0.83f, 0.85f), "0.8.13", "0.8.14"),
     )
     val byId = nodes.associateBy { it.id }
     // dependent -> dependency
     val edges = listOf("aero" to "create", "skies" to "aero", "skies" to "create", "deco" to "create", "sodium" to "sable", "aero" to "sable")
-    val scan = span(t, 0f, 0.22f)
-    val p1 = span(t, 0.25f, 0.32f)   // Aeronautics updates
-    val p2 = span(t, 0.50f, 0.57f)   // High Skies comes along
-    val p3 = span(t, 0.75f, 0.82f)   // Sodium update clashes
+    // phase 0: the glass visits the mods in list order
+    val read = span(t, 0.02f, 0.22f) * nodes.size
+    fun readAt(id: String) = (read - nodes.indexOfFirst { it.id == id }).coerceIn(0f, 1f)
+    val p1 = span(t, 0.25f, 0.30f)   // Aeronautics updates
+    val p2 = span(t, 0.50f, 0.55f)   // High Skies comes along
+    val p3 = span(t, 0.75f, 0.80f)   // Sodium update clashes
 
     BoxWithConstraints(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val hw = with(density) { 70.dp.toPx() }; val hh = with(density) { 22.dp.toPx() }
         fun pos(id: String) = byId.getValue(id).at.let { Offset(it.x * w, it.y * h) }
-        val hw = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
-        val hh = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
         /** Where the line from [from] towards [to] leaves the node box around [from]. */
         fun edgeOf(from: Offset, to: Offset): Offset {
             val d = to - from
             val k = minOf(if (d.x != 0f) hw / kotlin.math.abs(d.x) else Float.MAX_VALUE, if (d.y != 0f) hh / kotlin.math.abs(d.y) else Float.MAX_VALUE)
-            return from + d * k
+            return from + d * (k + 0.04f)
         }
         Canvas(Modifier.fillMaxSize()) {
-            // scan line, sweeping left to right once
-            if (scan in 0.01f..0.99f) {
-                val x = scan * w
-                drawRect(green.copy(alpha = 0.08f), Offset(0f, 0f), Size(x, h))
-                drawLine(green.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, h), 2.dp.toPx())
-            }
             edges.forEach { (from, to) ->
                 val ca = pos(from); val cb = pos(to)
-                val a = edgeOf(ca, cb); val b = edgeOf(cb, ca)
-                // an edge shows once the scan passed both ends
-                val seen = span(scan * w, maxOf(ca.x, cb.x) - 40f, maxOf(ca.x, cb.x) + 40f)
-                if (seen <= 0f) return@forEach
+                // a gentle curve: the control point sits off the middle, to the left of the direction
+                val d = cb - ca
+                val c = (ca + cb) / 2f + Offset(-d.y, d.x) * 0.22f
+                val a = edgeOf(ca, c); val b = edgeOf(cb, c)
+                val grow = minOf(readAt(from), readAt(to))
+                if (grow <= 0f) return@forEach
                 val color = when {
                     from == "skies" && to == "aero" -> when { p2 >= 1f -> green; p1 >= 1f -> red; else -> muted }
                     from == "sodium" -> if (p3 >= 1f) red else muted
                     else -> muted
                 }
                 val bad = color == red
-                val end = a + (b - a) * seen
-                drawLine(color.copy(alpha = if (bad) 0.9f else 0.7f), a, end, (if (bad) 3 else 2).dp.toPx(),
-                    pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 6f), -t * 300f) else null)
-                // arrow head at the dependency
-                if (seen >= 1f) {
-                    val dir = (b - a) / (b - a).getDistance()
-                    val tip = b
+                val path = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); quadraticTo(c.x, c.y, b.x, b.y) }
+                val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+                val drawn = androidx.compose.ui.graphics.Path().also { measure.getSegment(0f, measure.length * ease(grow), it, true) }
+                drawPath(drawn, color.copy(alpha = if (bad) 0.95f else 0.75f),
+                    style = Stroke((if (bad) 3 else 2).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 7f), -t * 300f) else null))
+                // arrow head along the curve's end tangent
+                if (grow >= 1f) {
+                    val dir = (b - c) / (b - c).getDistance()
                     val n = Offset(-dir.y, dir.x)
-                    drawLine(color, tip, tip - dir * 12f + n * 7f, 2.dp.toPx())
-                    drawLine(color, tip, tip - dir * 12f - n * 7f, 2.dp.toPx())
+                    val head = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(b.x, b.y)
+                        lineTo((b - dir * 13f + n * 7f).x, (b - dir * 13f + n * 7f).y)
+                        lineTo((b - dir * 13f - n * 7f).x, (b - dir * 13f - n * 7f).y)
+                        close()
+                    }
+                    drawPath(head, color)
                 }
             }
             // a red pulse around the clash
             if (p3 >= 1f) {
                 val m = (pos("sodium") + pos("sable")) / 2f
-                val r = 18f + 10f * sin(t * 60f)
-                drawCircle(red.copy(alpha = 0.25f), r, m, style = Stroke(3f))
+                drawCircle(red.copy(alpha = 0.3f), 20f + 8f * sin(t * 60f), m + Offset(0f, 6f), style = Stroke(3f))
             }
         }
         nodes.forEach { n ->
-            val seen = scan * w >= n.at.x * w - 20f
+            val seen = readAt(n.id) >= 1f
             val updated = when (n.id) { "aero" -> p1 >= 1f; "skies" -> p2 >= 1f; "sodium" -> p3 >= 1f; else -> false }
             val state = when {
                 n.id == "aero" && p1 >= 1f && p2 < 1f -> NodeState.BROKEN
@@ -279,6 +282,35 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
             GraphNode(n, updated, state, seen, Modifier.offset {
                 IntOffset((n.at.x * w - 70.dp.toPx()).roundToInt(), (n.at.y * h - 22.dp.toPx()).roundToInt())
             })
+        }
+        // the magnifying glass: from mod to mod while reading, then onto what each phase is about
+        val focus: Offset = run {
+            fun mid(x: String, y: String) = (pos(x) + pos(y)) / 2f
+            val reading = nodes.map { pos(it.id) }
+            val stops = listOf(
+                0.00f to pos("create") - Offset(0f, h * 0.1f),
+                0.25f to mid("skies", "aero"),
+                0.50f to pos("skies"),
+                0.75f to mid("sodium", "sable"),
+            )
+            if (t < 0.24f) {
+                val i = read.toInt().coerceIn(0, reading.lastIndex)
+                val from = if (i == 0) stops[0].second else reading[i - 1]
+                from + (reading[i] - from) * ease((read - i).coerceIn(0f, 1f).let { minOf(1f, it * 1.6f) })
+            } else {
+                val k = stops.indexOfLast { t >= it.first }.coerceAtLeast(1)
+                val prev = if (k == 1) reading.last() else stops[k - 1].second
+                prev + (stops[k].second - prev) * ease(span(t, stops[k].first, stops[k].first + 0.04f))
+            }
+        }
+        val glass = 46.dp
+        val bob = if (t in 0.02f..0.22f) 0f else 3f * sin(t * 40f)
+        Box(Modifier.offset {
+            // the lens centre of the icon sits at about 11/24 of its size
+            val g = glass.toPx(); IntOffset((focus.x - g * 0.46f).roundToInt(), (focus.y - g * 0.46f + bob).roundToInt())
+        }.size(glass)) {
+            Box(Modifier.offset(3.dp, 3.dp)) { AppIcon(Icons.Search, Color.Black.copy(alpha = 0.6f), glass) }
+            AppIcon(Icons.Search, Color(0xFFE8E6E1), glass)
         }
     }
 }

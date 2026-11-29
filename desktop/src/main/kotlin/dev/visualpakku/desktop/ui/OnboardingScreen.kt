@@ -63,13 +63,12 @@ import kotlin.math.min
 internal val TourWidth = 940.dp
 
 // The tour's pages, in order (0 is the welcome screen without header).
-internal const val FEATURES = 1
-internal const val LAUNCHERS = 2
+internal const val LAUNCHERS = 1
+internal const val INSTANCES = 2
 internal const val UPDATES = 3
 internal const val MORE = 4
-internal const val INSTANCES = 5
-internal const val ACCOUNTS = 6
-internal const val DONE = 7
+internal const val ACCOUNTS = 5
+internal const val DONE = 6
 
 /** Waits [ms] on the frame clock (not wall time), so animations are deterministic and testable. */
 internal suspend fun frameDelay(ms: Long) {
@@ -133,7 +132,6 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.weight(1f)) {
                         when (s) {
-                            FEATURES -> Features(animate)
                             LAUNCHERS -> LaunchersPage(animate)
                             UPDATES -> UpdatesPage(animate)
                             MORE -> MorePage(animate)
@@ -246,8 +244,8 @@ private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
-            Stepper(listOf(tr("Overview", "Überblick"), tr("Launchers", "Launcher"), tr("Updates", "Updates"), tr("More", "Mehr"),
-                tr("Instances", "Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
+            Stepper(listOf(tr("Launchers", "Launcher"), tr("Your instances", "Deine Instanzen"), tr("Updates", "Updates"), tr("More", "Mehr"),
+                tr("Accounts", "Konten"), tr("Done", "Fertig")),
                 step - 1, onStep = { onStep(it + 1) })
             Spacer(Modifier.width(16.dp))
             if (step < last) TextButton(onClick = onSkip) { Text(tr("Skip tour", "Tour überspringen")) }
@@ -277,97 +275,6 @@ internal fun StepTitle(title: String, body: String) {
     }
 }
 
-// -- 1. FEATURES --
-
-private data class Feature(val icon: ImageVector, val title: String, val body: String, val demo: (@Composable () -> Unit)? = null)
-
-@Composable
-private fun Features(animate: Boolean) {
-    val features = listOf(
-        Feature(Icons.FolderInput, tr("Import from anywhere", "Von überall importieren"),
-            tr("Prism, CurseForge, Modrinth App and GDLauncher instances, .mrpack and CurseForge files, or search modpacks.",
-                "Instanzen aus Prism, CurseForge, Modrinth App und GDLauncher, .mrpack- und CurseForge-Dateien oder Modpacks suchen."),
-            demo = { ImportDemo(animate) }),
-        Feature(Icons.Pickaxe, tr("Plan, review, apply", "Planen, prüfen, anwenden"),
-            tr("Plan changes, see what they do, then apply them in one go.",
-                "Änderungen planen, sehen was sie bewirken, dann alles auf einmal anwenden."),
-            demo = { MiniDiff(animate) }),
-        Feature(Icons.TriangleAlert, tr("Problems caught early", "Probleme früh erkannt"),
-            tr("Missing dependencies, side conflicts and duplicates are shown before you apply anything.",
-                "Fehlende Abhängigkeiten, Seiten-Konflikte und Duplikate siehst du, bevor du etwas anwendest."),
-            demo = { ProblemsDemo(animate) }),
-        Feature(Icons.Monitor, tr("Plays in your launcher", "Spielt in deinem Launcher"),
-            tr("Each pack is linked to an instance in Prism, CurseForge, Modrinth App or GDLauncher and keeps it up to date.",
-                "Jedes Pack ist mit einer Instanz in Prism, CurseForge, Modrinth App oder GDLauncher verknüpft und hält sie aktuell."),
-            demo = { ExportDemo(animate) }),
-        Feature(Icons.GitBranch, tr("Versions and sharing", "Versionen und Teilen"),
-            tr("Save versions, put the pack online on GitHub and play it with friends.",
-                "Versionen sichern, das Pack auf GitHub online stellen und mit Freunden spielen."),
-            demo = { GitDemo(animate) }),
-    )
-    var shown by remember { mutableStateOf(if (animate) 0 else features.size) }
-    LaunchedEffect(Unit) { while (shown < features.size) { frameDelay(110); shown++ } }
-
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle(tr("What Visual Pakku does for you", "Was Visual Pakku für dich tut"),
-            tr("A visual home for your Pakku modpacks. Everything stays plain files you can put in git.",
-                "Ein visuelles Zuhause für deine Pakku-Modpacks. Alles bleibt in normalen Dateien, die du in git ablegen kannst."))
-        // rows of two with equal heights, so the grid ends on one line
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            features.chunked(3).forEachIndexed { r, group ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    group.forEachIndexed { c, f -> Box(Modifier.weight(1f).fillMaxHeight()) { FeatureCard(f, visible = r * 3 + c < shown) } }
-                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeatureCard(f: Feature, visible: Boolean) {
-    val extra = AppTheme.extra
-    AnimatedVisibility(visible, enter = fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 4 }) {
-        Column(
-            Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(38.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                    contentAlignment = Alignment.Center) { AppIcon(f.icon, MaterialTheme.colorScheme.primary, 20.dp) }
-                Text(f.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            Text(f.body, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-            f.demo?.invoke()
-        }
-    }
-}
-
-/** A tiny diff that types itself, to show what reviewing changes looks like. */
-@Composable
-private fun MiniDiff(animate: Boolean) {
-    val lines = listOf(
-        Triple("-", "sodium-fabric-0.5.11.jar", MaterialTheme.colorScheme.error),
-        Triple("+", "sodium-fabric-0.6.0.jar", MaterialTheme.colorScheme.primary),
-        Triple("+", "indium-1.0.36.jar  (dependency)", MaterialTheme.colorScheme.primary),
-    )
-    var n by remember { mutableStateOf(if (animate) 0 else lines.size) }
-    LaunchedEffect(Unit) { frameDelay(500); while (n < lines.size) { frameDelay(420); n++ } }
-    Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        lines.take(n).forEach { (sign, text, color) ->
-            Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(sign, style = MaterialTheme.typography.bodySmall, fontFamily = Pixel, color = color, modifier = Modifier.width(16.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = color)
-            }
-        }
-        if (n < lines.size) Text("▍", color = AppTheme.extra.subtle, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
 /** A looping 0..1 phase on the frame clock; fixed at [still] when not animating. */
 @Composable
 internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
@@ -377,78 +284,6 @@ internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
     return v
 }
 
-@Composable
-private fun DemoFrame(content: @Composable BoxScope.() -> Unit) =
-    Box(Modifier.fillMaxWidth().height(64.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(10.dp), content = content)
-
-/** Files fly into a pack. */
-@Composable
-private fun ImportDemo(animate: Boolean) {
-    val t = loop(animate, 2600, 0.99f)
-    val green = MaterialTheme.colorScheme.primary; val muted = AppTheme.extra.muted
-    DemoFrame {
-        Canvas(Modifier.fillMaxSize()) {
-            val box = Size(size.height * 0.9f, size.height * 0.9f)
-            val bx = size.width - box.width - 4f; val by = (size.height - box.height) / 2
-            drawRect(green.copy(alpha = 0.18f), Offset(bx, by), box); drawRect(green, Offset(bx, by), Size(box.width, 3f))
-            repeat(3) { i ->
-                val p = ((t * 1.4f - i * 0.22f).coerceIn(0f, 1f))
-                val e = 1f - (1f - p) * (1f - p)
-                val x = 8f + e * (bx + box.width / 2 - 8f - 10f); val y = size.height / 2 - 10f + kotlin.math.sin(p * Math.PI.toFloat()) * -14f + (i - 1) * 6f * (1 - e)
-                drawRect((if (p >= 1f) green else muted).copy(alpha = if (p >= 1f) 0.9f else 1f), Offset(x, y), Size(16f, 20f))
-            }
-        }
-    }
-}
-
-/** A problem turns into a fix. */
-@Composable
-private fun ProblemsDemo(animate: Boolean) {
-    val t = loop(animate, 3000, 0.9f)
-    val fixed = t > 0.55f
-    DemoFrame {
-        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppIcon(if (fixed) Icons.CircleCheck else Icons.TriangleAlert, if (fixed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, 16.dp)
-            Text(if (fixed) tr("Fabric API added", "Fabric API hinzugefügt") else tr("Sodium needs Fabric API", "Sodium braucht Fabric API"),
-                style = MaterialTheme.typography.bodySmall, color = if (fixed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            if (!fixed) Pill(tr("Fix", "Beheben"), MaterialTheme.colorScheme.primary, filled = true)
-        }
-    }
-}
-
-/** A progress bar runs into a launcher. */
-@Composable
-private fun ExportDemo(animate: Boolean) {
-    val t = loop(animate, 2400, 1f)
-    val green = MaterialTheme.colorScheme.primary
-    DemoFrame {
-        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppIcon(Icons.Monitor, AppTheme.extra.muted, 14.dp)
-                Text(if (t >= 0.98f) tr("Prism · ready to play", "Prism · spielbereit") else tr("Exporting to Prism …", "Exportiere nach Prism …"),
-                    style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-            }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
-                Box(Modifier.fillMaxWidth(min(1f, t * 1.15f)).fillMaxHeight().background(green))
-            }
-        }
-    }
-}
-
-/** Commits appear on a branch. */
-@Composable
-private fun GitDemo(animate: Boolean) {
-    val t = loop(animate, 3200, 0.99f)
-    val green = MaterialTheme.colorScheme.primary; val line = AppTheme.extra.muted
-    DemoFrame {
-        Canvas(Modifier.fillMaxSize()) {
-            val y = size.height / 2; val n = 6; val gap = (size.width - 20f) / (n - 1)
-            val shown = (t * (n + 1)).toInt().coerceAtMost(n)
-            if (shown > 1) drawRect(line, Offset(10f, y - 1f), Size(gap * (shown - 1), 2f))
-            repeat(shown) { i -> drawCircle(if (i == shown - 1) green else line, 6f, Offset(10f + i * gap, y)) }
-        }
-    }
-}
 
 // -- 2. INSTANCES --
 
