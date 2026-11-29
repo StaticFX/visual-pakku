@@ -679,7 +679,6 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onSettings = { settingsOpen = true },
                     accountLabel = githubSession?.login,
                     // on the pack's own page the status line shows what's planned
-                    showChanges = !(selected != null && importVm == null && !changesOpen && syncVm == null && searchVm == null && checkVm == null && !updatesOpen && !issuesOpen),
                     update = {
                         dev.visualpakku.desktop.ui.UpdateChip(updateState, appUpdate.canInstall,
                             onStart = appUpdate::start, onCancel = appUpdate::cancelDownload,

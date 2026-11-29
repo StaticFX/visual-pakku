@@ -101,10 +101,7 @@ private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = 
     if (s.errors > 0) add(StatusItem(trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme") +
         (if (s.warnings > 0) trn(s.warnings, " · 1 warning", " · ${s.warnings} warnings", " · 1 Warnung", " · ${s.warnings} Warnungen") else ""),
         tr("Show problems", "Probleme zeigen"), a.onOpenProblems, Tone.ERROR))
-    if (s.planned > 0) add(StatusItem(
-        trn(s.planned, "1 planned change", "${s.planned} planned changes", "1 geplante Änderung", "${s.planned} geplante Änderungen") +
-            (if (s.plannedProblems > 0) tr(" · would cause ${s.plannedProblems} problem(s)", " · würde ${s.plannedProblems} Problem(e) verursachen") else ""),
-        tr("Review changes", "Änderungen prüfen"), a.onReviewPlanned, if (s.plannedProblems > 0) Tone.WARN else Tone.NORMAL))
+    // planned changes have their own button in the top bar
     if (s.notSaved > 0) add(StatusItem(
         trn(s.notSaved, "1 unsaved change", "${s.notSaved} unsaved changes", "1 ungesicherte Änderung", "${s.notSaved} ungesicherte Änderungen"),
         tr("Save version", "Version sichern"), a.onSave))
