@@ -85,7 +85,6 @@ fun InstanceCheckScreen(
                 val inst = (step as CheckStep.Done).instance
                 if (vm.isLinked(inst)) Text(tr("linked to this pack", "mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
-                TextButton(onClick = vm::back) { IconLabel(Icons.ArrowLeft, tr("Other instance", "Andere Instanz")) }
                 BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
             }
         }
@@ -141,7 +140,8 @@ private fun Workspace(
                 group(Group.DISABLED, tr("Turned off", "Ausgeschaltet"), tr("in the launcher", "im Launcher"), groups, colors, selected, focused, adopted, vm)
             }
         }
-        SidePanel(vm, instance, groups, onFix, onReview, Modifier.width(340.dp).fillMaxHeight())
+        // nothing to select: no panel for acting on a selection
+        if (all.isNotEmpty()) SidePanel(vm, instance, groups, onFix, onReview, Modifier.width(340.dp).fillMaxHeight())
     }
 }
 

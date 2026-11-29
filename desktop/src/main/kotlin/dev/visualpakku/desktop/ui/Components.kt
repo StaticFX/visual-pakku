@@ -30,6 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -336,8 +339,19 @@ fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Stri
 /** Back link used at the top of full-area screens. */
 @Composable
 fun BackLink(label: String, onClick: () -> Unit) {
-    // No leading inset: the arrow lines up with the content below.
-    androidx.compose.material3.TextButton(onClick = onClick, contentPadding = PaddingValues(start = 0.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
-        IconLabel(dev.visualpakku.desktop.theme.Icons.ArrowLeft, label)
+    // a plain link: no rounded highlight; underlined while pointed at. No leading inset, so the
+    // arrow lines up with the content below.
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        Modifier.height(36.dp).hoverable(interaction)
+            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(dev.visualpakku.desktop.theme.Icons.ArrowLeft, MaterialTheme.colorScheme.primary, 16.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            textDecoration = if (hovered) androidx.compose.ui.text.style.TextDecoration.Underline else null)
     }
 }

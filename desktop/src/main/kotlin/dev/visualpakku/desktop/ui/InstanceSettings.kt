@@ -31,6 +31,8 @@ class InstanceSettingsActions(
     val onUnlink: () -> Unit,
     val onReveal: (Path) -> Unit,
     val onInstallElsewhere: () -> Unit = {},
+    /** Compare the pack with an instance other than the linked one. */
+    val onCompareOther: () -> Unit = {},
 )
 
 /**
@@ -57,6 +59,9 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
                 Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onLinkAnother) { Text(tr("Link another…", "Andere verknüpfen…")) }
+        }
+        TextButton(onClick = actions.onCompareOther, contentPadding = PaddingValues(0.dp)) {
+            IconLabel(Icons.ListChecks, tr("Compare to other launcher instance…", "Mit anderer Launcher-Instanz vergleichen…"))
         }
         TextButton(onClick = actions.onInstallElsewhere, contentPadding = PaddingValues(0.dp)) {
             IconLabel(Icons.Monitor, tr("Install this pack in another launcher too…", "Dieses Pack auch in einem anderen Launcher installieren…"))
