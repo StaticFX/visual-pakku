@@ -287,15 +287,13 @@ private fun ProjectCard(
             // fixed slots, so rows stay aligned
             Box(Modifier.width(LocalUpdateSlot.current), contentAlignment = Alignment.CenterEnd) {
                 if (update != null && !willUpdate && !willRemove) WithTooltip(tr("Update to ${update.newFile ?: "the new version"}", "Auf ${update.newFile ?: "die neue Version"} aktualisieren")) {
-                    // quiet at rest, a real button when you point at the row
-                    if (hovered) BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
-                    else AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 16.dp)
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
                 }
             }
             Spacer(Modifier.width(4.dp))
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
-                else if (hovered && !busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }
+                else if (!busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), if (hovered) MaterialTheme.colorScheme.error else extra.subtle) { actions.onRemove(project) }
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
