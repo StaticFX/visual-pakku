@@ -100,7 +100,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Linux packaging tools
         if: matrix.family == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q rpm fakeroot
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm fakeroot xdg-utils  # xdg-utils: the .deb registers its menu entry with it
 
       # ---- macOS ----
       - name: Build dmg
