@@ -31,7 +31,9 @@ import java.time.Duration
 import java.time.Instant
 
 /** The launcher instance a pack is linked to, as the home page shows it. */
-data class HomeLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val icon: java.nio.file.Path?)
+data class HomeLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val icon: java.nio.file.Path?,
+    /** The launcher starts the instance itself; else "Play" would only open it. */
+    val launchesDirectly: Boolean = true)
 
 /** Start page: continue where you left off, all packs by last use, create/import. */
 @Composable
@@ -191,7 +193,12 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
         Spacer(Modifier.width(16.dp))
         Column(Modifier.width(220.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                onPlay?.let { BlockButton(variant = BlockVariant.Secondary, onClick = it) { IconLabel(Icons.Play, tr("Play", "Spielen")) } }
+                onPlay?.let {
+                    BlockButton(variant = BlockVariant.Secondary, onClick = it) {
+                        if (link?.launchesDirectly != false) IconLabel(Icons.Play, tr("Play", "Spielen"))
+                        else IconLabel(Icons.ExternalLink, tr("Open ${link.launcher.displayName.substringBefore(' ')}", "${link.launcher.displayName.substringBefore(' ')} öffnen"))
+                    }
+                }
                 BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open", "Öffnen")) }
             }
             CardFooter(link, updates)

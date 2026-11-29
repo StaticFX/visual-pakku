@@ -113,7 +113,7 @@ fun <T> Segmented(
 ) {
     // an inset track; the chosen option is a small raised block in it (no colour tint)
     Row(
-        Modifier.slot().padding(2.dp),
+        Modifier.height(if (compact) 28.dp else ControlHeight).slot().padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -122,7 +122,7 @@ fun <T> Segmented(
             val on = enabled(option)
             val extra = AppTheme.extra
             Box(
-                Modifier.height(if (compact) 22.dp else 28.dp)
+                Modifier.fillMaxHeight()
                     .then(if (active) Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A))
                         .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 1.dp.toPx()) } else Modifier)
                     .clickable(enabled = on && !active) { onSelect(option) }

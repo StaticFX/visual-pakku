@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.visualpakku.core.model.AvailableUpdate
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectEntry
@@ -124,10 +125,10 @@ fun ProjectList(
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
-        if (instance != null) item(key = "columns") { ColumnHeader(instance) }
+        item(key = "columns") { ColumnHeader(instance) }
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
-                Box(Modifier.animateItem()) { SectionHeader(section, first = index == 0 && instance == null) }
+                Box(Modifier.animateItem()) { SectionHeader(section, first = false) }
             }
             items(section.projects, key = { it.id }) {
                 ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending,
@@ -318,12 +319,20 @@ private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp
 
 /** "Name … | In GDLauncher | Side" above a linked pack's list. */
 @Composable
-private fun ColumnHeader(instance: InstanceColumn) {
-    val style = MaterialTheme.typography.labelSmall
-    val color = AppTheme.extra.subtle
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
-        Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, modifier = Modifier.width(InstanceColumnWidth))
+private fun ColumnHeader(instance: InstanceColumn?) {
+    // a header strip of its own: darker band, hard bottom edge, caps labels, so it never reads as a row
+    val extra = AppTheme.extra
+    val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold)
+    val color = extra.muted
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).height(30.dp).slot()
+            .padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(tr("NAME", "NAME"), style = style, color = color, modifier = Modifier.weight(1f))
+        if (instance != null) Row(Modifier.width(InstanceColumnWidth), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("IN ${instance.launcher.uppercase()}", "IN ${instance.launcher.uppercase()}"), style = style, color = color, maxLines = 1)
+        }
         Text(tr("SIDE", "SEITE"), style = style, color = color, modifier = Modifier.width(132.dp).padding(end = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
     }

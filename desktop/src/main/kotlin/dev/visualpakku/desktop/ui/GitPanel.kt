@@ -290,9 +290,6 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                         IconLabel(Icons.ExternalLink, if ("github.com" in web) tr("Open on GitHub", "Auf GitHub öffnen") else tr("Open in browser", "Im Browser öffnen"))
                     }
                 }
-                WithTooltip(tr("Check GitHub (fetch)", "Mit GitHub abgleichen (fetch)")) {
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { vm.refresh(fetch = true) }) { AppIcon(Icons.RefreshCw, size = 16.dp) }
-                }
                 BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
                     enabled = !busy && session != null && status.remoteUrl != null, onClick = vm::sync) {
                     IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
@@ -350,7 +347,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
         val several = (info?.local?.size ?: 0) > 1 || (info?.remoteOnly?.isNotEmpty() == true)
         if (several || showBranches) Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Branches(vm, status, busy)
-        } else TextButton(onClick = { showBranches = true }) { Text(tr("Branches…", "Zweige…"), color = extra.muted) }
+        }
     }
 }
 

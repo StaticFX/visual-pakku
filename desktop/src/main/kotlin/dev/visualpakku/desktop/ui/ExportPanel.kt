@@ -51,7 +51,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 }
                 Spacer(Modifier.width(12.dp))
                 BlockButton(onClick = { vm.export(format) }, enabled = available && state !is ExportState.Running,
-                    variant = if (format == vm.formats.firstOrNull()) BlockVariant.Primary else BlockVariant.Secondary) {
+                    variant = BlockVariant.Secondary) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
                     Text(if (running) tr("Exporting …", "Exportiere …") else tr("Export", "Exportieren"))

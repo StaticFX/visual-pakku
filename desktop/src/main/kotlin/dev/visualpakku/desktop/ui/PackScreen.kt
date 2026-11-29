@@ -539,9 +539,10 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             PackTab.entries.filter { !it.hidden }.forEach { tab ->
                 val active = tab == selected
+                val green = MaterialTheme.colorScheme.primary
                 val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
                 Row(
-                    Modifier.height(if (active) 34.dp else 32.dp).clip(shape)
+                    Modifier.height(if (active) 38.dp else 34.dp).clip(shape)
                         .background(if (active) extra.card else MaterialTheme.colorScheme.surface)
                         .drawBehind {
                             val w = (if (active) 2 else 1).dp.toPx()
@@ -550,12 +551,19 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                             drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(w, size.height))
                             drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
                             if (!active) drawRect(Color.Black.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+                            // the open tab wears a grass-green top edge
+                            if (active) drawRect(green, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
                         }
                         .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
                         .clickable { onSelect(tab) }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    AppIcon(when (tab) {
+                        PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
+                        PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+                    }, if (active) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp)
+                    Spacer(Modifier.width(8.dp))
                     Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else extra.muted)
                     counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = extra.subtle) }
                     if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }

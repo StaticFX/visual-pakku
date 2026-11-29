@@ -70,6 +70,8 @@ data class PackFlowState(
     val instanceIcon: java.nio.file.Path? = null,
     /** Mods that are in the instance's mods folder more than once. */
     val duplicatesInGame: Int = 0,
+    /** The launcher can start this instance itself (Prism); else Play only opens the launcher. */
+    val launchesDirectly: Boolean = true,
 )
 
 class PackFlowActions(
@@ -404,9 +406,17 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
             a.onPlay?.let { play ->
                 BlockButton(onClick = play, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
                     variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary) {
-                    AppIcon(Icons.Play, size = 18.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(tr("Play", "Spielen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 17.sp))
+                    if (s.launchesDirectly) {
+                        AppIcon(Icons.Play, size = 18.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(tr("Play", "Spielen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 17.sp))
+                    } else {
+                        // this launcher can't start an instance from outside: say what really happens
+                        val name = s.launcher?.displayName?.substringBefore(' ') ?: "Launcher"
+                        AppIcon(Icons.ExternalLink, size = 16.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Open $name", "$name öffnen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 15.sp))
+                    }
                 }
             }
         }

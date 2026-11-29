@@ -724,7 +724,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             HomeScreen(
                                 listState, allChanges.mapValues { it.value.size },
                                 onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
-                                links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath) },
+                                links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath,
+                                    launchesDirectly = container.launchers.info(i.launcher).canLaunchInstance) },
                                 updateCounts = homeUpdates,
                                 onPlay = { id ->
                                     homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
@@ -799,6 +800,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
                                     duplicatesInGame = launcherLink?.duplicates?.size ?: 0,
+                                    launchesDirectly = linkedInstance?.let { container.launchers.info(it.launcher).canLaunchInstance } ?: true,
                                     instanceLoader = linkedInstance?.let { i -> listOfNotNull(i.loader?.replaceFirstChar { it.uppercase() }, i.loaderVersion).joinToString(" ").ifBlank { null } },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
