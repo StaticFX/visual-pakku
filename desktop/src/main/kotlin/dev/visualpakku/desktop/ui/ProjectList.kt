@@ -117,11 +117,8 @@ fun ProjectList(
     /** Content above the list that scrolls with it (the pack header, tabs, toolbar). */
     header: (@Composable () -> Unit)? = null,
 ) {
-    if (projects.isEmpty() && instance?.extra.isNullOrEmpty()) {
-        if (header == null) { CenteredMessage(emptyText, icon = Icons.Package); return }
-        LazyColumn { item(key = "header") { header() }; item(key = "empty") { CenteredMessage(emptyText, icon = Icons.Package) } }
-        return
-    }
+    val empty = projects.isEmpty() && instance?.extra.isNullOrEmpty()
+    if (empty && header == null) { CenteredMessage(emptyText, icon = Icons.Package); return }
     val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet())
     // room for "Update" buttons only when some row has one
     androidx.compose.foundation.layout.BoxWithConstraints {
@@ -132,11 +129,10 @@ fun ProjectList(
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
+        // one list for every state: the header (with the search field) stays the same item, so
+        // typing never moves it to a new place and the field keeps its focus
         header?.let { h -> item(key = "header") { h() } }
-        // the column header stays on top while the list scrolls
-        stickyHeader(key = "columns") {
-            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { ColumnHeader(instance) }
-        }
+        if (empty) item(key = "empty") { CenteredMessage(emptyText, icon = Icons.Package) }
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
                 Box(Modifier.animateItem()) { SectionHeader(section, first = false) }

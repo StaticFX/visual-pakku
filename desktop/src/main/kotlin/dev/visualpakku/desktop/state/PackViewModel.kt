@@ -45,15 +45,8 @@ sealed interface UpdatesState {
 sealed interface PackDialog {
     data class ConfirmRemoval(val plan: RemovalPlan) : PackDialog
     data class ConfirmAddition(val plan: AdditionPlan, val applying: Boolean = false) : PackDialog
-    /**
-     * Updating [requested] would leave mods with a version they don't accept ([issues]);
-     * [safe] is the part that fits.
-     */
-    data class UpdateConflicts(
-        val requested: Set<String>, val issues: List<dev.visualpakku.core.compat.CompatIssue>, val safe: Set<String>,
-        /** Update names by project id, for the text. */
-        val names: Map<String, String>,
-    ) : PackDialog
+    /** The update wizard, with [initial] selected. */
+    data class UpdateWizard(val initial: Set<String>) : PackDialog
 }
 
 /** Whether the available updates fit the mods that depend on them (read from the jars). */
@@ -259,6 +252,7 @@ class PackViewModel(
         if (base != null) {
             val valid = dev.visualpakku.core.library.ModUpdateCache.stillValid(base.first, details)
             _updates.value = UpdatesState.Checked(valid.associateBy { it.projectId }, base.second)
+            if (packCompat != null && valid.any { it.newFileUrl == null }) { checkUpdates(quiet = true); return }
             checkCompat(id, valid)
             if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(at, valid)) }
         }
@@ -296,19 +290,17 @@ class PackViewModel(
 
     /** Stages the updates, unless some of them don't fit the mods that depend on them: then asks first. */
     fun applyUpdates(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val id = currentId
         val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
-        val report = (_compat.value as? CompatState.Ready)?.report
-        val issues = report?.check(ids).orEmpty()
-        if (report != null && issues.isNotEmpty()) {
-            _dialog.value = PackDialog.UpdateConflicts(ids, issues, report.safeSubset(ids), available.mapValues { it.value.name })
-            return
-        }
-        applyUpdatesAnyway(ids)
+        // never checked (or it failed): check now, the wizard shows the progress
+        if (id != null && packCompat != null && (_compat.value is CompatState.Idle || _compat.value is CompatState.Failed)) checkCompat(id, available.values.toList())
+        _dialog.value = PackDialog.UpdateWizard(ids)
     }
 
     /** Stages the updates without looking at what they break. */
     fun applyUpdatesAnyway(ids: Set<String>) {
-        if (_dialog.value is PackDialog.UpdateConflicts) _dialog.value = null
+        if (_dialog.value is PackDialog.UpdateWizard) _dialog.value = null
         if (ids.isEmpty()) return
         val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
         ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }

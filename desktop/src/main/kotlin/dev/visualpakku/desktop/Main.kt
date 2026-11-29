@@ -937,8 +937,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             when (val d = packDialog) {
                 is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
-                is PackDialog.UpdateConflicts -> dev.visualpakku.desktop.ui.UpdateConflictsModal(d.requested, d.issues, d.safe, d.names,
-                    onUpdate = { ids -> pack.dismissDialog(); pack.applyUpdates(ids) }, onUpdateAnyway = { pack.applyUpdatesAnyway(d.requested) }, onClose = pack::dismissDialog)
+                is PackDialog.UpdateWizard -> dev.visualpakku.desktop.ui.UpdateWizard(
+                    (updates as? dev.visualpakku.desktop.state.UpdatesState.Checked)?.available.orEmpty(), d.initial, compatState,
+                    onConfirm = pack::applyUpdatesAnyway, onClose = pack::dismissDialog)
                 null -> Unit
             }
             localFile?.let { file ->

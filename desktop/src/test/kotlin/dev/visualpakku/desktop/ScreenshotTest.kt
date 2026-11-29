@@ -102,8 +102,11 @@ class ScreenshotTest {
                 }
             }
             val ids = ups.available.keys
-            render("update-conflict-dialog.png", details) {
-                dev.visualpakku.desktop.ui.UpdateConflictsModal(ids, report.check(ids), report.safeSubset(ids), ups.available.mapValues { it.value.name }, {}, {}, {})
+            render("update-wizard.png", details, height = 900) {
+                dev.visualpakku.desktop.ui.UpdateWizard(ups.available, ids, compat, {}, {})
+            }
+            render("update-wizard-checking.png", details) {
+                dev.visualpakku.desktop.ui.UpdateWizard(ups.available, ids, dev.visualpakku.desktop.state.CompatState.Checking(120, 340), {}, {})
             }
         }
         // only the interesting cards: updated, local, server-only

@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -245,6 +246,8 @@ private fun PackContentMain(
     var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: dev.visualpakku.core.listing.ProjectFilter()) }
     var addOpen by remember { mutableStateOf(false) }
     val filter = listFilter.text
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var lastTyped by remember { mutableStateOf(0L) }
 
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
@@ -298,7 +301,12 @@ private fun PackContentMain(
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             val current = if (tab == PackTab.MODS) mods else resources
-            val search = @Composable { m: Modifier -> SearchField(filter, { listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"), m, leadingIcon = Icons.Search) }
+            val search = @Composable { m: Modifier ->
+                SearchField(filter, { lastTyped = System.currentTimeMillis(); listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"),
+                    m.focusRequester(searchFocus), leadingIcon = Icons.Search)
+                // created anew while typing (the list rebuilt its header): take the focus back
+                LaunchedEffect(Unit) { if (System.currentTimeMillis() - lastTyped < 2000) runCatching { searchFocus.requestFocus() } }
+            }
             val facets = @Composable { asSelect: Boolean ->
                 // the quick facets replace the stats line: they show the counts and filter at once
                 if (asSelect) FacetSelect(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
