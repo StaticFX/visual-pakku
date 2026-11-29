@@ -275,16 +275,15 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
             facts = (sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
         )
         val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }
-        StateRow(buildList {
-            items.forEach { add(Part(it.text, it.tone, onClick = it.onClick)) }
-            if (isEmpty()) add(Part(
-                trn(mods, "1 mod", "$mods mods", "1 Mod", "$mods Mods") + " · " + when {
-                    !s.tracked -> tr("no saved versions yet", "noch keine gesicherten Versionen")
-                    s.hasRemote -> tr("saved and online", "gesichert und online")
-                    else -> tr("all saved", "alles gesichert")
-                } + tr(" · no problems", " · keine Probleme"),
-                ok = s.tracked, onClick = if (!s.tracked) a.onSetUpOnline else a.onOpenProblems))
-        })
+        // the card says what the pack is; what needs attention is in the banner below
+        StateRow(listOf(Part(
+            trn(mods, "1 mod", "$mods mods", "1 Mod", "$mods Mods") +
+                (details.projects.size - mods).takeIf { it > 0 }?.let { tr(" · $it resources", " · $it Ressourcen") }.orEmpty() + " · " + when {
+                !s.tracked -> tr("no saved versions yet", "noch keine gesicherten Versionen")
+                s.hasRemote -> tr("online on GitHub", "online auf GitHub")
+                else -> tr("saved on this computer", "auf diesem Computer gesichert")
+            },
+            ok = items.isEmpty())))
     }
 }
 
@@ -384,16 +383,12 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                     facts = if (mismatch) tr("$facts · the pack is for $packMc", "$facts · das Pack ist für $packMc") else facts.ifEmpty { tr("Linked instance", "Verknüpfte Instanz") },
                     factsColor = if (mismatch) extra.warning else extra.muted,
                 )
-                StateRow(buildList {
-                    if (s.duplicatesInGame > 0) add(Part(trn(s.duplicatesInGame, "1 mod is installed twice", "${s.duplicatesInGame} mods are installed twice",
-                        "1 Mod ist doppelt installiert", "${s.duplicatesInGame} Mods sind doppelt installiert"), Tone.ERROR, onClick = a.onCheckInstance))
-                    when {
-                        needs == null -> add(Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …")))
-                        needs > 0 -> add(Part(needsText(needs), onClick = a.onExport))
-                    }
-                    if (s.onlyInGame > 0) add(Part(extraText(s.onlyInGame, s.onlyInGameAreMods), Tone.WARN, onClick = a.onTakeIntoPack))
-                    if (isEmpty()) add(Part(tr("Matches the pack", "Entspricht dem Pack"), ok = true))
-                })
+                val open = needs == null || needs > 0 || s.onlyInGame > 0 || s.duplicatesInGame > 0
+                StateRow(listOf(when {
+                    needs == null -> Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …"))
+                    open -> Part(tr("Differs from the pack, see below", "Weicht vom Pack ab, siehe unten"))
+                    else -> Part(tr("Matches the pack", "Entspricht dem Pack"), ok = true)
+                }))
             }
             a.onPlay?.let { play ->
                 BlockButton(onClick = play, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
@@ -427,4 +422,71 @@ private fun Modifier.drawBehindDashed(color: Color) = this.drawBehind {
     val r = 12.dp.toPx()
     drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
         style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))))
+}
+
+// -- what needs attention, below the cards --
+
+/** One thing to do, from either side. */
+private data class Attention(val side: String, val text: String, val action: String?, val onClick: () -> Unit, val tone: Tone)
+
+private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails): List<Attention> = buildList {
+    val pack = tr("Pack", "Pack")
+    val launcher = s.launcher?.displayName?.substringBefore(' ') ?: tr("Launcher", "Launcher")
+    // errors first, from both sides
+    if (s.duplicatesInGame > 0) add(Attention(launcher, trn(s.duplicatesInGame, "1 mod is installed twice", "${s.duplicatesInGame} mods are installed twice",
+        "1 Mod ist doppelt installiert", "${s.duplicatesInGame} Mods sind doppelt installiert"), tr("Compare", "Vergleichen"), a.onCheckInstance, Tone.ERROR))
+    packItems(s, a).filter { it.tone == Tone.ERROR }.forEach { add(Attention(pack, it.text, it.action, it.onClick, it.tone)) }
+    if (s.instanceName != null) {
+        val packMc = details.summary.mcVersions.firstOrNull()
+        if (s.instanceMc != null && packMc != null && s.instanceMc != packMc) add(Attention(launcher,
+            tr("The instance uses Minecraft ${s.instanceMc}, the pack $packMc", "Die Instanz nutzt Minecraft ${s.instanceMc}, das Pack $packMc"), null, {}, Tone.WARN))
+        s.notInGame?.takeIf { it > 0 }?.let { n -> add(Attention(launcher, needsText(n), tr("Update instance", "Instanz aktualisieren"), a.onExport, Tone.NORMAL)) }
+        if (s.onlyInGame > 0) add(Attention(launcher, extraText(s.onlyInGame, s.onlyInGameAreMods), tr("Review", "Ansehen"), a.onTakeIntoPack, Tone.WARN))
+    }
+    packItems(s, a).filter { it.tone != Tone.ERROR }.forEach { add(Attention(pack, it.text, it.action, it.onClick, it.tone)) }
+}
+
+/**
+ * Everything that needs attention, from the pack and from the launcher, in one place between the
+ * cards and the list: each with where it is and what to do. Nothing open: nothing shown.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun AttentionBanner(details: PackDetails, s: PackFlowState, a: PackFlowActions, modifier: Modifier = Modifier) {
+    val list = attention(s, a, details)
+    if (list.isEmpty()) return
+    val extra = AppTheme.extra
+    val worst = list.minOf { it.tone.ordinal.let { o -> 2 - o } }.let { Tone.entries[2 - it] }
+    val accent = when (worst) { Tone.ERROR -> MaterialTheme.colorScheme.error; Tone.WARN -> extra.warning; Tone.NORMAL -> extra.pending }
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(accent.copy(alpha = 0.07f))
+            .border(1.dp, accent.copy(alpha = 0.35f), MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        var all by remember { mutableStateOf(false) }
+        val shown = if (all || list.size <= 4) list else list.take(3)
+        shown.forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(14.dp), contentAlignment = Alignment.Center) {
+                    when (item.tone) {
+                        Tone.ERROR -> AppIcon(Icons.TriangleAlert, MaterialTheme.colorScheme.error, 14.dp)
+                        Tone.WARN -> AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
+                        Tone.NORMAL -> Box(Modifier.size(6.dp).clip(CircleShape).background(extra.pending))
+                    }
+                }
+                Text(item.side.uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.subtle, letterSpacing = 1.sp,
+                    modifier = Modifier.width(92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = toneColor(item.tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                item.action?.let { BlockButton(variant = BlockVariant.Secondary, onClick = item.onClick) { Text(it) } }
+            }
+        }
+        if (list.size > 4) Row(
+            Modifier.clip(MaterialTheme.shapes.small).clickable { all = !all }.padding(start = 24.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(if (all) tr("Show less", "Weniger zeigen") else tr("+${list.size - 3} more", "+${list.size - 3} weitere"),
+                style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            AppIcon(if (all) Icons.ChevronDown else Icons.ChevronRight, extra.muted, 12.dp)
+        }
+    }
 }

@@ -277,7 +277,8 @@ private fun PackContentMain(
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
             onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
             onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        flow?.let { AttentionBanner(details, it, flowActions, Modifier.padding(bottom = 12.dp)) }
 
         if (tab.hidden) {
             Row(verticalAlignment = Alignment.CenterVertically) {
