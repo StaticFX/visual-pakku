@@ -170,10 +170,11 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
         val fixed = androidx.compose.ui.unit.Constraints.fixed(cardW, h)
         val left = subcompose("left") { PackSide(details, s, a, pack, Modifier.fillMaxSize()) }.first().measure(fixed)
         val right = subcompose("right") { InstanceSide(s, a, details, Modifier.fillMaxSize()) }.first().measure(fixed)
-        val link = subcompose("link") { LinkConnector(s, a) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(gap, h))
-        val start = (c.maxWidth - cardW * 2 - gap) / 2
+        // the cards sit at the left and right edge; the bridge fills the space between them
+        val between = c.maxWidth - cardW * 2
+        val link = subcompose("link") { LinkConnector(s, a) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(between, h))
         layout(c.maxWidth, h) {
-            left.place(start, 0); link.place(start + cardW, 0); right.place(start + cardW + gap, 0)
+            left.place(0, 0); link.place(cardW, 0); right.place(c.maxWidth - cardW, 0)
         }
     }
 }
@@ -367,7 +368,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
     val launcher = s.launcher
     val needs = s.notInGame
     Card(modifier, footer = {
-        CardButtons {
+        CardButtons(alignEnd = true) {
             QuietButton(Icons.ListChecks, tr("Compare with the pack", "Mit dem Pack vergleichen"), a.onCheckInstance)
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), a.onOpenInstanceFolder)
         }
@@ -410,8 +411,10 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
 /** A card's buttons; they wrap onto a second line in narrow windows. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun CardButtons(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+private fun CardButtons(alignEnd: Boolean = false, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+        horizontalArrangement = if (alignEnd) Arrangement.spacedBy(6.dp, Alignment.End) else Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 /** A written-out secondary action: a block button with its border, like the others. */
