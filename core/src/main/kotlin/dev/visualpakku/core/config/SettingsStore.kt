@@ -37,6 +37,8 @@ data class Settings(
     @SerialName("last_update_check") val lastUpdateCheck: Long? = null,
     /** A version the user chose to skip: no banner for it, a newer one shows again. */
     @SerialName("skipped_update") val skippedUpdate: String? = null,
+    /** How a pack's status is shown: LINE (default), RAIL or BUTTONS. */
+    @SerialName("pack_status_style") val packStatusStyle: String = "LINE",
 )
 
 class SettingsStore(private val dataDir: Path) {

@@ -39,7 +39,7 @@ private enum class PackTab {
         MODS -> tr("Mods", "Mods")
         RESOURCES -> tr("Resources", "Ressourcen")
         GRAPH -> tr("Dependencies", "Abhängigkeiten")
-        GIT -> tr("Git", "Git")
+        GIT -> tr("Versions", "Versionen")
         EXPORT -> tr("Export", "Export")
         SETTINGS -> tr("Settings", "Einstellungen")
     }
@@ -70,6 +70,8 @@ class PackSelection(
     /** Where the pack's changes are, from the game to GitHub. */
     val flow: PackFlowState? = null,
     val flowActions: PackFlowActions = PackFlowActions(),
+    /** How the status is shown (drafts to compare). */
+    val statusStyle: StatusStyle = StatusStyle.LINE,
 )
 
 /**
@@ -214,27 +216,46 @@ private fun PackContentMain(
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        PackHeader(details, actions, selection.graph, selection.issues, selection.gitStatus, onOpenGit = { tab = PackTab.GIT },
-            link = selection.launcherLink, onOpenExportTab = { tab = PackTab.EXPORT })
-        Spacer(Modifier.height(18.dp))
-        selection.flow?.let { f ->
-            val a = selection.flowActions
-            PackFlow(f, PackFlowActions(
-                onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
-                onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
-                // saving and setting up online happen in the Git tab
-                onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
-            ))
-            Spacer(Modifier.height(14.dp))
-        } ?: PlayChecklist(selection.todo) { name -> tab = PackTab.valueOf(name) }
-        IssueDeltaBanner(selection.pendingIssues, selection.onShowChanges)
+    // status: one place, three drafts (see PackStatus.kt); the pack-tab actions are resolved here
+    val flow = selection.flow
+    val flowActions = selection.flowActions.let { a ->
+        PackFlowActions(
+            onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
+            onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
+            onOpenProblems = a.onOpenProblems, onOpenUpdates = a.onOpenUpdates, onOpenInstanceFolder = a.onOpenInstanceFolder,
+            onInstallElsewhere = a.onInstallElsewhere,
+            // saving and putting online happen in the Versions tab
+            onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
+            onLinkSources = {
+                selection.onLinkSources(selection.sources?.findings.orEmpty().filter { f ->
+                    val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
+                    id !in selection.pending.linking
+                })
+            },
+        )
+    }
+    var drawerOpen by remember { mutableStateOf(false) }
+    val style = selection.statusStyle
 
-        val tabDots = buildSet {
-            selection.gitStatus?.let { if (it.changes.isNotEmpty() || it.ahead > 0) add(PackTab.GIT) }
-            if ((selection.launcherLink?.pending ?: 0) > 0) add(PackTab.EXPORT)
+    Box(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 24.dp)) {
+        PackHeader(details, actions, onExportFile = { tab = PackTab.EXPORT }, onPackSettings = { tab = PackTab.SETTINGS },
+            smart = if (style == StatusStyle.BUTTONS && flow != null) ({ SmartButtons(flow, flowActions) }) else null)
+        Spacer(Modifier.height(14.dp))
+        if (flow != null) when (style) {
+            StatusStyle.LINE -> { StatusLine(flow, flowActions, onOpenDrawer = { drawerOpen = true }); Spacer(Modifier.height(10.dp)) }
+            StatusStyle.BUTTONS -> { PlannedBar(flow, flowActions); if (flow.planned > 0 || flow.errors > 0) Spacer(Modifier.height(10.dp)) }
+            StatusStyle.RAIL -> Unit
         }
-        TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }, dots = tabDots) { tab = it }
+
+        if (tab == PackTab.EXPORT || tab == PackTab.SETTINGS) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BackLink(tr("Mods", "Mods")) { tab = PackTab.MODS }
+                Spacer(Modifier.width(8.dp))
+                Text(if (tab == PackTab.EXPORT) tr("Export file", "Als Datei exportieren") else tr("Pack settings", "Pack-Einstellungen"), style = MaterialTheme.typography.titleLarge)
+            }
+        } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,23 +265,14 @@ private fun PackContentMain(
                 Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
                 FilterMenu(listFilter, { listFilter = it })
                 SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
-                Spacer(Modifier.weight(1f))
-                // loud only when there's something to do
-                if (available.isNotEmpty()) {
-                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onOpenUpdates) {
-                        AppIcon(Icons.HardDriveDownload, size = 16.dp); Spacer(Modifier.width(8.dp)); Text(tr("Updates", "Updates"))
-                        Spacer(Modifier.width(8.dp)); Pill("${available.size}", MaterialTheme.colorScheme.secondary, filled = true)
-                    }
-                } else {
-                    androidx.compose.material3.TextButton(onClick = actions.onOpenUpdates,
-                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = AppTheme.extra.muted)) {
-                        IconLabel(Icons.HardDriveDownload, if (updates == UpdatesState.Checking) tr("Checking …", "Suche …") else tr("Check for updates", "Nach Updates suchen"))
-                    }
+                if (updates == UpdatesState.Checking) {
+                    Spacer(Modifier.width(4.dp))
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Text(tr("Checking for updates …", "Suche Updates …"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
                 }
             }
             ActiveFilters(listFilter) { listFilter = it }
-            SourcesBanner(selection.sources, selection.pending, selection.onLinkSources)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
         }
 
         val filterContext = remember(available, selection.pending, selection.issues, selection.addedDates) {
@@ -306,73 +318,49 @@ private fun PackContentMain(
         }
         }
     }
+    if (style == StatusStyle.RAIL && flow != null) StatusRail(flow, flowActions, Modifier.fillMaxHeight())
+    }
+    if (style == StatusStyle.LINE && flow != null) StatusDrawer(drawerOpen, flow, flowActions) { drawerOpen = false }
+    }
 }
 
 @Composable
 private fun PackHeader(
-    details: PackDetails, actions: PackScreenActions, graph: DependencyGraph?, issues: List<dev.visualpakku.core.issues.PackIssue>?,
-    git: dev.visualpakku.core.git.GitStatus? = null, onOpenGit: () -> Unit = {},
-    link: LauncherLink? = null, onOpenExportTab: () -> Unit = {},
+    details: PackDetails, actions: PackScreenActions,
+    onExportFile: () -> Unit, onPackSettings: () -> Unit,
+    /** Direction C: the instance and versions buttons. */
+    smart: (@Composable () -> Unit)? = null,
 ) {
     val s = details.summary
     val extra = AppTheme.extra
-    // Row A: identity + actions. Row B: quiet meta + status pills (only problems get color).
-    Row(verticalAlignment = Alignment.Top) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         WithTooltip(tr("Change icon", "Icon ändern")) {
             Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(12.dp)).clickable(onClick = actions.onChangeIcon)) {
                 PackAvatar(s.id.path, s.name, size = 48.dp, corner = 12.dp)
             }
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Problems matter: a real button up front, set apart from the actions; the only red.
-                    issues?.filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }?.takeIf { it.isNotEmpty() }?.let { list ->
-                        val errors = list.any { it.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR }
-                        BlockButton(variant = if (errors) BlockVariant.Danger else BlockVariant.Secondary, onClick = actions.onOpenIssues) {
-                            AppIcon(Icons.TriangleAlert, if (errors) androidx.compose.material3.LocalContentColor.current else AppTheme.extra.warning, 16.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(trn(list.size, "1 problem", "${list.size} problems", "1 Problem", "${list.size} Probleme"),
-                                color = if (errors) Color.Unspecified else AppTheme.extra.warning)
-                        }
-                        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outline))
-                    }
-                    GitButton(git, actions, onOpenGit)
-                    ExportButton(link, actions, onOpenExportTab)
-                    SplitButton(
-                        main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
-                        onMain = actions.onOpenSearch,
-                        menu = listOf(
-                            MenuEntry(Icons.Search, tr("Search Modrinth / CurseForge", "Modrinth / CurseForge durchsuchen"), actions.onOpenSearch),
-                            MenuEntry(Icons.ExternalLink, tr("Browse CurseForge in the browser", "CurseForge im Browser durchsuchen"), actions.onBrowseCurseForge),
-                            MenuEntry(Icons.FilePlus, tr("Add a local file", "Lokale Datei hinzufügen"), actions.onAddLocalFile),
-                        ),
-                    )
-                    PackMenu(actions)
-                }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (s.version.isNotBlank()) Text("v${s.version}", color = extra.muted, style = MaterialTheme.typography.bodyMedium)
             }
-            // quiet facts only: versions, platforms, the linked launcher instance
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val muted = MaterialTheme.typography.bodySmall
-                Text((s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "), style = muted, color = extra.muted)
-                s.targets.sortedBy { it.ordinal }.forEach { p ->
-                    Text("  ·  ", style = muted, color = extra.subtle)
-                    PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted)
-                    Text(p.displayName, style = muted, color = extra.muted)
-                }
-                if (link != null) {
-                    Text("  ·  ", style = muted, color = extra.subtle)
-                    WithTooltip(tr("Linked launcher instance (last export)", "Verknüpfte Launcher-Instanz (letzter Export)")) {
-                        Text(tr("→ ${link.launcher.displayName} “${link.instanceName}”", "→ ${link.launcher.displayName} „${link.instanceName}“"), style = muted, color = extra.muted,
-                            modifier = Modifier.clickable(onClick = actions.onOpenSync))
-                    }
-                }
-            }
+            // quiet facts only
+            Text((s.mcVersions.map { "Minecraft $it" } + s.loaders.map { "${it.displayName} ${it.version}".trim() } + s.targets.sortedBy { it.ordinal }.map { it.displayName })
+                .joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            smart?.invoke()
+            SplitButton(
+                main = { IconLabel(Icons.Plus, tr("Add mods", "Mods hinzufügen")) },
+                onMain = actions.onOpenSearch,
+                menu = listOf(
+                    MenuEntry(Icons.Search, tr("Search Modrinth", "Modrinth durchsuchen"), actions.onOpenSearch),
+                    MenuEntry(Icons.ExternalLink, tr("Add from CurseForge…", "Von CurseForge hinzufügen…"), actions.onBrowseCurseForge),
+                    MenuEntry(Icons.FilePlus, tr("Add a local file…", "Lokale Datei hinzufügen…"), actions.onAddLocalFile),
+                ),
+            )
+            PackMenu(actions, onExportFile, onPackSettings)
         }
     }
 }
@@ -477,10 +465,11 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
 
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
+    // Export (files) and pack settings live in the ⋯ menu
     // underline tabs across the content width
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PackTab.entries.forEach { tab ->
+            PackTab.entries.filter { it != PackTab.EXPORT && it != PackTab.SETTINGS }.forEach { tab ->
                 val active = tab == selected
                 val line by androidx.compose.animation.animateColorAsState(
                     if (active) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT),
@@ -572,7 +561,7 @@ private fun SourcesBanner(sources: dev.visualpakku.core.resync.ResyncResult?, pe
 
 /** "⋯" in the top-right corner: less frequent and destructive actions. */
 @Composable
-private fun PackMenu(actions: PackScreenActions) {
+private fun PackMenu(actions: PackScreenActions, onExportFile: () -> Unit, onPackSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Box {
@@ -585,9 +574,13 @@ private fun PackMenu(actions: PackScreenActions) {
                     text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) },
                     onClick = { open = false; onClick() },
                 )
-            item(Icons.ListChecks, tr("Check an instance …", "Instanz prüfen …"), onClick = actions.onCheckInstance)
+            item(Icons.HardDriveDownload, tr("Check for updates", "Nach Updates suchen"), onClick = actions.onCheckUpdates)
+            item(Icons.ListChecks, tr("Check instance…", "Instanz prüfen…"), onClick = actions.onCheckInstance)
+            item(Icons.Download, tr("Export file…", "Als Datei exportieren…"), onClick = onExportFile)
+            item(Icons.Settings, tr("Pack settings…", "Pack-Einstellungen…"), onClick = onPackSettings)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.FolderOpen, tr("Open pack folder", "Pack-Ordner öffnen"), onClick = actions.onRevealFolder)
-            item(Icons.Box, tr("Change icon …", "Icon ändern …"), onClick = actions.onChangeIcon)
+            item(Icons.Box, tr("Change icon…", "Icon ändern…"), onClick = actions.onChangeIcon)
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.X, tr("Remove from list", "Aus der Liste entfernen"), AppTheme.extra.muted, actions.onRemoveFromList)
             item(Icons.Trash2, tr("Delete pack …", "Pack löschen …"), MaterialTheme.colorScheme.error) { confirmDelete = true }

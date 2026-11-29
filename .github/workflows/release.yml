@@ -182,6 +182,8 @@ jobs:
           status=0
           chmod +x out/*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 ./out/*.AppImage --smoke-test || status=$?
+          # the .deb registers a menu entry; server images lack the menu folders desktops have
+          sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus
           sudo apt-get install -y -q ./out/*.deb
           app=$(dpkg -L visual-pakku | grep -E '/bin/Visual Pakku$' | head -1)
           "$app" --smoke-test || status=$?

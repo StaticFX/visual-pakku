@@ -872,8 +872,12 @@ class ScreenshotTest {
             "flow-synced.png" to PackFlowState("Willy Brandtmeister", L, notInGame = 0, tracked = true, hasRemote = true),
             "flow-new.png" to PackFlowState(),
         ).forEach { (file, flow) ->
-            render(file, details) {
-                PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, selection = PackSelection(flow = flow))
+            StatusStyle.entries.forEach { style ->
+                val name = file.removeSuffix(".png") + "-" + style.name.lowercase() + ".png"
+                render(name, details) {
+                    PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                        selection = PackSelection(flow = flow.copy(errors = if (file == "flow-busy.png") 1 else 0, updates = if (file == "flow-busy.png") 2 else 0), statusStyle = style))
+                }
             }
         }
     }
