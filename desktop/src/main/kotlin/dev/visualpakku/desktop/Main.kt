@@ -780,6 +780,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onClose = { changes.close(); changesOpen = false },
                                 issueDelta = pendingIssues,
                                 onFix = { fix -> applyFix(d, fix) },
+                                updateNotices = run {
+                                    // planned updates read against the jars of the pack
+                                    val report = (compatState as? dev.visualpakku.desktop.state.CompatState.Ready)?.report
+                                    val ids = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.Update>().map { it.projectId }.toSet()
+                                    report?.check(ids.filter { it in report.updated }.toSet())?.map { dev.visualpakku.desktop.ui.describeIssue(it, ids) }.orEmpty()
+                                },
                             )
                         }
                         IssuesKey -> currentDetails?.let { d ->

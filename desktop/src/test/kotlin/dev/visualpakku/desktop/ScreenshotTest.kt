@@ -709,7 +709,8 @@ class ScreenshotTest {
             val runner = dev.visualpakku.core.changes.ChangesetRunner(repo, PakkuPackEditor(repo), dev.visualpakku.core.pakku.PakkuProjectInstaller())
             val staged = runBlocking { (runner.stage(details.summary.id, changes) as Outcome.Ok).value }
             render("review.png", details, changesCount = 3) {
-                ChangesScreen(details, changes, dev.visualpakku.desktop.state.ReviewState.Ready(staged), true, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                ChangesScreen(details, changes, dev.visualpakku.desktop.state.ReviewState.Ready(staged), true, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    updateNotices = listOf("Create High Skies 0.4.2 needs Create Aeronautics exactly 1.3.2; the update brings 1.3.3."))
             }
             val git = dev.visualpakku.core.git.GitStatus(true, "main", "https://github.com/devin/willy.git")
             render("done.png", details) {

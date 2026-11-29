@@ -56,6 +56,8 @@ fun ChangesScreen(
     onClose: () -> Unit,
     issueDelta: dev.visualpakku.core.issues.IssueDelta? = null,
     onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
+    /** Planned updates that don't fit the mods around them, one sentence each. */
+    updateNotices: List<String> = emptyList(),
 ) {
     val extra = AppTheme.extra
     val stage = when (review) {
@@ -76,11 +78,11 @@ fun ChangesScreen(
 
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
-                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details)
+                ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details, updateNotices)
                 is ReviewState.Staging -> LiveSteps(tr("Preparing a dry run …", "Bereite einen Probelauf vor …"),
                     tr("Your pack is copied to a sandbox and every change runs there first. Nothing is written yet.",
                         "Dein Pack wird in eine Sandbox kopiert und jede Änderung läuft dort zuerst. Noch wird nichts geschrieben."), r.steps)
-                is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings, onBackToCart, onApply, issueDelta)
+                is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings.filterNot(::isKeyNoise), onBackToCart, onApply, issueDelta, updateNotices)
                 is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"),
                     tr("Writing exactly the reviewed files into your pack.", "Schreibe genau die geprüften Dateien in dein Pack."), r.steps)
                 is ReviewState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -97,7 +99,7 @@ fun ChangesScreen(
 @Composable
 private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit,
                  issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
-                 details: PackDetails? = null) {
+                 details: PackDetails? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
         CenteredMessage(
@@ -108,16 +110,15 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
         )
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
-                color = extra.muted, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClear) { Text(tr("Clear all", "Alle verwerfen")) }
-            Spacer(Modifier.width(8.dp))
-            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
+            color = extra.muted)
+        if (updateNotices.isNotEmpty()) Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("Notices", "Hinweise").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
         }
         IssueDeltaList(issueDelta, onFix)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(changes, key = { it.key }) { c ->
                 Row(
                     Modifier.fillMaxWidth().animateItem().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -134,6 +135,12 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                     IconAction(Icons.Undo2, tr("Remove from changes", "Aus den Änderungen nehmen")) { onRemove(c.key) }
                 }
             }
+        }
+        // the next step, bottom right like everywhere in this flow
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onClear) { Text(tr("Clear all", "Alle verwerfen")) }
+            Spacer(Modifier.weight(1f))
+            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
         }
     }
 }
@@ -216,61 +223,101 @@ fun StepList(steps: List<Step>) {
 
 // -- 2. REVIEW --
 
+/** Pakku's "needs the CurseForge API key" while previewing: nothing the user can or must act on here. */
+private fun isKeyNoise(w: String) = w.contains("requires the CurseForge API key", ignoreCase = true)
+
 @Composable
-private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit, issueDelta: dev.visualpakku.core.issues.IssueDelta? = null) {
+private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit,
+                   issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
-    var showFiles by remember(diff) { mutableStateOf(false) }
     var selectedFile by remember(diff) { mutableStateOf(diff.files.firstOrNull { it.path == "pakku-lock.json" } ?: diff.files.firstOrNull()) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // what people care about, full width; the raw file diff only on request
-        Column(Modifier.weight(1f).widthIn(max = 820.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            warnings.forEach { WarningText(it) }
-            issueDelta?.introduced?.forEach { issue ->
-                WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
-                    color = if (issue.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
+    var showFiles by remember(diff) { mutableStateOf(false) }
+    var sideBySide by remember { mutableStateOf(true) }
+    val problems = issueDelta?.introduced.orEmpty().filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }
+    val risky = problems.isNotEmpty() || updateNotices.isNotEmpty()
+
+    // what changes, and what to look out for
+    val summary = @Composable { m: Modifier ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (updateNotices.isNotEmpty() || problems.isNotEmpty() || warnings.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().slot(focused = risky).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Notices", "Hinweise").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
+                    problems.forEach { issue ->
+                        WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
+                            color = if (issue.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
+                    }
+                    warnings.forEach { WarningText(it) }
+                }
             }
             issueDelta?.resolved?.takeIf { it.isNotEmpty() }?.let {
                 Text(trn(it.size, "Fixes 1 problem", "Fixes ${it.size} problems", "Behebt 1 Problem", "Behebt ${it.size} Probleme"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
             if (diff.isEmpty) Text(tr("These changes don't modify anything.", "Diese Änderungen verändern nichts."), color = extra.muted)
-            if (!showFiles) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(trn(diff.projects.size + diff.info.size, "1 change", "${diff.projects.size + diff.info.size} changes", "1 Änderung", "${diff.projects.size + diff.info.size} Änderungen").uppercase(),
+                style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(diff.info, key = { "info:" + it.first }) { (field, a, b) ->
                     SummaryRow(Icons.Settings, extra.muted, field, "${a.ifBlank { "—" }} → ${b.ifBlank { "—" }}")
                 }
                 items(diff.projects, key = { it.kind.name + it.name }) { SummaryRow(it) }
-            } else Column(Modifier.weight(1f)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    diff.files.forEach { f ->
-                        val active = f == selectedFile
-                        Row(
-                            Modifier.clip(MaterialTheme.shapes.small).background(if (active) extra.cardHover else extra.card)
-                                .clickable { selectedFile = f }.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(f.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                            Spacer(Modifier.width(6.dp))
-                            if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
-                        }
+            }
+        }
+    }
+    // the files Pakku will write, line by line
+    val files = @Composable { m: Modifier ->
+        Column(m) {
+            Text(tr("File changes", "Dateiänderungen").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                diff.files.forEach { f ->
+                    val active = f == selectedFile
+                    Row(
+                        Modifier.clip(MaterialTheme.shapes.small).background(if (active) extra.cardHover else extra.card)
+                            .clickable { selectedFile = f }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(f.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                        Spacer(Modifier.width(6.dp))
+                        if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                selectedFile?.let { FileDiffView(it, Modifier.weight(1f)) }
+            }
+            Spacer(Modifier.height(8.dp))
+            selectedFile?.let { FileDiffView(it, Modifier.weight(1f)) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val wide = maxWidth >= 1000.dp
+            val summaryWidth = (maxWidth * 0.4f).coerceIn(380.dp, 560.dp)
+            SideEffect { sideBySide = wide && diff.files.isNotEmpty() }
+            when {
+                // side by side: the summary left, the file diff right
+                wide && diff.files.isNotEmpty() -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    summary(Modifier.width(summaryWidth).fillMaxHeight())
+                    files(Modifier.weight(1f).fillMaxHeight())
+                }
+                showFiles -> files(Modifier.fillMaxSize())
+                else -> summary(Modifier.widthIn(max = 820.dp).fillMaxHeight())
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
-            if (issueDelta?.introduced?.any { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO } == true)
-                BlockButton(variant = if (issueDelta.introducesErrors) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
+            Spacer(Modifier.weight(1f))
+            // narrow windows: one at a time
+            if (!sideBySide && diff.files.isNotEmpty()) TextButton(onClick = { showFiles = !showFiles }) {
+                Text(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"))
+            }
+            if (risky)
+                BlockButton(variant = if (issueDelta?.introducesErrors == true || updateNotices.isNotEmpty()) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
                     IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
                 }
             else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply", "Anwenden")) }
-            Spacer(Modifier.weight(1f))
-            if (diff.files.isNotEmpty()) TextButton(onClick = { showFiles = !showFiles }) {
-                Text(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"))
-            }
         }
     }
 }
