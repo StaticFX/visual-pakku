@@ -159,8 +159,8 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
     // two cards of at most 560dp with a gap of 120–220dp for the cable, the group centered;
     // equal heights without intrinsics, so buttons can wrap onto a second line
     androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
-        val maxCard = 560.dp.roundToPx()
-        val gap = (c.maxWidth - maxCard * 2).coerceIn(120.dp.roundToPx(), 220.dp.roundToPx())
+        val maxCard = 540.dp.roundToPx()
+        val gap = (c.maxWidth - maxCard * 2).coerceIn(150.dp.roundToPx(), 200.dp.roundToPx())
         val cardW = minOf(maxCard, (c.maxWidth - gap) / 2)
         val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
         val h = maxOf(
@@ -291,50 +291,55 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
 }
 
 /**
- * The cable between the two cards: a line with pixels running along it from the pack to the
- * instance (green: matches, amber: behind, with the count in the middle; a click updates). Dim
- * and still when not linked.
+ * The bridge between the cards: one big button that brings the pack's changes into the instance,
+ * on a line joining both sides. Its label says how they stand ("Sync 7", "In sync"); not linked,
+ * it links an instance.
  */
 @Composable
 private fun LinkConnector(s: PackFlowState, a: PackFlowActions) {
     val extra = AppTheme.extra
     val linked = s.instanceName != null
-    val behind = (s.notInGame ?: 0) > 0
-    val color = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
-    val t = androidx.compose.animation.core.rememberInfiniteTransition()
-    val flow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)))
-    val tip = when {
-        !linked -> tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft")
-        behind -> tr("Update instance", "Instanz aktualisieren")
-        s.notInGame == null -> tr("Comparing …", "Vergleiche …")
-        else -> tr("The instance matches the pack", "Die Instanz entspricht dem Pack")
-    }
+    val needs = s.notInGame
+    val behind = (needs ?: 0) > 0
+    val lineColor = when { !linked -> extra.subtle; behind -> extra.pending; else -> MaterialTheme.colorScheme.primary }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // the tour's account links: dim pixels while not linked, bright packets running when linked
+        // the line joining both cards, behind the button
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val cy = size.height / 2
-            val steps = 12
-            for (k in 0..steps) {
-                val f = k / steps.toFloat()
-                val x = size.width * f
-                if (linked) {
-                    val phase = ((f - flow) % 0.25f + 0.25f) % 0.25f
-                    val alpha = if (phase < 0.06f) 1f else 0.25f
-                    drawRect(color.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(x - 3f, cy - 3f), androidx.compose.ui.geometry.Size(6f, 6f))
-                } else if (k % 2 == 0) drawRect(color.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(x - 2f, cy - 2f), androidx.compose.ui.geometry.Size(4f, 4f))
+            val y = size.height / 2 - 12.dp.toPx()
+            val h = 2.dp.toPx()
+            if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
+            else {
+                var x = 0f
+                val dash = 6.dp.toPx()
+                while (x < size.width) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x, y - h / 2), androidx.compose.ui.geometry.Size(dash, h)); x += dash * 2 }
             }
         }
-        WithTooltip(tip) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.background)
-                    .border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
-                    .then(if (behind) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = a.onExport) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (behind) Text("${s.notInGame}", style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.SemiBold)
-                else AppIcon(if (linked) Icons.ArrowRight else Icons.Link2, color, 14.dp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val (tip, onClick) = when {
+                !linked -> tr("Link a launcher instance", "Launcher-Instanz verknüpfen") to a.onLinkInstance
+                behind -> tr("Bring the pack's changes into the instance", "Die Änderungen des Packs in die Instanz bringen") to a.onExport
+                else -> tr("Compare the instance with the pack", "Instanz mit dem Pack vergleichen") to a.onCheckInstance
             }
+            WithTooltip(tip) {
+                BlockButton(onClick = onClick, modifier = Modifier.size(64.dp), horizontalPadding = 0.dp,
+                    variant = if (behind) BlockVariant.Primary else BlockVariant.Secondary) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        AppIcon(
+                            when { !linked -> Icons.Link2; needs == null || behind -> Icons.RefreshCw; else -> Icons.Check },
+                            if (!behind && linked && needs != null) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current, 26.dp,
+                        )
+                    }
+                }
+            }
+            Text(
+                when {
+                    !linked -> tr("Link", "Verknüpfen")
+                    needs == null -> tr("Comparing …", "Vergleiche …")
+                    behind -> tr("Sync $needs", "Sync $needs")
+                    else -> tr("In sync", "Synchron")
+                },
+                style = dev.visualpakku.desktop.theme.PixelLabel, color = if (behind) extra.pending else extra.muted,
+            )
         }
     }
 }
@@ -363,7 +368,6 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
     val needs = s.notInGame
     Card(modifier, footer = {
         CardButtons {
-            if ((needs ?: 0) > 0) BlockButton(variant = BlockVariant.Secondary, onClick = a.onExport) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
             QuietButton(Icons.ListChecks, tr("Compare with the pack", "Mit dem Pack vergleichen"), a.onCheckInstance)
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), a.onOpenInstanceFolder)
         }
