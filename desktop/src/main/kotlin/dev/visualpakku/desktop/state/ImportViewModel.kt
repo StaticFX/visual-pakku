@@ -116,17 +116,21 @@ class ImportViewModel(
 
     /** Clone a pasted link ("https://github.com/owner/pack", "owner/pack", …), e.g. one a friend shared. */
     fun cloneLink(input: String): String? {
-        val url = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)
-            ?: return tr("That doesn't look like a GitHub repository link.", "Das sieht nicht nach einem GitHub-Repo-Link aus.")
-        val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url)!!
+        // GitHub links and "owner/name"; any other server by its full https or SSH address
+        val t = input.trim()
+        val other = t.takeIf { (it.startsWith("https://") || it.startsWith("http://") || dev.visualpakku.core.git.GitCli.isSsh(it)) && dev.visualpakku.core.git.GitHubClient.fullNameOf(it) == null }
+        val url = other ?: dev.visualpakku.core.git.GitHubClient.cloneUrlOf(t)
+            ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repo-Link aus.")
+        val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url) ?: url.removeSuffix("/").removeSuffix(".git").substringAfterLast(':').let { p ->
+            p.split('/').takeLast(2).joinToString("/") }
         cloneRepo(dev.visualpakku.core.git.GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
         return null
     }
 
     fun cloneRepo(repo: dev.visualpakku.core.git.GitHubRepo) {
-        val s = github?.session?.value // null: public repo without login
+        val s = github?.sessionFor(repo.cloneUrl) // null: public repo, SSH, or no token for that server
         val g = git ?: return
-        val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
+        val target = defaultParentDir.resolve(repo.fullName.substringAfterLast('/'))
         go(ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …")))
         scope.launch {
             if (java.nio.file.Files.exists(target)) {

@@ -1,4 +1,6 @@
 [versions]
+# already on the classpath through Pakku/mordant; used directly for DPAPI on Windows
+jna = "5.19.1"
 # Must stay in sync with pakku/gradle/libs.versions.toml (composite build shares the Kotlin plugin)
 kotlin = "2.4.21"
 compose = "1.12.2"
@@ -6,6 +8,7 @@ coroutines = "1.11.0"
 serialization = "1.12.0"
 
 [libraries]
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 pakku-core = { module = "teksturepako.pakku:pakku-core" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }

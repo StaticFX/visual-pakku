@@ -30,13 +30,83 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
- * Git for pack folders via JGit (already a Pakku dependency, so no system git is needed).
- * Credentials are a GitHub token; any https remote that accepts token auth works.
+ * Git for pack folders via JGit (already a Pakku dependency, so no system git is needed). HTTPS
+ * remotes take a token (GitHub's, or the one saved for another server). SSH remotes go through the
+ * installed git ([cli]) for the network steps (fetch, push, ls-remote, clone), so the user's own
+ * keys and ssh-agent are used; everything else is always JGit.
  */
-class PackGit {
+class PackGit(private val cli: () -> GitCli? = { null }) {
     data class Identity(val name: String, val email: String)
 
     private val mutex = Mutex()
+
+    // -- the way to the remote --
+
+    /** Whether there's an installed git for SSH remotes. */
+    val hasCli: Boolean get() = cli() != null
+
+    /** The user's git config name and email, if the installed git has them. */
+    fun cliIdentity(): Identity? = cli()?.identity(null)
+
+    /** The installed git for an SSH remote; null for HTTPS (built-in). */
+    private fun cliFor(url: String?): GitCli? =
+        if (!GitCli.isSsh(url)) null
+        else cli() ?: throw IllegalStateException(tr("SSH remotes need git installed on this computer. Install git, or use the HTTPS address with a token.",
+            "SSH-Remotes brauchen ein installiertes git. Installiere git oder nutze die HTTPS-Adresse mit einem Token."))
+
+    private fun workDir(git: Git): Path = git.repository.workTree.toPath()
+
+    private fun fetchOrigin(git: Git, token: String?) {
+        val c = cliFor(git.repository.config.getString("remote", "origin", "url"))
+        if (c != null) c.run(workDir(git), "fetch", "origin")
+        else git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+    }
+
+    /** Branch names on [url]. */
+    private fun remoteBranches(url: String, token: String?): List<String> {
+        val c = cliFor(url)
+        return if (c != null) c.run(null, "ls-remote", "--heads", url).lines()
+            .mapNotNull { it.substringAfter('\t', "").takeIf { r -> r.startsWith("refs/heads/") }?.removePrefix("refs/heads/") }
+        else Git.lsRemoteRepository().setRemote(url).setHeads(true).setCredentialsProvider(creds(token)).call().map { it.name.removePrefix("refs/heads/") }
+    }
+
+    /** The branch [url]'s HEAD points to, if it says. */
+    private fun remoteDefault(url: String, token: String?): String? {
+        val c = cliFor(url)
+        return if (c != null) c.run(null, "ls-remote", "--symref", url, "HEAD").lines()
+            .firstOrNull { it.startsWith("ref: ") }?.removePrefix("ref: ")?.substringBefore('\t')?.removePrefix("refs/heads/")
+        else Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
+            ?.let { h -> h.target?.name?.takeIf { h.isSymbolic }?.removePrefix("refs/heads/") }
+    }
+
+    private fun cloneInto(url: String, into: Path, token: String?) {
+        val c = cliFor(url)
+        if (c != null) c.run(null, "clone", url, into.toString())
+        else Git.cloneRepository().setURI(url).setDirectory(into.toFile()).setCredentialsProvider(creds(token)).call().close()
+    }
+
+    /** Can we reach [url] with [token] (or SSH)? Its branches if so (empty for a new, empty repo). */
+    suspend fun checkRemote(url: String, token: String?): Outcome<List<String>> = withContext(Dispatchers.IO) {
+        try {
+            Outcome.Ok(remoteBranches(url, token))
+        } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+            Outcome.Failure(CoreError.Network(when {
+                e is GitCli.Failure -> e.message!!
+                "not authorized" in e.message.orEmpty().lowercase() || "authentication" in e.message.orEmpty().lowercase() ->
+                    tr("The server didn't accept the token (or the repository doesn't exist).", "Der Server hat den Token nicht akzeptiert (oder das Repo existiert nicht).")
+                else -> e.message ?: e.toString()
+            }))
+        }
+    }
+
+    /** Points the pack's origin at [url] (another server, or a moved repo); nothing is fetched yet. */
+    suspend fun setRemote(dir: Path, url: String): Outcome<Unit> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            if (git.repository.config.getString("remote", "origin", "url") == null) git.remoteAdd().setName("origin").setUri(URIish(url)).call()
+            else git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(url)).call()
+        }
+        Outcome.Ok(Unit)
+    }
 
     suspend fun status(dir: Path, fetch: Boolean = false, token: String? = null): Outcome<GitStatus> = run(dir) {
         if (!dir.resolve(".git").exists()) return@run Outcome.Ok(GitStatus(isRepo = false))
@@ -44,7 +114,7 @@ class PackGit {
             val repo = git.repository
             val branch = repo.branch
             val remote = repo.config.getString("remote", "origin", "url")
-            if (fetch && remote != null) git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+            if (fetch && remote != null) fetchOrigin(git, token)
 
             val s = git.status().call()
             val changes = buildMap {
@@ -100,7 +170,7 @@ class PackGit {
     }
 
     /** Turns a pack folder into a repo connected to [remoteUrl] and pushes the first commit. */
-    suspend fun initAndPush(dir: Path, remoteUrl: String, token: String, who: Identity): Outcome<Unit> = run(dir) {
+    suspend fun initAndPush(dir: Path, remoteUrl: String, token: String?, who: Identity): Outcome<Unit> = run(dir) {
         val gitignore = dir.resolve(".gitignore")
         if (!gitignore.exists()) gitignore.writeText(PACK_GITIGNORE)
         val git = if (dir.resolve(".git").exists()) Git.open(dir.toFile())
@@ -123,18 +193,18 @@ class PackGit {
      * pack compares to the local one. Uses a throwaway clone; [dir] is not touched.
      */
     suspend fun inspectRemote(dir: Path, remoteUrl: String, token: String?): Outcome<RemotePack> = run(dir) {
-        val refs = Git.lsRemoteRepository().setRemote(remoteUrl).setHeads(true).setCredentialsProvider(creds(token)).call()
-        if (refs.isEmpty()) return@run Outcome.Ok(RemotePack(isEmpty = true, defaultBranch = null))
-        val branches = refs.map { it.name.removePrefix("refs/heads/") }.sorted()
+        val branches = remoteBranches(remoteUrl, token).sorted()
+        if (branches.isEmpty()) return@run Outcome.Ok(RemotePack(isEmpty = true, defaultBranch = null))
         val tmp = Files.createTempDirectory("vp-inspect")
         try {
-            val clone = Git.cloneRepository().setURI(remoteUrl).setDirectory(tmp.toFile()).setCredentialsProvider(creds(token)).call()
-            val branch = clone.use { it.repository.branch }
-            val theirs = lockProjects(tmp.resolve(LOCK_FILE))
+            val target = tmp.resolve("repo")
+            cloneInto(remoteUrl, target, token)
+            val branch = Git.open(target.toFile()).use { it.repository.branch }
+            val theirs = lockProjects(target.resolve(LOCK_FILE))
             val mine = lockProjects(dir.resolve(LOCK_FILE))
             fun matches(a: LockProject, list: List<LockProject>) = list.any { b -> a.slugs.any { it in b.slugs } }
             val packName = runCatching {
-                (Json.parseToJsonElement(tmp.resolve("pakku.json").readText()).jsonObject["name"] as? JsonPrimitive)?.content
+                (Json.parseToJsonElement(target.resolve("pakku.json").readText()).jsonObject["name"] as? JsonPrimitive)?.content
             }.getOrNull()
             Outcome.Ok(RemotePack(
                 isEmpty = false, defaultBranch = branch, packName = packName,
@@ -170,7 +240,7 @@ class PackGit {
             if (!git.status().call().isClean) {
                 git.commit().unsigned().setMessage("My version of the pack (linked with Visual Pakku)").setAuthor(ident(who)).setCommitter(ident(who)).call()
             }
-            if (push) pushAndTrack(git, token ?: "")
+            if (push) pushAndTrack(git, token)
             Outcome.Ok(name)
         }
     }
@@ -203,9 +273,8 @@ class PackGit {
         val config = git.repository.config
         if (config.getString("remote", "origin", "url") == null) git.remoteAdd().setName("origin").setUri(URIish(url)).call()
         else git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(url)).call()
-        git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
-        val head = Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
-        val default = head?.target?.name?.takeIf { head.isSymbolic }?.removePrefix("refs/heads/")
+        fetchOrigin(git, token)
+        val default = remoteDefault(url, token)
         val remoteBranches = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
             .map { it.name.removePrefix("refs/remotes/origin/") }
         return default?.takeIf { it in remoteBranches }
@@ -241,7 +310,7 @@ class PackGit {
     }
 
     suspend fun clone(url: String, into: Path, token: String?): Outcome<Path> = run(into) {
-        Git.cloneRepository().setURI(url).setDirectory(into.toFile()).setCredentialsProvider(creds(token)).call().close()
+        cloneInto(url, into, token)
         Outcome.Ok(into)
     }
 
@@ -262,7 +331,7 @@ class PackGit {
     suspend fun pull(dir: Path, token: String?, who: Identity? = null): Outcome<String> = run(dir) {
         Git.open(dir.toFile()).use { git ->
             val branch = git.repository.branch
-            git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+            fetchOrigin(git, token)
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku(tr("The branch \"$branch\" doesn't exist on GitHub yet. Push first.", "Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen.")))
             mergeInto(git, upstream, "origin/$branch", who)
@@ -280,7 +349,7 @@ class PackGit {
             if (status.hasUncommittedChanges() || status.untracked.isNotEmpty()) return@use Outcome.Failure(CoreError.Pakku(
                 tr("Commit or discard your uncommitted changes first.", "Bitte zuerst die nicht committeten Änderungen committen oder verwerfen.")))
             val branch = git.repository.branch
-            runCatching { git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call() }
+            runCatching { fetchOrigin(git, token) }
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku(tr("\"$branch\" doesn't exist on GitHub.", "\"$branch\" gibt es auf GitHub nicht.")))
             val name = uniqueBranch(git, branchName)
@@ -419,15 +488,33 @@ class PackGit {
         }
     }
 
-    suspend fun push(dir: Path, token: String): Outcome<Unit> = run(dir) {
+    suspend fun push(dir: Path, token: String?): Outcome<Unit> = run(dir) {
         Git.open(dir.toFile()).use { pushAndTrack(it, token) }
         Outcome.Ok(Unit)
     }
 
     private class GitProblemException(val problem: GitProblem, message: String) : Exception(message)
 
-    private fun pushAndTrack(git: Git, token: String) {
+    private fun pushAndTrack(git: Git, token: String?) {
         val branch = git.repository.branch
+        val c = cliFor(git.repository.config.getString("remote", "origin", "url"))
+        if (c != null) {
+            try { c.run(workDir(git), "push", "origin", branch) } catch (e: GitCli.Failure) {
+                val o = e.output.lowercase()
+                if ("non-fast-forward" in o || "fetch first" in o || "[rejected]" in o) throw GitProblemException(GitProblem.DIVERGED,
+                    tr("Push rejected: the server has newer commits. Pull first, then push.", "Push abgelehnt: Auf dem Server gibt es neuere Commits. Erst Pull, dann Push."))
+                if (("403" in o || "permission to" in o || "not allowed" in o || "forbidden" in o) && "publickey" !in o) throw GitProblemException(GitProblem.NO_PERMISSION,
+                    tr("You don't have permission to push to this repository. Ask its owner to invite you.",
+                        "Du hast keine Berechtigung, in dieses Repo zu pushen. Bitte den Besitzer um eine Einladung."))
+                throw e
+            }
+            git.repository.config.apply {
+                setString("branch", branch, "remote", "origin")
+                setString("branch", branch, "merge", "refs/heads/$branch")
+                save()
+            }
+            return
+        }
         val results = try {
             git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
         } catch (e: TransportException) {
@@ -463,7 +550,7 @@ class PackGit {
         setSign(false).setGpgConfig(org.eclipse.jgit.lib.GpgConfig(org.eclipse.jgit.lib.Config()))
 
     private fun creds(token: String?): CredentialsProvider? =
-        token?.let { UsernamePasswordCredentialsProvider("x-access-token", it) }
+        token?.takeIf { it.isNotBlank() }?.let { UsernamePasswordCredentialsProvider("x-access-token", it) }
 
     private fun ident(who: Identity) = PersonIdent(who.name, who.email)
 
@@ -475,6 +562,9 @@ class PackGit {
                 throw e
             } catch (e: GitProblemException) {
                 Outcome.Failure(CoreError.Git(e.problem, e.message!!))
+            } catch (e: GitCli.Failure) {
+                dev.visualpakku.core.CoreLog.caught(e)
+                Outcome.Failure(CoreError.Network(e.message!!))
             } catch (e: TransportException) {
                 dev.visualpakku.core.CoreLog.caught(e)
                 Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) tr("GitHub denied access. Please sign in again.", "GitHub verweigert den Zugriff. Bitte neu anmelden.") else e.message ?: tr("Connection error", "Verbindungsfehler")))

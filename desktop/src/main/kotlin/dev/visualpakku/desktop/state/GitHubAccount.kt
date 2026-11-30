@@ -16,8 +16,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class GitHubSession(val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW) {
-    val identity get() = PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
+/**
+ * Signed in: GitHub's token, or the one saved for another server ([host] set). Commits use GitHub's
+ * private noreply address unless [identityOverride] says otherwise (the user's git config).
+ */
+data class GitHubSession(
+    val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW,
+    /** The other server this token is for; null for GitHub. */
+    val host: String? = null,
+    val identityOverride: PackGit.Identity? = null,
+) {
+    val identity get() = identityOverride ?: PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
 }
 
 /** A login found on this computer, already verified against the GitHub API. */
@@ -37,10 +46,17 @@ class GitHubAccount(
     private val settings: SettingsStore,
     val client: GitHubClient,
     private val events: AppEvents,
+    private val secrets: dev.visualpakku.desktop.SecretStore? = null,
     private val existing: ExistingLogins = ExistingLogins(),
 ) : ViewModel() {
     private val _session = MutableStateFlow(settings.read().let { s ->
-        val token = s.githubToken; val login = s.githubLogin; val id = s.githubUserId
+        // an old token from settings.json moves into the password store once
+        val legacy = s.githubToken
+        if (legacy != null && secrets != null) runCatching {
+            secrets?.set(dev.visualpakku.desktop.SecretStore.GITHUB, legacy)
+            settings.writeBlocking(s.copy(githubToken = null))
+        }
+        val token = secrets?.get(dev.visualpakku.desktop.SecretStore.GITHUB) ?: s.githubToken; val login = s.githubLogin; val id = s.githubUserId
         val source = s.githubSource?.let { n -> LoginSource.entries.firstOrNull { it.name == n } } ?: LoginSource.DEVICE_FLOW
         if (token != null && login != null && id != null) GitHubSession(token, login, id, source) else null
     })
@@ -69,7 +85,8 @@ class GitHubAccount(
     }
 
     private suspend fun save(token: String, user: GitHubUser, source: LoginSource) {
-        settings.write(settings.read().copy(githubToken = token, githubLogin = user.login, githubUserId = user.id, githubSource = source.name))
+        secrets?.set(dev.visualpakku.desktop.SecretStore.GITHUB, token)
+        settings.write(settings.read().copy(githubToken = if (secrets != null) null else token, githubLogin = user.login, githubUserId = user.id, githubSource = source.name))
         _session.value = GitHubSession(token, user.login, user.id, source)
         events.toast(tr("Signed in as @${user.login}.", "Angemeldet als @${user.login}."))
     }
@@ -106,9 +123,60 @@ class GitHubAccount(
 
     fun logout() {
         scope.launch {
+            secrets?.remove(dev.visualpakku.desktop.SecretStore.GITHUB)
             settings.write(settings.read().copy(githubToken = null, githubLogin = null, githubUserId = null, githubSource = null))
             _session.value = null
             events.toast(tr("Signed out of GitHub.", "Von GitHub abgemeldet."))
+        }
+    }
+
+    // -- other Git servers: a token per host, in the password store --
+
+    private val _hosts = MutableStateFlow(settings.read().gitTokenHosts)
+    /** Servers other than GitHub that have a saved token. */
+    val hosts: StateFlow<List<String>> = _hosts.asStateFlow()
+
+    /** The token saved for [host], if any. */
+    fun hostToken(host: String): String? = secrets?.get(dev.visualpakku.desktop.SecretStore.hostKey(host))
+
+    suspend fun saveHostToken(host: String, token: String) {
+        val h = host.lowercase()
+        secrets?.set(dev.visualpakku.desktop.SecretStore.hostKey(h), token.trim())
+        val list = (settings.read().gitTokenHosts + h).distinct().sorted()
+        settings.write(settings.read().copy(gitTokenHosts = list))
+        _hosts.value = list
+    }
+
+    fun removeHostToken(host: String) {
+        scope.launch {
+            secrets?.remove(dev.visualpakku.desktop.SecretStore.hostKey(host))
+            val list = settings.read().gitTokenHosts - host
+            settings.write(settings.read().copy(gitTokenHosts = list))
+            _hosts.value = list
+            events.toast(tr("Token for $host removed.", "Token für $host entfernt."))
+        }
+    }
+
+    /**
+     * The token that fits a remote: GitHub's for GitHub (and for a pack that isn't online yet), the
+     * saved one for another HTTPS server. SSH remotes need none (the installed git does that).
+     */
+    fun sessionFor(remoteUrl: String?): GitHubSession? {
+        val host = hostOf(remoteUrl)
+        if (host == null || host == "github.com") return _session.value
+        if (dev.visualpakku.core.git.GitCli.isSsh(remoteUrl)) return null
+        val token = hostToken(host) ?: return null
+        val me = _session.value
+        return GitHubSession(token, me?.login ?: host, me?.userId ?: 0, LoginSource.TOKEN, host = host,
+            identityOverride = me?.identity)
+    }
+
+    companion object {
+        /** "github.com", "git.example.com" from an https or SSH remote; null without one. */
+        fun hostOf(url: String?): String? {
+            val u = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            Regex("^[\\w.-]+@([\\w.-]+):").find(u)?.let { return it.groupValues[1].lowercase() }
+            return runCatching { java.net.URI(u).host?.lowercase() }.getOrNull()
         }
     }
 }

@@ -21,6 +21,7 @@ data class Settings(
     /** Pack id -> instance root the user last synced it to. */
     @SerialName("sync_targets") val syncTargets: Map<String, String> = emptyMap(),
     @SerialName("last_export_dir") val lastExportDir: String? = null,
+    /** Only read to move an old token into the password store; new tokens are never written here. */
     @SerialName("github_token") val githubToken: String? = null,
     @SerialName("github_login") val githubLogin: String? = null,
     @SerialName("github_user_id") val githubUserId: Long? = null,
@@ -41,6 +42,8 @@ data class Settings(
     @SerialName("instance_options") val instanceOptions: Map<String, InstanceOptions> = emptyMap(),
     /** Look for mod updates by itself when a pack is opened and the last check is old. */
     @SerialName("auto_check_mod_updates") val autoCheckModUpdates: Boolean = true,
+    /** Git servers other than GitHub that have a token in the password store (just the host names; the tokens aren't here). */
+    @SerialName("git_token_hosts") val gitTokenHosts: List<String> = emptyList(),
 )
 
 /** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */
@@ -60,7 +63,10 @@ class SettingsStore(private val dataDir: Path) {
         if (!file.exists()) Settings()
         else runCatching { json.decodeFromString<Settings>(file.readText()) }.getOrDefault(Settings())
 
-    suspend fun write(settings: Settings) = withContext(Dispatchers.IO) {
+    suspend fun write(settings: Settings) = withContext(Dispatchers.IO) { writeBlocking(settings) }
+
+    /** [write] on the calling thread (startup, a one-off migration). */
+    fun writeBlocking(settings: Settings) {
         dataDir.createDirectories()
         val tmp = dataDir.resolve("settings.json.tmp")
         tmp.writeText(json.encodeToString(settings))

@@ -29,7 +29,7 @@ import java.awt.Frame
 import java.nio.file.Path
 
 @Composable
-private fun DialogTitle(title: String, subtitle: String? = null) {
+internal fun DialogTitle(title: String, subtitle: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
@@ -37,7 +37,7 @@ private fun DialogTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DialogButtons(
+internal fun DialogButtons(
     confirm: String,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,

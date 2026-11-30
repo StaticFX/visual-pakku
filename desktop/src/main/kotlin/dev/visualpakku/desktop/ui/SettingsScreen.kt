@@ -68,6 +68,8 @@ fun SettingsScreen(
     // accounts
     githubLogin: String?, githubSource: String?, onGitHubLogin: () -> Unit, onGitHubLogout: () -> Unit,
     config: AppConfig, currentKey: String, onSaveKey: suspend (String) -> Unit, onOpenUrl: (String) -> Unit,
+    /** Other Git servers with a saved token, and forgetting one. */
+    tokenHosts: List<String> = emptyList(), onRemoveToken: (String) -> Unit = {},
     // storage
     packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit,
     // misc
@@ -113,7 +115,10 @@ fun SettingsScreen(
                     Column(Modifier.centered(TourWidth).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         when (t) {
                             SettingsTab.GENERAL -> GeneralTab(onLanguage, autoModUpdates, onAutoModUpdates, updateState, appAutoCheck, onAppAutoCheck, onCheckApp)
-                            SettingsTab.ACCOUNTS -> AccountsTab(githubLogin, githubSource, onGitHubLogin, onGitHubLogout, config, currentKey, onSaveKey, onOpenUrl)
+                            SettingsTab.ACCOUNTS -> {
+                                AccountsTab(githubLogin, githubSource, onGitHubLogin, onGitHubLogout, config, currentKey, onSaveKey, onOpenUrl)
+                                OtherServersCard(tokenHosts, onRemoveToken)
+                            }
                             SettingsTab.STORAGE -> StorageTab(packDir, onPickPackDir, dataDir, caches, onReveal)
                             SettingsTab.MISC -> MiscTab(logsDir, onOpenLog, onReveal, onShowTour, onOpenUrl)
                         }
@@ -232,7 +237,7 @@ private fun AccountsTab(
 ) {
     val extra = AppTheme.extra
     val green = MaterialTheme.colorScheme.primary
-    TabTitle(tr("Accounts", "Konten"), tr("Both are optional. Everything stays on this computer.", "Beides ist optional. Alles bleibt auf diesem Computer."))
+    TabTitle(tr("Accounts", "Konten"), tr("All optional. Tokens and keys stay on this computer.", "Alles optional. Tokens und Keys bleiben auf diesem Computer."))
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         AccountPanel(PixelIcons.GitHub, "GitHub",
             tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
@@ -311,6 +316,22 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
             if (config.keySource == AppConfig.KeySource.SETTINGS) TextLink(tr("Remove key", "Key entfernen"), {
                 scope.launch { onSave(""); key = ""; saved = false }
             }, color = extra.muted)
+        }
+    }
+}
+
+/** Tokens saved for Git servers other than GitHub (added from a pack's Git tab); each can be forgotten. */
+@Composable
+private fun OtherServersCard(hosts: List<String>, onRemove: (String) -> Unit) {
+    val extra = AppTheme.extra
+    SettingsCard(tr("Other Git servers", "Andere Git-Server")) {
+        Text(tr("GitHub is the default. A pack can live on any other server: in its Git tab, “Use another Git server…”. Tokens for those servers are kept in your system's password store; SSH needs none.",
+            "GitHub ist der Standard. Ein Pack kann auf jedem anderen Server liegen: im Git-Tab „Anderen Git-Server verwenden…“. Tokens dafür liegen im Passwortspeicher deines Systems; SSH braucht keinen."),
+            style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        if (hosts.isEmpty()) Text(tr("No tokens saved.", "Keine Tokens gespeichert."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        hosts.forEach { h ->
+            CardDivider()
+            SettingRow(h, tr("Token saved", "Token gespeichert")) { TextLink(tr("Remove token", "Token entfernen"), { onRemove(h) }) }
         }
     }
 }

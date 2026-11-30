@@ -99,7 +99,11 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val exporter = PackExporter()
     val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
-    val packGit = dev.visualpakku.core.git.PackGit()
+    /** Tokens (GitHub, other Git servers) in the operating system's password store. */
+    val secrets: SecretStore = SecretStore.forThisComputer(initial.dataDir)
+    /** The installed git, looked for once (it runs a process); null if there's none. Used for SSH remotes. */
+    val gitCli: dev.visualpakku.core.git.GitCli? by lazy { dev.visualpakku.core.git.GitCli.detect() }
+    val packGit = dev.visualpakku.core.git.PackGit(cli = { gitCli })
     val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
     /** The last mod update check per pack. */
@@ -210,7 +214,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // Language from settings (English first).
     remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
 
-    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events) }
+    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events, container.secrets) }
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
     lateinit var packRef: PackViewModel
     val changes = remember {
@@ -278,6 +282,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     val packRemote = packGitStatus?.remoteUrl
+    val tokenHosts by account.hosts.collectAsState()
+    /** The sign-in for the selected pack's remote: GitHub's, or the token saved for its server. */
+    val packSession = remember(githubSession, tokenHosts, packRemote) { account.sessionFor(packRemote) }
     // Better sources for local files / projects, looked up in the background when a pack opens or changes.
     val packSources by produceState<dev.visualpakku.core.resync.ResyncResult?>(null, selected, packState) {
         value = null
@@ -586,7 +593,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         },
         onSearchFor = { q -> openSearch(q) },
         onCheckInstance = { openInstanceCheck() },
-        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject,
+        gitTab = { gitVm?.let { GitPanel(it, packSession, startLogin, onOpenProject = openChangedProject,
             linkedInstance = linkedInstance?.let { i -> "${i.launcher.displayName}: ${i.name}" }, onSyncLauncher = openSync) } },
         instanceTab = {
             dev.visualpakku.desktop.ui.InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
@@ -647,9 +654,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     // "Before you play": what's still open for the selected pack
     val gitAction: (String, suspend (dev.visualpakku.desktop.state.GitHubSession, java.nio.file.Path) -> dev.visualpakku.core.Outcome<*>) -> Unit = { label, run ->
-        val s = githubSession
+        val s = packSession
         val id = selected
-        if (s == null) container.events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden."))
+        if (s == null) container.events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen."))
         else if (id != null) scope.launch {
             when (val r = container.operations.track(label) { run(s, id.path) }) {
                 is dev.visualpakku.core.Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
@@ -781,7 +788,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             onBrowseCurseForge = openCurseForgeBrowse)
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(
-                                d, packChanges, review, canPush = githubSession != null,
+                                d, packChanges, review, canPush = packSession != null || dev.visualpakku.core.git.GitCli.isSsh(packRemote),
                                 onRemove = { key -> changes.remove(d.summary.id, key) },
                                 onClear = { changes.clear(d.summary.id) },
                                 onReview = { changes.startReview(d.summary.id) },
@@ -1012,6 +1019,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         container.events.toast(if (key.isBlank()) tr("CurseForge key removed.", "CurseForge-Key entfernt.") else tr("CurseForge key saved.", "CurseForge-Key gespeichert."))
                     },
                     onOpenUrl = openBrowser,
+                    tokenHosts = tokenHosts, onRemoveToken = account::removeHostToken,
                     packDir = packDir,
                     onPickPackDir = {
                         dev.visualpakku.desktop.ui.FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->

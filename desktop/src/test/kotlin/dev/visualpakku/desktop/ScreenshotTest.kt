@@ -363,6 +363,11 @@ class ScreenshotTest {
         val actions2 = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             gitTab = { GitPanel(vm2, account.session.value, onLogin = {}) })
         render("git-connect.png", plain) { PackScreen(PackState.Success(plain), UpdatesState.NotChecked, emptySet(), actions2, initialTab = "GIT") }
+        // another server by its address: HTTPS asks for a token, SSH uses the installed git
+        render("git-other-server.png", plain) {
+            PackScreen(PackState.Success(plain), UpdatesState.NotChecked, emptySet(), actions2, initialTab = "GIT")
+            OtherRemoteDialog(vm2, current = null) {}
+        }
         val friend = dev.visualpakku.core.git.GitHubRepo("friend/our-pack", "https://github.com/friend/our-pack.git", "https://github.com/friend/our-pack", true, null)
         val friendsPack = dev.visualpakku.core.git.RemotePack(false, "main", "Our Pack", theirMods = 52, myMods = 57, same = 49,
             onlyTheirs = listOf("Iris Shaders", "Zoomify", "Mod Menu"),
