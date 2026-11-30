@@ -342,20 +342,28 @@ fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Stri
 
 /** Back link used at the top of full-area screens. */
 @Composable
-fun BackLink(label: String, onClick: () -> Unit) {
-    // a plain link: no rounded highlight; underlined while pointed at. No leading inset, so the
-    // arrow lines up with the content below.
+fun BackLink(label: String, onClick: () -> Unit) = TextLink(label, onClick, dev.visualpakku.desktop.theme.Icons.ArrowLeft)
+
+/**
+ * A plain text link: green, no rounded highlight, underlined while pointed at, optional leading
+ * icon. No leading inset, so it lines up with the content around it. One style for every link.
+ */
+@Composable
+fun TextLink(
+    label: String, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = MaterialTheme.colorScheme.primary,
+) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val tint = if (enabled) color else AppTheme.extra.subtle
     Row(
-        Modifier.height(36.dp).hoverable(interaction)
-            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(end = 12.dp),
+        modifier.height(36.dp).hoverable(interaction, enabled)
+            .then(if (enabled) Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick).padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(dev.visualpakku.desktop.theme.Icons.ArrowLeft, MaterialTheme.colorScheme.primary, 16.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-            textDecoration = if (hovered) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+        if (icon != null) { AppIcon(icon, tint, 16.dp); Spacer(Modifier.width(8.dp)) }
+        Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            textDecoration = if (hovered && enabled) androidx.compose.ui.text.style.TextDecoration.Underline else null)
     }
 }

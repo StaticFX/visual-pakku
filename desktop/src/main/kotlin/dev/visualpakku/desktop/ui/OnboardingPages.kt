@@ -192,11 +192,12 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
                 Text("Visual Pakku", fontFamily = Pixel, fontSize = 16.sp, color = extra.muted)
             }
             Spacer(Modifier.weight(1f))
-            if (!clock.finished) TextButton(onClick = { clock.paused = !clock.paused }) {
-                IconLabel(if (clock.paused) Icons.Play else Icons.Pause, if (clock.paused) tr("Play", "Abspielen") else tr("Pause", "Pause"))
-            }
-            if (!clock.finished) TextButton(onClick = onSetup) { Text(tr("Skip to setup", "Zur Einrichtung")) }
-            else Spacer(Modifier.height(40.dp))
+            if (!clock.finished) {
+                TextLink(if (clock.paused) tr("Play", "Abspielen") else tr("Pause", "Pause"), { clock.paused = !clock.paused },
+                    if (clock.paused) Icons.Play else Icons.Pause)
+                Spacer(Modifier.width(12.dp))
+                TextLink(tr("Skip to setup", "Zur Einrichtung"), onSetup)
+            } else Spacer(Modifier.height(36.dp))
         }
         // the stage: no box, the window itself, lit by the current chapter
         // the stage fades out at its top and bottom instead of cutting the camera's picture off

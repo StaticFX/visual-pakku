@@ -153,7 +153,7 @@ fun OnboardingScreen(
                 1 -> TourFilm(film, animate, onSetup = { step = INSTANCES }, onBack = { step = 0 })
                 else -> Workbench(
                     step, vm, githubLogin, curseForgeSource,
-                    onStep = { step = it }, onFilm = { step = TOUR }, onLater = onFinish,
+                    onStep = { step = it }, onLater = onFinish,
                 ) { s ->
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
@@ -206,9 +206,8 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // the way out, top left, quiet
-        TextButton(onClick = onSkip, enabled = showRest, modifier = Modifier.align(Alignment.TopStart).padding(24.dp).alpha(if (showRest) 1f else 0f)) {
-            Text(tr("Skip tour", "Tour überspringen"), color = AppTheme.extra.muted)
-        }
+        TextLink(tr("Skip tour", "Tour überspringen"), onSkip, enabled = showRest,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 24.dp).alpha(if (showRest) 1f else 0f))
         // language right away, before reading anything
         Box(Modifier.align(Alignment.TopEnd).padding(24.dp)) {
             Segmented(dev.visualpakku.desktop.i18n.Language.entries, dev.visualpakku.desktop.i18n.I18n.language, { it.label }, { lang ->
@@ -289,7 +288,7 @@ private fun BlockBuild(progress: Float, size: Dp) {
 @Composable
 private fun Workbench(
     step: Int, vm: OnboardingViewModel, githubLogin: String?, curseForgeSource: String?,
-    onStep: (Int) -> Unit, onFilm: () -> Unit, onLater: () -> Unit,
+    onStep: (Int) -> Unit, onLater: () -> Unit,
     content: @Composable (Int) -> Unit,
 ) {
     val extra = AppTheme.extra
@@ -308,13 +307,6 @@ private fun Workbench(
             // the rail: three steps, each with a chip for where it stands
             Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                // where you came from: the film, done, can be watched again
-                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onFilm).padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { AppIcon(Icons.Play, extra.subtle, 14.dp) }
-                    Text(tr("Watch the film", "Film ansehen"), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
-                }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)))
                 RailStep(1, tr("Your instances", "Deine Instanzen"), step == INSTANCES,
                     chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else tr("optional", "optional"),
                     done = imported > 0) { onStep(INSTANCES) }
@@ -323,11 +315,10 @@ private fun Workbench(
                     done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
                 RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
                 Spacer(Modifier.weight(1f))
-                if (step < DONE) Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (step < DONE) Column(Modifier.padding(horizontal = 13.dp, vertical = 6.dp)) {
                     Text(tr("Everything here can also be done later in Settings.", "Alles hier geht auch später in den Einstellungen."),
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    Text(tr("Set up later", "Später einrichten"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onLater).padding(vertical = 4.dp))
+                    TextLink(tr("Set up later", "Später einrichten"), onLater)
                 }
             }
             Spacer(Modifier.width(28.dp))
@@ -430,9 +421,7 @@ private fun Instances(
             AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
             Text(tr("New packs go to", "Neue Packs landen in"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             Text(packDir.toString().replaceFirst(System.getProperty("user.home"), "~"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running) {
-                Text(tr("Change …", "Ändern …"))
-            }
+            TextLink(tr("Change …", "Ändern …"), { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running)
         }
         var query by remember { mutableStateOf("") }
         // rows slide in one after another once the scan is done
@@ -596,9 +585,7 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
         is InstanceImport.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
             Text(tr("${state.recognized} mods", "${state.recognized} Mods"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { onOpenPack(state.pack) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
-                Text(tr("Open", "Öffnen"), style = MaterialTheme.typography.labelMedium)
-            }
+            TextLink(tr("Open", "Öffnen"), { onOpenPack(state.pack) }, modifier = Modifier.padding(start = 6.dp))
         }
         is InstanceImport.Failed -> WithTooltip(state.message) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -767,9 +754,7 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
             }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Check & save", "Prüfen & speichern")) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-        TextButton(onClick = { onOpenUrl(dev.visualpakku.core.config.CurseForgeKey.CONSOLE_URL) }, contentPadding = PaddingValues(0.dp)) {
-            IconLabel(Icons.ExternalLink, tr("Where do I get a key?", "Wo bekomme ich einen Key?"))
-        }
+        TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(dev.visualpakku.core.config.CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
     }
 }
 
