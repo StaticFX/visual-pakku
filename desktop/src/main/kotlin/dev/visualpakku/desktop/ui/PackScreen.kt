@@ -249,8 +249,10 @@ private fun PackContentMain(
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var lastTyped by remember { mutableStateOf(0L) }
 
-    // right click → "Show in dependency graph": the graph opens focused on that project
-    val listRows = remember(rows, selection.onSelect) { rows.withGraph { p -> selection.onSelect(p.id); tab = PackTab.GRAPH } }
+    // right click → "Show in dependency graph": the graph opens focused on that project; it isn't
+    // selected (that would open its detail panel, like a left click)
+    var graphFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
+    val listRows = remember(rows) { rows.withGraph { p -> graphFocus = p.id; tab = PackTab.GRAPH } }
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
@@ -383,7 +385,7 @@ private fun PackContentMain(
                 sources = sourceMap,
                 instance = instanceColumn(selection, null),
             )
-            PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect) }
+            PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect, focus = graphFocus) }
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
             PackTab.SETTINGS -> Column { PackSettings(details, actions) }

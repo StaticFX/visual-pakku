@@ -79,14 +79,17 @@ fun GraphView(
     meta: Map<String, ProjectMeta>,
     selected: String?,
     onSelect: (String?) -> Unit,
+    /** Open focused on this project ("Show in dependency graph") without selecting it. */
+    focus: String? = null,
 ) {
     val extra = AppTheme.extra
     if (graph == null) {
         CenteredMessage(tr("Loading dependencies …", "Lade Abhängigkeiten …"), icon = Icons.Layers)
         return
     }
-    var mode by remember { mutableStateOf(if (selected != null) GraphMode.FOCUS else GraphMode.OVERVIEW) }
-    var focusId by remember { mutableStateOf(selected) }
+    var mode by remember { mutableStateOf(if ((focus ?: selected) != null) GraphMode.FOCUS else GraphMode.OVERVIEW) }
+    var focusId by remember { mutableStateOf(focus ?: selected) }
+    LaunchedEffect(focus) { if (focus != null) { focusId = focus; mode = GraphMode.FOCUS } }
     var showOptional by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(selected) { if (selected != null) { focusId = selected; mode = GraphMode.FOCUS } }
