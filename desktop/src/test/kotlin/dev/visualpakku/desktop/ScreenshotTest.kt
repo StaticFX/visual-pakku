@@ -590,10 +590,7 @@ class ScreenshotTest {
 
         // the opening animation, frame by frame
         renderFrames("onboarding-welcome", listOf(600, 1100, 1600, 2300, 3400)) { screen(0, true) }
-        renderFrames("onboarding-collect", listOf(3200, 9500, 17000, 27000)) { screen(1, true) }
-        renderFrames("onboarding-check", listOf(4000, 9000, 15000, 22500)) { screen(2, true) }
-        renderFrames("onboarding-play", listOf(4300, 12000)) { screen(3, true) }
-        renderFrames("onboarding-share", listOf(5400, 14000, 19500, 25000)) { screen(4, true) }
+        renderFrames("onboarding-tour", listOf(2500, 6000, 10000, 15000, 19000, 27000, 34000, 38500, 44000, 52000, 60000)) { screen(1, true) }
 
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
@@ -601,26 +598,26 @@ class ScreenshotTest {
         // the staged launcher scan, frame by frame (plays once per guide)
         val realLaunchers = dev.visualpakku.core.launchers.LauncherControl() // read-only: finds the installed apps and their icons
         renderFrames("onboarding-scan", listOf(300, 1100, 1900, 2700, 3600, 4600)) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides realLaunchers) { screen(5, true) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides realLaunchers) { screen(2, true) }
         }
         vm.scanShown = true
         kotlin.test.assertEquals(3, vm.selected.value.size, "new instances with a Minecraft version start selected")
         vm.selectAll(false)
         vm.instances.value!!.filter { !it.name.startsWith("Create") }.forEach(vm::toggle)
-        renderFrames("onboarding-instances", listOf(400)) { screen(5, false) }
+        renderFrames("onboarding-instances", listOf(400)) { screen(2, false) }
         if (network) {
             vm.importSelected()
             kotlin.test.assertEquals(2, vm.selected.value.size, "one entry per instance")
             runBlocking { withTimeout(120_000) { while (vm.running.value || vm.progress.value.isEmpty()) delay(100) } }
             println("ONBOARDING progress=" + vm.progress.value.values + " imported=" + imported)
             kotlin.test.assertTrue(vm.progress.value.values.any { it is dev.visualpakku.desktop.state.InstanceImport.Done })
-            renderFrames("onboarding-instances-done", listOf(400)) { screen(5, false) }
+            renderFrames("onboarding-instances-done", listOf(400)) { screen(2, false) }
         }
-        renderFrames("onboarding-accounts", listOf(400)) { screen(6, false) }
+        renderFrames("onboarding-accounts", listOf(400)) { screen(3, false) }
         renderFrames("onboarding-accounts-linked", listOf(700)) {
-            OnboardingScreen(vm, "StaticFX", "GitHub CLI", dev.visualpakku.desktop.state.LoginState.Idle, {}, {}, {}, {}, initialStep = 6, animate = true)
+            OnboardingScreen(vm, "StaticFX", "GitHub CLI", dev.visualpakku.desktop.state.LoginState.Idle, {}, {}, {}, {}, initialStep = 3, animate = true)
         }
-        renderFrames("onboarding-done", listOf(500, 3000)) { screen(7, true) }
+        renderFrames("onboarding-done", listOf(500, 3000)) { screen(4, true) }
         vm.dispose()
     }
 
