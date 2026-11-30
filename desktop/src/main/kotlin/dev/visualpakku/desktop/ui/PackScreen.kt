@@ -94,6 +94,10 @@ class PackSelection(
     val configChanges: Map<String, String> = emptyMap(),
     /** Puts a config edit into the change list (text null: drops it). */
     val onConfigChange: (dev.visualpakku.core.configs.ConfigFile, String?, Int) -> Unit = { _, _, _ -> },
+    /** For previews/tests: the graph starts focused on this project. */
+    val initialGraphFocus: String? = null,
+    /** For previews/tests: the Configs tab starts on this project's file. */
+    val initialConfigFocus: String? = null,
 )
 
 /**
@@ -262,9 +266,9 @@ private fun PackContentMain(
 
     // right click → "Show in dependency graph": the graph opens focused on that project; it isn't
     // selected (that would open its detail panel, like a left click)
-    var graphFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
+    var graphFocus by remember(details.summary.id) { mutableStateOf(selection.initialGraphFocus) }
     // right click → "Edit config": the Configs tab with that mod's file; unsaved edits live as long as the pack is open
-    var configFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
+    var configFocus by remember(details.summary.id) { mutableStateOf(selection.initialConfigFocus) }
     val withConfigs by produceState(emptySet<String>(), details) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             dev.visualpakku.core.configs.ConfigCatalog.list(details.summary.id.path, details.projects, runCatching { selection.configModIds() }.getOrDefault(emptyMap()))

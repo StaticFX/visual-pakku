@@ -1,34 +1,94 @@
-# Visual Pakku
+<p align="center">
+  <img src="docs/icon.png" width="112" alt="Visual Pakku icon">
+</p>
 
-A desktop app for macOS and Windows that manages Minecraft modpacks visually. It's a graphical home for
-[Pakku](https://github.com/juraj-hrivnak/Pakku) packs. It is **not a launcher**: it works with Prism Launcher,
-the CurseForge app, the Modrinth App and GDLauncher.
+<h1 align="center">Visual Pakku</h1>
 
-- **Import from anywhere**: instances from your launchers, `.mrpack` and CurseForge `.zip` files, modpacks
-  from Modrinth and CurseForge, or packs from a GitHub repository.
-- **Change manager**: collect changes first, see the exact file diff, then apply them in one go.
-- **Problems caught early**: missing dependencies, client/server side conflicts and duplicates show up
-  before you apply anything, usually with a one-click fix.
-- **Export to your launcher**: into Prism, CurseForge, Modrinth App or GDLauncher, or as `.mrpack`,
-  CurseForge `.zip` or server pack.
-- **Git built in**: every pack has a history. Commit, pull, push and share packs on GitHub.
+<p align="center">
+  <b>Build, manage and share Minecraft modpacks, visually.</b><br>
+  A desktop app for <a href="https://github.com/juraj-hrivnak/Pakku">Pakku</a> packs, for macOS, Windows and Linux.
+</p>
+
+<p align="center">
+  <a href="https://github.com/StaticFX/visual-pakku/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/StaticFX/visual-pakku?label=download&color=4c9a2a"></a>
+  <a href="https://github.com/StaticFX/visual-pakku/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/StaticFX/visual-pakku/total?color=4c9a2a"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-EUPL--1.2-4c9a2a"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1c1b1f">
+</p>
+
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#first-steps">First steps</a> ·
+  <a href="#building-from-source">Building from source</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/pack.png" alt="A pack with 348 mods in Visual Pakku" width="100%">
+</p>
+
+Visual Pakku is **not a launcher**. It's where you put a modpack together, and it works with the launcher you
+already use: Prism Launcher, the CurseForge app, the Modrinth App and GDLauncher. Packs stay plain Pakku
+files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the Pakku CLI and fit nicely into git.
+
+<sub>Screenshots show the public modpacks <a href="https://modrinth.com/modpack/better-mc-fabric-bmc2">Better MC [FABRIC]</a>,
+<a href="https://modrinth.com/modpack/cobbleverse">COBBLEVERSE</a> and <a href="https://modrinth.com/modpack/vanilla-perfected">Vanilla Perfected</a>,
+imported from Modrinth. They belong to their authors.</sub>
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/home.png" alt="Your modpacks">
+      <h3>All your packs in one place</h3>
+      Import instances from your launchers, <code>.mrpack</code> and CurseForge <code>.zip</code> files, modpacks from
+      Modrinth and CurseForge, or packs from a Git repository. See which launcher each one plays in, and play it from here.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/configs.png" alt="The config editor">
+      <h3>Configs without a text editor</h3>
+      Every config file of the pack, grouped by mod and searchable down to single options. Switches, numbers with
+      their range and choices, with the mod's own description, or the plain text. Comments and order stay as they were.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/graph.png" alt="The dependency graph">
+      <h3>See what depends on what</h3>
+      A dependency graph for every mod, the shared libraries at a glance, and missing dependencies, side conflicts
+      and duplicates caught before you apply anything, usually with a one-click fix.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/review.png" alt="Reviewing planned changes">
+      <h3>Change, review, apply</h3>
+      Add mods, change their side, update them with a check that reads what the jars require, and edit configs.
+      Everything lands in a change list first: review the exact file diff, then apply it in one go.
+    </td>
+  </tr>
+</table>
+
+- **Your launcher stays in sync**: link a launcher instance and Visual Pakku shows what it's missing and updates
+  it; or export to Prism, CurseForge, Modrinth App or GDLauncher, or as `.mrpack`, CurseForge `.zip` or server pack.
+- **Git built in**: every pack has a history. Save versions, upload them to GitHub (or any Git server, with
+  mirrors), and share the pack with friends.
 - **Modrinth first**: works fully without any account or API key. CurseForge is optional.
-
-Packs stay plain Pakku files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the
-Pakku CLI and fit nicely into git.
 
 ## Installation
 
-Download the installer for your system from the
-[latest release](https://github.com/StaticFX/visual-pakku/releases/latest):
+Download the file for your system from the
+**[latest release](https://github.com/StaticFX/visual-pakku/releases/latest)**. The installers bring their own
+Java runtime, you don't need to install Java.
 
 | System | File |
 | --- | --- |
 | macOS, Apple silicon (M1 and newer) | `Visual-Pakku-<version>-mac-arm64.dmg` |
 | macOS, Intel | `Visual-Pakku-<version>-mac-x64.dmg` |
-| Windows 10/11 (64-bit) | `Visual-Pakku-<version>-windows-x64.msi` |
-
-The installers include their own Java runtime. You don't need to install Java.
+| Windows 10/11, 64-bit | `Visual-Pakku-<version>-windows-x64.exe` |
+| Windows 11 on ARM | `Visual-Pakku-<version>-windows-arm64.exe` |
+| Linux (Debian, Ubuntu, Mint …) | `Visual-Pakku-<version>-linux-x64.deb` (or `-arm64`) |
+| Linux (Fedora, openSUSE …) | `Visual-Pakku-<version>-linux-x64.rpm` (or `-arm64`) |
+| Linux, any distribution | `Visual-Pakku-<version>-linux-x64.AppImage` (or `-arm64`) |
 
 `SHA256SUMS.txt` in the release lists the checksums if you want to verify a download.
 
@@ -37,51 +97,53 @@ The installers include their own Java runtime. You don't need to install Java.
 1. Open the `.dmg` and drag **Visual Pakku** into **Applications**.
 2. Start it from Applications.
 
-The app isn't signed with an Apple Developer certificate yet, so on the first start macOS says it
-"cannot be opened" or comes from an unidentified developer. To allow it once:
-
-- open **System Settings → Privacy & Security**, scroll down to the message about Visual Pakku and click
-  **Open Anyway**, then confirm, or
-- run this in Terminal:
-  ```bash
-  xattr -dr com.apple.quarantine "/Applications/Visual Pakku.app"
-  ```
-
-After that, it starts normally.
+> [!IMPORTANT]
+> **"Visual Pakku" can't be opened / is damaged?** Visual Pakku isn't notarized by Apple yet (that needs a paid
+> Apple Developer account), so macOS blocks it on the first start. It's safe to allow, once:
+>
+> - **System Settings → Privacy & Security**, scroll down to the message about Visual Pakku, click
+>   **Open Anyway** and confirm, **or**
+> - run this in Terminal:
+>   ```bash
+>   xattr -dr com.apple.quarantine "/Applications/Visual Pakku.app"
+>   ```
+>
+> After that it starts normally, and updates from inside the app don't ask again.
 
 ### Windows
 
-1. Run the `.msi` and follow the installer.
+1. Run the `.exe`. It installs for your user only, no administrator rights needed.
 2. Start **Visual Pakku** from the Start menu.
 
-The installer isn't code-signed yet, so Windows SmartScreen may warn about an unrecognized app.
-Click **More info → Run anyway**.
+The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click
+**More info → Run anyway**.
 
 ### Linux
 
-There's no Linux installer yet. Linux users can run Visual Pakku from source (see
-[Building from source](#building-from-source)). Launcher detection and export work there too.
+- **`.deb`**: `sudo apt install ./Visual-Pakku-<version>-linux-x64.deb`
+- **`.rpm`**: `sudo dnf install ./Visual-Pakku-<version>-linux-x64.rpm`
+- **AppImage**: `chmod +x Visual-Pakku-*.AppImage`, then start it. If it complains about FUSE, install
+  `libfuse2` (Ubuntu 22.04+: `libfuse2t64`) or run it with `--appimage-extract-and-run`.
+
+Tokens are kept in the Secret Service (GNOME Keyring, KWallet) when `secret-tool` is installed.
 
 ## Updates
 
-Visual Pakku checks GitHub for a new release when it starts, at most about once a day. When there is
-one, a bar at the top offers it:
+Visual Pakku checks GitHub for a new release when it starts, at most about once a day, and shows it in the top bar.
 
-- **What's new** shows the release notes.
-- **Update** downloads the installer for your system and verifies its size and checksum.
-- **Install & restart** (on macOS: **Quit & open installer**) closes Visual Pakku and opens the installer.
-  - On Windows, the installer replaces the old version.
-  - On macOS, drag Visual Pakku into Applications again and choose **Replace**.
-- **Skip this version** hides that release. A newer one shows up again.
+- Click it for the release notes; **Skip this version** hides that release.
+- **Update** downloads the right file in the background and checks its size and checksum.
+- **Restart to update** closes Visual Pakku, installs the new version and starts it again. On Linux, `.deb`
+  and `.rpm` packages open in your software installer instead (they need administrator rights).
 
-Your packs and settings are never touched by an update. You can turn off the automatic check or check
-manually in **Settings → Updates**. The check only asks the public GitHub API for the latest release.
-It sends no account or personal data.
+Your packs, settings and tokens are never touched by an update. Turn off the automatic check or check by hand
+in **Settings → General**. The check only asks the public GitHub API for the latest release; it sends no
+account or personal data.
 
 ## First steps
 
 On the first start, a short guide walks you through the app. You can open it again any time in
-**Settings → Show again**.
+**Settings → Misc → Show again**.
 
 1. **Bring in your instances**: Visual Pakku finds instances of Prism Launcher, the CurseForge app, the
    Modrinth App and GDLauncher and turns the ones you pick into packs.
@@ -89,7 +151,7 @@ On the first start, a short guide walks you through the app. You can open it aga
    - Anything else stays a local file, and configs come along.
    - Your launchers aren't changed.
 2. **Connect accounts** (both optional):
-   - **GitHub**: Visual Pakku finds an existing login from the GitHub CLI (`gh`) or your git credentials.
+   - **GitHub**: sign in in the browser, or Visual Pakku reuses a login from the GitHub CLI (`gh`) or your git credentials.
    - **CurseForge**: paste an API key to search CurseForge too (see below).
 3. **Open a pack**:
    - Add mods, change their side (client/server) or remove them.
@@ -116,40 +178,38 @@ in this order:
    ```properties
    curseforge.apiKey=...
    ```
-3. **Settings → CurseForge API key**, or the key from the Pakku CLI (`~/.pakku/credentials`)
+3. **Settings → Accounts → CurseForge**, or the key from the Pakku CLI (`~/.pakku/credentials`)
 
 The key is stored only on your computer and never committed anywhere.
 
-## GitHub
+## GitHub and other Git servers
 
-Every pack can be linked to a GitHub repository (the **Git** tab):
+Every pack can be linked to a Git repository (the **History** tab):
 
-- create a new repository or link an existing empty one
-- commit, pull and push
+- create a new repository on GitHub, or link an existing one
+- save versions, upload, get new versions, work on branches
 - invite friends
 
 The import wizard can also clone packs from GitHub. Public repositories need no login.
 
-Git runs through JGit, so no installed git is required. Commits are not signed.
+**Signing in to GitHub**: **Settings → Accounts → Sign in with GitHub** opens GitHub in the browser with a
+short code. Visual Pakku also finds an existing login from the GitHub CLI (`gh auth login`) or your git
+credential helper.
 
-To sign in, Visual Pakku reuses an existing login:
+**Other Git servers** (Gitea, Forgejo, GitLab, your own …): in the History tab, **⋯ → Use another Git server…**
+takes the repository's address.
 
-- the GitHub CLI: `gh auth login`
-- your git credential helper
+- HTTPS addresses use an access token from that server.
+- SSH addresses (`git@host:owner/pack.git`) use your own SSH keys through the installed `git`.
+- **Mirrors**: add more remotes, and every upload goes to all of them.
 
-Alternatively, you can use the GitHub device flow with your own OAuth app. Create an OAuth app on GitHub
-(**Settings → Developer settings → OAuth Apps**), enable **Device Flow**, then enter its client ID in one
-of these places:
-
-- **Settings → GitHub**
-- the `VISUALPAKKU_GITHUB_CLIENT_ID` environment variable
-- `github.clientId` in `visualpakku.local.properties`
-
-The token is stored only locally.
+Tokens are stored in your system's password store (macOS keychain; Windows: encrypted for your user; Linux:
+Secret Service), never in the settings file. Local git runs through JGit, so `git` only needs to be installed
+for SSH.
 
 ## Troubleshooting
 
-Visual Pakku writes a log file. Open it under **Settings → Open logs folder**, or go to:
+Visual Pakku writes a log file. Open it under **Settings → Misc → Open log**, or go to:
 
 - macOS: `~/Library/Application Support/Visual Pakku/logs/visual-pakku.log`
 - Windows: `%APPDATA%\Visual Pakku\logs\visual-pakku.log` (paste this into the Explorer address bar)
@@ -190,8 +250,9 @@ git submodule update --init
 ./gradlew :core:test            # core tests
 ./gradlew :desktop:test         # renders the UI offscreen into desktop/build/screenshots/
 NETWORK_TESTS=1 ./gradlew :core:test    # also tests against the real APIs (sync, export, import)
+README_PACKS=<dir> ./gradlew :desktop:test --tests '*ReadmeScreenshots*'   # the README's screenshots (see the test)
 ./gradlew :desktop:packageDmg   # macOS installer (on macOS)
-./gradlew :desktop:packageMsi   # Windows installer (on Windows; the Compose plugin fetches WiX itself)
+./gradlew :desktop:packageDeb   # Linux packages (on Linux; also packageRpm)
 ```
 
 Installers end up in `desktop/build/compose/binaries/main/`.
@@ -201,14 +262,15 @@ Installers end up in `desktop/build/compose/binaries/main/`.
 The version lives in one place: `appVersion` in `gradle.properties`.
 
 1. Bump `appVersion` and write the notes to `release-notes/<version>.md` (for example
-   `release-notes/1.1.0.md`). Commit and push.
+   `release-notes/1.2.0.md`). Commit and push.
 2. Tag and push the tag:
    ```bash
-   git tag v1.1.0 && git push origin v1.1.0
+   git tag v1.2.0 && git push origin v1.2.0
    ```
 3. The [release workflow](.github/workflows/release.yml) does the rest:
    - it runs the tests and checks that the tag matches `appVersion`
-   - it builds the macOS (Apple silicon and Intel) and Windows installers
+   - it builds the installers for macOS (Apple silicon and Intel), Windows (x64, ARM64) and Linux
+     (x64, ARM64: deb, rpm, AppImage)
    - it installs each one on its own OS and starts it with `--smoke-test`; a failure stops the release
    - it writes `SHA256SUMS.txt` and **publishes** the release with your notes file (or GitHub's
      generated notes if there is none)
@@ -259,7 +321,7 @@ tools/     Icon generator (tools/icons/make_icons.py builds the app icons from t
   - Icons come from Lucide (as ImageVectors in `theme/Icons.kt`).
   - The licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Updates**: `core/update/Updater` reads `/releases/latest` of this repository, picks the installer by
-  its name suffix (`-mac-arm64.dmg`, `-mac-x64.dmg`, `-windows-x64.msi`) and verifies it against GitHub's
+  its name suffix (`-mac-arm64.dmg`, `-windows-x64.exe`, `-linux-x64.AppImage`, …) and verifies it against GitHub's
   asset digest or `SHA256SUMS.txt`.
 
 ### Updating Pakku

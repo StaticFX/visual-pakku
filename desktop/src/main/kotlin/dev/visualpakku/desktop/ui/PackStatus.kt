@@ -285,7 +285,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
                     Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(3.dp)).clickable(onClick = pack.onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 40.dp, corner = 8.dp) }
                 }
             },
-            name = sum.name, version = sum.version.takeIf { it.isNotBlank() }?.let { "v$it" },
+            name = sum.name, version = sum.version.takeIf { it.isNotBlank() }?.let { if (it.first().lowercaseChar() == 'v' && it.getOrNull(1)?.isDigit() == true) it else "v$it" },
             facts = (sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
         )
         val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }

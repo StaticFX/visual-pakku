@@ -141,7 +141,7 @@ fun ConfigsTab(
                                 if (fs.size > 1) Text("${fs.size}", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                             }
                         }
-                        items(fs, key = { it.relPath }) { f -> FileRow(f.relPath.substringAfter('/'), f.relPath == selected, f.relPath in staged) { selected = f.relPath } }
+                        items(fs, key = { it.relPath }) { f -> FileRow(f.relPath.removePrefix("config/"), f.relPath == selected, f.relPath in staged) { selected = f.relPath } }
                     }
                     val onlyThere = instanceOnly.filter { q.isEmpty() || q in it.relPath.lowercase() }
                     if (onlyThere.isNotEmpty()) {
