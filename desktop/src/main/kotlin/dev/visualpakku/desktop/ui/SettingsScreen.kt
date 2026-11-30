@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -339,14 +341,35 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
         }
         PathText(dataDir)
     }
-    SettingsCard(tr("Caches", "Caches")) {
+    val total = caches.sumOf { sizes[it.dir] ?: 0L }
+    val measuring = caches.any { sizes[it.dir] == null }
+    // which cache the pointer is on (in the bar or its row): the others step back
+    var focusCache by remember { mutableStateOf<Int?>(null) }
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(tr("Caches", "Caches"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (measuring) "…" else sizeLabel(total), fontFamily = Pixel, fontSize = 20.sp)
+        }
+        CacheBar(caches.map { sizes[it.dir] ?: 0L }, focusCache) { focusCache = it }
         Text(tr("Safe to clear: Visual Pakku fetches again what it needs, which may take a moment the next time.",
             "Gefahrlos zu leeren: Visual Pakku holt sich das Nötige neu, das dauert beim nächsten Mal etwas länger."),
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
         caches.forEachIndexed { i, c ->
-            if (i > 0) CardDivider()
-            SettingRow(c.title, c.body) {
-                val size = sizes[c.dir]
+            CardDivider()
+            val size = sizes[c.dir]
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            LaunchedEffect(hovered) { if (hovered) focusCache = i else if (focusCache == i) focusCache = null }
+            Row(Modifier.fillMaxWidth().hoverable(interaction), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // the row is the bar's legend: its colour, then name and what it holds
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp))   // an empty cache has no segment: its swatch is only an outline
+                    .then(if ((size ?: 0L) > 0L) Modifier.background(cacheColors[i % cacheColors.size])
+                        else Modifier.border(1.dp, cacheColors[i % cacheColors.size], RoundedCornerShape(3.dp))))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(c.title)
+                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
                 Text(size?.let(::sizeLabel) ?: "…", style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     modifier = Modifier.widthIn(min = 64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 TextLink(tr("Clear", "Leeren"), {
@@ -359,15 +382,57 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
             }
         }
         CardDivider()
-        val total = caches.sumOf { sizes[it.dir] ?: 0L }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Together ", "Zusammen ") + sizeLabel(total), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            Spacer(Modifier.weight(1f))
             BlockButton(variant = BlockVariant.Secondary, enabled = clearing == null && total > 0L, onClick = {
                 scope.launch {
                     caches.forEach { c -> clearing = c.dir; withContext(Dispatchers.IO) { clearDir(c.dir) }; measure(c.dir) }
                     clearing = null
                 }
             }) { Text(tr("Clear all caches", "Alle Caches leeren")) }
+        }
+    }
+}
+
+/**
+ * The caches' four series, one hue each in a fixed order (blue, orange, aqua, yellow): the validated
+ * dark steps of the categorical palette, checked against the card (#242424) for colour-blind
+ * separation between neighbours and 3:1 contrast. Identity never rests on colour alone: every
+ * segment has its row (swatch, name, size) below and a tooltip.
+ */
+private val cacheColors = listOf(Color(0xFF3987E5), Color(0xFFD95926), Color(0xFF199E70), Color(0xFFC98500))
+
+/**
+ * One bar, split by share: 2dp card-coloured gaps between the segments, rounded only at the bar's
+ * two ends, every non-empty cache at least a sliver wide. Widths ease when a cache is cleared.
+ * Hovering a segment (or its row) lifts it and dims the rest.
+ */
+@Composable
+private fun CacheBar(sizes: List<Long>, focus: Int?, onFocus: (Int?) -> Unit) {
+    val total = sizes.sum()
+    val track = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(4.dp)).background(if (total == 0L) track else Color.Transparent)) {
+        if (total == 0L) return@BoxWithConstraints
+        val gap = 2.dp
+        val shown = sizes.withIndex().filter { it.value > 0 }
+        val room = maxWidth - gap * (shown.size - 1).coerceAtLeast(0)
+        val sliver = 4.dp
+        // shares, with a minimum so a tiny cache stays visible; the rest is shared out by size
+        val small = shown.filter { room * (it.value / total.toFloat()) < sliver }
+        val bigTotal = shown.filter { it !in small }.sumOf { it.value }.coerceAtLeast(1)
+        val rest = room - sliver * small.size
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            shown.forEach { (i, v) ->
+                val target = if (shown.any { it.index == i } && small.any { it.index == i }) sliver else rest * (v / bigTotal.toFloat())
+                val w by androidx.compose.animation.core.animateDpAsState(target, androidx.compose.animation.core.tween(Motion.LONG, easing = Motion.Emphasized))
+                val dim by androidx.compose.animation.core.animateFloatAsState(if (focus == null || focus == i) 1f else 0.35f, androidx.compose.animation.core.tween(Motion.SHORT))
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                LaunchedEffect(hovered) { if (hovered) onFocus(i) else if (focus == i) onFocus(null) }
+                WithTooltip("${sizeLabel(v)} · ${"%.0f".format(v * 100.0 / total)} %") {
+                    Box(Modifier.width(w).fillMaxHeight().hoverable(interaction).background(cacheColors[i % cacheColors.size].copy(alpha = dim)))
+                }
+            }
         }
     }
 }
