@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -118,9 +119,11 @@ fun OnboardingScreen(
     val selected by vm.selected.collectAsState()
     val progressNow by vm.progress.collectAsState()
     /** On the instances step with something picked, going on means importing it first. */
-    val importPending = step == INSTANCES && searchAllowed && selected.isNotEmpty()
+    // while the black hole runs, there's nothing to press yet
+    val searching = step == INSTANCES && searchAllowed && animate && !vm.scanShown
+    val importPending = step == INSTANCES && searchAllowed && selected.isNotEmpty() && !searching
     fun next() {
-        if (step == INSTANCES && running) return
+        if (step == INSTANCES && (running || searching)) return
         if (importPending) { vm.importSelected(); return }
         if (step < last) step++ else onFinish()
     }
@@ -161,7 +164,7 @@ fun OnboardingScreen(
                             }
                         }
                         // one button that says what happens: skip, import what's picked, or go on
-                        if (s < last) TourFooter(
+                        if (s < last && !(s == INSTANCES && searching)) TourFooter(
                             onBack = { step = s - 1 },
                             next = when {
                                 s == INSTANCES && running -> tr("Importing …", "Importiere …")
@@ -405,7 +408,18 @@ private fun Instances(
     val running by vm.running.collectAsState()
     val stats by vm.stats.collectAsState()
     val packDir by vm.packDir.collectAsState()
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val list = instances
+    var scanning by remember { mutableStateOf(animate && !vm.scanShown) }
+    // while searching, the black hole stands alone: no title, no text
+    if (searchAllowed && (scanning || list == null)) {
+        Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) { LauncherScan(list, animate) { vm.scanShown = true; scanning = false } }
+        return
+    }
+    // afterwards the step comes in softly out of where the hole was
+    val appear = remember { Animatable(if (searchAllowed && animate && !vm.listShown) 0f else 1f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(700, easing = FastOutSlowInEasing)); vm.listShown = true }
+    Column(Modifier.centered(TourWidth).graphicsLayer { alpha = appear.value; scaleX = 0.96f + 0.04f * appear.value; scaleY = scaleX },
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
             tr("Each one becomes a Visual Pakku pack. Mods are matched on Modrinth, everything else stays a local file, configs come along. Your launchers aren't changed.",
                 "Jede wird ein Visual-Pakku-Pack. Mods werden auf Modrinth erkannt, der Rest bleibt eine lokale Datei, Configs kommen mit. Deine Launcher bleiben unverändert."))
@@ -420,14 +434,12 @@ private fun Instances(
                 Text(tr("Change …", "Ändern …"))
             }
         }
-        val list = instances
         var query by remember { mutableStateOf("") }
-        var scanning by remember { mutableStateOf(animate && !vm.scanShown) }
         // rows slide in one after another once the scan is done
         val reveal = remember { Animatable(if (scanning) 0f else 1f) }
-        LaunchedEffect(scanning, list) { if (!scanning && list != null) reveal.animateTo(1f, tween(120 * (list.size + 2), easing = LinearEasing)) }
+        LaunchedEffect(scanning, list) { if (!scanning && list != null) { frameDelay(250); reveal.animateTo(1f, tween(140 * (list.size + 2), easing = LinearEasing)) } }
         when {
-            scanning || list == null -> LauncherScan(list, animate) { vm.scanShown = true; scanning = false }
+            list == null -> Unit
             list.isEmpty() -> Text(tr("No launcher instances found. You can import or create packs any time from the home page.",
                 "Keine Launcher-Instanzen gefunden. Packs kannst du jederzeit auf der Startseite importieren oder erstellen."), color = extra.muted)
             else -> {
@@ -593,7 +605,6 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
  */
 @Composable
 private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance>?, animate: Boolean, onDone: () -> Unit) {
-    val extra = AppTheme.extra
     val control = LocalLaunchers.current
     val all = listOf(
         dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
@@ -605,74 +616,81 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
     }
     val icons = remember(launchers) { launchers.associateWith { k -> control?.let { LauncherIcons.of(it, k) } } }
     val tileColors = launchers.associateWith { launcherColor(it) }
+    val intro = remember { Animatable(if (animate) 0f else 1f) }
     val pull = remember { Animatable(if (animate) 0f else 1f) }
-    val pop = remember { Animatable(0f) }
+    val collapse = remember { Animatable(0f) }
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { intro.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
     LaunchedEffect(found) {
         if (found == null) return@LaunchedEffect
-        frameDelay(500)
-        pull.animateTo(1f, tween(650 * launchers.size + 500, easing = LinearEasing))
-        pop.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+        frameDelay(1600)
+        // one launcher after another spirals in, unhurried
+        pull.animateTo(1f, tween(1300 * launchers.size + 700, easing = LinearEasing))
+        frameDelay(300)
+        // the hole closes on itself, then lets go: one ring of light
+        collapse.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+        burst.animateTo(1f, tween(900, easing = LinearEasing))
         onDone()
     }
     val spin = rememberInfiniteTransition()
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart))
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart))
     val disk = listOf(Color(0xFF7BC74D), Color(0xFF5FD8DA), Color(0xFFF2C53D), Color(0xFF4A872D))
     val per = 1f / launchers.size
 
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr("Searching your launchers …", "Durchsuche deine Launcher …"), style = MaterialTheme.typography.titleMedium, color = extra.muted)
-        Canvas(Modifier.fillMaxWidth().height(300.dp)) {
-            val c = Offset(size.width / 2, size.height / 2)
-            val core = 34.dp.toPx() * (1f + pop.value * 0.4f)
-            val ring = 92.dp.toPx()
-            // soft outer glow
-            drawCircle(Brush.radialGradient(listOf(Color(0x335FD8DA), Color.Transparent), c, ring * 1.9f), ring * 1.9f, c)
-            // accretion disk: pixel blocks on rotating rings, denser and brighter towards the core
-            for (r in 0 until 5) {
-                val radius = core + 10.dp.toPx() + r * 11.dp.toPx()
-                val count = 22 + r * 6
-                val speed = 1.8f - r * 0.25f
-                for (k in 0 until count) {
-                    val a = Math.toRadians((angle * speed + k * 360f / count + r * 7).toDouble())
-                    val wobble = kotlin.math.sin((k * 1.7f + r).toDouble()).toFloat() * 3.dp.toPx()
-                    val p = Offset(c.x + kotlin.math.cos(a).toFloat() * (radius + wobble), c.y + kotlin.math.sin(a).toFloat() * (radius + wobble) * 0.42f)
-                    val px = (5 - r) * 0.9f + 2.5f
-                    drawRect(disk[(k + r) % disk.size].copy(alpha = (0.75f - r * 0.13f) * (1f - pop.value)), Offset(p.x - px / 2, p.y - px / 2), Size(px, px))
-                }
-            }
-            // the hole itself, with a bright rim
-            drawCircle(Color(0xFF05050A), core, c)
-            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * pop.value), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-            // the launchers: orbiting, then spiralling in one after another
-            launchers.forEachIndexed { i, kind ->
-                val local = ((pull.value - i * per * 0.85f) / (per * 1.6f)).coerceIn(0f, 1f)
-                if (local >= 1f) return@forEachIndexed
-                val e = local * local
-                val start = Math.toRadians((angle * 0.6f + i * 360f / launchers.size).toDouble())
-                val a = start + local * Math.PI * 2.4
-                val r = ring * 1.55f * (1f - e) + core * 0.4f * e
-                val sizePx = 44.dp.toPx() * (1f - 0.85f * e)
-                val p = Offset(c.x + kotlin.math.cos(a).toFloat() * r, c.y + kotlin.math.sin(a).toFloat() * r * 0.55f)
-                val alpha = 1f - kotlin.math.max(0f, (local - 0.75f) / 0.25f)
-                val img = icons[kind]
-                if (img != null) drawImage(img, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
-                    dstOffset = androidx.compose.ui.unit.IntOffset((p.x - sizePx / 2).toInt(), (p.y - sizePx / 2).toInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize(sizePx.toInt(), sizePx.toInt()), alpha = alpha)
-                else drawRoundRect(tileColors.getValue(kind).copy(alpha = alpha), Offset(p.x - sizePx / 2, p.y - sizePx / 2), Size(sizePx, sizePx),
-                    androidx.compose.ui.geometry.CornerRadius(sizePx * 0.22f))
+    Canvas(Modifier.fillMaxWidth().height(520.dp)) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val grow = 1f - (1f - intro.value) * (1f - intro.value)
+        val shut = collapse.value
+        val core = 46.dp.toPx() * grow * (1f - shut)
+        val ring = 124.dp.toPx() * grow
+        // soft outer glow, fading as it closes
+        drawCircle(Brush.radialGradient(listOf(Color(0x335FD8DA), Color.Transparent), c, ring * 2.2f), ring * 2.2f, c, alpha = 1f - shut)
+        // accretion disk: pixel blocks on rotating rings, denser and brighter towards the core, pulled in as it closes
+        for (r in 0 until 6) {
+            val radius = (46.dp.toPx() + 12.dp.toPx() + r * 13.dp.toPx()) * grow * (1f - shut * 0.9f)
+            val count = 24 + r * 6
+            val speed = 1.8f - r * 0.22f
+            for (k in 0 until count) {
+                val a = Math.toRadians((angle * speed * (1f + shut * 3f) + k * 360f / count + r * 7).toDouble())
+                val wobble = kotlin.math.sin((k * 1.7f + r).toDouble()).toFloat() * 3.dp.toPx()
+                val p = Offset(c.x + kotlin.math.cos(a).toFloat() * (radius + wobble), c.y + kotlin.math.sin(a).toFloat() * (radius + wobble) * 0.42f)
+                val px = (6 - r) * 0.9f + 3f
+                drawRect(disk[(k + r) % disk.size].copy(alpha = (0.8f - r * 0.12f) * grow * (1f - shut)), Offset(p.x - px / 2, p.y - px / 2), Size(px, px))
             }
         }
-        // results appear as each launcher is absorbed
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            launchers.forEachIndexed { i, kind ->
-                val absorbed = found != null && pull.value >= i * per * 0.85f + per * 1.6f * 0.95f
-                val count = found.orEmpty().count { it.launcher == kind }
-                Column(Modifier.graphicsLayer { alpha = if (absorbed) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(kind.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(if (!absorbed) "…" else if (count > 0) trn(count, "1 instance", "$count instances", "1 Instanz", "$count Instanzen") else tr("none", "keine"),
-                        style = MaterialTheme.typography.labelSmall, color = if (absorbed && count > 0) MaterialTheme.colorScheme.primary else extra.subtle)
-                }
-            }
+        // the hole itself, with a bright rim
+        if (core > 0.5f) {
+            drawCircle(Color(0xFF05050A), core, c)
+            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * shut), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        }
+        // the launchers: orbiting, then spiralling in one after another
+        // stretched so the last one is fully in when the pull ends
+        val span = per * (0.85f * (launchers.size - 1) + 1.6f)
+        launchers.forEachIndexed { i, kind ->
+            val local = ((pull.value * span - i * per * 0.85f) / (per * 1.6f)).coerceIn(0f, 1f)
+            if (local >= 1f || shut > 0f) return@forEachIndexed
+            val e = local * local
+            val start = Math.toRadians((angle * 0.6f + i * 360f / launchers.size).toDouble())
+            val a = start + local * Math.PI * 2.4
+            val r = ring * 1.6f * (1f - e) + core * 0.4f * e
+            val sizePx = 52.dp.toPx() * (1f - 0.85f * e) * grow
+            val p = Offset(c.x + kotlin.math.cos(a).toFloat() * r, c.y + kotlin.math.sin(a).toFloat() * r * 0.55f)
+            val alpha = (1f - kotlin.math.max(0f, (local - 0.75f) / 0.25f)) * grow
+            val img = icons[kind]
+            if (img != null) drawImage(img, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+                dstOffset = androidx.compose.ui.unit.IntOffset((p.x - sizePx / 2).toInt(), (p.y - sizePx / 2).toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(sizePx.toInt(), sizePx.toInt()), alpha = alpha)
+            else drawRoundRect(tileColors.getValue(kind).copy(alpha = alpha), Offset(p.x - sizePx / 2, p.y - sizePx / 2), Size(sizePx, sizePx),
+                androidx.compose.ui.geometry.CornerRadius(sizePx * 0.22f))
+        }
+        // the release: a flash at the centre and one ring of light running out to the edges
+        val b = burst.value
+        if (b > 0f && b < 1f) {
+            val eased = 1f - (1f - b) * (1f - b)
+            drawCircle(Color.White.copy(alpha = (1f - b * 3f).coerceAtLeast(0f) * 0.9f), 10.dp.toPx() + 30.dp.toPx() * b, c)
+            val far = size.minDimension * 0.62f * eased   // fades out before it reaches any edge
+            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.7f * (1f - b)), far, c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx() * (1f - b) + 1f))
+            drawCircle(Brush.radialGradient(listOf(Color(0x447BC74D), Color.Transparent), c, far.coerceAtLeast(1f)), far, c, alpha = 1f - b)
         }
     }
 }

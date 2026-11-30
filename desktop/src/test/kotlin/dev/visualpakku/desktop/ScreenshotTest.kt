@@ -601,7 +601,7 @@ class ScreenshotTest {
         runBlocking { withTimeout(5_000) { while (vm.selected.value.isEmpty()) delay(20) } }
         // the staged launcher scan, frame by frame (plays once per guide)
         val realLaunchers = dev.visualpakku.core.launchers.LauncherControl() // read-only: finds the installed apps and their icons
-        renderFrames("onboarding-scan", listOf(300, 1100, 1900, 2700, 3600, 4600)) {
+        renderFrames("onboarding-scan", listOf(600, 2500, 4500, 6500, 8000, 8700, 9100, 9500, 9800, 10400)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalLaunchers provides realLaunchers) { screen(2, true) }
         }
         vm.scanShown = true

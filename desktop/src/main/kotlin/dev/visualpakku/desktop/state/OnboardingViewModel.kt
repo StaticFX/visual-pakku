@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.importing.ImportRequest
 import dev.visualpakku.core.importing.PakkuImporter
@@ -44,7 +46,9 @@ class OnboardingViewModel(
     private val onPackDirChanged: (Path) -> Unit = {},
 ) : ViewModel() {
     /** The scan animation plays once per guide, not again when coming back to the step. */
-    var scanShown = false
+    var scanShown by androidx.compose.runtime.mutableStateOf(false)
+    /** The list's fade-in after the scan, also once. */
+    var listShown = false
 
     /** The user agreed to look through their launchers (the search starts only then). */
     var searchAllowed = false
