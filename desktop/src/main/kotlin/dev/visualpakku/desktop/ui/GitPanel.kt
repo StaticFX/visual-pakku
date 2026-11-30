@@ -30,10 +30,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun GitPanel(
-    vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit,
-    /** Every host you're signed in on (GitHub, your own server): where a new repo can go. */
-    sessions: List<GitHubSession> = listOfNotNull(session),
-    onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {},
+    vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {},
     /** The linked launcher instance ("GDLauncher: Willy Brandtmeister"), null if none: offered for an update after a reset. */
     linkedInstance: String? = null, onSyncLauncher: () -> Unit = {},
 ) {
@@ -44,7 +41,7 @@ fun GitPanel(
             BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
         }
         is GitState.Ready -> if (!s.status.isRepo) Box(Modifier.fillMaxSize()) {
-            Connect(vm, sessions, onLogin, s.working)
+            Connect(vm, session, onLogin, s.working)
             val plan by vm.link.collectAsState()
             (plan as? dev.visualpakku.desktop.state.LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
         } else Repo(vm, s.status, s.working, session, onLogin, onOpenProject, linkedInstance, onSyncLauncher)
@@ -120,54 +117,46 @@ private fun LinkOption(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 }
 
 @Composable
-private fun LoginHint(signedIn: Boolean, onLogin: () -> Unit) {
-    if (signedIn) return
+private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
+    if (session != null) return
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
         Spacer(Modifier.width(10.dp))
-        Text(tr("Sign in with GitHub (or connect your own Git server in Settings → Accounts) to put packs online and keep them in sync.",
-            "Mit GitHub anmelden (oder unter Einstellungen → Konten deinen eigenen Git-Server verbinden), um Packs online zu stellen und abzugleichen."),
-            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Sign in with GitHub to put packs online and keep them in sync.", "Mit GitHub anmelden, um Packs online zu stellen und abzugleichen."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         BlockButton(onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
     }
 }
 
 @Composable
-private fun Connect(vm: GitViewModel, sessions: List<GitHubSession>, onLogin: () -> Unit, working: String? = null) {
-    // where a new repo goes: GitHub or your own server
-    var target by remember(sessions) { mutableStateOf(sessions.firstOrNull()) }
-    val session = target
+private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, working: String? = null) {
     val repos by vm.repos.collectAsState()
     val link by vm.link.collectAsState()
     val lookupError by vm.lookupError.collectAsState()
     var other by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(dev.visualpakku.desktop.state.NewPackViewModel.folderNameFor(vm.pack.name)) }
     var private by remember { mutableStateOf(true) }
-    LaunchedEffect(sessions) { if (sessions.isNotEmpty()) vm.loadRepos() }
+    LaunchedEffect(session) { if (session != null) vm.loadRepos() }
     val extra = AppTheme.extra
 
     Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tr("Put this pack online to back it up, keep versions and share it.", "Stell das Pack online, um es zu sichern, Versionen zu behalten und es zu teilen."),
             color = extra.muted)
-        LoginHint(sessions.isNotEmpty(), onLogin)
+        LoginHint(session, onLogin)
 
         Column(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Put online on ${session?.hostName ?: "GitHub"}", "Auf ${session?.hostName ?: "GitHub"} online stellen"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (sessions.size > 1) Segmented(sessions, target, { it.hostName }, { target = it })
-            }
+            Text(tr("Put online on GitHub", "Auf GitHub online stellen"), fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
                 Segmented(listOf(true, false), private, { if (it) tr("Private", "Privat") else tr("Public", "Öffentlich") }, { private = it }, enabled = { session != null })
                 BlockButton(
                     modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
-                    onClick = { vm.createAndConnect(name.trim(), private, session) },
+                    onClick = { vm.createAndConnect(name.trim(), private) },
                 ) { IconLabel(Icons.Plus, tr("Put online", "Online stellen")) }
             }
         }
@@ -190,7 +179,7 @@ private fun Connect(vm: GitViewModel, sessions: List<GitHubSession>, onLogin: ()
                     "Auch fremde, z. B. das Pack von Freunden. Enthält es schon ein Pack, wählst du, welche Version bleibt."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextInput(other, { other = it }, Modifier.weight(1f), placeholder = tr("owner/name or a link", "owner/name oder Link"), enabled = busy == null)
+                    TextInput(other, { other = it }, Modifier.weight(1f), placeholder = tr("owner/name or GitHub link", "owner/name oder GitHub-Link"), enabled = busy == null)
                     BlockButton(enabled = other.isNotBlank() && busy == null, onClick = { vm.lookUp(other) }) { IconLabel(Icons.Link2, tr("Link", "Verknüpfen")) }
                 }
                 lookupError?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
@@ -199,7 +188,7 @@ private fun Connect(vm: GitViewModel, sessions: List<GitHubSession>, onLogin: ()
             when (val list = repos) {
                 null -> Text(tr("Loading repos …", "Lade Repos …"), color = extra.subtle, style = MaterialTheme.typography.bodySmall)
                 else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(list, key = { it.cloneUrl }) { repo ->
+                    items(list, key = { it.fullName }) { repo ->
                         Row(
                             Modifier.fillMaxWidth().hoverScale(1.006f).clip(MaterialTheme.shapes.medium).background(extra.card)
                                 .clickable(enabled = busy == null) { vm.connectExisting(repo) }.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -209,8 +198,6 @@ private fun Connect(vm: GitViewModel, sessions: List<GitHubSession>, onLogin: ()
                                 Text(repo.fullName, fontWeight = FontWeight.Medium)
                                 repo.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
-                            // with more than one host, say where each one is
-                            if (sessions.size > 1) sessions.firstOrNull { it.host?.owns(repo.cloneUrl) == true }?.let { Pill(it.hostName, extra.muted); Spacer(Modifier.width(6.dp)) }
                             if (!repo.canPush) { Pill(tr("read-only", "nur lesen"), extra.warning); Spacer(Modifier.width(6.dp)) }
                             if (repo.isPrivate) Pill(tr("private", "privat"), extra.muted)
                             Spacer(Modifier.width(6.dp))
@@ -230,7 +217,7 @@ private fun Connect(vm: GitViewModel, sessions: List<GitHubSession>, onLogin: ()
 @Composable
 internal fun StuckCommits(
     problem: Pair<dev.visualpakku.core.git.GitProblem, String>?, status: GitStatus, busy: Boolean,
-    onMove: () -> Unit, onDismiss: () -> Unit, repoUrl: String?, host: String = "GitHub",
+    onMove: () -> Unit, onDismiss: () -> Unit, repoUrl: String?,
 ) {
     val diverged = status.ahead > 0 && status.behind > 0
     if (problem == null && !diverged) return
@@ -267,23 +254,15 @@ internal fun StuckCommits(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Zweig behalten")) }
             if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null) TextButton(onClick = { openUrl(repoUrl) }) {
-                IconLabel(Icons.ExternalLink, tr("Ask for access on $host", "Zugriff auf $host anfragen"))
+                IconLabel(Icons.ExternalLink, tr("Ask for access on GitHub", "Zugriff auf GitHub anfragen"))
             }
         }
     }
 }
 
-/** "Automatic", "Installed git", "Built-in". */
-internal fun transportLabel(t: dev.visualpakku.core.git.GitTransport) = when (t) {
-    dev.visualpakku.core.git.GitTransport.AUTO -> tr("Automatic", "Automatisch")
-    dev.visualpakku.core.git.GitTransport.CLI -> tr("Installed git", "Installiertes git")
-    dev.visualpakku.core.git.GitTransport.BUILTIN -> tr("Built-in", "Eingebaut")
-}
-
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
                  onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
-    val host = vm.hostName
     val extra = AppTheme.extra
     var message by remember { mutableStateOf("") }
     val busy = working != null
@@ -292,11 +271,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val transport by vm.transport.collectAsState()
-            val signedIn = remember(session, transport) { session != null || vm.worksWithoutLogin }
-            LoginHint(signedIn, onLogin)
+            LoginHint(session, onLogin)
             val problem by vm.problem.collectAsState()
-            StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
+            StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem,
                 repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
             // status bar
             Row(
@@ -306,8 +283,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 if ("github.com" in status.remoteUrl.orEmpty()) PixelIcon(PixelIcons.GitHub, 18.dp, color = MaterialTheme.colorScheme.primary)
                 else AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(status.remoteUrl?.removeSuffix(".git")?.let { u -> if ("github.com" in u) u.substringAfter("github.com").drop(1) else u.substringAfter("://").substringAfter('@') }
-                        ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
+                    Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
@@ -317,27 +293,18 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 val openUrl = LocalOpenUrl.current
                 dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let { web ->
                     BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(web) }) {
-                        IconLabel(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"))
+                        IconLabel(Icons.ExternalLink, if ("github.com" in web) tr("Open on GitHub", "Auf GitHub öffnen") else tr("Open in browser", "Im Browser öffnen"))
                     }
                 }
-                if (status.remoteUrl != null) WithTooltip(tr("Throw away what's only here and take $host's main branch", "Verwerfen, was nur hier ist, und den main-Branch von $host nehmen")) {
+                if (status.remoteUrl != null) WithTooltip(tr("Throw away what's only here and take GitHub's main branch", "Verwerfen, was nur hier ist, und den main-Branch von GitHub nehmen")) {
                     BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { confirmReset = true }) {
-                        IconLabel(Icons.Undo2, tr("Reset to $host…", "Auf $host-Stand…"))
+                        IconLabel(Icons.Undo2, tr("Reset to GitHub…", "Auf GitHub-Stand…"))
                     }
                 }
                 BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
-                    enabled = !busy && signedIn && status.remoteUrl != null, onClick = vm::sync) {
+                    enabled = !busy && session != null && status.remoteUrl != null, onClick = vm::sync) {
                     IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
                 }
-            }
-            // how this repo reaches its remote: the default from Settings, the installed git, or the built-in way
-            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("Transfer", "Übertragung"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                val options = listOf<dev.visualpakku.core.git.GitTransport?>(null, dev.visualpakku.core.git.GitTransport.CLI, dev.visualpakku.core.git.GitTransport.BUILTIN)
-                Segmented(options, transport, { t -> when (t) {
-                    null -> tr("Default (${transportLabel(vm.defaultTransport)})", "Standard (${transportLabel(vm.defaultTransport)})")
-                    else -> transportLabel(t)
-                } }, { vm.setTransport(it) }, enabled = { !busy })
             }
 
             // changes to commit | history
@@ -393,7 +360,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             Branches(vm, status, busy)
         }
     }
-    if (confirmReset) ResetDialog(status, linkedInstance, onClose = { confirmReset = false }, host = vm.hostName) { thenSync ->
+    if (confirmReset) ResetDialog(status, linkedInstance, onClose = { confirmReset = false }) { thenSync ->
         confirmReset = false
         vm.resetToRemote(onDone = { if (thenSync) onSyncLauncher() })
     }
@@ -402,24 +369,24 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
 
 /** "Reset to GitHub": what gets thrown away, what's kept, and optionally updating the launcher afterwards. */
 @Composable
-private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () -> Unit, host: String = "GitHub", onReset: (thenSync: Boolean) -> Unit) {
+private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () -> Unit, onReset: (thenSync: Boolean) -> Unit) {
     val extra = AppTheme.extra
     var thenSync by remember { mutableStateOf(linkedInstance != null) }
     Modal(onClose, width = 560.dp) {
-        Text(tr("Reset to $host?", "Auf $host-Stand zurücksetzen?"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("The pack becomes exactly what the main branch on $host has.", "Das Pack wird genau das, was der main-Branch auf $host hat."), color = extra.muted)
+        Text(tr("Reset to GitHub?", "Auf GitHub-Stand zurücksetzen?"), style = MaterialTheme.typography.titleLarge)
+        Text(tr("The pack becomes exactly what the main branch on GitHub has.", "Das Pack wird genau das, was der main-Branch auf GitHub hat."), color = extra.muted)
         Column(Modifier.fillMaxWidth().slot().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val lost = status.changes.size
             if (lost > 0) WarningText(trn(lost, "1 unsaved change is thrown away.", "$lost unsaved changes are thrown away.",
                 "1 nicht gesicherte Änderung wird verworfen.", "$lost nicht gesicherte Änderungen werden verworfen."), color = MaterialTheme.colorScheme.error)
-            if (status.ahead > 0) Text(trn(status.ahead, "1 saved version that isn't on $host is kept on a backup branch.",
-                "${status.ahead} saved versions that aren't on $host are kept on a backup branch.",
-                "1 gesicherte Version, die nicht auf $host ist, bleibt in einem Backup-Branch.",
-                "${status.ahead} gesicherte Versionen, die nicht auf $host sind, bleiben in einem Backup-Branch."), style = MaterialTheme.typography.bodySmall)
+            if (status.ahead > 0) Text(trn(status.ahead, "1 saved version that isn't on GitHub is kept on a backup branch.",
+                "${status.ahead} saved versions that aren't on GitHub are kept on a backup branch.",
+                "1 gesicherte Version, die nicht auf GitHub ist, bleibt in einem Backup-Branch.",
+                "${status.ahead} gesicherte Versionen, die nicht auf GitHub sind, bleiben in einem Backup-Branch."), style = MaterialTheme.typography.bodySmall)
             if (status.branch != null && status.branch !in setOf("main", "master")) Text(tr("Switches from ${status.branch} to main; ${status.branch} stays as it is.",
                 "Wechselt von ${status.branch} zu main; ${status.branch} bleibt wie er ist."), style = MaterialTheme.typography.bodySmall)
-            if (lost == 0 && status.ahead == 0) Text(tr("Nothing unsaved here: this just takes what's new on $host.",
-                "Hier ist nichts ungesichert: Das holt nur, was auf $host neu ist."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            if (lost == 0 && status.ahead == 0) Text(tr("Nothing unsaved here: this just takes what's new on GitHub.",
+                "Hier ist nichts ungesichert: Das holt nur, was auf GitHub neu ist."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         if (linkedInstance != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { thenSync = !thenSync }.padding(end = 8.dp)) {
@@ -456,7 +423,6 @@ private fun ViewTab(label: String, count: Int?, selected: Boolean, onClick: () -
 
 @Composable
 private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
-    val host = vm.hostName
     val info by vm.branches.collectAsState()
     val extra = AppTheme.extra
     var newName by remember { mutableStateOf("") }
@@ -487,7 +453,7 @@ private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(name, Modifier.weight(1f), color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Pill(tr("only on $host", "nur auf $host"), extra.subtle)
+            Pill(tr("only on GitHub", "nur auf GitHub"), extra.subtle)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

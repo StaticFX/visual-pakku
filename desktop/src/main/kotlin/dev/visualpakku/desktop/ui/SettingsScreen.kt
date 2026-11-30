@@ -50,9 +50,6 @@ import java.nio.file.Path
 /** The settings' tabs, in rail order. */
 enum class SettingsTab { GENERAL, ACCOUNTS, STORAGE, MISC }
 
-/** Your own Git server as the settings show it: what kind, where, and who you are there. */
-class GitServerInfo(val kind: dev.visualpakku.core.git.GitServerKind, val name: String, val webUrl: String, val login: String)
-
 /** A folder Visual Pakku fills by itself and can rebuild, shown with its size and a way to empty it. */
 class CacheDir(val title: String, val body: String, val dir: Path)
 
@@ -71,13 +68,6 @@ fun SettingsScreen(
     // accounts
     githubLogin: String?, githubSource: String?, onGitHubLogin: () -> Unit, onGitHubLogout: () -> Unit,
     config: AppConfig, currentKey: String, onSaveKey: suspend (String) -> Unit, onOpenUrl: (String) -> Unit,
-    gitServer: GitServerInfo? = null,
-    onConnectServer: suspend (dev.visualpakku.core.git.GitServerKind, String, String) -> String? = { _, _, _ -> null },
-    onDisconnectServer: () -> Unit = {},
-    gitTransport: dev.visualpakku.core.git.GitTransport = dev.visualpakku.core.git.GitTransport.AUTO,
-    onGitTransport: (dev.visualpakku.core.git.GitTransport) -> Unit = {},
-    /** Looks for the installed git (runs a process, called off the UI thread). */
-    findGit: () -> dev.visualpakku.core.git.GitCli? = { null },
     // storage
     packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit,
     // misc
@@ -123,11 +113,7 @@ fun SettingsScreen(
                     Column(Modifier.centered(TourWidth).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         when (t) {
                             SettingsTab.GENERAL -> GeneralTab(onLanguage, autoModUpdates, onAutoModUpdates, updateState, appAutoCheck, onAppAutoCheck, onCheckApp)
-                            SettingsTab.ACCOUNTS -> {
-                                AccountsTab(githubLogin, githubSource, onGitHubLogin, onGitHubLogout, config, currentKey, onSaveKey, onOpenUrl)
-                                GitServerCard(gitServer, onConnectServer, onDisconnectServer, onOpenUrl)
-                                GitTransportCard(gitTransport, onGitTransport, findGit)
-                            }
+                            SettingsTab.ACCOUNTS -> AccountsTab(githubLogin, githubSource, onGitHubLogin, onGitHubLogout, config, currentKey, onSaveKey, onOpenUrl)
                             SettingsTab.STORAGE -> StorageTab(packDir, onPickPackDir, dataDir, caches, onReveal)
                             SettingsTab.MISC -> MiscTab(logsDir, onOpenLog, onReveal, onShowTour, onOpenUrl)
                         }
@@ -246,7 +232,7 @@ private fun AccountsTab(
 ) {
     val extra = AppTheme.extra
     val green = MaterialTheme.colorScheme.primary
-    TabTitle(tr("Accounts", "Konten"), tr("All optional. Tokens and keys stay on this computer.", "Alles optional. Tokens und Keys bleiben auf diesem Computer."))
+    TabTitle(tr("Accounts", "Konten"), tr("Both are optional. Everything stays on this computer.", "Beides ist optional. Alles bleibt auf diesem Computer."))
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         AccountPanel(PixelIcons.GitHub, "GitHub",
             tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
@@ -326,112 +312,6 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
                 scope.launch { onSave(""); key = ""; saved = false }
             }, color = extra.muted)
         }
-    }
-}
-
-// -- your own Git server --
-
-/**
- * Gitea/Forgejo or GitLab next to GitHub: kind, address and a personal access token. "Connect"
- * asks the server who the token belongs to before anything is saved. Once connected, packs whose
- * remote is on this server use it, and new repos can go there.
- */
-@Composable
-private fun GitServerCard(
-    server: GitServerInfo?, onConnect: suspend (dev.visualpakku.core.git.GitServerKind, String, String) -> String?,
-    onDisconnect: () -> Unit, onOpenUrl: (String) -> Unit,
-) {
-    val extra = AppTheme.extra
-    val kinds = listOf(dev.visualpakku.core.git.GitServerKind.GITEA, dev.visualpakku.core.git.GitServerKind.GITLAB)
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PixelSlot(48.dp) { AppIcon(Icons.Server, MaterialTheme.colorScheme.onSurface, 26.dp) }
-            Column(Modifier.weight(1f)) {
-                Text(tr("Your own Git server", "Eigener Git-Server"), style = MaterialTheme.typography.titleLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (server != null) AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 12.dp)
-                    Text(server?.let { tr("Connected as @${it.login} on ${it.name}", "Verbunden als @${it.login} auf ${it.name}") } ?: tr("Not connected", "Nicht verbunden"),
-                        style = MaterialTheme.typography.bodySmall, color = if (server != null) MaterialTheme.colorScheme.primary else extra.subtle)
-                }
-            }
-            if (server != null) TextLink(tr("Disconnect", "Trennen"), onDisconnect)
-        }
-        Text(tr("Gitea, Forgejo or GitLab, next to GitHub. Packs on this server use it for pushing and pulling, and new repos can go there.",
-            "Gitea, Forgejo oder GitLab, zusätzlich zu GitHub. Packs auf diesem Server nutzen ihn zum Hoch- und Runterladen, und neue Repos können dort landen."),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        if (server != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TextLink(tr("Open ${server.name}", "${server.name} öffnen"), { onOpenUrl(server.webUrl) }, Icons.ExternalLink)
-            }
-            return@Column
-        }
-        var kind by remember { mutableStateOf(kinds.first()) }
-        var url by remember { mutableStateOf("") }
-        var token by remember { mutableStateOf("") }
-        var checking by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
-        val scope = rememberCoroutineScope()
-        SettingRow(tr("Kind", "Art")) { Segmented(kinds, kind, { it.label }, { kind = it; error = null }) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextInput(url, { url = it; error = null }, Modifier.weight(1f), placeholder = if (kind == dev.visualpakku.core.git.GitServerKind.GITLAB) "https://gitlab.example.com" else "https://git.example.com")
-            TextInput(token, { token = it; error = null }, Modifier.weight(1f), placeholder = tr("Personal access token", "Persönlicher Zugriffstoken"), secret = true)
-            BlockButton(enabled = url.isNotBlank() && token.isNotBlank() && !checking, onClick = {
-                checking = true
-                scope.launch { error = onConnect(kind, url.trim(), token.trim()); checking = false }
-            }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Connect", "Verbinden")) }
-        }
-        error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-        val tokenPage = url.trim().takeIf { it.isNotBlank() }?.let { runCatching { dev.visualpakku.core.git.GitHost.server(kind, it).tokenPageUrl }.getOrNull() }
-        Text(if (kind == dev.visualpakku.core.git.GitServerKind.GITLAB) tr("The token needs the scopes api and write_repository.", "Der Token braucht die Scopes api und write_repository.")
-            else tr("The token needs read and write access to repositories and your user.", "Der Token braucht Lese- und Schreibrechte für Repositorys und deinen Benutzer."),
-            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-        if (tokenPage != null) TextLink(tr("Make a token on the server", "Token auf dem Server anlegen"), { onOpenUrl(tokenPage) }, Icons.ExternalLink)
-    }
-}
-
-/**
- * How packs reach their remote by default. Automatic uses the installed git for SSH remotes and
- * hosts without a token, the built-in way otherwise; a repo can pick its own in its Git tab.
- */
-@Composable
-private fun GitTransportCard(current: dev.visualpakku.core.git.GitTransport, onChange: (dev.visualpakku.core.git.GitTransport) -> Unit,
-                             findGit: () -> dev.visualpakku.core.git.GitCli?) {
-    val extra = AppTheme.extra
-    var selected by remember { mutableStateOf(current) }
-    // null: still looking; else found or not
-    var found by remember { mutableStateOf<Result<dev.visualpakku.core.git.GitCli?>?>(null) }
-    LaunchedEffect(Unit) { found = withContext(Dispatchers.IO) { runCatching { findGit() } } }
-    val git = found?.getOrNull()
-    SettingsCard(tr("Git transfer", "Git-Übertragung")) {
-        SettingRow(tr("How packs reach their remote", "Wie Packs ihr Remote erreichen"), when (selected) {
-            dev.visualpakku.core.git.GitTransport.AUTO -> tr("Your installed git for SSH remotes and servers without a token, the built-in way with the token otherwise.",
-                "Dein installiertes git für SSH-Remotes und Server ohne Token, sonst der eingebaute Weg mit Token.")
-            dev.visualpakku.core.git.GitTransport.CLI -> tr("Always your installed git: your SSH keys, credential helpers and proxy settings.",
-                "Immer dein installiertes git: deine SSH-Keys, Credential-Helper und Proxy-Einstellungen.")
-            dev.visualpakku.core.git.GitTransport.BUILTIN -> tr("Always the built-in way over HTTPS with the token from above. No installed git needed.",
-                "Immer der eingebaute Weg über HTTPS mit dem Token von oben. Kein installiertes git nötig.")
-        }) {
-            Segmented(dev.visualpakku.core.git.GitTransport.entries, selected, ::transportLabel, { selected = it; onChange(it) })
-        }
-        CardDivider()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                found == null -> { CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp); Text(tr("Looking for git…", "Suche git…"), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
-                git != null -> {
-                    AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
-                    Text(tr("git ${git.version} found", "git ${git.version} gefunden"), style = MaterialTheme.typography.bodySmall)
-                    Text(git.executable, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                }
-                else -> {
-                    AppIcon(Icons.Info, extra.warning, 14.dp)
-                    Text(tr("No installed git found: packs use the built-in way.", "Kein installiertes git gefunden: Packs nutzen den eingebauten Weg."),
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                }
-            }
-        }
-        Text(tr("Each pack can choose differently in its Git tab. Commits through your git use the name and email from your git config.",
-            "Jedes Pack kann im Git-Tab anders wählen. Commits über dein git tragen Name und E-Mail aus deiner git config."),
-            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
 

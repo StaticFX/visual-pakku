@@ -1,7 +1,6 @@
 package dev.visualpakku.core.git
 
-/** An account on a Git host (GitHub, or a Gitea/Forgejo/GitLab server; [email] where the server tells it). */
-data class GitHubUser(val login: String, val id: Long, val name: String?, val avatarUrl: String?, val email: String? = null) {
+data class GitHubUser(val login: String, val id: Long, val name: String?, val avatarUrl: String?) {
     /** GitHub's privacy-preserving commit email for this account. */
     val noreplyEmail: String get() = "$id+$login@users.noreply.github.com"
 }

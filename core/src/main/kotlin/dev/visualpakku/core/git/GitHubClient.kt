@@ -25,14 +25,7 @@ import java.time.Duration
  * GitHub login via the OAuth device flow (no client secret needed) plus the few REST calls the
  * app uses. The OAuth App's client id is configuration, not a secret, but still not hardcoded.
  */
-class GitHubClient(private val clientId: () -> String?) : GitHost {
-    override val kind = GitServerKind.GITHUB
-    override val name = "GitHub"
-    override val webUrl = "https://github.com"
-    override val tokenPageUrl = "https://github.com/settings/tokens"
-    override fun fullNameOf(url: String?): String? = Companion.fullNameOf(url)
-    override fun cloneUrlOf(input: String): String? = Companion.cloneUrlOf(input)
-
+class GitHubClient(private val clientId: () -> String?) {
     private val json = Json { ignoreUnknownKeys = true }
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 
@@ -97,28 +90,28 @@ class GitHubClient(private val clientId: () -> String?) : GitHost {
         Outcome.Failure(CoreError.Pakku(tr("The code expired. Please sign in again.", "Der Code ist abgelaufen. Bitte erneut anmelden.")))
     }
 
-    override suspend fun user(token: String): Outcome<GitHubUser> = net {
+    suspend fun user(token: String): Outcome<GitHubUser> = net {
         val u = json.decodeFromString<UserResponse>(api("GET", "/user", token))
         Outcome.Ok(GitHubUser(u.login, u.id, u.name, u.avatarUrl))
     }
 
-    override suspend fun repos(token: String): Outcome<List<GitHubRepo>> = net {
+    suspend fun repos(token: String): Outcome<List<GitHubRepo>> = net {
         val list = json.decodeFromString<List<RepoResponse>>(api("GET", "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member", token))
         Outcome.Ok(list.map { it.toModel() })
     }
 
-    override suspend fun createRepo(token: String, name: String, private: Boolean, description: String): Outcome<GitHubRepo> = net {
+    suspend fun createRepo(token: String, name: String, private: Boolean, description: String): Outcome<GitHubRepo> = net {
         val body = json.encodeToString(CreateRepo(name, private, description))
         Outcome.Ok(json.decodeFromString<RepoResponse>(api("POST", "/user/repos", token, body)).toModel())
     }
 
     /** One repository ("owner/name"), e.g. to see whether it is private before sharing. */
-    override suspend fun repo(token: String, fullName: String): Outcome<GitHubRepo> = net {
+    suspend fun repo(token: String, fullName: String): Outcome<GitHubRepo> = net {
         Outcome.Ok(json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token)).toModel())
     }
 
     /** Invites a GitHub user to the repository with write access (they get an email/notification). */
-    override suspend fun invite(token: String, fullName: String, username: String): Outcome<Unit> = net {
+    suspend fun invite(token: String, fullName: String, username: String): Outcome<Unit> = net {
         val user = username.trim().removePrefix("@")
         require(user.matches(Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))) { tr("\"$username\" isn't a valid GitHub username.", "\"$username\" ist kein gültiger GitHub-Name.") }
         api("PUT", "/repos/$fullName/collaborators/$user", token, """{"permission":"push"}""")

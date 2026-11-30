@@ -30,98 +30,13 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
- * Git for pack folders via JGit (already a Pakku dependency, so no system git is needed). The
- * network steps (fetch, push, ls-remote, clone) go either through JGit with a token over HTTPS, or
- * through the installed git ([cli]) with the user's own SSH keys and credential helpers: per repo
- * ([repoTransport]) or the app's [defaultTransport]. Everything else is always JGit.
+ * Git for pack folders via JGit (already a Pakku dependency, so no system git is needed).
+ * Credentials are a GitHub token; any https remote that accepts token auth works.
  */
-class PackGit(
-    private val cli: () -> GitCli? = { null },
-    private val defaultTransport: () -> GitTransport = { GitTransport.BUILTIN },
-) {
+class PackGit {
     data class Identity(val name: String, val email: String)
 
     private val mutex = Mutex()
-
-    // -- which way to the remote --
-
-    /** The repo's own choice (`visualpakku.transport` in .git/config), or null for the app's default. */
-    fun repoTransport(dir: Path): GitTransport? = runCatching {
-        if (!dir.resolve(".git").exists()) return null
-        org.eclipse.jgit.storage.file.FileBasedConfig(dir.resolve(".git/config").toFile(), org.eclipse.jgit.util.FS.DETECTED)
-            .apply { load() }.getString("visualpakku", null, "transport").let(GitTransport::of)?.takeIf { it != GitTransport.AUTO }
-    }.getOrNull()
-
-    /** Sets the repo's own choice; null goes back to the app's default. */
-    suspend fun setRepoTransport(dir: Path, transport: GitTransport?): Outcome<Unit> = run(dir) {
-        Git.open(dir.toFile()).use { git ->
-            git.repository.config.apply {
-                if (transport == null) unset("visualpakku", null, "transport")
-                else setString("visualpakku", null, "transport", transport.name.lowercase())
-                save()
-            }
-        }
-        Outcome.Ok(Unit)
-    }
-
-    /** What this repo uses: its own choice, else the app's default. */
-    fun transportOf(dir: Path?): GitTransport = dir?.let(::repoTransport) ?: defaultTransport()
-
-    /** The installed git for a network step on [url], or null for the built-in way. */
-    private fun cliFor(dir: Path?, url: String?, token: String?): GitCli? = when (transportOf(dir)) {
-        GitTransport.BUILTIN -> null
-        GitTransport.CLI -> cli() ?: throw IllegalStateException(tr("No installed git was found. Install git, or switch to the built-in transfer in Settings → Accounts.",
-            "Kein installiertes git gefunden. Installiere git oder stell in Einstellungen → Konten auf die eingebaute Übertragung um."))
-        GitTransport.AUTO -> if (GitCli.isSsh(url) || token.isNullOrBlank()) cli() else null
-    }
-
-    /** Whether [dir] can reach its remote without a token from the app (over the installed git). */
-    fun worksWithoutLogin(dir: Path?, url: String?): Boolean = runCatching { cliFor(dir, url, null) != null }.getOrDefault(false)
-
-    /** The name and email commits get: the user's git config when the installed git is in charge, else [who]. */
-    fun identityFor(dir: Path?, who: Identity?): Identity? {
-        val url = dir?.let { remoteOf(it) }
-        val viaCli = runCatching { transportOf(dir) == GitTransport.CLI || (transportOf(dir) == GitTransport.AUTO && GitCli.isSsh(url)) }.getOrDefault(false)
-        return (if (viaCli) cli()?.identity(dir) else null) ?: who
-    }
-
-    private fun remoteOf(dir: Path): String? = runCatching {
-        if (!dir.resolve(".git").exists()) null
-        else org.eclipse.jgit.storage.file.FileBasedConfig(dir.resolve(".git/config").toFile(), org.eclipse.jgit.util.FS.DETECTED)
-            .apply { load() }.getString("remote", "origin", "url")
-    }.getOrNull()
-
-    private fun workDir(git: Git): Path = git.repository.workTree.toPath()
-
-    private fun fetchOrigin(git: Git, token: String?) {
-        val dir = workDir(git)
-        val c = cliFor(dir, git.repository.config.getString("remote", "origin", "url"), token)
-        if (c != null) c.run(dir, "fetch", "origin")
-        else git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
-    }
-
-    /** Branch names on [url]. */
-    private fun remoteBranches(dir: Path?, url: String, token: String?): List<String> {
-        val c = cliFor(dir, url, token)
-        return if (c != null) c.run(dir?.takeIf { it.resolve(".git").exists() }, "ls-remote", "--heads", url).lines()
-            .mapNotNull { it.substringAfter('\t', "").takeIf { r -> r.startsWith("refs/heads/") }?.removePrefix("refs/heads/") }
-        else Git.lsRemoteRepository().setRemote(url).setHeads(true).setCredentialsProvider(creds(token)).call().map { it.name.removePrefix("refs/heads/") }
-    }
-
-    /** The branch [url]'s HEAD points to, if it says. */
-    private fun remoteDefault(dir: Path?, url: String, token: String?): String? {
-        val c = cliFor(dir, url, token)
-        return if (c != null) c.run(dir?.takeIf { it.resolve(".git").exists() }, "ls-remote", "--symref", url, "HEAD").lines()
-            .firstOrNull { it.startsWith("ref: ") }?.removePrefix("ref: ")?.substringBefore('\t')?.removePrefix("refs/heads/")
-        else Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
-            ?.let { h -> h.target?.name?.takeIf { h.isSymbolic }?.removePrefix("refs/heads/") }
-    }
-
-    private fun cloneInto(dir: Path?, url: String, into: Path, token: String?) {
-        val c = cliFor(dir, url, token)
-        if (c != null) c.run(null, "clone", url, into.toString())
-        else Git.cloneRepository().setURI(url).setDirectory(into.toFile()).setCredentialsProvider(creds(token)).call().close()
-    }
 
     suspend fun status(dir: Path, fetch: Boolean = false, token: String? = null): Outcome<GitStatus> = run(dir) {
         if (!dir.resolve(".git").exists()) return@run Outcome.Ok(GitStatus(isRepo = false))
@@ -129,7 +44,7 @@ class PackGit(
             val repo = git.repository
             val branch = repo.branch
             val remote = repo.config.getString("remote", "origin", "url")
-            if (fetch && remote != null) fetchOrigin(git, token)
+            if (fetch && remote != null) git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
 
             val s = git.status().call()
             val changes = buildMap {
@@ -185,7 +100,7 @@ class PackGit(
     }
 
     /** Turns a pack folder into a repo connected to [remoteUrl] and pushes the first commit. */
-    suspend fun initAndPush(dir: Path, remoteUrl: String, token: String?, who: Identity): Outcome<Unit> = run(dir) {
+    suspend fun initAndPush(dir: Path, remoteUrl: String, token: String, who: Identity): Outcome<Unit> = run(dir) {
         val gitignore = dir.resolve(".gitignore")
         if (!gitignore.exists()) gitignore.writeText(PACK_GITIGNORE)
         val git = if (dir.resolve(".git").exists()) Git.open(dir.toFile())
@@ -208,18 +123,18 @@ class PackGit(
      * pack compares to the local one. Uses a throwaway clone; [dir] is not touched.
      */
     suspend fun inspectRemote(dir: Path, remoteUrl: String, token: String?): Outcome<RemotePack> = run(dir) {
-        val branches = remoteBranches(dir, remoteUrl, token).sorted()
-        if (branches.isEmpty()) return@run Outcome.Ok(RemotePack(isEmpty = true, defaultBranch = null))
+        val refs = Git.lsRemoteRepository().setRemote(remoteUrl).setHeads(true).setCredentialsProvider(creds(token)).call()
+        if (refs.isEmpty()) return@run Outcome.Ok(RemotePack(isEmpty = true, defaultBranch = null))
+        val branches = refs.map { it.name.removePrefix("refs/heads/") }.sorted()
         val tmp = Files.createTempDirectory("vp-inspect")
         try {
-            val target = tmp.resolve("repo")
-            cloneInto(dir, remoteUrl, target, token)
-            val branch = Git.open(target.toFile()).use { it.repository.branch }
-            val theirs = lockProjects(target.resolve(LOCK_FILE))
+            val clone = Git.cloneRepository().setURI(remoteUrl).setDirectory(tmp.toFile()).setCredentialsProvider(creds(token)).call()
+            val branch = clone.use { it.repository.branch }
+            val theirs = lockProjects(tmp.resolve(LOCK_FILE))
             val mine = lockProjects(dir.resolve(LOCK_FILE))
             fun matches(a: LockProject, list: List<LockProject>) = list.any { b -> a.slugs.any { it in b.slugs } }
             val packName = runCatching {
-                (Json.parseToJsonElement(target.resolve("pakku.json").readText()).jsonObject["name"] as? JsonPrimitive)?.content
+                (Json.parseToJsonElement(tmp.resolve("pakku.json").readText()).jsonObject["name"] as? JsonPrimitive)?.content
             }.getOrNull()
             Outcome.Ok(RemotePack(
                 isEmpty = false, defaultBranch = branch, packName = packName,
@@ -255,7 +170,7 @@ class PackGit(
             if (!git.status().call().isClean) {
                 git.commit().unsigned().setMessage("My version of the pack (linked with Visual Pakku)").setAuthor(ident(who)).setCommitter(ident(who)).call()
             }
-            if (push) pushAndTrack(git, token)
+            if (push) pushAndTrack(git, token ?: "")
             Outcome.Ok(name)
         }
     }
@@ -288,8 +203,9 @@ class PackGit(
         val config = git.repository.config
         if (config.getString("remote", "origin", "url") == null) git.remoteAdd().setName("origin").setUri(URIish(url)).call()
         else git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(url)).call()
-        fetchOrigin(git, token)
-        val default = remoteDefault(workDir(git), url, token)
+        git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+        val head = Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
+        val default = head?.target?.name?.takeIf { head.isSymbolic }?.removePrefix("refs/heads/")
         val remoteBranches = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
             .map { it.name.removePrefix("refs/remotes/origin/") }
         return default?.takeIf { it in remoteBranches }
@@ -325,7 +241,7 @@ class PackGit(
     }
 
     suspend fun clone(url: String, into: Path, token: String?): Outcome<Path> = run(into) {
-        cloneInto(null, url, into, token)
+        Git.cloneRepository().setURI(url).setDirectory(into.toFile()).setCredentialsProvider(creds(token)).call().close()
         Outcome.Ok(into)
     }
 
@@ -346,7 +262,7 @@ class PackGit(
     suspend fun pull(dir: Path, token: String?, who: Identity? = null): Outcome<String> = run(dir) {
         Git.open(dir.toFile()).use { git ->
             val branch = git.repository.branch
-            fetchOrigin(git, token)
+            git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku(tr("The branch \"$branch\" doesn't exist on GitHub yet. Push first.", "Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen.")))
             mergeInto(git, upstream, "origin/$branch", who)
@@ -364,7 +280,7 @@ class PackGit(
             if (status.hasUncommittedChanges() || status.untracked.isNotEmpty()) return@use Outcome.Failure(CoreError.Pakku(
                 tr("Commit or discard your uncommitted changes first.", "Bitte zuerst die nicht committeten Änderungen committen oder verwerfen.")))
             val branch = git.repository.branch
-            runCatching { fetchOrigin(git, token) }
+            runCatching { git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call() }
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
                 ?: return@use Outcome.Failure(CoreError.Pakku(tr("\"$branch\" doesn't exist on GitHub.", "\"$branch\" gibt es auf GitHub nicht.")))
             val name = uniqueBranch(git, branchName)
@@ -503,33 +419,15 @@ class PackGit(
         }
     }
 
-    suspend fun push(dir: Path, token: String?): Outcome<Unit> = run(dir) {
+    suspend fun push(dir: Path, token: String): Outcome<Unit> = run(dir) {
         Git.open(dir.toFile()).use { pushAndTrack(it, token) }
         Outcome.Ok(Unit)
     }
 
     private class GitProblemException(val problem: GitProblem, message: String) : Exception(message)
 
-    private fun pushAndTrack(git: Git, token: String?) {
+    private fun pushAndTrack(git: Git, token: String) {
         val branch = git.repository.branch
-        val c = cliFor(workDir(git), git.repository.config.getString("remote", "origin", "url"), token)
-        if (c != null) {
-            try { c.run(workDir(git), "push", "origin", branch) } catch (e: GitCli.Failure) {
-                val o = e.output.lowercase()
-                if ("non-fast-forward" in o || "fetch first" in o || "[rejected]" in o) throw GitProblemException(GitProblem.DIVERGED,
-                    tr("Push rejected: the server has newer commits. Pull first, then push.", "Push abgelehnt: Auf dem Server gibt es neuere Commits. Erst Pull, dann Push."))
-                if (("403" in o || "permission to" in o || "not allowed" in o || "forbidden" in o) && "publickey" !in o) throw GitProblemException(GitProblem.NO_PERMISSION,
-                    tr("You don't have permission to push to this repository. Ask its owner to invite you.",
-                        "Du hast keine Berechtigung, in dieses Repo zu pushen. Bitte den Besitzer um eine Einladung."))
-                throw e
-            }
-            git.repository.config.apply {
-                setString("branch", branch, "remote", "origin")
-                setString("branch", branch, "merge", "refs/heads/$branch")
-                save()
-            }
-            return
-        }
         val results = try {
             git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
         } catch (e: TransportException) {
@@ -565,7 +463,7 @@ class PackGit(
         setSign(false).setGpgConfig(org.eclipse.jgit.lib.GpgConfig(org.eclipse.jgit.lib.Config()))
 
     private fun creds(token: String?): CredentialsProvider? =
-        token?.takeIf { it.isNotBlank() }?.let { UsernamePasswordCredentialsProvider("x-access-token", it) }
+        token?.let { UsernamePasswordCredentialsProvider("x-access-token", it) }
 
     private fun ident(who: Identity) = PersonIdent(who.name, who.email)
 

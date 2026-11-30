@@ -100,39 +100,33 @@ class ImportViewModel(
 
     /** Cloning works for everyone (public repos via link); the repo list needs a GitHub login. */
     val canClone: Boolean get() = git != null
-    val signedIn: Boolean get() = github?.sessions?.isNotEmpty() == true
+    val signedIn: Boolean get() = github?.session?.value != null
 
-    /** Your repositories on GitHub and your own server. */
     fun chooseGitHubSource() {
         go(ImportStep.ChooseRepo(null))
-        val all = github?.sessions.orEmpty()
-        if (all.isEmpty()) { _step.value = ImportStep.ChooseRepo(emptyList()); return }
+        val s = github?.session?.value
+        if (s == null) { _step.value = ImportStep.ChooseRepo(emptyList()); return }
         scope.launch {
-            val lists = all.map { s -> s to s.host!!.repos(s.token) }
-            val failed = lists.firstOrNull { it.second is Outcome.Failure }
-            if (failed != null && lists.all { it.second is Outcome.Failure }) {
-                _step.value = ImportStep.Failed((failed.second as Outcome.Failure).error.message); return@launch
+            when (val r = github.client.repos(s.token)) {
+                is Outcome.Ok -> if (_step.value is ImportStep.ChooseRepo) _step.value = ImportStep.ChooseRepo(r.value)
+                is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
             }
-            val repos = lists.flatMap { (it.second as? Outcome.Ok)?.value.orEmpty() }
-            if (_step.value is ImportStep.ChooseRepo) _step.value = ImportStep.ChooseRepo(repos)
         }
     }
 
     /** Clone a pasted link ("https://github.com/owner/pack", "owner/pack", …), e.g. one a friend shared. */
     fun cloneLink(input: String): String? {
-        // a link to your own server goes there; anything else is read as GitHub
-        val host: dev.visualpakku.core.git.GitHost = github?.server?.value?.host?.takeIf { it.owns(input) } ?: dev.visualpakku.core.git.GitHubClient { null }
-        val url = host.cloneUrlOf(input)
-            ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repo-Link aus.")
-        val full = host.fullNameOf(url)!!
+        val url = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)
+            ?: return tr("That doesn't look like a GitHub repository link.", "Das sieht nicht nach einem GitHub-Repo-Link aus.")
+        val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url)!!
         cloneRepo(dev.visualpakku.core.git.GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
         return null
     }
 
     fun cloneRepo(repo: dev.visualpakku.core.git.GitHubRepo) {
-        val s = github?.sessionFor(repo.cloneUrl) // null: public repo without login
+        val s = github?.session?.value // null: public repo without login
         val g = git ?: return
-        val target = defaultParentDir.resolve(repo.fullName.substringAfterLast('/'))
+        val target = defaultParentDir.resolve(repo.fullName.substringAfter('/'))
         go(ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …")))
         scope.launch {
             if (java.nio.file.Files.exists(target)) {
