@@ -133,6 +133,22 @@ class PackCompat(
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
+    /**
+     * The mod ids each project's jar declares (bundled mods included), from what's already stored:
+     * the lock file knows each file's SHA-1, [infoDir] what that jar declares. Nothing is downloaded
+     * or hashed; projects whose jar was never read are missing.
+     */
+    suspend fun knownModIds(packDir: Path): Map<String, Set<String>> = withContext(Dispatchers.IO) {
+        val dir = infoDir?.resolve(INFO_VERSION) ?: return@withContext emptyMap()
+        val files = (dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true) as? Outcome.Ok)?.value.orEmpty()
+        fun ids(list: List<ModInfo>): Set<String> = list.flatMap { listOf(it.id) + it.provides + ids(it.bundled) }.toSet()
+        files.filter { it.relPath.startsWith("mods/") }.mapNotNull { f ->
+            val sha = f.sha1 ?: return@mapNotNull null
+            val stored = dir.resolve("$sha.json").takeIf { Files.exists(it) } ?: return@mapNotNull null
+            runCatching { f.group to ids(infoJson.decodeFromString<List<ModInfo>>(Files.readString(stored))) }.getOrNull()
+        }.toMap()
+    }
+
     private companion object {
         /** Bump when ModMetadata reads jars differently, so old stored results aren't used. */
         const val INFO_VERSION = "v1"

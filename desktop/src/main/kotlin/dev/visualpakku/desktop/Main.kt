@@ -859,6 +859,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     },
                                 ),
                                 hasCurseForgeKey = config.hasCurseForgeKey,
+                                configModIds = { selected?.let { container.packCompat.knownModIds(it.path) }.orEmpty() },
+                                instanceDir = linkedInstance?.gameDir,
+                                // a saved config changes what the instance is missing and what Git shows
+                                onConfigSaved = { linkVersion++; gitRefresh++ },
                                 onLinkLookup = { p, platform, input ->
                                     val id = selected
                                     when (val r = id?.let { container.resync.lookup(it, p.id, platform, input) }) {

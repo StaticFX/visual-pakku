@@ -583,6 +583,47 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `config editor`() {
+        val dir = Files.createTempDirectory("cfg").resolve("demo-pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(dir.toFile())
+        dir.resolve("config").toFile().mkdirs()
+        Files.writeString(dir.resolve("config/sodium-options.json"), """
+            {
+              // Fog off makes far chunks easier to see.
+              "use_fog": true,
+              // How far chunks are rendered.
+              "chunk_distance": 12,
+              "quality": { "weather": "DEFAULT", "leaves": "FANCY" }
+            }
+        """.trimIndent())
+        Files.writeString(dir.resolve("config/lithium.properties"), "#Lithium settings\nmixin.ai.pathing=true\nmixin.gen=false\n")
+        Files.writeString(dir.resolve("config/jei-client.toml"), """
+            [appearance]
+            	#Show the recipe book button.
+            	showRecipeBookButton = true
+            	#Max columns of the ingredient list.
+            	# Default: 9
+            	# Range: 4 ~ 100
+            	maxColumns = 12
+            	#How the list is sorted.
+            	#Allowed Values: ALPHABETICAL, MOD_NAME, TAG
+            	sorting = "MOD_NAME"
+            [search]
+            	searchAdvancedTooltips = false
+            	modNamePrefix = "@"
+        """.trimIndent())
+        val details = load(dir)
+        val sodium = details.projects.first { it.name.contains("Sodium") }
+        val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}))
+        // several frames: the files are read in the background
+        renderFrames("configs", listOf(3000)) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "CONFIGS",
+                selection = PackSelection())
+        }
+        kotlin.test.assertTrue(dev.visualpakku.core.configs.ConfigCatalog.list(dir, details.projects).any { it.projectId == sodium.id })
+    }
+
+    @Test
     fun `window modal from inside a small card`() {
         // opened from a small spot, it must still cover the whole window
         renderFrames("window-modal", listOf(500)) {

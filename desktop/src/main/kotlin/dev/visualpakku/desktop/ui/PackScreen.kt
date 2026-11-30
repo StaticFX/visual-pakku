@@ -37,12 +37,13 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, GIT, EXPORT, SETTINGS, INSTANCE;
+    MODS, RESOURCES, GRAPH, CONFIGS, GIT, EXPORT, SETTINGS, INSTANCE;
 
     val label: String get() = when (this) {
         MODS -> tr("Mods", "Mods")
         RESOURCES -> tr("Resources", "Ressourcen")
         GRAPH -> tr("Dependencies", "Abhängigkeiten")
+        CONFIGS -> tr("Configs", "Configs")
         GIT -> tr("History", "Verlauf")
         EXPORT -> tr("Export", "Export")
         SETTINGS -> tr("Settings", "Einstellungen")
@@ -83,6 +84,12 @@ class PackSelection(
     /** Links a project to a platform project the user names; returns why it didn't work. */
     val onLinkLookup: suspend (ProjectEntry, dev.visualpakku.core.model.Platform, String) -> String? = { _, _, _ -> null },
     val hasCurseForgeKey: Boolean = false,
+    /** Mod ids per project from what's stored about their jars (for matching config files). */
+    val configModIds: suspend () -> Map<String, Set<String>> = { emptyMap() },
+    /** The linked instance's game folder, for configs only it has. */
+    val instanceDir: java.nio.file.Path? = null,
+    /** A config file was saved or taken into the pack (the instance comparison and Git status are stale). */
+    val onConfigSaved: () -> Unit = {},
 )
 
 /**
@@ -252,7 +259,22 @@ private fun PackContentMain(
     // right click → "Show in dependency graph": the graph opens focused on that project; it isn't
     // selected (that would open its detail panel, like a left click)
     var graphFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
-    val listRows = remember(rows) { rows.withGraph { p -> graphFocus = p.id; tab = PackTab.GRAPH } }
+    // right click → "Edit config": the Configs tab with that mod's file; unsaved edits live as long as the pack is open
+    var configFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
+    val configEdits = remember(details.summary.id) { ConfigEdits() }
+    val withConfigs by produceState(emptySet<String>(), details) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dev.visualpakku.core.configs.ConfigCatalog.list(details.summary.id.path, details.projects, runCatching { selection.configModIds() }.getOrDefault(emptyMap()))
+                .mapNotNull { it.projectId }.toSet()
+        }
+    }
+    val listRows = remember(rows, withConfigs) {
+        rows.extended(
+            showInGraph = { p -> graphFocus = p.id; tab = PackTab.GRAPH },
+            editConfig = { p -> configFocus = p.id; tab = PackTab.CONFIGS },
+            hasConfig = { p -> p.id in withConfigs },
+        )
+    }
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
@@ -386,6 +408,8 @@ private fun PackContentMain(
                 instance = instanceColumn(selection, null),
             )
             PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect, focus = graphFocus) }
+            PackTab.CONFIGS -> ConfigsTab(details.summary.id.path, details.projects, configEdits, selection.configModIds, configFocus,
+                selection.instanceDir, onSaved = selection.onConfigSaved)
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
             PackTab.SETTINGS -> Column { PackSettings(details, actions) }
@@ -594,7 +618,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                 ) {
                     AppIcon(when (tab) {
                         PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
-                        PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+                        PackTab.CONFIGS -> Icons.Settings; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
                     }, if (active) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else extra.muted)

@@ -59,10 +59,14 @@ class ProjectActions(
     val onPin: ((ProjectEntry, Boolean) -> Unit)? = null,
     /** Opens the Dependencies tab focused on this project; null hides the menu item. */
     val onShowInGraph: ((ProjectEntry) -> Unit)? = null,
+    /** Opens the Configs tab on this project's config file; shown when [hasConfig]. */
+    val onEditConfig: ((ProjectEntry) -> Unit)? = null,
+    val hasConfig: (ProjectEntry) -> Boolean = { false },
 ) {
-    /** The same actions plus "Show in dependency graph". */
-    fun withGraph(show: (ProjectEntry) -> Unit) = ProjectActions(onSideChange, onRemove, onUpdate, onSelect, onLinkSource, onOpenPage, onEdit,
-        onFindOnModrinth, onFindOnCurseForge, onLinkTo, onPin, show)
+    /** The same actions plus the ones the pack screen adds: the graph and the config editor. */
+    fun extended(showInGraph: (ProjectEntry) -> Unit, editConfig: (ProjectEntry) -> Unit, hasConfig: (ProjectEntry) -> Boolean) =
+        ProjectActions(onSideChange, onRemove, onUpdate, onSelect, onLinkSource, onOpenPage, onEdit,
+            onFindOnModrinth, onFindOnCurseForge, onLinkTo, onPin, showInGraph, editConfig, hasConfig)
 }
 
 /**
@@ -334,6 +338,7 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compos
             item(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { actions.onOpenPage?.invoke(project) }
         item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
         actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
+        actions.onEditConfig?.takeIf { actions.hasConfig(project) }?.let { edit -> item(Icons.Settings, tr("Edit config", "Config bearbeiten")) { edit(project) } }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms) {
             item(Icons.Search, tr("Find on Modrinth", "Auf Modrinth suchen")) { actions.onFindOnModrinth(project) }
