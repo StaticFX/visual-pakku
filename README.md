@@ -27,7 +27,8 @@
   <img src="docs/screenshots/pack.png" alt="A pack with 348 mods in Visual Pakku" width="100%">
 </p>
 
-Visual Pakku is **not a launcher**. It's where you put a modpack together, and it works with the launcher you
+Visual Pakku is **not a launcher**. It's where you put a modpack together, from **Modrinth, CurseForge
+and your own files, all in one pack**, and it works with the launcher you
 already use: Prism Launcher, the CurseForge app, the Modrinth App and GDLauncher. Packs stay plain Pakku
 files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the Pakku CLI and fit nicely into git.
 
@@ -36,6 +37,21 @@ files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the 
 imported from Modrinth. They belong to their authors.</sub>
 
 ## Features
+
+### One pack, every source
+
+Most tools lock a pack to one platform. In Visual Pakku a single pack mixes them freely:
+
+| Source | What you get |
+| --- | --- |
+| **Modrinth** | search and add mods, resource packs and shaders, no account needed |
+| **CurseForge** | from the browser (no API key) or with your key; even mods that block third-party downloads |
+| **GitHub** | mods from GitHub releases already in a Pakku pack are shown and exported (add them with the Pakku CLI) |
+| **Your own files** | any `.jar`, resource pack or shader you have locally |
+
+A mod that is on both Modrinth and CurseForge is kept as **one** entry with both links, so the pack can be
+exported to either platform. Dependencies are resolved across sources: a Modrinth mod that needs a library
+you have from CurseForge is satisfied. Filter the list by source to see where everything comes from.
 
 <table>
   <tr>
@@ -73,6 +89,8 @@ imported from Modrinth. They belong to their authors.</sub>
 - **Git built in**: every pack has a history. Save versions, upload them to GitHub (or any Git server, with
   mirrors), and share the pack with friends.
 - **Modrinth first**: works fully without any account or API key. CurseForge is optional.
+- **Better sources found for you**: local files that turn out to be on Modrinth or CurseForge can be linked to
+  their project with one click, so they get updates too.
 
 ## Installation
 
