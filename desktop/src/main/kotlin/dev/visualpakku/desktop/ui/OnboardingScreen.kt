@@ -183,6 +183,10 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
     val pulse by glow.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse))
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // the way out, top left, quiet
+        TextButton(onClick = onSkip, enabled = showRest, modifier = Modifier.align(Alignment.TopStart).padding(24.dp).alpha(if (showRest) 1f else 0f)) {
+            Text(tr("Skip tour", "Tour überspringen"), color = AppTheme.extra.muted)
+        }
         // language right away, before reading anything
         Box(Modifier.align(Alignment.TopEnd).padding(24.dp)) {
             Segmented(dev.visualpakku.desktop.i18n.Language.entries, dev.visualpakku.desktop.i18n.I18n.language, { it.label }, { lang ->
@@ -210,13 +214,17 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
                         style = MaterialTheme.typography.titleMedium, color = AppTheme.extra.muted)
                     Spacer(Modifier.height(30.dp))
                     // two equal ways in: watch first, or straight to your own setup
+                    // same size, same face: neither way in is the lesser one
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BlockButton(onClick = onStart, enabled = showRest) { IconLabel(Icons.Play, tr("Show me how it works", "Zeig mir, wie's geht")) }
-                        BlockButton(onClick = onSetup, enabled = showRest, variant = BlockVariant.Secondary) { IconLabel(Icons.ChevronRight, tr("Set up right away", "Direkt einrichten")) }
+                        BlockButton(onClick = onStart, enabled = showRest, modifier = Modifier.width(260.dp).height(42.dp)) {
+                            IconLabel(Icons.Play, tr("Show me how it works", "Zeig mir, wie's geht"))
+                        }
+                        BlockButton(onClick = onSetup, enabled = showRest, variant = BlockVariant.Secondary, modifier = Modifier.width(260.dp).height(42.dp)) {
+                            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) {
+                                IconLabel(Icons.ChevronRight, tr("Set up right away", "Direkt einrichten"))
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Not now", "Nicht jetzt"), color = AppTheme.extra.muted) }
-                    Text(tr("Enter to continue · Esc to go back", "Enter: weiter · Esc: zurück"), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
                 }
             }
         }
