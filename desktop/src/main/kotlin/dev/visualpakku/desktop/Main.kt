@@ -146,7 +146,16 @@ fun main(args: Array<String>) {
             onCloseRequest = ::exitApplication,
             title = "Visual Pakku",
             icon = appIcon?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it.toComposeImageBitmap()) },
-            state = rememberWindowState(size = DpSize(1320.dp, 860.dp)),
+            // a bit larger, centred on the screen, never bigger than nine tenths of it
+            state = rememberWindowState(
+                position = androidx.compose.ui.window.WindowPosition(androidx.compose.ui.Alignment.Center),
+                size = run {
+                    val screen = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+                    val w = screen?.let { minOf(1480, (it.width * 0.9).toInt()) } ?: 1480
+                    val h = screen?.let { minOf(960, (it.height * 0.9).toInt()) } ?: 960
+                    DpSize(w.dp, h.dp)
+                },
+            ),
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
             LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }

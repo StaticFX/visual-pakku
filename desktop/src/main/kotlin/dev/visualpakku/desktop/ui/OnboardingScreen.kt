@@ -445,9 +445,16 @@ private fun Instances(
             else -> {
                 Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val selectable = list.filter { it.root !in progress }
-                    Checkbox(selectable.isNotEmpty() && selectable.all { it.root in selected }, { vm.selectAll(it) }, enabled = !running && selectable.isNotEmpty())
-                    Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
-                        color = extra.muted, modifier = Modifier.weight(1f))
+                    val all = selectable.isNotEmpty() && selectable.all { it.root in selected }
+                    val canPick = !running && selectable.isNotEmpty()
+                    // the label toggles too
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = canPick) { vm.selectAll(!all) }.padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(all, { vm.selectAll(it) }, enabled = canPick)
+                            Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"), color = extra.muted)
+                        }
+                    }
                     // importing is the footer's button; up here only finding
                     if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = tr("Search instances …", "Instanzen suchen …"))
                 }
@@ -527,9 +534,13 @@ private fun LauncherGroupHeader(
     val extra = AppTheme.extra
     val open = members.filter { it.root !in importing }
     val launcherRunning = rememberLauncherState(kind) == dev.visualpakku.core.launchers.LauncherState.RUNNING
-    Row(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp),
+    val all = open.isNotEmpty() && open.all { it.root in selected }
+    val canPick = !running && open.isNotEmpty()
+    // the whole heading toggles its launcher's instances
+    Row(modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp).clip(MaterialTheme.shapes.small)
+        .clickable(enabled = canPick) { onSelect(!all) }.padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Checkbox(open.isNotEmpty() && open.all { it.root in selected }, onSelect, enabled = !running && open.isNotEmpty())
+        Checkbox(all, onSelect, enabled = canPick)
         PixelIcons.of(kind)?.let { PixelIcon(it, 18.dp, color = launcherColor(kind)) }
         Text(kind.displayName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         Text(trn(members.size, "1 instance", "${members.size} instances", "1 Instanz", "${members.size} Instanzen"),
