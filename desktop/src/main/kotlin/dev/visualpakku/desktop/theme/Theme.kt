@@ -124,7 +124,8 @@ private val Inter = FontFamily(
 )
 
 /** The pixel face as a label: primary buttons and tabs. */
-val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, letterSpacing = 0.sp)
+// same line height as labelLarge, so pixel and Inter buttons are the same height
+val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
 
 /** Pixel font for headings, tabs and the primary button. Body text stays Inter for readability. */
 val Pixel = FontFamily(

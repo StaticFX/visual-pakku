@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,10 +163,12 @@ fun OnboardingScreen(
                             }
                         }
                         // one button that says what happens: skip, import what's picked, or go on
+                        val footerIn by androidx.compose.animation.core.animateFloatAsState(if (s == INSTANCES && searching) 0f else 1f, tween(700, delayMillis = 100))
                         if (s < last && !(s == INSTANCES && searching)) TourFooter(
+                            modifier = Modifier.centered(TourWidth).alpha(footerIn),
                             onBack = { step = s - 1 },
                             next = when {
-                                s == INSTANCES && running -> tr("Importing …", "Importiere …")
+                                s == INSTANCES && running -> tr("Importing…", "Importiere…")
                                 s == INSTANCES && !searchAllowed -> tr("Skip", "Überspringen")
                                 s == INSTANCES && selected.isNotEmpty() -> trn(selected.size, "Import 1 pack", "Import ${selected.size} packs", "1 Pack importieren", "${selected.size} Packs importieren")
                                 s == INSTANCES && progressNow.isEmpty() -> tr("Skip", "Überspringen")
@@ -209,7 +210,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
         TextLink(tr("Skip tour", "Tour überspringen"), onSkip, enabled = showRest,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 24.dp).alpha(if (showRest) 1f else 0f))
         // language right away, before reading anything
-        Box(Modifier.align(Alignment.TopEnd).padding(24.dp)) {
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 28.dp)) {
             Segmented(dev.visualpakku.desktop.i18n.Language.entries, dev.visualpakku.desktop.i18n.I18n.language, { it.label }, { lang ->
                 dev.visualpakku.desktop.i18n.I18n.language = lang; onLanguage(lang)
             }, color = { MaterialTheme.colorScheme.onSurface })
@@ -305,17 +306,17 @@ private fun Workbench(
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
             // the rail: three steps, each with a chip for where it stands
-            Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(12.dp),
+            Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(start = 12.dp, top = 12.dp, end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 RailStep(1, tr("Your instances", "Deine Instanzen"), step == INSTANCES,
-                    chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else tr("optional", "optional"),
+                    chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else if (step > INSTANCES) tr("skipped", "übersprungen") else tr("optional", "optional"),
                     done = imported > 0) { onStep(INSTANCES) }
                 RailStep(2, tr("Accounts", "Konten"), step == ACCOUNTS,
-                    chip = listOfNotNull(githubLogin?.let { "GitHub" }, curseForgeSource?.let { "CurseForge" }).joinToString(" · ").ifEmpty { tr("optional", "optional") },
+                    chip = listOfNotNull(githubLogin?.let { "GitHub" }, curseForgeSource?.let { "CurseForge" }).joinToString(" · ").ifEmpty { if (step > ACCOUNTS) tr("skipped", "übersprungen") else tr("optional", "optional") },
                     done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
                 RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
                 Spacer(Modifier.weight(1f))
-                if (step < DONE) Column(Modifier.padding(horizontal = 13.dp, vertical = 6.dp)) {
+                if (step < DONE) Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 6.dp)) {
                     Text(tr("Everything here can also be done later in Settings.", "Alles hier geht auch später in den Einstellungen."),
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     TextLink(tr("Set up later", "Später einrichten"), onLater)
@@ -344,7 +345,10 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
             Box(Modifier.size(22.dp).border(1.dp, if (done || current) green else extra.subtle, RoundedCornerShape(2.dp))
                 .background(if (done) green.copy(alpha = 0.2f) else Color.Transparent), contentAlignment = Alignment.Center) {
                 if (done) AppIcon(Icons.Check, green, 12.dp)
-                else Text("$n", style = MaterialTheme.typography.labelSmall, color = if (current) green else extra.subtle)
+                else Text("$n", color = if (current) green else extra.subtle, style = MaterialTheme.typography.labelSmall.copy(
+                    lineHeight = MaterialTheme.typography.labelSmall.fontSize,
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = if (current) MaterialTheme.colorScheme.onSurface else extra.muted,
@@ -359,11 +363,10 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit,
-                       icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary) {
-    WizardFooter(onBack) {
-        BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant) {
-            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) { IconLabel(icon, next) }
-        }
+                       icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary,
+                       modifier: Modifier = Modifier) {
+    WizardFooter(onBack, modifier) {
+        BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant) { IconLabel(icon, next) }
     }
 }
 
@@ -410,7 +413,7 @@ private fun Instances(
     val appear = remember { Animatable(if (searchAllowed && animate && !vm.listShown) 0f else 1f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(700, easing = FastOutSlowInEasing)); vm.listShown = true }
     Column(Modifier.centered(TourWidth).graphicsLayer { alpha = appear.value; scaleX = 0.96f + 0.04f * appear.value; scaleY = scaleX },
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
         StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
             tr("Each one becomes a Visual Pakku pack. Mods are matched on Modrinth, everything else stays a local file, configs come along. Your launchers aren't changed.",
                 "Jede wird ein Visual-Pakku-Pack. Mods werden auf Modrinth erkannt, der Rest bleibt eine lokale Datei, Configs kommen mit. Deine Launcher bleiben unverändert."))
@@ -421,7 +424,7 @@ private fun Instances(
             AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
             Text(tr("New packs go to", "Neue Packs landen in"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             Text(packDir.toString().replaceFirst(System.getProperty("user.home"), "~"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextLink(tr("Change …", "Ändern …"), { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running)
+            TextLink(tr("Change…", "Ändern…"), { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running)
         }
         var query by remember { mutableStateOf("") }
         // rows slide in one after another once the scan is done
@@ -439,13 +442,14 @@ private fun Instances(
                     // the label toggles too
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = canPick) { vm.selectAll(!all) }.padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(all, { vm.selectAll(it) }, enabled = canPick)
-                            Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"), color = extra.muted)
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Checkbox(all, { vm.selectAll(it) }, enabled = canPick, partial = !all && selectable.any { it.root in selected })
+                            Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
+                                style = MaterialTheme.typography.bodyMedium, color = extra.muted)
                         }
                     }
                     // importing is the footer's button; up here only finding
-                    if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = tr("Search instances …", "Instanzen suchen …"))
+                    if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = tr("Search instances…", "Instanzen suchen…"))
                 }
                 // overall progress while importing
                 if (progress.isNotEmpty()) {
@@ -529,7 +533,7 @@ private fun LauncherGroupHeader(
     Row(modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp).clip(MaterialTheme.shapes.small)
         .clickable(enabled = canPick) { onSelect(!all) }.padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Checkbox(all, onSelect, enabled = canPick)
+        Checkbox(all, onSelect, enabled = canPick, partial = !all && open.any { it.root in selected })
         PixelIcons.of(kind)?.let { PixelIcon(it, 18.dp, color = launcherColor(kind)) }
         Text(kind.displayName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         Text(trn(members.size, "1 instance", "${members.size} instances", "1 Instanz", "${members.size} Instanzen"),
@@ -550,7 +554,7 @@ private fun SearchConsent(onAllow: () -> Unit) {
     val extra = AppTheme.extra
     val kinds = listOf(dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
         dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER)
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp).clip(MaterialTheme.shapes.large).background(extra.card).padding(28.dp),
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             kinds.forEach { k ->
@@ -577,7 +581,7 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
     val extra = AppTheme.extra
     when (state) {
         null -> Unit
-        InstanceImport.Waiting -> Text(tr("Waiting …", "Wartet …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        InstanceImport.Waiting -> Text(tr("Waiting…", "Wartet…"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         is InstanceImport.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
             Text(state.label, style = MaterialTheme.typography.bodySmall, color = extra.muted)
@@ -712,7 +716,7 @@ private fun AccountsStep(
                 when (loginState) {
                     is LoginState.Choosing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ChooseLogin(loginState, onUse, onBrowser, onDetect) }
                     LoginState.Idle -> BlockButton(onClick = onDetect) { IconLabel(Icons.Search, tr("Look for a login", "Nach Anmeldung suchen")) }
-                    else -> Text(tr("Finish signing in in the dialog …", "Anmeldung im Dialog abschließen …"), color = AppTheme.extra.muted)
+                    else -> Text(tr("Complete the sign-in in the dialog…", "Anmeldung im Dialog abschließen…"), color = AppTheme.extra.muted)
                 }
             }
             AccountCard(PixelIcons.CurseForge, "CurseForge",

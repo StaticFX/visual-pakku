@@ -359,7 +359,7 @@ fun TextLink(
     Row(
         modifier.height(36.dp).hoverable(interaction, enabled)
             .then(if (enabled) Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand) else Modifier)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick).padding(end = 12.dp),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { AppIcon(icon, tint, 16.dp); Spacer(Modifier.width(8.dp)) }

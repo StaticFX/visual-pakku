@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -171,10 +170,10 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
     val chapter = chapters.indexOfLast { t >= it.at }.coerceAtLeast(0)
     val caption = when {
         t < PULL -> tr("All your mods, from anywhere, in one pack.", "Alle deine Mods, von überall, in einem Pack.")
-        t < PACK -> tr("Mods come from Modrinth, CurseForge, GitHub and your own files …", "Mods kommen von Modrinth, CurseForge, GitHub und aus deinen Dateien …")
+        t < PACK -> tr("Mods from Modrinth, CurseForge, GitHub and your files…", "Mods von Modrinth, CurseForge, GitHub und deinen Dateien…")
         t < LAUNCHERS_IN -> tr("… and become one pack.", "… und werden ein Pack.")
         t < TO_UPDATES -> tr("The pack goes into every launcher and stays up to date there.", "Das Pack kommt in jeden Launcher und bleibt dort aktuell.")
-        t < UPDATES -> tr("Before an update goes in …", "Bevor ein Update reinkommt …")
+        t < UPDATES -> tr("Before an update goes in…", "Bevor ein Update reinkommt…")
         g < 0.25f -> tr("… every mod file is read: who needs whom.", "… wird jede Mod-Datei gelesen: wer braucht wen.")
         g < 0.5f -> tr("An update breaks a rule: High Skies needs Aeronautics 1.3.2.", "Ein Update bricht eine Regel: High Skies braucht Aeronautics 1.3.2.")
         g < 0.75f -> tr("Updating High Skies too fixes it.", "Das Update von High Skies behebt es.")
@@ -185,11 +184,13 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
     Box(Modifier.fillMaxSize()) { Backdrop(if (end > 0.5f) 4 else chapter, g, animate) }
     Column(Modifier.fillMaxSize()) {
         // a quiet top bar: where you are, pause, the way out
-        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onBack).padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppLogoIcon(22.dp)
-                Text("Visual Pakku", fontFamily = Pixel, fontSize = 16.sp, color = extra.muted)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the same header as setup: logo and name in the same place and size
+            Row(Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onBack),
+                verticalAlignment = Alignment.CenterVertically) {
+                AppLogoIcon(26.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             }
             Spacer(Modifier.weight(1f))
             if (!clock.finished) {
@@ -287,7 +288,7 @@ private fun Caption(text: String, animate: Boolean, modifier: Modifier) {
         append(text.take(n))
         pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent)); append(text.drop(n)); pop()
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
         Text(styled, fontFamily = Pixel, fontSize = 22.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onBackground,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -336,7 +337,7 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
             }
         },
         Tile(PACK, tr("One pack", "Ein Pack"), tr("Everything in one place, versioned.", "Alles an einem Ort, mit Versionen.")) { Chest(56.dp) },
-        Tile(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher"), tr("Prism, CurseForge, Modrinth App, GDLauncher.", "Prism, CurseForge, Modrinth App, GDLauncher.")) {
+        Tile(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher"), "Prism Launcher, CurseForge, Modrinth App, GDLauncher.") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER).forEach { k ->
                     PixelIcons.of(k)?.let { PixelIcon(it, 26.dp, color = launcherColor(k)) }
@@ -441,7 +442,7 @@ private fun PackScene(t: Float, animate: Boolean) {
                 drawRect(col, q - Offset(6f, 6f), Size(12f, 12f))
             }
             // logo -> pack
-            if (packOut > 0f) drawLine(green.copy(alpha = 0.5f), logo + Offset(0f, 46f.px()), logo + (chest - logo) * ease(packOut) - Offset(0f, 30f.px() * packOut),
+            if (packOut > 0f) drawLine(green.copy(alpha = 0.5f), logo + Offset(0f, 72f.px()), logo + (chest - logo) * ease(packOut) - Offset(0f, 30f.px() * packOut),
                 2.dp.toPx())
             // pack -> launchers
             launchers.indices.forEach { k ->
@@ -484,7 +485,7 @@ private fun PackScene(t: Float, animate: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PixelSlot(92.dp, Modifier.scale((0.6f + 0.4f * ease(intro)) * (1f + 0.06f * gulp))) { AppLogoIcon(60.dp) }
             Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 6.dp))
+                modifier = Modifier.padding(horizontal = 6.dp))
         }
 
         // the pack it makes
@@ -518,7 +519,7 @@ private fun PackScene(t: Float, animate: Boolean) {
                     Text(kind.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.alpha(0.5f + 0.5f * glow)) {
                         AppIcon(if (done) Icons.Check else Icons.RefreshCw, if (done) green else extra.subtle, 10.dp)
-                        Text(if (done) tr("up to date", "aktuell") else tr("waiting …", "wartet …"), style = MaterialTheme.typography.labelSmall,
+                        Text(if (done) tr("up to date", "aktuell") else tr("waiting…", "wartet…"), style = MaterialTheme.typography.labelSmall,
                             color = if (done) green else extra.subtle)
                     }
                 }
@@ -629,7 +630,7 @@ private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
             val stops = listOf(
                 0.00f to pos("create") - Offset(0f, h * 0.1f),
                 0.25f to mid("skies", "aero"),
-                0.50f to pos("skies"),
+                0.50f to pos("skies") - Offset(0f, hh * 2.2f),
                 0.75f to mid("sodium", "sable"),
             )
             if (t < 0.24f) {
