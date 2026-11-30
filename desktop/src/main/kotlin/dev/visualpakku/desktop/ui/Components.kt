@@ -342,7 +342,9 @@ fun IconLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Stri
 
 /** Back link used at the top of full-area screens. */
 @Composable
-fun BackLink(label: String, onClick: () -> Unit) = TextLink(label, onClick, dev.visualpakku.desktop.theme.Icons.ArrowLeft)
+// keeps its trailing gap: headers put the screen title right after it
+fun BackLink(label: String, onClick: () -> Unit) =
+    TextLink(label, onClick, dev.visualpakku.desktop.theme.Icons.ArrowLeft, Modifier.padding(end = 12.dp))
 
 /**
  * A plain text link: green, no rounded highlight, underlined while pointed at, optional leading
