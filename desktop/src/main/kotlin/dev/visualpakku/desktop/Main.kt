@@ -250,6 +250,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val allChanges by changes.changes.collectAsState()
     val review by changes.review.collectAsState()
     val githubSession by account.session.collectAsState()
+    val gitServer by account.server.collectAsState()
+
     val loginState by account.login.collectAsState()
     val currentDetails = (packState as? PackState.Success)?.details
     val packChanges = selected?.let { allChanges[it] }.orEmpty()
@@ -278,6 +280,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     val packRemote = packGitStatus?.remoteUrl
+    /** The sign-in for the selected pack's remote: your server for its URLs, GitHub otherwise. */
+    val packSession = remember(githubSession, gitServer, packRemote) { account.sessionFor(packRemote) }
     // Better sources for local files / projects, looked up in the background when a pack opens or changes.
     val packSources by produceState<dev.visualpakku.core.resync.ResyncResult?>(null, selected, packState) {
         value = null
@@ -586,7 +590,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         },
         onSearchFor = { q -> openSearch(q) },
         onCheckInstance = { openInstanceCheck() },
-        gitTab = { gitVm?.let { GitPanel(it, githubSession, startLogin, onOpenProject = openChangedProject,
+        gitTab = { gitVm?.let { GitPanel(it, packSession, startLogin, sessions = listOfNotNull(githubSession, gitServer), onOpenProject = openChangedProject,
             linkedInstance = linkedInstance?.let { i -> "${i.launcher.displayName}: ${i.name}" }, onSyncLauncher = openSync) } },
         instanceTab = {
             dev.visualpakku.desktop.ui.InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
@@ -622,7 +626,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 }
             }
         },
-        onShare = packRemote?.let { remote -> dev.visualpakku.core.git.GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
+        onShare = packRemote?.let { remote -> ((account.sessionFor(remote)?.host ?: container.github).fullNameOf(remote))?.let { { shareOpen = true } } },
         onRemoveIcon = { selected?.let { dev.visualpakku.core.library.PackIcon.remove(it.path); PackIcons.changed() } },
         project = ProjectActions(
             onSideChange = pack::setSide,
@@ -647,9 +651,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     // "Before you play": what's still open for the selected pack
     val gitAction: (String, suspend (dev.visualpakku.desktop.state.GitHubSession, java.nio.file.Path) -> dev.visualpakku.core.Outcome<*>) -> Unit = { label, run ->
-        val s = githubSession
+        val s = packSession
         val id = selected
-        if (s == null) container.events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden."))
+        if (s == null) container.events.toast(tr("Sign in with GitHub or your Git server in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub oder deinem Git-Server anmelden."))
         else if (id != null) scope.launch {
             when (val r = container.operations.track(label) { run(s, id.path) }) {
                 is dev.visualpakku.core.Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
@@ -781,7 +785,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             onBrowseCurseForge = openCurseForgeBrowse)
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(
-                                d, packChanges, review, canPush = githubSession != null,
+                                d, packChanges, review, canPush = packSession != null,
                                 onRemove = { key -> changes.remove(d.summary.id, key) },
                                 onClear = { changes.clear(d.summary.id) },
                                 onReview = { changes.startReview(d.summary.id) },
@@ -940,17 +944,20 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
             // -- overlays --
             if (shareOpen) currentDetails?.let { d ->
-                val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(packRemote)
+                // GitHub or your own server, whichever the pack's remote is on
+                val shareSession = account.sessionFor(packRemote)
+                val shareHost = shareSession?.host ?: container.github
+                val full = shareHost.fullNameOf(packRemote)
                 if (full != null) {
-                    val repoInfo by produceState<dev.visualpakku.core.git.GitHubRepo?>(null, full, githubSession) {
-                        value = githubSession?.let { s -> (container.github.repo(s.token, full) as? dev.visualpakku.core.Outcome.Ok)?.value }
+                    val repoInfo by produceState<dev.visualpakku.core.git.GitHubRepo?>(null, full, shareSession) {
+                        value = shareSession?.let { s -> (shareHost.repo(s.token, full) as? dev.visualpakku.core.Outcome.Ok)?.value }
                     }
                     ShareDialog(
-                        d.summary.name, "https://github.com/$full", repoInfo, signedIn = githubSession != null,
+                        d.summary.name, "${shareHost.webUrl}/$full", repoInfo, signedIn = shareSession != null,
                         onInvite = { user ->
-                            val s = githubSession
+                            val s = shareSession
                             if (s == null) tr("Sign in first.", "Bitte zuerst anmelden.")
-                            else (container.github.invite(s.token, full, user) as? dev.visualpakku.core.Outcome.Failure)?.error?.message
+                            else (shareHost.invite(s.token, full, user) as? dev.visualpakku.core.Outcome.Failure)?.error?.message
                         },
                         onOpenUrl = openBrowser, onDismiss = { shareOpen = false },
                     )
@@ -1012,6 +1019,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         container.events.toast(if (key.isBlank()) tr("CurseForge key removed.", "CurseForge-Key entfernt.") else tr("CurseForge key saved.", "CurseForge-Key gespeichert."))
                     },
                     onOpenUrl = openBrowser,
+                    gitServer = gitServer?.host?.let { h -> dev.visualpakku.desktop.ui.GitServerInfo(h.kind, h.name, h.webUrl, gitServer!!.login) },
+                    onConnectServer = { kind, url, token -> account.connectServer(kind, url, token) },
+                    onDisconnectServer = account::disconnectServer,
                     packDir = packDir,
                     onPickPackDir = {
                         dev.visualpakku.desktop.ui.FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->

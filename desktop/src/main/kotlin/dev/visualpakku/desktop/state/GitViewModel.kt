@@ -53,7 +53,7 @@ class GitViewModel(
 
     fun refresh(fetch: Boolean) {
         scope.launch {
-            val r = git.status(pack.id.path, fetch, account.session.value?.token)
+            val r = git.status(pack.id.path, fetch, account.sessionFor(currentRemote())?.token)
             if (r is Outcome.Ok && r.value.isRepo) {
                 (git.branches(pack.id.path) as? Outcome.Ok)?.let { _branches.value = it.value }
                 (git.history(pack.id.path) as? Outcome.Ok)?.let { _history.value = it.value }
@@ -67,23 +67,39 @@ class GitViewModel(
         }
     }
 
+    /** The remote of the pack as of the last status, or null if it isn't online yet. */
+    private fun currentRemote(): String? = ((_state.value as? GitState.Ready)?.status?.remoteUrl)
+
+    /** "GitHub" or your server's name, for the pack's remote (or where a new one would go). */
+    val hostName: String get() = account.sessionFor(currentRemote())?.hostName
+        ?: currentRemote()?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: "GitHub"
+
+    /** Your repositories on every host you're signed in on (GitHub first). */
     fun loadRepos() {
-        val s = account.session.value ?: return
+        val all = account.sessions.ifEmpty { return }
         scope.launch {
-            when (val r = account.client.repos(s.token)) {
-                is Outcome.Ok -> _repos.value = r.value
-                is Outcome.Failure -> events.error(r.error.message)
+            val lists = all.map { s ->
+                when (val r = s.host!!.repos(s.token)) {
+                    is Outcome.Ok -> r.value
+                    is Outcome.Failure -> { events.error("${s.hostName}: ${r.error.message}"); emptyList() }
+                }
             }
+            _repos.value = lists.flatten()
         }
     }
 
-    fun createAndConnect(name: String, private: Boolean) = withSession(tr("Creating GitHub repo", "Lege GitHub-Repo an")) { s ->
-        when (val repo = account.client.createRepo(s.token, name, private, "Minecraft modpack (Pakku), managed with Visual Pakku")) {
+    /** A new repository on [on] (GitHub or your server; default: the first you're signed in on), then the pack goes up. */
+    fun createAndConnect(name: String, private: Boolean, on: GitHubSession? = null) {
+        val target = on ?: account.sessions.firstOrNull()
+        withSession(tr("Creating repo on ${target?.hostName ?: "GitHub"}", "Lege Repo auf ${target?.hostName ?: "GitHub"} an"), session = target) { s -> createOn(s, name, private) }
+    }
+
+    private suspend fun createOn(s: GitHubSession, name: String, private: Boolean): Outcome<*> =
+        when (val repo = s.host!!.createRepo(s.token, name, private, "Minecraft modpack (Pakku), managed with Visual Pakku")) {
             is Outcome.Failure -> repo
             is Outcome.Ok -> git.initAndPush(pack.id.path, repo.value.cloneUrl, s.token, s.identity)
                 .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.value.fullName}.", "Mit ${repo.value.fullName} verknüpft.")) }
         }
-    }
 
     private val _link = MutableStateFlow<LinkPlan?>(null)
     val link: StateFlow<LinkPlan?> = _link.asStateFlow()
@@ -92,14 +108,16 @@ class GitViewModel(
     private val _lookupError = MutableStateFlow<String?>(null)
     val lookupError: StateFlow<String?> = _lookupError.asStateFlow()
 
-    /** Any repo by "owner/name" or GitHub link, also someone else's. */
+    /** Any repo by "owner/name" or a link on GitHub or your server, also someone else's. A full link picks its host. */
     fun lookUp(input: String) {
-        val s = account.session.value ?: return
-        val fullName = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)?.let(dev.visualpakku.core.git.GitHubClient::fullNameOf)
-            ?: run { _lookupError.value = tr("Enter owner/name or a GitHub link.", "owner/name oder einen GitHub-Link eingeben."); return }
+        val all = account.sessions.ifEmpty { return }
+        // a link names its host; plain "owner/name" goes to the first host signed in
+        val s = all.firstOrNull { it.host!!.owns(input) } ?: all.first()
+        val fullName = s.host!!.cloneUrlOf(input)?.let(s.host::fullNameOf)
+            ?: run { _lookupError.value = tr("Enter owner/name or a link to the repository.", "owner/name oder einen Link zum Repo eingeben."); return }
         _lookupError.value = null
         scope.launch {
-            when (val r = account.client.repo(s.token, fullName)) {
+            when (val r = s.host.repo(s.token, fullName)) {
                 is Outcome.Ok -> connectExisting(r.value)
                 is Outcome.Failure -> _lookupError.value = tr("$fullName wasn't found, or you have no access to it.", "$fullName wurde nicht gefunden, oder du hast keinen Zugriff.")
             }
@@ -108,7 +126,7 @@ class GitViewModel(
 
     /** Empty repo: push straight away. Repo with commits: ask whose version to use. */
     fun connectExisting(repo: GitHubRepo) {
-        val s = account.session.value ?: run { events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden.")); return }
+        val s = account.sessionFor(repo.cloneUrl) ?: run { events.toast(tr("Sign in with GitHub or your Git server in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub oder deinem Git-Server anmelden.")); return }
         if (_link.value is LinkPlan.Checking) return
         _link.value = LinkPlan.Checking(repo)
         scope.launch {
@@ -119,7 +137,7 @@ class GitViewModel(
                 info is Outcome.Ok && !info.value.isEmpty -> _link.value = LinkPlan.Choose(repo, info.value)
                 !repo.canPush -> events.toast(tr("${repo.fullName} is empty and you can't push to it. Ask the owner to invite you.",
                     "${repo.fullName} ist leer und du darfst nicht pushen. Bitte den Besitzer um eine Einladung."))
-                else -> withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}")) { s2 ->
+                else -> withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}"), session = s) { s2 ->
                     git.initAndPush(pack.id.path, repo.cloneUrl, s2.token, s2.identity)
                         .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.fullName}.", "Mit ${repo.fullName} verknüpft.")) }
                 }
@@ -152,7 +170,7 @@ class GitViewModel(
     fun linkKeepingMine() {
         val plan = _link.value as? LinkPlan.Choose ?: return
         _link.value = null
-        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}")) { s ->
+        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = account.sessionFor(plan.repo.cloneUrl)) { s ->
             git.linkKeepingMine(pack.id.path, plan.repo.cloneUrl, s.token, s.identity, "${s.login}/local", push = plan.repo.canPush).also { r ->
                 if (r is Outcome.Ok) events.toast(
                     if (plan.repo.canPush) tr("Linked. Your version is on the branch ${r.value} in ${plan.repo.fullName}; merge it into ${plan.remote.defaultBranch} when you're ready.",
@@ -168,7 +186,7 @@ class GitViewModel(
     fun linkTakingTheirs() {
         val plan = _link.value as? LinkPlan.Choose ?: return
         _link.value = null
-        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}")) { s ->
+        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = account.sessionFor(plan.repo.cloneUrl)) { s ->
             val backup = backupRoot.resolve("${pack.id.path.fileName}-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}")
             val copied = runCatching { copyPack(pack.id.path, backup) }
             if (copied.isFailure) return@withSession Outcome.Failure(dev.visualpakku.core.CoreError.Pakku(
@@ -208,13 +226,13 @@ class GitViewModel(
         }
     }
 
-    /** Back to exactly what GitHub's main branch has; unpushed commits are kept on a backup branch. */
-    fun resetToRemote(onDone: () -> Unit = {}) = local(tr("Resetting to GitHub", "Setze auf GitHub-Stand zurück")) {
-        git.resetToRemote(pack.id.path, account.session.value?.token).also { r ->
+    /** Back to exactly what the remote's main branch has; unpushed commits are kept on a backup branch. */
+    fun resetToRemote(onDone: () -> Unit = {}) = local(tr("Resetting to $hostName", "Setze auf $hostName-Stand zurück")) {
+        git.resetToRemote(pack.id.path, account.sessionFor(currentRemote())?.token).also { r ->
             if (r is Outcome.Ok) {
                 events.toast(r.value.backupBranch?.let { tr("Reset to ${r.value.branch}. Your unuploaded versions are on the branch $it.",
                     "Auf ${r.value.branch} zurückgesetzt. Deine nicht hochgeladenen Versionen liegen im Branch $it.") }
-                    ?: tr("Reset to ${r.value.branch} as on GitHub.", "Auf ${r.value.branch} wie auf GitHub zurückgesetzt."))
+                    ?: tr("Reset to ${r.value.branch} as on $hostName.", "Auf ${r.value.branch} wie auf $hostName zurückgesetzt."))
                 onFilesChanged(); onDone()
             }
         }
@@ -243,7 +261,7 @@ class GitViewModel(
     }
 
     fun merge(from: String) = local("Merge $from") {
-        git.mergeBranch(pack.id.path, from, account.session.value?.identity).also {
+        git.mergeBranch(pack.id.path, from, account.sessionFor(currentRemote())?.identity).also {
             if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
         }
     }
@@ -260,8 +278,9 @@ class GitViewModel(
         }
     }
 
-    private fun withSession(label: String, action: suspend (GitHubSession) -> Outcome<*>) {
-        val s = account.session.value ?: run { events.toast(tr("Sign in with GitHub in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub anmelden.")); return }
+    /** Runs [action] with the sign-in that fits the pack's remote (or [session] when given). */
+    private fun withSession(label: String, session: GitHubSession? = account.sessionFor(currentRemote()), action: suspend (GitHubSession) -> Outcome<*>) {
+        val s = session ?: run { events.toast(tr("Sign in with GitHub or your Git server in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub oder deinem Git-Server anmelden.")); return }
         val current = _state.value as? GitState.Ready
         if (current?.working != null) return
         if (current != null) _state.value = current.copy(working = label)

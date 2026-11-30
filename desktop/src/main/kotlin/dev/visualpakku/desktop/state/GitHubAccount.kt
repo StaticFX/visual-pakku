@@ -16,8 +16,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class GitHubSession(val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW) {
-    val identity get() = PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
+/**
+ * Signed in on a Git host: GitHub, or your own server ([host] says which). [email] is what the
+ * server reports; GitHub commits use its private noreply address.
+ */
+data class GitHubSession(
+    val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW,
+    val host: dev.visualpakku.core.git.GitHost? = null, val email: String? = null,
+) {
+    val isGitHub: Boolean get() = host == null || host.kind == dev.visualpakku.core.git.GitServerKind.GITHUB
+    /** "GitHub" or the server's name. */
+    val hostName: String get() = host?.name ?: "GitHub"
+    val identity get() = if (isGitHub) PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
+        else PackGit.Identity(login, email ?: "$login@${hostName}")
 }
 
 /** A login found on this computer, already verified against the GitHub API. */
@@ -42,9 +53,60 @@ class GitHubAccount(
     private val _session = MutableStateFlow(settings.read().let { s ->
         val token = s.githubToken; val login = s.githubLogin; val id = s.githubUserId
         val source = s.githubSource?.let { n -> LoginSource.entries.firstOrNull { it.name == n } } ?: LoginSource.DEVICE_FLOW
-        if (token != null && login != null && id != null) GitHubSession(token, login, id, source) else null
+        if (token != null && login != null && id != null) GitHubSession(token, login, id, source, client) else null
     })
     val session: StateFlow<GitHubSession?> = _session.asStateFlow()
+
+    // -- your own Git server, next to GitHub --
+
+    private val _server = MutableStateFlow(settings.read().let { s ->
+        val kind = s.gitServerKind?.let { n -> dev.visualpakku.core.git.GitServerKind.entries.firstOrNull { it.name == n } }
+        val url = s.gitServerUrl; val token = s.gitServerToken; val login = s.gitServerLogin
+        if (kind != null && url != null && token != null && login != null)
+            runCatching { GitHubSession(token, login, s.gitServerUserId ?: 0, LoginSource.TOKEN, dev.visualpakku.core.git.GitHost.server(kind, url), s.gitServerEmail) }.getOrNull()
+        else null
+    })
+    /** Signed in on your own Gitea/Forgejo or GitLab, or null. */
+    val server: StateFlow<GitHubSession?> = _server.asStateFlow()
+
+    /** Every host you're signed in on, GitHub first. */
+    val sessions: List<GitHubSession> get() = listOfNotNull(_session.value, _server.value)
+
+    /**
+     * The sign-in that fits a remote: your server's for its URLs, GitHub's otherwise. Without a
+     * remote yet (a pack not online), GitHub if signed in there, else your server.
+     */
+    fun sessionFor(remoteUrl: String?): GitHubSession? {
+        val server = _server.value
+        if (remoteUrl == null) return _session.value ?: server
+        if (server != null && server.host?.owns(remoteUrl) == true) return server
+        return _session.value
+    }
+
+    /** Checks [token] on the server at [url] and keeps it; returns an error message, or null when connected. */
+    suspend fun connectServer(kind: dev.visualpakku.core.git.GitServerKind, url: String, token: String): String? {
+        val host = runCatching { dev.visualpakku.core.git.GitHost.server(kind, url) }.getOrElse { return tr("That isn't a valid address.", "Das ist keine gültige Adresse.") }
+        return when (val u = host.user(token.trim())) {
+            is Outcome.Failure -> u.error.message
+            is Outcome.Ok -> {
+                settings.write(settings.read().copy(gitServerKind = kind.name, gitServerUrl = host.webUrl, gitServerToken = token.trim(),
+                    gitServerLogin = u.value.login, gitServerUserId = u.value.id, gitServerEmail = u.value.email))
+                _server.value = GitHubSession(token.trim(), u.value.login, u.value.id, LoginSource.TOKEN, host, u.value.email)
+                events.toast(tr("Connected to ${host.name} as @${u.value.login}.", "Mit ${host.name} verbunden als @${u.value.login}."))
+                null
+            }
+        }
+    }
+
+    fun disconnectServer() {
+        scope.launch {
+            val name = _server.value?.hostName
+            settings.write(settings.read().copy(gitServerKind = null, gitServerUrl = null, gitServerToken = null, gitServerLogin = null,
+                gitServerUserId = null, gitServerEmail = null))
+            _server.value = null
+            name?.let { events.toast(tr("Disconnected from $it.", "Von $it getrennt.")) }
+        }
+    }
 
     private val _login = MutableStateFlow<LoginState>(LoginState.Idle)
     val login: StateFlow<LoginState> = _login.asStateFlow()
@@ -70,7 +132,7 @@ class GitHubAccount(
 
     private suspend fun save(token: String, user: GitHubUser, source: LoginSource) {
         settings.write(settings.read().copy(githubToken = token, githubLogin = user.login, githubUserId = user.id, githubSource = source.name))
-        _session.value = GitHubSession(token, user.login, user.id, source)
+        _session.value = GitHubSession(token, user.login, user.id, source, client)
         events.toast(tr("Signed in as @${user.login}.", "Angemeldet als @${user.login}."))
     }
 

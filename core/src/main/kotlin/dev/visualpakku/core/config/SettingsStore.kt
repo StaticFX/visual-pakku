@@ -41,6 +41,13 @@ data class Settings(
     @SerialName("instance_options") val instanceOptions: Map<String, InstanceOptions> = emptyMap(),
     /** Look for mod updates by itself when a pack is opened and the last check is old. */
     @SerialName("auto_check_mod_updates") val autoCheckModUpdates: Boolean = true,
+    /** Your own Git server next to GitHub (Gitea/Forgejo or GitLab): kind (GitServerKind name), address, token, and who that is. */
+    @SerialName("git_server_kind") val gitServerKind: String? = null,
+    @SerialName("git_server_url") val gitServerUrl: String? = null,
+    @SerialName("git_server_token") val gitServerToken: String? = null,
+    @SerialName("git_server_login") val gitServerLogin: String? = null,
+    @SerialName("git_server_user_id") val gitServerUserId: Long? = null,
+    @SerialName("git_server_email") val gitServerEmail: String? = null,
 )
 
 /** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */
