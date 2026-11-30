@@ -144,6 +144,8 @@ class PackScreenActions(
     val exportTab: @Composable () -> Unit = {},
     /** Search curseforge.com in the browser and pick up the downloads. */
     val onBrowseCurseForge: () -> Unit = {},
+    /** "Add mods → GitHub"; null hides it. */
+    val gitHub: GitHubAdd? = null,
     /** The same, searching for [query] right away. */
     val onFindOnCurseForge: (String) -> Unit = {},
     /** Modrinth search in the app for [query]. */
@@ -426,7 +428,8 @@ private fun PackContentMain(
     }
     // drawn last, so it lies over the list
     if (addOpen) AddModsWizard(onClose = { addOpen = false }, onModrinth = { addOpen = false; actions.onOpenSearch() },
-        onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() })
+        onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() },
+        gitHub = actions.gitHub, mcVersion = details.summary.mcVersions.firstOrNull(), loader = details.summary.loaders.firstOrNull()?.name)
 }
 
 /** The launcher column of the list, for the mods tab ([kind] MOD) or the resources tab (null). */

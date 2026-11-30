@@ -27,8 +27,8 @@
   <img src="docs/screenshots/pack.png" alt="A pack with 348 mods in Visual Pakku" width="100%">
 </p>
 
-Visual Pakku is **not a launcher**. It's where you put a modpack together, from **Modrinth, CurseForge
-and your own files, all in one pack**, and it works with the launcher you
+Visual Pakku is **not a launcher**. It's where you put a modpack together, from **Modrinth, CurseForge,
+GitHub and your own files, all in one pack**, and it works with the launcher you
 already use: Prism Launcher, the CurseForge app, the Modrinth App and GDLauncher. Packs stay plain Pakku
 files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the Pakku CLI and fit nicely into git.
 
@@ -46,7 +46,7 @@ Most tools lock a pack to one platform. In Visual Pakku a single pack mixes them
 | --- | --- |
 | **Modrinth** | search and add mods, resource packs and shaders, no account needed |
 | **CurseForge** | from the browser (no API key) or with your key; even mods that block third-party downloads |
-| **GitHub** | mods from GitHub releases already in a Pakku pack are shown and exported (add them with the Pakku CLI) |
+| **GitHub** | mods published as GitHub releases: paste the repository's link, pick the release and the file that fits |
 | **Your own files** | any `.jar`, resource pack or shader you have locally |
 
 A mod that is on both Modrinth and CurseForge is kept as **one** entry with both links, so the pack can be

@@ -55,7 +55,9 @@ internal object PakkuDesiredState {
             if (OverrideType.fromProject(project) !in allowed) continue
             // A project CurseForge won't let us download may still be on another platform: prefer that file.
             val file = (if (!project.redistributable) project.getLatestFile(platforms.filter { it.serialName != "curseforge" }) else null)
-                ?: project.getLatestFile(platforms) ?: continue
+                ?: project.getLatestFile(platforms)
+                // a mod from a GitHub release: GitHub isn't one of the pack's platforms, but its file is the one to use
+                ?: project.getLatestFile(listOf(teksturepako.pakku.api.platforms.GitHub)) ?: continue
             val rel = file.getRelativePathString(project, config) ?: continue
             val name = PakkuMapper.preferredName(project)
             val category = if (rel.startsWith("mods/")) SyncCategory.MOD else SyncCategory.RESOURCE
@@ -78,6 +80,7 @@ internal object PakkuDesiredState {
                 isCurseForge && !project.redistributable -> Origin.BROWSER_DOWNLOAD
                 isCurseForge -> Origin.CURSEFORGE
                 file.type == "modrinth" -> Origin.MODRINTH
+                file.type == "github" -> Origin.GITHUB
                 else -> Origin.LOCAL_FILE
             }
             files += DesiredFile(

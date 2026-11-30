@@ -20,4 +20,9 @@ object PakkuBootstrap {
             curseForge(config.curseForgeApiKey)
         }
     }
+
+    /** The signed-in GitHub token (or null): GitHub projects are read with the user's higher rate limit. */
+    fun gitHubToken(token: String?) {
+        pakku { gitHub(token) }
+    }
 }

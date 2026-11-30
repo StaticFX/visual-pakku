@@ -61,13 +61,26 @@ class PakkuProjectInstaller(
             val platforms = if (modrinthOnly) listOf(teksturepako.pakku.api.platforms.Modrinth)
                 else lock.getPlatforms().getOrElse { return@guarded fail(it) }
 
-            val input = (if (modrinthOnly) hit.slugs[Platform.MODRINTH] else inputFor(hit, target))
+            val gitHub = hit.slugs[Platform.GITHUB]?.takeIf { hit.slugs.size == 1 }
+            val input = gitHub ?: (if (modrinthOnly) hit.slugs[Platform.MODRINTH] else inputFor(hit, target))
                 ?: return@guarded Outcome.Failure(CoreError.Pakku(
                     if (modrinthOnly) tr("\"${hit.name}\" is only on CurseForge. Adding it needs a CurseForge API key (Settings).",
                         "„${hit.name}“ gibt es nur auf CurseForge. Zum Hinzufügen braucht es einen CurseForge-API-Key (Einstellungen).")
                     else tr("\"${hit.name}\" is not available on this pack's platform.", "„${hit.name}“ gibt es nicht auf der Plattform dieses Packs.")))
 
-            val root = provider.requestProjectWithFiles(
+            val root = if (gitHub != null) {
+                // a release file from GitHub, exactly the one chosen (Pakku would take any asset of the release)
+                val (repo, tag, file) = dev.visualpakku.core.search.GitHubReleases.choiceOf(gitHub)
+                teksturepako.pakku.api.platforms.GitHub.requestProjectWithFiles(
+                    listOf(), listOf(), repo, tag, numberOfFiles = 100, projectType = projectType(kind),
+                ).getOrElse { return@guarded fail(it) }.also { p ->
+                    if (file != null) {
+                        p.files.retainAll { it.fileName == file }
+                        if (p.files.isEmpty()) return@guarded Outcome.Failure(CoreError.Pakku(
+                            tr("The release ${tag ?: ""} of $repo has no file \"$file\" anymore.", "Das Release ${tag ?: ""} von $repo hat keine Datei „$file“ mehr.")))
+                    } else p.files.firstOrNull()?.let { first -> p.files.retainAll { it == first } }
+                }
+            } else provider.requestProjectWithFiles(
                 lock.getMcVersions(), lock.getLoaders(), input, projectType = projectType(kind),
             ).getOrElse { return@guarded fail(it) }
 
@@ -111,7 +124,7 @@ class PakkuProjectInstaller(
                 toAdd += result
                 planned += PlannedProject(
                     name = PakkuMapper.preferredName(result),
-                    fileName = result.getLatestFile(platforms)?.fileName,
+                    fileName = (result.getLatestFile(platforms) ?: result.files.firstOrNull())?.fileName,
                     side = PakkuMapper.sideOf(result.side),
                     platforms = result.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet(),
                     replacesFile = replacing?.getLatestFile(platforms)?.fileName,
@@ -144,7 +157,7 @@ class PakkuProjectInstaller(
             val token = UUID.randomUUID().toString()
             pending[token] = Pending(pack, toAdd, links.distinct())
             val rootPlanned = planned.firstOrNull()
-                ?: PlannedProject(PakkuMapper.preferredName(root), root.getLatestFile(platforms)?.fileName,
+                ?: PlannedProject(PakkuMapper.preferredName(root), (root.getLatestFile(platforms) ?: root.files.firstOrNull())?.fileName,
                     PakkuMapper.sideOf(root.side), root.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet())
 
             Outcome.Ok(

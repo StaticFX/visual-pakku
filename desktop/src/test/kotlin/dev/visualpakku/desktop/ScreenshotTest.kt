@@ -643,6 +643,25 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `add mods from GitHub`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val project = dev.visualpakku.core.search.GitHubProject("Fallen-Breath/tweakermore", "tweakermore", "Some client-side tweaks for Minecraft",
+            "Fallen-Breath", null, "https://github.com/Fallen-Breath/tweakermore", listOf(
+                dev.visualpakku.core.search.GitHubRelease("v3.33.2", "TweakerMore v3.33.2", false, null,
+                    listOf("1.14.4", "1.16.5", "1.20.1", "1.21.1", "1.21.4").map { dev.visualpakku.core.search.GitHubAsset("tweakermore-v3.33.2-mc$it.jar", 1_234_000) }),
+                dev.visualpakku.core.search.GitHubRelease("v3.33.3-beta.1", "v3.33.3-beta.1", true, null, listOf(dev.visualpakku.core.search.GitHubAsset("tweakermore-v3.33.3-beta.1-mc26.3.jar", 1_300_000))),
+            ))
+        val add = GitHubAdd({ Outcome.Ok(project to null) }, { _, _ -> })
+        renderFrames("add-mods-sources", listOf(500)) {
+            AddModsWizard({}, {}, {}, {}, gitHub = add, mcVersion = "1.21.1", loader = "fabric")
+        }
+        renderFrames("add-mods-github", listOf(800)) {
+            AddModsWizard({}, {}, {}, {}, gitHub = add, mcVersion = "1.21.1", loader = "fabric", gitHubInput = "https://github.com/Fallen-Breath/tweakermore")
+        }
+        details.toString()
+    }
+
+    @Test
     fun `window modal from inside a small card`() {
         // opened from a small spot, it must still cover the whole window
         renderFrames("window-modal", listOf(500)) {

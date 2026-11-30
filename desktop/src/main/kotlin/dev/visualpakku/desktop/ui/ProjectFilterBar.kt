@@ -38,7 +38,7 @@ fun sortLabel(s: ProjectSort): String = when (s) {
     ProjectSort.ADDED_OLDEST -> tr("Added first", "Zuerst hinzugefügt")
 }
 
-private val filterOrigins = listOf(Origin.MODRINTH, Origin.CURSEFORGE, Origin.BROWSER_DOWNLOAD, Origin.LOCAL_FILE)
+private val filterOrigins = listOf(Origin.MODRINTH, Origin.CURSEFORGE, Origin.GITHUB, Origin.BROWSER_DOWNLOAD, Origin.LOCAL_FILE)
 
 /** "Filter" button with source and state checkboxes. */
 @Composable

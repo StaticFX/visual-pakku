@@ -220,6 +220,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
 
     val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events, container.secrets) }
+    // GitHub releases (Add mods → GitHub) are read with the signed-in token, for its higher rate limit
+    val gitHubSession by account.session.collectAsState()
+    LaunchedEffect(gitHubSession?.token) { dev.visualpakku.core.pakku.PakkuBootstrap.gitHubToken(gitHubSession?.token) }
+    val gitHubReleases = remember { dev.visualpakku.core.search.GitHubReleases { account.session.value?.token } }
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
     lateinit var packRef: PackViewModel
     val changes = remember {
@@ -593,6 +597,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onOpenSync = openSync,
         exportTab = { exportVm?.let { ExportPanel(it, window, reveal) } },
         onBrowseCurseForge = openCurseForgeBrowse,
+        gitHub = GitHubAdd(gitHubReleases::lookup) { hit, kind ->
+            selected?.let { id ->
+                changes.add(id, Change.Add(hit, kind, key = "add:${hit.key}"))
+                container.events.toast(tr("${hit.name} added to your changes.", "${hit.name} zu deinen Änderungen hinzugefügt."))
+            }
+        },
         onFindOnCurseForge = { q ->
             currentDetails?.let { d ->
                 cfBrowse?.dispose()

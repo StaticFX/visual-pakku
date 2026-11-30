@@ -110,6 +110,7 @@ fun PlatformBadge(platform: Platform) {
 fun originColor(origin: dev.visualpakku.core.model.Origin): Color = when (origin) {
     dev.visualpakku.core.model.Origin.MODRINTH -> AppTheme.extra.modrinth
     dev.visualpakku.core.model.Origin.CURSEFORGE -> AppTheme.extra.curseForge
+    dev.visualpakku.core.model.Origin.GITHUB -> MaterialTheme.colorScheme.onSurface
     dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> AppTheme.extra.warning
     dev.visualpakku.core.model.Origin.LOCAL_FILE -> AppTheme.extra.muted
     dev.visualpakku.core.model.Origin.PACK_CONFIG -> AppTheme.extra.subtle
@@ -118,6 +119,7 @@ fun originColor(origin: dev.visualpakku.core.model.Origin): Color = when (origin
 fun originLabel(origin: dev.visualpakku.core.model.Origin): String = when (origin) {
     dev.visualpakku.core.model.Origin.MODRINTH -> "Modrinth"
     dev.visualpakku.core.model.Origin.CURSEFORGE -> "CurseForge"
+    dev.visualpakku.core.model.Origin.GITHUB -> "GitHub"
     dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge · browser", "CurseForge · Browser")
     dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("Local file", "Lokale Datei")
     dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Pack config", "Pack-Config")
@@ -126,6 +128,7 @@ fun originLabel(origin: dev.visualpakku.core.model.Origin): String = when (origi
 private fun originHelp(origin: dev.visualpakku.core.model.Origin): String = when (origin) {
     dev.visualpakku.core.model.Origin.MODRINTH -> tr("Downloaded from Modrinth", "Wird von Modrinth geladen")
     dev.visualpakku.core.model.Origin.CURSEFORGE -> tr("Downloaded from CurseForge", "Wird von CurseForge geladen")
+    dev.visualpakku.core.model.Origin.GITHUB -> tr("Downloaded from a GitHub release", "Wird aus einem GitHub-Release geladen")
     dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge file whose author blocks other apps: downloaded by you in the browser", "CurseForge-Datei, deren Autor andere Apps sperrt: von dir im Browser geladen")
     dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("A file stored in the pack itself (no platform)", "Eine Datei, die im Pack selbst liegt (keine Plattform)")
     dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Config or other file the pack ships", "Config oder andere Datei, die das Pack mitbringt")
@@ -144,6 +147,7 @@ fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
             when (origin) {
                 dev.visualpakku.core.model.Origin.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = color)
                 dev.visualpakku.core.model.Origin.CURSEFORGE, dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> PixelIcon(PixelIcons.CurseForge, 12.dp, color = color)
+                dev.visualpakku.core.model.Origin.GITHUB -> PixelIcon(PixelIcons.GitHub, 12.dp, color = color)
                 else -> Box(Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(color))
             }
             Text(originLabel(origin), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)

@@ -268,6 +268,8 @@ data class DependencyGraph(val edges: Map<String, List<DependencyEdge>>) {
 enum class Origin {
     MODRINTH,
     CURSEFORGE,
+    /** A file from a GitHub release. */
+    GITHUB,
     /** CurseForge file whose author blocks other apps: downloaded by hand in the browser. */
     BROWSER_DOWNLOAD,
     /** A file added to the pack by hand (no platform). */
@@ -276,7 +278,11 @@ enum class Origin {
     PACK_CONFIG;
 
     companion object {
-        fun of(platform: Platform) = if (platform == Platform.MODRINTH) MODRINTH else CURSEFORGE
+        fun of(platform: Platform) = when (platform) {
+            Platform.MODRINTH -> MODRINTH
+            Platform.CURSEFORGE -> CURSEFORGE
+            Platform.GITHUB -> GITHUB
+        }
 
         /** Origins of a pack entry: local file, or its platforms (blocked CurseForge files count as browser downloads). */
         fun of(entry: ProjectEntry): List<Origin> =
