@@ -54,6 +54,8 @@ fun ChangesScreen(
     onBackToCart: () -> Unit,
     onSync: () -> Unit,
     onClose: () -> Unit,
+    /** After a rejected upload: get the new versions, then upload. */
+    onGetNewThenUpload: () -> Unit = {},
     issueDelta: dev.visualpakku.core.issues.IssueDelta? = null,
     onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
     /** Planned updates that don't fit the mods around them, one sentence each. */
@@ -88,7 +90,7 @@ fun ChangesScreen(
                     }
                     WizardFooter(onBackToCart) {}
                 }
-                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose)
+                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload)
             }
         }
     }
@@ -390,6 +392,7 @@ private fun FileDiffView(file: FileDiff, modifier: Modifier) {
 private fun Done(
     r: ReviewState.Done, canPush: Boolean,
     onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit, onSync: () -> Unit, onClose: () -> Unit,
+    onGetNewThenUpload: () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
@@ -426,6 +429,22 @@ private fun Done(
             when {
                 git == null -> Text(tr("This pack has no versions yet. Put it online in the History tab to keep its history.",
                     "Dieses Pack hat noch keine Versionen. Stell es im Verlauf-Tab online, um den Verlauf zu behalten."), color = extra.muted)
+                r.committed && r.uploadRejected -> {
+                    Text(tr("Saved here. The upload was rejected: someone uploaded newer versions since you last looked.",
+                        "Hier gesichert. Das Hochladen wurde abgelehnt: Jemand hat seit deinem letzten Blick neuere Versionen hochgeladen."), color = extra.warning)
+                    Text(tr("Get those first; yours go up right after, on top of them.", "Hol die zuerst; deine gehen direkt danach obendrauf hoch."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
+                        r.committing?.let {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                        }
+                    }
+                    Text(tr("If they change the same lines, the History tab offers keeping yours on a branch or overwriting online.",
+                        "Ändern sie dieselben Zeilen, bietet der Verlauf-Tab an, deine in einem Branch zu behalten oder online zu überschreiben."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                }
                 r.committed -> {
                     Text(if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."), color = MaterialTheme.colorScheme.primary)
                     if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Upload now", "Jetzt hochladen")) }

@@ -36,7 +36,9 @@ sealed interface ReviewState {
     data class Staging(val steps: List<Step>) : ReviewState
     data class Ready(val staged: StagedChangeset) : ReviewState
     data class Applying(val staged: StagedChangeset, val steps: List<Step>) : ReviewState
-    data class Done(val staged: StagedChangeset, val git: GitStatus?, val commitMessage: String, val committing: String? = null, val committed: Boolean = false, val pushed: Boolean = false) : ReviewState
+    data class Done(val staged: StagedChangeset, val git: GitStatus?, val commitMessage: String, val committing: String? = null, val committed: Boolean = false, val pushed: Boolean = false,
+                    /** Saved, but the upload was rejected: there are newer versions online. */
+                    val uploadRejected: Boolean = false) : ReviewState
     data class Failed(val message: String, val steps: List<Step>) : ReviewState
 }
 
@@ -147,14 +149,32 @@ class ChangesViewModel(
             val c = git.commit(pack.path, done.commitMessage, who)
             if (c is Outcome.Failure) { events.error(c.error.message); _review.update { (it as? ReviewState.Done)?.copy(committing = null) ?: it }; return@launch }
             var pushed = false
+            var rejected = false
             if (push && session != null) {
                 when (val p = git.push(pack.path, session.token)) {
                     is Outcome.Ok -> pushed = true
-                    is Outcome.Failure -> events.error(p.error.message)
+                    is Outcome.Failure ->
+                        // newer versions online: offered as a way out right here, not just an error
+                        if ((p.error as? dev.visualpakku.core.CoreError.Git)?.problem == dev.visualpakku.core.git.GitProblem.DIVERGED) rejected = true
+                        else events.error(p.error.message)
                 }
             }
+            val status = (git.status(pack.path, fetch = rejected, token = session?.token) as? Outcome.Ok)?.value
+            _review.update { (it as? ReviewState.Done)?.copy(committing = null, committed = true, pushed = pushed, git = status, uploadRejected = rejected) ?: it }
+        }
+    }
+
+    /** After a rejected upload: get the new versions from online (merged with the saved one), then upload. */
+    fun getNewThenUpload() {
+        val done = _review.value as? ReviewState.Done ?: return
+        val pack = reviewPack ?: return
+        val session = account.session.value ?: return
+        _review.value = done.copy(committing = tr("Getting the new versions …", "Hole die neuen Versionen …"))
+        scope.launch {
+            val r = git.pull(pack.path, session.token, session.identity).let { p -> if (p is Outcome.Failure) p else git.push(pack.path, session.token) }
+            if (r is Outcome.Failure) events.error(r.error.message) else { onApplied(pack); events.toast(tr("Got the new versions and uploaded yours.", "Neue Versionen geholt und deine hochgeladen.")) }
             val status = (git.status(pack.path) as? Outcome.Ok)?.value
-            _review.update { (it as? ReviewState.Done)?.copy(committing = null, committed = true, pushed = pushed, git = status) ?: it }
+            _review.update { (it as? ReviewState.Done)?.copy(committing = null, pushed = r is Outcome.Ok, uploadRejected = r !is Outcome.Ok, git = status) ?: it }
         }
     }
 

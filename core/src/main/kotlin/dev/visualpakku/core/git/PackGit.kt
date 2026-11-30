@@ -583,18 +583,23 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         }
     }
 
-    suspend fun push(dir: Path, token: String?): Outcome<Unit> = run(dir) {
-        Git.open(dir.toFile()).use { pushAndTrack(it, token) }
+    /**
+     * Uploads the current branch. [overwrite]: replace what's online even though it has versions
+     * this one doesn't, but only if it's still what was fetched last (force-with-lease): anything
+     * pushed meanwhile makes it fail instead of being lost.
+     */
+    suspend fun push(dir: Path, token: String?, overwrite: Boolean = false): Outcome<Unit> = run(dir) {
+        Git.open(dir.toFile()).use { pushAndTrack(it, token, overwrite) }
         Outcome.Ok(Unit)
     }
 
     private class GitProblemException(val problem: GitProblem, message: String) : Exception(message)
 
-    private fun pushAndTrack(git: Git, token: String?) {
+    private fun pushAndTrack(git: Git, token: String?, overwrite: Boolean = false) {
         val branch = git.repository.branch
         val c = cliFor(git.repository.config.getString("remote", "origin", "url"))
         if (c != null) {
-            try { c.run(workDir(git), "push", "origin", branch) } catch (e: GitCli.Failure) {
+            try { c.run(workDir(git), *(if (overwrite) arrayOf("push", "--force-with-lease", "origin", branch) else arrayOf("push", "origin", branch))) } catch (e: GitCli.Failure) {
                 val o = e.output.lowercase()
                 if ("non-fast-forward" in o || "fetch first" in o || "[rejected]" in o) throw GitProblemException(GitProblem.DIVERGED,
                     tr("Push rejected: the server has newer commits. Pull first, then push.", "Push abgelehnt: Auf dem Server gibt es neuere Commits. Erst Pull, dann Push."))
@@ -611,7 +616,15 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             return
         }
         val results = try {
-            git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+            git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT)
+                .apply {
+                    if (overwrite) {
+                        // only over what we last saw online
+                        val seen = git.repository.resolve("refs/remotes/origin/$branch")
+                        setRefLeaseSpecs(org.eclipse.jgit.transport.RefLeaseSpec("refs/heads/$branch", seen?.name ?: org.eclipse.jgit.lib.ObjectId.zeroId().name))
+                        setForce(true)
+                    }
+                }.call()
         } catch (e: TransportException) {
             val m = e.message.orEmpty().lowercase()
             if (listOf("403", "denied", "not authorized", "permission", "not permitted", "forbidden").any { it in m }) throw GitProblemException(

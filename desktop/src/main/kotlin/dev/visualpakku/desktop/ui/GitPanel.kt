@@ -222,6 +222,10 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
 internal fun StuckCommits(
     problem: Pair<dev.visualpakku.core.git.GitProblem, String>?, status: GitStatus, busy: Boolean,
     onMove: () -> Unit, onDismiss: () -> Unit, repoUrl: String?, host: String = "GitHub",
+    /** Get the new versions, then upload (the usual way out); null hides it. */
+    onGetNewThenUpload: (() -> Unit)? = null,
+    /** Replace what's online with the local versions (after a confirmation); null hides it. */
+    onOverwrite: (() -> Unit)? = null,
 ) {
     val diverged = status.ahead > 0 && status.behind > 0
     if (problem == null && !diverged) return
@@ -229,8 +233,15 @@ internal fun StuckCommits(
     val extra = AppTheme.extra
     val openUrl = LocalOpenUrl.current
     val error = MaterialTheme.colorScheme.error
+    var confirmOverwrite by remember { mutableStateOf(false) }
+    if (confirmOverwrite) Modal({ confirmOverwrite = false }, width = 520.dp) {
+        DialogTitle(tr("Overwrite what's online?", "Online überschreiben?"),
+            tr("$host then has exactly your versions. Versions that are only online are gone there (anyone who has them keeps their copy). If someone uploaded since you last looked, this stops instead.",
+                "Auf $host liegen danach genau deine Versionen. Versionen, die nur online sind, sind dort weg (wer sie hat, behält seine Kopie). Hat seit deinem letzten Blick jemand hochgeladen, bricht das ab."))
+        DialogButtons(tr("Overwrite", "Überschreiben"), { confirmOverwrite = false; onOverwrite?.invoke() }, { confirmOverwrite = false }, destructive = true)
+    }
     Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(error.copy(alpha = 0.10f)).padding(16.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(error.copy(alpha = 0.10f)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -240,7 +251,7 @@ internal fun StuckCommits(
                     dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> trn(status.ahead, "Your version can't be uploaded", "Your ${status.ahead} versions can't be uploaded",
                         "Deine Version kann nicht hochgeladen werden", "Deine ${status.ahead} Versionen können nicht hochgeladen werden")
                     dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Your versions and the ones online change the same files", "Deine Versionen und die online ändern dieselben Dateien")
-                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("Your versions and the ones online went separate ways", "Deine Versionen und die online sind auseinandergelaufen")
+                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("The upload was rejected: there are newer versions online", "Hochladen abgelehnt: Online gibt es neuere Versionen")
                 },
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
             )
@@ -250,15 +261,30 @@ internal fun StuckCommits(
             when (kind) {
                 dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You can't upload to this pack online. Keep your versions apart to get new ones again.",
                     "Du darfst in dieses Pack online nichts hochladen. Leg deine Versionen beiseite, um wieder neue zu holen.")
-                else -> tr("${status.ahead} only here, ${status.behind} only online. Nothing was changed.",
-                    "${status.ahead} nur hier, ${status.behind} nur online. Es wurde nichts verändert.")
+                dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours on a separate branch, or replace what's online with yours. Nothing was changed yet.",
+                    "Sie zu holen würde Zeilen ändern, die du auch geändert hast. Behalte deine in einem eigenen Branch oder ersetze, was online ist. Noch wurde nichts verändert.")
+                else -> tr("Someone uploaded since you last looked. Get those first: yours go up right after, on top of them. Nothing was changed yet.",
+                    "Seit deinem letzten Blick hat jemand hochgeladen. Hol das zuerst: deine gehen direkt danach obendrauf hoch. Noch wurde nichts verändert.")
             },
             style = MaterialTheme.typography.bodySmall, color = extra.muted,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Zweig behalten")) }
-            if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null)
-                TextLink(tr("Ask for access on $host", "Zugriff auf $host anfragen"), { openUrl(repoUrl) }, Icons.ExternalLink)
+            when (kind) {
+                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> {
+                    BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Branch behalten")) }
+                    if (repoUrl != null) TextLink(tr("Ask for access on $host", "Zugriff auf $host anfragen"), { openUrl(repoUrl) }, Icons.ExternalLink)
+                }
+                else -> {
+                    // the usual way out first; the conflict case can't merge, so it starts with keeping a branch
+                    if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED && onGetNewThenUpload != null)
+                        BlockButton(onClick = onGetNewThenUpload, enabled = !busy) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
+                    BlockButton(variant = if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED) BlockVariant.Secondary else BlockVariant.Primary, onClick = onMove, enabled = !busy) {
+                        IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Branch behalten"))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (onOverwrite != null) TextLink(tr("Overwrite online…", "Online überschreiben…"), { confirmOverwrite = true }, enabled = !busy, color = error)
+                }
+            }
         }
     }
 }
@@ -285,7 +311,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         val problem by vm.problem.collectAsState()
         StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
-            repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
+            repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl), onGetNewThenUpload = vm::getNewThenUpload, onOverwrite = vm::overwriteRemote)
         StatusCard(vm, status, session, busy, working,
             onReset = { confirmReset = true }, onChangeRemote = { otherOpen = true }, onAddMirror = { mirrorOpen = true }, onNewBranch = { branchOpen = true }, onLogin = onLogin)
         // one switch, the same control as elsewhere in the app

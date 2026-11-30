@@ -365,8 +365,32 @@ class GitViewModel(
             if (p is Outcome.Failure) return@withSession p
             events.toast(p.let { (it as Outcome.Ok).value }); onFilesChanged()
         }
-        (if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit))
-            .also { if (it is Outcome.Ok) pushToMirrors() }
+        val pushed = if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit)
+        // rejected because something new arrived since the last look: that's what syncing is for, get it and try once more
+        if (pushed is Outcome.Failure && (pushed.error as? dev.visualpakku.core.CoreError.Git)?.problem == dev.visualpakku.core.git.GitProblem.DIVERGED)
+            pullThenPush(s)
+        else pushed.also { if (it is Outcome.Ok) pushToMirrors() }
+    }
+
+    /** Gets what's new online (merging it with the local versions), then uploads; conflicts stop it before anything is pushed. */
+    private suspend fun pullThenPush(s: GitHubSession): Outcome<*> {
+        val p = git.pull(pack.id.path, s.token, s.identity)
+        if (p is Outcome.Failure) return p
+        onFilesChanged()
+        return git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(tr("Got the new versions and uploaded yours.", "Neue Versionen geholt und deine hochgeladen.")) } }
+    }
+
+    /** After a rejected upload: the new versions from online first, then the local ones go up. */
+    fun getNewThenUpload() = withSession(tr("Getting the new versions", "Hole die neuen Versionen")) { s -> pullThenPush(s) }
+
+    /**
+     * After a rejected upload: what's online is replaced by the local versions. Only over what was
+     * last seen online (anything newer makes it fail); the online-only versions are lost there.
+     */
+    fun overwriteRemote() = withSession(tr("Overwriting online", "Überschreibe online")) { s ->
+        git.push(pack.id.path, s.token, overwrite = true).also {
+            if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(tr("Online now has exactly your versions.", "Online liegen jetzt genau deine Versionen.")) }
+        }
     }
 
     // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.

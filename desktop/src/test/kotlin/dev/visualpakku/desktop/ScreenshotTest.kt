@@ -847,7 +847,8 @@ class ScreenshotTest {
             androidx.compose.foundation.layout.Column(Modifier.padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
                 val st = dev.visualpakku.core.git.GitStatus(isRepo = true, branch = "main", remoteUrl = "https://github.com/friend/our-pack.git", ahead = 2, behind = 3, hasUpstream = true)
                 StuckCommits(dev.visualpakku.core.git.GitProblem.NO_PERMISSION to "", st.copy(behind = 0), false, {}, {}, "https://github.com/friend/our-pack")
-                StuckCommits(null, st, false, {}, {}, null)
+                StuckCommits(null, st, false, {}, {}, null, onGetNewThenUpload = {}, onOverwrite = {})
+                StuckCommits(dev.visualpakku.core.git.GitProblem.CONFLICT to "", st, false, {}, {}, null, onGetNewThenUpload = {}, onOverwrite = {})
             }
         }
         val p = details.projects
