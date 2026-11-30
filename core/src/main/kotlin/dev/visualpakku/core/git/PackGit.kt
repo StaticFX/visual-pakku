@@ -99,6 +99,101 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         }
     }
 
+    // -- more than one remote: origin is the main one, the others are mirrors --
+
+    /** A remote of the pack: [name] in .git/config, [main] for origin. */
+    data class RemoteInfo(val name: String, val url: String, val main: Boolean)
+
+    /** How a mirror stands against the local branch. */
+    enum class MirrorState { IN_SYNC, BEHIND, UNREACHABLE }
+
+    fun remotes(dir: Path): List<RemoteInfo> = runCatching {
+        if (!dir.resolve(".git").exists()) return emptyList()
+        val c = org.eclipse.jgit.storage.file.FileBasedConfig(dir.resolve(".git/config").toFile(), org.eclipse.jgit.util.FS.DETECTED).apply { load() }
+        c.getSubsections("remote").mapNotNull { n -> c.getString("remote", n, "url")?.let { RemoteInfo(n, it, n == "origin") } }
+            .sortedWith(compareBy({ !it.main }, { it.name }))
+    }.getOrDefault(emptyList())
+
+    /** Adds [url] as a mirror (named after its server); returns the name. */
+    suspend fun addMirror(dir: Path, url: String): Outcome<String> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val config = git.repository.config
+            if (config.getSubsections("remote").any { config.getString("remote", it, "url") == url })
+                return@use Outcome.Failure(CoreError.Pakku(tr("This address is already a remote of the pack.", "Diese Adresse ist schon ein Remote des Packs.")))
+            val host = Regex("^[\\w.-]+@([\\w.-]+):").find(url)?.groupValues?.get(1) ?: runCatching { java.net.URI(url).host }.getOrNull() ?: "mirror"
+            val base = host.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "mirror" }
+            val taken = config.getSubsections("remote")
+            val name = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in taken && it != "origin" }
+            git.remoteAdd().setName(name).setUri(URIish(url)).call()
+            Outcome.Ok(name)
+        }
+    }
+
+    suspend fun removeRemote(dir: Path, name: String): Outcome<Unit> = run(dir) {
+        require(name != "origin") { "origin is the main remote" }
+        Git.open(dir.toFile()).use { it.remoteRemove().setRemoteName(name).call() }
+        Outcome.Ok(Unit)
+    }
+
+    /** Makes the mirror [name] the main remote: its address and origin's swap places. Fetch afterwards. */
+    suspend fun makeMain(dir: Path, name: String): Outcome<Unit> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val config = git.repository.config
+            val mirrorUrl = config.getString("remote", name, "url") ?: return@use Outcome.Failure(CoreError.Pakku("No remote $name"))
+            val mainUrl = config.getString("remote", "origin", "url") ?: return@use Outcome.Failure(CoreError.Pakku("No origin"))
+            git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(mirrorUrl)).call()
+            git.remoteSetUrl().setRemoteName(name).setRemoteUri(URIish(mainUrl)).call()
+            Outcome.Ok(Unit)
+        }
+    }
+
+    /**
+     * Pushes the current branch to every mirror. A mirror that fails doesn't stop the others;
+     * returns the error per mirror name (empty: all went up).
+     */
+    suspend fun pushMirrors(dir: Path, tokenFor: (String) -> String?): Outcome<Map<String, String>> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val branch = git.repository.branch
+            val failed = remotes(dir).filter { !it.main }.mapNotNull { r ->
+                runCatching { pushBranch(git, r.name, r.url, branch, tokenFor(r.url)) }.exceptionOrNull()?.let { r.name to (it.message ?: it.toString()) }
+            }.toMap()
+            Outcome.Ok(failed)
+        }
+    }
+
+    /** Each mirror's state against the local branch (asks each server; no fetch into the repo). */
+    suspend fun mirrorStates(dir: Path, tokenFor: (String) -> String?): Outcome<Map<String, MirrorState>> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val branch = git.repository.branch
+            val head = git.repository.resolve(org.eclipse.jgit.lib.Constants.HEAD)?.name
+            Outcome.Ok(remotes(dir).filter { !it.main }.associate { r ->
+                r.name to runCatching {
+                    val theirs = remoteHead(r.url, branch, tokenFor(r.url))
+                    if (theirs != null && theirs == head) MirrorState.IN_SYNC else MirrorState.BEHIND
+                }.getOrDefault(MirrorState.UNREACHABLE)
+            })
+        }
+    }
+
+    /** The commit [branch] points to on [url], or null if it isn't there. */
+    private fun remoteHead(url: String, branch: String, token: String?): String? {
+        val c = cliFor(url)
+        return if (c != null) c.run(null, "ls-remote", "--heads", url, branch).lines().firstOrNull { it.endsWith("refs/heads/$branch") }?.substringBefore('\t')
+        else Git.lsRemoteRepository().setRemote(url).setHeads(true).setCredentialsProvider(creds(token)).call()
+            .firstOrNull { it.name == "refs/heads/$branch" }?.objectId?.name
+    }
+
+    private fun pushBranch(git: Git, remote: String, url: String, branch: String, token: String?) {
+        val c = cliFor(url)
+        if (c != null) { c.run(workDir(git), "push", remote, branch); return }
+        val rejected = git.push().setRemote(remote).add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+            .flatMap { it.remoteUpdates }.filter { it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE }
+        if (rejected.isNotEmpty()) throw IllegalStateException(
+            if (rejected.first().status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD)
+                tr("it has commits the main remote doesn't (it was changed on its own)", "dort gibt es Commits, die das Haupt-Remote nicht hat (es wurde separat geändert)")
+            else tr("rejected: ${rejected.first().status}", "abgelehnt: ${rejected.first().status}"))
+    }
+
     /** Points the pack's origin at [url] (another server, or a moved repo); nothing is fetched yet. */
     suspend fun setRemote(dir: Path, url: String): Outcome<Unit> = run(dir) {
         Git.open(dir.toFile()).use { git ->

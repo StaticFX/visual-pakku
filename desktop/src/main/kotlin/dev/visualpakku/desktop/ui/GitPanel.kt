@@ -273,7 +273,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
     val busy = working != null
     var confirmReset by remember { mutableStateOf(false) }
     var otherOpen by remember { mutableStateOf(false) }
+    var mirrorOpen by remember { mutableStateOf(false) }
     if (otherOpen) OtherRemoteDialog(vm, current = status.remoteUrl) { otherOpen = false }
+    if (mirrorOpen) OtherRemoteDialog(vm, current = null, asMirror = true) { mirrorOpen = false }
     Box(Modifier.fillMaxSize()) {
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -293,10 +295,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                     Text(status.remoteUrl?.removeSuffix(".git")?.let { u -> if ("github.com" in u) u.substringAfter("github.com").drop(1) else u.substringAfter("://").substringAfter('@') }
                         ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                        TextLink(tr("Change remote…", "Remote ändern…"), { otherOpen = true }, enabled = !busy, modifier = Modifier.height(20.dp))
-                    }
+                    Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
                 if (status.ahead > 0) Pill(tr("↑${status.ahead} to upload", "↑${status.ahead} hochzuladen"), MaterialTheme.colorScheme.primary, filled = true)
                 if (status.behind > 0) Pill(tr("↓${status.behind} new", "↓${status.behind} neu"), MaterialTheme.colorScheme.secondary, filled = true)
@@ -317,6 +316,8 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                     IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
                 }
             }
+
+            RemotesCard(vm, busy, onChangeMain = { otherOpen = true }, onAddMirror = { mirrorOpen = true })
 
             // changes to commit | history
             val history by vm.history.collectAsState()
@@ -486,7 +487,7 @@ private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
  * and the user's keys. "Connect" checks that the server answers before anything changes.
  */
 @Composable
-internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, onClose: () -> Unit) {
+internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, asMirror: Boolean = false, onClose: () -> Unit) {
     val extra = AppTheme.extra
     val state by vm.other.collectAsState()
     LaunchedEffect(state) { if (state is GitViewModel.OtherRemote.Done) { vm.resetOther(); onClose() } }
@@ -499,8 +500,11 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, onClose: () -
     val saved = needsToken && remember(host) { vm.hasTokenFor(host!!) }
     val checking = state is GitViewModel.OtherRemote.Checking
     WindowModal(onClose, width = 560.dp) {
-        DialogTitle(if (current != null) tr("Change remote", "Remote ändern") else tr("Use another Git server", "Anderen Git-Server verwenden"),
-            tr("Gitea, Forgejo, GitLab or any other server. Make the repository there first, then paste its address.",
+        DialogTitle(when { asMirror -> tr("Add a mirror", "Spiegel hinzufügen"); current != null -> tr("Change the main remote", "Haupt-Remote ändern")
+                else -> tr("Use another Git server", "Anderen Git-Server verwenden") },
+            if (asMirror) tr("Every push also goes here, e.g. a backup on your own server. Make an empty repository there first, then paste its address.",
+                "Jeder Push geht auch hierhin, z. B. als Backup auf deinem eigenen Server. Leg dort ein leeres Repo an und füge seine Adresse ein.")
+            else tr("Gitea, Forgejo, GitLab or any other server. Make the repository there first, then paste its address.",
                 "Gitea, Forgejo, GitLab oder jeder andere Server. Leg das Repo dort an und füge seine Adresse ein."))
         TextInput(url, { url = it; vm.resetOther() }, placeholder = "https://git.example.com/me/pack.git", enabled = !checking)
         if (url.isBlank()) Text(tr("or over SSH: git@git.example.com:me/pack.git", "oder über SSH: git@git.example.com:me/pack.git"),
@@ -521,7 +525,49 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, onClose: () -
             }
         }
         (state as? GitViewModel.OtherRemote.Failed)?.let { WarningText(it.message, color = MaterialTheme.colorScheme.error) }
-        DialogButtons(tr("Connect", "Verbinden"), { vm.useOtherRemote(url, token) }, onClose,
+        DialogButtons(if (asMirror) tr("Add mirror", "Spiegel hinzufügen") else tr("Connect", "Verbinden"), { vm.useOtherRemote(url, token, asMirror) }, onClose,
             enabled = host != null && (!needsToken || saved || token.isNotBlank()) && (!ssh || vm.hasGit) && url.trim() != current, busy = checking)
+    }
+}
+
+
+/**
+ * The pack's remotes: the main one (pull, status, reset) and its mirrors, which get every push.
+ * Each mirror says whether it's up to date; it can become the main one or be removed.
+ */
+@Composable
+private fun RemotesCard(vm: GitViewModel, busy: Boolean, onChangeMain: () -> Unit, onAddMirror: () -> Unit) {
+    val extra = AppTheme.extra
+    val remotes by vm.remotes.collectAsState()
+    if (remotes.isEmpty()) return
+    fun short(url: String) = url.removeSuffix(".git").substringAfter("://").substringAfter('@').replaceFirst(':', '/')
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Remotes", "Remotes"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (remotes.size > 1) TextLink(tr("Check mirrors", "Spiegel prüfen"), vm::checkMirrors, Icons.RefreshCw, enabled = !busy)
+            Spacer(Modifier.width(16.dp))
+            TextLink(tr("Add mirror…", "Spiegel hinzufügen…"), onAddMirror, Icons.Plus, enabled = !busy)
+        }
+        remotes.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(92.dp)) {
+                    when {
+                        r.main -> Pill(tr("main", "Haupt"), MaterialTheme.colorScheme.primary)
+                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.IN_SYNC -> Pill(tr("up to date", "aktuell"), extra.muted)
+                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.BEHIND -> Pill(tr("behind", "veraltet"), extra.warning)
+                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE -> Pill(tr("unreachable", "nicht erreichbar"), MaterialTheme.colorScheme.error)
+                        else -> Pill(tr("mirror", "Spiegel"), extra.subtle)
+                    }
+                }
+                Text(short(r.url), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (r.main) TextLink(tr("Change…", "Ändern…"), onChangeMain, enabled = !busy)
+                else {
+                    TextLink(tr("Make main", "Zum Haupt-Remote"), { vm.makeMain(r.name) }, enabled = !busy)
+                    Spacer(Modifier.width(12.dp))
+                    TextLink(tr("Remove", "Entfernen"), { vm.removeMirror(r.name) }, enabled = !busy, color = extra.muted)
+                }
+            }
+        }
     }
 }

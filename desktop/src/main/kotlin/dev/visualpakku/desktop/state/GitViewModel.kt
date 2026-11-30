@@ -49,6 +49,49 @@ class GitViewModel(
     private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
     val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
 
+    // -- mirrors: more remotes next to the main one; every push goes to them too --
+
+    /** A remote as the Git tab lists it; [state] is null until checked (or for the main remote). */
+    data class RemoteRow(val name: String, val url: String, val main: Boolean, val state: PackGit.MirrorState? = null)
+    private val _remotes = MutableStateFlow<List<RemoteRow>>(emptyList())
+    val remotes: StateFlow<List<RemoteRow>> = _remotes.asStateFlow()
+
+    private fun tokenFor(url: String): String? = sessionForRemote(url)?.token
+
+    /** Reads the remotes; with [check], asks each mirror how it stands. */
+    private suspend fun loadMirrors(check: Boolean) {
+        val list = git.remotes(pack.id.path)
+        val known = _remotes.value.associateBy { it.name }
+        _remotes.value = list.map { RemoteRow(it.name, it.url, it.main, known[it.name]?.state) }
+        if (check && list.any { !it.main }) (git.mirrorStates(pack.id.path, ::tokenFor) as? Outcome.Ok)?.value?.let { states ->
+            _remotes.value = _remotes.value.map { r -> if (r.main) r else r.copy(state = states[r.name]) }
+        }
+    }
+
+    /** After a push: the same branch to every mirror; a mirror that fails is reported, the rest go on. */
+    private suspend fun pushToMirrors(): Outcome<Unit> {
+        if (git.remotes(pack.id.path).none { !it.main }) return Outcome.Ok(Unit)
+        val failed = (git.pushMirrors(pack.id.path, ::tokenFor) as? Outcome.Ok)?.value.orEmpty()
+        failed.forEach { (name, msg) -> events.error(tr("Mirror $name: $msg", "Spiegel $name: $msg")) }
+        loadMirrors(check = true)
+        return Outcome.Ok(Unit)
+    }
+
+    fun removeMirror(name: String) = local(tr("Removing $name", "Entferne $name")) {
+        git.removeRemote(pack.id.path, name).also { if (it is Outcome.Ok) events.toast(tr("$name is no longer a mirror (nothing on the server was deleted).", "$name ist kein Spiegel mehr (auf dem Server wurde nichts gelöscht).")) }
+    }
+
+    /** The mirror becomes the main remote (pull, status and reset come from there); the old main one becomes a mirror. */
+    fun makeMain(name: String) = local(tr("Switching the main remote", "Wechsle das Haupt-Remote")) {
+        when (val r = git.makeMain(pack.id.path, name)) {
+            is Outcome.Failure -> r
+            is Outcome.Ok -> git.status(pack.id.path, fetch = true, token = tokenFor(git.remotes(pack.id.path).first { it.main }.url))
+        }
+    }
+
+    /** Asks every mirror how it stands. */
+    fun checkMirrors() { scope.launch { loadMirrors(check = true) } }
+
     init { refresh(fetch = false) }
 
     /** The pack's remote as of the last status; null if it isn't online yet. */
@@ -96,7 +139,7 @@ class GitViewModel(
      * checks that the server answers, then puts the pack there (empty repo), offers to link (repo with
      * a pack), or points an already linked pack at it.
      */
-    fun useOtherRemote(url: String, token: String?) {
+    fun useOtherRemote(url: String, token: String?, asMirror: Boolean = false) {
         val u = url.trim()
         val host = GitHubAccount.hostOf(u) ?: run { _other.value = OtherRemote.Failed(tr("That isn't a Git address.", "Das ist keine Git-Adresse.")); return }
         _other.value = OtherRemote.Checking
@@ -113,6 +156,13 @@ class GitViewModel(
                     val repo = dev.visualpakku.core.git.GitHubRepo(name, u, PackGit.webUrl(u) ?: u, true, null)
                     when {
                         // already online elsewhere: point origin at the new place and fetch what's there
+                        // a mirror: added next to the main remote and filled right away
+                        asMirror -> local(tr("Adding $host as a mirror", "Füge $host als Spiegel hinzu")) {
+                            when (val add = git.addMirror(pack.id.path, u)) {
+                                is Outcome.Failure -> add
+                                is Outcome.Ok -> pushToMirrors().also { events.toast(tr("$host is now a mirror: every push goes there too.", "$host ist jetzt ein Spiegel: Jeder Push geht auch dorthin.")) }
+                            }
+                        }
                         linked -> local(tr("Switching to $host", "Wechsle zu $host")) {
                             when (val set = git.setRemote(pack.id.path, u)) {
                                 is Outcome.Failure -> set
@@ -137,6 +187,7 @@ class GitViewModel(
             if (r is Outcome.Ok && r.value.isRepo) {
                 (git.branches(pack.id.path) as? Outcome.Ok)?.let { _branches.value = it.value }
                 (git.history(pack.id.path) as? Outcome.Ok)?.let { _history.value = it.value }
+                loadMirrors(check = fetch)
             }
             _state.value = when (r) {
                 is Outcome.Ok -> GitState.Ready(r.value)
@@ -278,7 +329,7 @@ class GitViewModel(
     fun commit(message: String, andPush: Boolean) = withSession(if (andPush) "Commit & Push" else "Commit") { s ->
         when (val c = git.commit(pack.id.path, message, s.identity)) {
             is Outcome.Failure -> c
-            is Outcome.Ok -> if (andPush) git.push(pack.id.path, s.token) else c
+            is Outcome.Ok -> if (andPush) git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } else c
         }
     }
 
@@ -300,7 +351,7 @@ class GitViewModel(
         }
     }
 
-    fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token) }
+    fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } }
 
     /** Get what's new online, then upload what's only here (one button instead of pull + push). */
     fun sync() = withSession(tr("Syncing", "Gleiche ab")) { s ->
@@ -310,7 +361,8 @@ class GitViewModel(
             if (p is Outcome.Failure) return@withSession p
             events.toast(p.let { (it as Outcome.Ok).value }); onFilesChanged()
         }
-        if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit)
+        (if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit))
+            .also { if (it is Outcome.Ok) pushToMirrors() }
     }
 
     // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.
