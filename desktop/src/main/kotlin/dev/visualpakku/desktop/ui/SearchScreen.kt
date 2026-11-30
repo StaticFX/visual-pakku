@@ -26,6 +26,8 @@ import dev.visualpakku.desktop.state.AdditionState
 import dev.visualpakku.desktop.state.SearchResults
 import dev.visualpakku.desktop.state.SearchViewModel
 import dev.visualpakku.desktop.i18n.tr
+import dev.visualpakku.desktop.i18n.trn
+import androidx.compose.foundation.clickable
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
@@ -38,6 +40,8 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
     val installed by vm.installed.collectAsState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // a click on a result: its Modrinth page, with the same Add button
+    var page by remember { mutableStateOf<SearchHit?>(null) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
@@ -86,31 +90,41 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
                         style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { vm.setHideInstalled(!filters.hideInstalled) }.padding(end = 6.dp)) {
+                    Checkbox(filters.hideInstalled, vm::setHideInstalled, Modifier.size(28.dp))
+                    Text(tr("Hide what's in the pack", "Bereits im Pack ausblenden"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+                }
             }
             Spacer(Modifier.height(16.dp))
 
             when (val r = results) {
                 SearchResults.Loading -> LoadingState(tr("Searching …", "Suche …"))
                 is SearchResults.Error -> CenteredMessage(tr("Search failed", "Suche fehlgeschlagen"), r.message)
-                is SearchResults.Ready -> if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), tr("Try other search terms or fewer filters.", "Andere Suchbegriffe oder weniger Filter probieren."), icon = Icons.Search) else {
-                    val listState = rememberLazyListState()
-                    val nearEnd by remember { derivedStateOf {
-                        (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 4
-                    } }
-                    LaunchedEffect(nearEnd, r.hits.size) { if (nearEnd) vm.loadMore() }
-                    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
-                        items(r.hits, key = { it.key }) { hit ->
-                            val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
-                            Box(Modifier.animateItem()) {
-                                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit)) {
-                                    vm.requestAdd(hit)
-                                }
-                            }
-                        }
-                        if (r.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp)) } }
-                    }
+                is SearchResults.Ready -> {
+                    val shown = if (filters.hideInstalled) r.hits.filterNot { h -> h.slugs.values.any { it.lowercase() in installed } } else r.hits
+                    val hidden = r.hits.size - shown.size
+                    val more = r.hits.size < r.total
+                    // everything loaded so far is in the pack: fetch the next page by itself
+                    LaunchedEffect(shown.isEmpty(), r.hits.size) { if (shown.isEmpty() && more) vm.loadMore() }
+                    if (hidden > 0) Text(trn(hidden, "1 result already in the pack is hidden", "$hidden results already in the pack are hidden",
+                        "1 Treffer ist schon im Pack und ausgeblendet", "$hidden Treffer sind schon im Pack und ausgeblendet"),
+                        style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, modifier = Modifier.padding(bottom = 8.dp))
+                    if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), tr("Try other search terms or fewer filters.", "Andere Suchbegriffe oder weniger Filter probieren."), icon = Icons.Search)
+                    else if (shown.isEmpty() && (more || r.loadingMore)) LoadingState(tr("Looking for more …", "Suche weitere …"))
+                    else if (shown.isEmpty() && hidden > 0) CenteredMessage(tr("Everything found is already in the pack", "Alles Gefundene ist schon im Pack"),
+                        tr("Untick \"Hide what's in the pack\" to see it.", "Nimm den Haken bei „Bereits im Pack ausblenden“ raus, um es zu sehen."), icon = Icons.Check)
+                    else ResultList(vm, r, shown, installed, addition, inCart, onOpen = { page = it })
                 }
             }
+        }
+
+        page?.let { hit ->
+            val slug = hit.slugs[dev.visualpakku.core.model.Platform.MODRINTH]
+            if (slug != null) ModrinthPageModal(slug, hit.name, action = {
+                HitAction(hit, hit.slugs.values.any { it.lowercase() in installed }, vm.isAvailable(hit),
+                    adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit)) { vm.requestAdd(hit) }
+            }, onClose = { page = null })
         }
 
         (addition as? AdditionState.Preview)?.let { p ->
@@ -120,15 +134,43 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 }
 
 @Composable
-private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, onAdd: () -> Unit) {
-    val extra = AppTheme.extra
-    SearchResultCard(hit) {
-        when {
-            installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
-            !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
-            inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
-            else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
+private fun ResultList(
+    vm: SearchViewModel, r: SearchResults.Ready, shown: List<SearchHit>, installed: Set<String>, addition: AdditionState?,
+    inCart: (SearchHit) -> Boolean, onOpen: (SearchHit) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val nearEnd by remember { derivedStateOf {
+        (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 4
+    } }
+    LaunchedEffect(nearEnd, r.hits.size, shown.size) { if (nearEnd) vm.loadMore() }
+    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+        items(shown, key = { it.key }) { hit ->
+            val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
+            Box(Modifier.animateItem()) {
+                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit),
+                    onOpen = if (dev.visualpakku.core.model.Platform.MODRINTH in hit.slugs) ({ onOpen(hit) }) else null) {
+                    vm.requestAdd(hit)
+                }
+            }
         }
+        if (r.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp)) } }
+    }
+}
+
+@Composable
+private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, onOpen: (() -> Unit)? = null, onAdd: () -> Unit) {
+    SearchResultCard(hit, onClick = onOpen) { HitAction(hit, installed, available, adding, inCart, onAdd) }
+}
+
+/** "Add", "In changes", "In pack" or "Not available": on a result and on its page. */
+@Composable
+private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean, onAdd: () -> Unit) {
+    val extra = AppTheme.extra
+    when {
+        installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
+        !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
+        inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
+        else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
     }
 }
 

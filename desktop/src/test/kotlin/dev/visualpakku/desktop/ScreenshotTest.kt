@@ -203,6 +203,12 @@ class ScreenshotTest {
         val vm = SearchViewModel(details, search, installer, false, AppEvents(), Operations(), onAdded = {})
         runBlocking { withTimeout(5_000) { while (vm.results.value !is SearchResults.Ready) delay(20) } }
         render("search.png", details) { SearchScreen(vm, onClose = {}, inCart = { it.name == "Iris Shaders" }) }
+        vm.setHideInstalled(false)
+        render("search-show-installed.png", details) { SearchScreen(vm, onClose = {}, inCart = { it.name == "Iris Shaders" }) }
+        vm.setHideInstalled(true)
+        if (network) renderFrames("search-mod-page", listOf(4000)) {
+            ModrinthPageModal("iris", "Iris Shaders", action = { BlockButton(onClick = {}) { IconLabel(dev.visualpakku.desktop.theme.Icons.Plus, "Add") } }, onClose = {})
+        }
         vm.requestAdd(hits[0])
         runBlocking { withTimeout(5_000) { while (vm.addition.value !is AdditionState.Preview) delay(20) } }
         render("addition.png", details) { SearchScreen(vm, onClose = {}) }

@@ -26,6 +26,8 @@ data class SearchFilters(
     /** Only show projects for the pack's Minecraft version and loader. */
     val matchPack: Boolean = true,
     val category: String? = null,
+    /** Leave out what's already in the pack. */
+    val hideInstalled: Boolean = true,
 )
 
 sealed interface SearchResults {
@@ -91,6 +93,7 @@ class SearchViewModel(
         loadCategories(); runSearch(debounce = false)
     }
     fun setMatchPack(on: Boolean) { _filters.update { it.copy(matchPack = on) }; runSearch(debounce = false) }
+    fun setHideInstalled(on: Boolean) = _filters.update { it.copy(hideInstalled = on) }
     fun setCategory(category: String?) { _filters.update { it.copy(category = category) }; runSearch(debounce = false) }
 
     fun isInstalled(hit: SearchHit) = hit.slugs.values.any { it.lowercase() in _installed.value }

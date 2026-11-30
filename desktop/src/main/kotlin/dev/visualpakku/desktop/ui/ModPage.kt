@@ -30,7 +30,12 @@ import org.jetbrains.skia.Image as SkiaImage
 
 /** A Modrinth project's page inside the app: what it is, numbers, links, pictures and its text. */
 @Composable
-fun ModrinthPageModal(slugOrId: String, fallbackName: String, preloaded: ModrinthPage? = null, onClose: () -> Unit) {
+fun ModrinthPageModal(
+    slugOrId: String, fallbackName: String, preloaded: ModrinthPage? = null,
+    /** E.g. "Add" when opened from the search; shown next to the title. */
+    action: (@Composable () -> Unit)? = null,
+    onClose: () -> Unit,
+) {
     val extra = AppTheme.extra
     val openUrl = LocalOpenUrl.current
     val page by produceState<Outcome<ModrinthPage>?>(preloaded?.let { Outcome.Ok(it) }, slugOrId) { if (preloaded == null) value = ModrinthPage.load(slugOrId) }
@@ -50,13 +55,13 @@ fun ModrinthPageModal(slugOrId: String, fallbackName: String, preloaded: Modrint
                 }
                 WarningText(tr("Couldn't load the page: ", "Seite konnte nicht geladen werden: ") + p.error.message)
             }
-            is Outcome.Ok -> PageContent(p.value, openUrl, onClose)
+            is Outcome.Ok -> PageContent(p.value, openUrl, action, onClose)
         }
     }
 }
 
 @Composable
-private fun PageContent(page: ModrinthPage, openUrl: (String) -> Unit, onClose: () -> Unit) {
+private fun PageContent(page: ModrinthPage, openUrl: (String) -> Unit, action: (@Composable () -> Unit)?, onClose: () -> Unit) {
     val extra = AppTheme.extra
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         ProjectIcon(page.iconUrl, page.title, 72.dp, 14.dp)
@@ -70,6 +75,7 @@ private fun PageContent(page: ModrinthPage, openUrl: (String) -> Unit, onClose: 
                 page.license?.id?.takeIf { it.isNotBlank() }?.let { Fact(Icons.FileDiff, it) }
             }
         }
+        action?.let { it() }
         IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -78,7 +84,10 @@ private fun PageContent(page: ModrinthPage, openUrl: (String) -> Unit, onClose: 
         page.sourceUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(tr("Source", "Quellcode")) } }
         page.issuesUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(tr("Issues", "Fehler melden")) } }
         page.wikiUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text("Wiki") } }
-        BlockButton(onClick = { openUrl(page.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Open on Modrinth", "Auf Modrinth öffnen")) }
+        // with an action (e.g. Add) that one is the main button
+        BlockButton(variant = if (action != null) BlockVariant.Secondary else BlockVariant.Primary, onClick = { openUrl(page.pageUrl) }) {
+            IconLabel(Icons.ExternalLink, tr("Open on Modrinth", "Auf Modrinth öffnen"))
+        }
     }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background)
