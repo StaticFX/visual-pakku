@@ -668,6 +668,23 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `loader version in settings and banner`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        fun need(p: String, name: String, r: String) = dev.visualpakku.core.compat.LoaderNeeds.of(listOf(dev.visualpakku.core.compat.PackMod(p, name, listOf(
+            dev.visualpakku.core.compat.ModInfo(p, "1", listOf(dev.visualpakku.core.compat.ModDependency("fabricloader", listOf(r), dev.visualpakku.core.compat.RangeSyntax.FABRIC, true)))))), "fabric")
+        val info = dev.visualpakku.desktop.state.LoaderInfo("fabric", "0.16.14",
+            need("sodium", "Sodium", ">=0.16.0") + need("create", "Create Fly", ">=0.17.0") + need("aero", "Aeronautics", ">=0.17.2"),
+            listOf("0.17.3", "0.17.2", "0.17.0", "0.16.14", "0.16.10"))
+        render("loader-settings.png", details, height = 1250) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "SETTINGS", selection = PackSelection(loader = info))
+        }
+        render("loader-banner.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                selection = PackSelection(flow = dev.visualpakku.desktop.ui.PackFlowState(loaderUnmet = info.unmet, loader = info)))
+        }
+    }
+
+    @Test
     fun `window modal from inside a small card`() {
         // opened from a small spot, it must still cover the whole window
         renderFrames("window-modal", listOf(500)) {

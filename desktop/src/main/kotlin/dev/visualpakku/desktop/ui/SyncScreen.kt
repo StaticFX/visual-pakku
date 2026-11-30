@@ -169,6 +169,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
         // one line, only what's actually going to happen
         Text(
             listOfNotNull(
+                plan.loader?.let { l -> "${l.displayName} ${l.from ?: "?"} → ${l.to}" },
                 plan.count(ChangeKind.NEW).takeIf { it > 0 }?.let { tr("$it to install", "$it zu installieren") },
                 plan.count(ChangeKind.UPDATED).takeIf { it > 0 }?.let { tr("$it to replace", "$it zu ersetzen") },
                 plan.count(ChangeKind.REMOVED).takeIf { it > 0 }?.let { tr("$it to remove", "$it zu entfernen") },
@@ -191,12 +192,15 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                     "${kind.displayName} ist geöffnet. Bitte vorher schließen: Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."),
                     modifier = Modifier.padding(top = 6.dp))
         }
+        plan.loader?.let { LoaderRow(it, instance) }
         plan.warnings.forEach { WarningText(it, modifier = Modifier.padding(top = 6.dp)) }
         vm.blockedFiles(plan).takeIf { it.isNotEmpty() }?.let { BlockedDownloads(it, onOpenUrl) }
         Spacer(Modifier.height(12.dp))
 
         Box(Modifier.weight(1f)) {
-            if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"), tr("The instance already matches the pack.", "Die Instanz entspricht bereits dem Pack."))
+            if (visible.isEmpty() && plan.loader != null) CenteredMessage(tr("Only the loader version", "Nur die Loader-Version"),
+                tr("The files already match the pack.", "Die Dateien entsprechen bereits dem Pack."))
+            else if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"), tr("The instance already matches the pack.", "Die Instanz entspricht bereits dem Pack."))
             else LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 4.dp)) {
                 // grouped under what happens to them, instead of a badge on every row
                 visible.groupBy { it.kind }.toSortedMap(compareBy { it.ordinal }).forEach { (kind, list) ->
@@ -223,9 +227,29 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
                 tr("Replaced files go to a backup.", "Ersetzte Dateien landen im Backup."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
             )
-            BlockButton(onClick = vm::apply, enabled = plan.blockedReason == null && (plan.actionable.any { it.kind != ChangeKind.CONFLICT } || overwrite.isNotEmpty())) {
+            BlockButton(onClick = vm::apply, enabled = plan.blockedReason == null && (plan.actionable.any { it.kind != ChangeKind.CONFLICT } || plan.loader?.canSet == true || overwrite.isNotEmpty())) {
                 IconLabel(Icons.RefreshCw, tr("Update instance", "Instanz aktualisieren"))
             }
+        }
+    }
+}
+
+/** The loader version the instance gets, or how to set it in launchers we can't write to. */
+@Composable
+private fun LoaderRow(l: dev.visualpakku.core.sync.LoaderSync, instance: GameInstance) {
+    val extra = AppTheme.extra
+    Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AppIcon(if (l.downgrade) Icons.TriangleAlert else Icons.ArrowUp, if (l.downgrade) extra.warning else MaterialTheme.colorScheme.secondary, 16.dp)
+        Column(Modifier.weight(1f)) {
+            Text(tr("${l.displayName} ${l.from ?: "?"} → ${l.to}", "${l.displayName} ${l.from ?: "?"} → ${l.to}"), fontWeight = FontWeight.Medium)
+            Text(when {
+                !l.canSet -> tr("Set it to ${l.to} in ${instance.launcher.displayName} (the instance's settings): Visual Pakku can't change it there.",
+                    "Stell sie in ${instance.launcher.displayName} auf ${l.to} (Einstellungen der Instanz): Dort kann Visual Pakku sie nicht ändern.")
+                l.downgrade -> tr("The instance has a newer version than the pack. Updating sets it back to ${l.to}. To keep ${l.from}, set it in the pack's settings instead.",
+                    "Die Instanz hat eine neuere Version als das Pack. Beim Aktualisieren wird sie auf ${l.to} zurückgesetzt. Um ${l.from} zu behalten, stell sie stattdessen in den Pack-Einstellungen ein.")
+                else -> tr("${instance.launcher.displayName} installs it on the next start.", "${instance.launcher.displayName} installiert sie beim nächsten Start.")
+            }, style = MaterialTheme.typography.bodySmall, color = if (l.downgrade) extra.warning else extra.muted)
         }
     }
 }

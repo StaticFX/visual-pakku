@@ -94,6 +94,11 @@ class PackSelection(
     val configChanges: Map<String, String> = emptyMap(),
     /** Puts a config edit into the change list (text null: drops it). */
     val onConfigChange: (dev.visualpakku.core.configs.ConfigFile, String?, Int) -> Unit = { _, _, _ -> },
+    /** The pack's loader version and what the mods require of it. */
+    val loader: dev.visualpakku.desktop.state.LoaderInfo? = null,
+    /** A loader version in the changes, not applied yet. */
+    val plannedLoader: String? = null,
+    val onSetLoader: (String) -> Unit = {},
     /** For previews/tests: the graph starts focused on this project. */
     val initialGraphFocus: String? = null,
     /** For previews/tests: the Configs tab starts on this project's file. */
@@ -421,7 +426,7 @@ private fun PackContentMain(
                 selection.onShowChanges, details, meta, selection.configModIds, configFocus, selection.instanceDir, onSaved = selection.onConfigSaved)
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
-            PackTab.SETTINGS -> Column { PackSettings(details, actions) }
+            PackTab.SETTINGS -> Column { PackSettings(details, actions, selection) }
             PackTab.INSTANCE -> Column { actions.instanceTab() }
         }
         }
@@ -537,7 +542,7 @@ private fun SplitButton(
 
 
 @Composable
-private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
+private fun PackSettings(details: PackDetails, actions: PackScreenActions, selection: PackSelection = PackSelection()) {
     val s = details.summary
     var name by remember(s) { mutableStateOf(s.name) }
     var version by remember(s) { mutableStateOf(s.version) }
@@ -583,13 +588,64 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions) {
         }
         FieldLabel("Minecraft & Loader")
         Text(
-            "${s.mcVersions.joinToString()} · ${s.loaders.joinToString { "${it.displayName} ${it.version}" }} · ${s.target?.displayName ?: "?"}",
+            "Minecraft ${s.mcVersions.joinToString()} · ${s.loaders.joinToString { "${it.displayName} ${it.version}" }} · ${s.target?.displayName ?: "?"}",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Text(tr("Changing the version and loader of an existing pack is coming later.", "Version und Loader eines bestehenden Packs zu ändern kommt später."), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+        selection.loader?.let { LoaderVersionPicker(it, selection.plannedLoader, selection.onSetLoader) }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
         PackRemoval(actions)
+    }
+}
+
+/**
+ * The pack's loader version: pick another one (it goes into the changes). Versions that don't fit a
+ * mod's jar are marked; the newest that fits all is offered.
+ */
+@Composable
+private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, planned: String?, onSet: (String) -> Unit) {
+    val extra = AppTheme.extra
+    val current = planned ?: info.version
+    var choice by remember(current) { mutableStateOf(current) }
+    val versions = info.versions
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("${info.displayName} version", "${info.displayName}-Version"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            if (planned != null) Pill(tr("$planned planned", "$planned geplant"), MaterialTheme.colorScheme.secondary)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (versions == null) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text(tr("Loading the ${info.displayName} versions …", "Lade die ${info.displayName}-Versionen …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            } else {
+                Select(choice, (listOf(info.version) + versions).distinct(), { v ->
+                    v + when {
+                        v == info.version -> tr("  ·  in the pack", "  ·  im Pack")
+                        v == versions.firstOrNull() -> tr("  ·  newest", "  ·  neueste")
+                        else -> ""
+                    } + info.unmetBy(v).size.takeIf { it > 0 }?.let { n -> trn(n, "  ·  doesn't fit 1 mod", "  ·  doesn't fit $n mods", "  ·  passt zu 1 Mod nicht", "  ·  passt zu $n Mods nicht") }.orEmpty()
+                }, { choice = it }, Modifier.weight(1f))
+                BlockButton(enabled = choice != current, onClick = { onSet(choice) }) { Text(tr("Plan", "Einplanen")) }
+            }
+        }
+        val unmet = info.unmetBy(choice)
+        if (unmet.isNotEmpty()) {
+            val names = unmet.map { it.name }.distinct()
+            val who = names.take(3).joinToString() + if (names.size > 3) tr(" and ${names.size - 3} more", " und ${names.size - 3} weitere") else ""
+            WarningText(if (names.size == 1) tr("$who needs ${info.displayName} ${unmet[0].range}.", "$who braucht ${info.displayName} ${unmet[0].range}.")
+                else tr("$who need another ${info.displayName} version.", "$who brauchen eine andere ${info.displayName}-Version."))
+        }
+        info.fitting?.takeIf { it != choice && unmet.isNotEmpty() }?.let { fit ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("$fit fits every mod.", "$fit passt zu allen Mods."), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                TextLink(tr("Choose $fit", "$fit wählen"), { choice = fit })
+            }
+        }
+        Text(if (info.needs.isEmpty()) tr("No mod read so far asks for a particular version. Check for updates once to read all mods.",
+                "Bisher verlangt kein gelesener Mod eine bestimmte Version. Prüfe einmal auf Updates, damit alle Mods gelesen werden.")
+            else tr("Read from the mods' files. The change goes into your planned changes; the linked instance gets it with the next sync.",
+                "Aus den Dateien der Mods gelesen. Die Änderung kommt in deine geplanten Änderungen; die verknüpfte Instanz bekommt sie beim nächsten Abgleich."),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
 

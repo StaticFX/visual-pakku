@@ -50,6 +50,25 @@ sealed interface PackDialog {
 }
 
 /** Whether the available updates fit the mods that depend on them (read from the jars). */
+/**
+ * The pack's mod loader version and what its mods require of it. [needs] comes from the jars read so
+ * far; [versions] are the loader's versions for the pack's Minecraft (newest first; null while loading).
+ */
+data class LoaderInfo(
+    val loader: String,
+    val version: String,
+    val needs: List<dev.visualpakku.core.compat.LoaderNeed>,
+    val versions: List<String>?,
+) {
+    val displayName: String get() = dev.visualpakku.core.model.Loader(loader, version).displayName
+    /** Mods the current version is too old (or too new) for. */
+    val unmet: List<dev.visualpakku.core.compat.LoaderNeed> get() = dev.visualpakku.core.compat.LoaderNeeds.unmet(needs, version)
+    /** The newest version that fits every mod; null while loading or when none does. */
+    val fitting: String? get() = versions?.let { dev.visualpakku.core.compat.LoaderNeeds.fitting(needs, it) }
+    /** Mods [v] doesn't fit. */
+    fun unmetBy(v: String) = dev.visualpakku.core.compat.LoaderNeeds.unmet(needs, v)
+}
+
 sealed interface CompatState {
     data object Idle : CompatState
     data class Checking(val done: Int, val total: Int) : CompatState
@@ -76,7 +95,37 @@ class PackViewModel(
     /** The linked instance's game folder (its jars don't need downloading). */
     private val gameDirFor: suspend (PackId) -> Path? = { null },
     private val manualDownloads: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    /** Loader versions per Minecraft version, for changing the pack's loader version. */
+    private val catalog: dev.visualpakku.core.catalog.VersionCatalog? = null,
 ) : ViewModel() {
+    private val _loader = MutableStateFlow<LoaderInfo?>(null)
+    val loader: StateFlow<LoaderInfo?> = _loader.asStateFlow()
+    private var loaderJob: kotlinx.coroutines.Job? = null
+
+    /** Reads the loader version, what the (already read) jars require of it, and the versions there are. */
+    private fun loadLoader(details: PackDetails) {
+        val l = details.summary.loaders.firstOrNull()?.takeIf { it.version.isNotBlank() } ?: run { _loader.value = null; return }
+        val id = details.summary.id
+        val keep = _loader.value?.takeIf { it.loader == l.name }
+        _loader.value = LoaderInfo(l.name, l.version, keep?.needs.orEmpty(), keep?.versions)
+        loaderJob?.cancel()
+        loaderJob = scope.launch {
+            val needs = packCompat?.storedMods(id.path)?.let { dev.visualpakku.core.compat.LoaderNeeds.of(it, l.name) }.orEmpty()
+            if (id != currentId) return@launch
+            _loader.update { it?.copy(needs = needs) }
+            val kind = dev.visualpakku.core.catalog.LoaderKind.entries.firstOrNull { it.id == l.name.lowercase() }
+            val mc = details.summary.mcVersions.firstOrNull()
+            val versions = if (kind != null && mc != null) (catalog?.loaderVersions(kind, mc) as? Outcome.Ok)?.value else null
+            if (id == currentId) _loader.update { it?.copy(versions = versions ?: it.versions) }
+        }
+    }
+
+    /** Puts "loader version → [to]" into the changes. */
+    fun setLoaderVersion(to: String) {
+        val l = _loader.value ?: return
+        if (to == l.version) { unstage("loader"); return }
+        stage(Change.SetLoader(l.loader, l.version, to), tr("${l.displayName} $to added to your changes.", "${l.displayName} $to zu deinen Änderungen hinzugefügt."))
+    }
     private val _compat = MutableStateFlow<CompatState>(CompatState.Idle)
     val compat: StateFlow<CompatState> = _compat.asStateFlow()
     private var compatJob: kotlinx.coroutines.Job? = null
@@ -92,6 +141,8 @@ class PackViewModel(
                 _compat.value = CompatState.Checking(done, total)
             }
             if (id != currentId) return@launch
+            // the jars were all read now: what the mods require of the loader is complete
+            (r as? Outcome.Ok)?.value?.let { rep -> _loader.update { it?.copy(needs = rep.loaderNeeds()) } }
             _compat.value = when (r) {
                 is Outcome.Ok -> CompatState.Ready(r.value)
                 is Outcome.Failure -> CompatState.Failed(r.error.message)
@@ -174,6 +225,7 @@ class PackViewModel(
             when (val r = repository.loadDetails(id)) {
                 is Outcome.Ok -> {
                     _state.value = PackState.Success(r.value)
+                    loadLoader(r.value)
                     restoreUpdates(id, r.value)
                     val meta = metadata.metadata(r.value.projects)
                     if (id == currentId) _meta.update { it + meta }
@@ -306,6 +358,29 @@ class PackViewModel(
         ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }
         events.toast(trn(ids.size, "1 update added to your changes.", "${ids.size} updates added to your changes.",
             "1 Update zu deinen Änderungen hinzugefügt.", "${ids.size} Updates zu deinen Änderungen hinzugefügt."))
+        bumpLoaderFor(ids)
+    }
+
+    /**
+     * Updates that need a newer loader than the pack's bring it along: the newest version that fits
+     * every mod (updated ones included) goes into the changes too.
+     */
+    private fun bumpLoaderFor(ids: Set<String>) {
+        val report = (_compat.value as? CompatState.Ready)?.report ?: return
+        val tooOld = report.loaderTooOld(ids).takeIf { it.isNotEmpty() } ?: return
+        val l = _loader.value ?: return
+        scope.launch {
+            val kind = dev.visualpakku.core.catalog.LoaderKind.entries.firstOrNull { it.id == l.loader.lowercase() } ?: return@launch
+            val mc = (_state.value as? PackState.Success)?.details?.summary?.mcVersions?.firstOrNull() ?: return@launch
+            val versions = l.versions ?: (catalog?.loaderVersions(kind, mc) as? Outcome.Ok)?.value ?: return@launch
+            val names = tooOld.map { it.name }.distinct().joinToString()
+            when (val to = dev.visualpakku.core.compat.LoaderNeeds.fitting(report.loaderNeeds(ids), versions)) {
+                null -> events.error(tr("No ${l.displayName} version fits all mods: $names need a version none of the others accept.",
+                    "Keine ${l.displayName}-Version passt zu allen Mods: $names brauchen eine Version, die die anderen nicht akzeptieren."))
+                else -> stage(Change.SetLoader(l.loader, l.version, to),
+                    tr("${l.displayName} $to added too: $names need it.", "${l.displayName} $to auch hinzugefügt: $names brauchen es."))
+            }
+        }
     }
 
     fun addLocalFile(file: Path, kind: ProjectKind, side: Side) =

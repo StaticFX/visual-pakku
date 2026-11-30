@@ -239,9 +239,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates },
             packCompat = container.packCompat,
             gameDirFor = { id -> container.settings.read().syncTargets[id.value]?.let { root -> withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) }?.gameDir } },
-            manualDownloads = container.manualDownloads)
+            manualDownloads = container.manualDownloads, catalog = container.catalog)
     }
     packRef = pack
+    val loaderInfo by pack.loader.collectAsState()
     val appUpdate = remember { dev.visualpakku.desktop.state.UpdateViewModel(container.updater, container.settings, container.updateDir) }
     LaunchedEffect(Unit) { appUpdate.checkOnStartup() }
     DisposableEffect(Unit) { onDispose { appUpdate.dispose() } }
@@ -361,10 +362,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         linkedInstance = inst
         var plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
         // automatic update: only when nothing in the instance was changed by hand and nothing is open
-        if (instanceOptions.autoUpdate && plan.actionable.isNotEmpty() && plan.blockedReason == null &&
+        // never on its own: setting a newer loader version back
+        if (instanceOptions.autoUpdate && plan.pendingCount > 0 && plan.blockedReason == null && plan.loader?.downgrade != true &&
             plan.changes.none { it.kind == dev.visualpakku.core.sync.ChangeKind.CONFLICT || it.kind == dev.visualpakku.core.sync.ChangeKind.MANUAL } &&
             withContext(Dispatchers.IO) { container.launchers.state(inst.launcher) } != dev.visualpakku.core.launchers.LauncherState.RUNNING) {
-            val n = plan.actionable.size
+            val n = plan.pendingCount
             when (val r = container.syncer.apply(plan.token)) {
                 is dev.visualpakku.core.Outcome.Ok -> {
                     container.events.toast(trn(n, "Updated ${inst.name}: 1 change", "Updated ${inst.name}: $n changes",
@@ -382,7 +384,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 put("file:" + c.relPath.substringAfterLast('/'), c.kind)
             }
         }
-        launcherLink = LauncherLink(inst.launcher, inst.name, plan.actionable.count { it.kind != dev.visualpakku.core.sync.ChangeKind.CONFLICT },
+        launcherLink = LauncherLink(inst.launcher, inst.name, plan.pendingCount,
             untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") },
             states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath },
             duplicates = withContext(Dispatchers.IO) { dev.visualpakku.core.sync.InstanceDuplicates.find(inst.gameDir) })
@@ -859,6 +861,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
                                     duplicatesInGame = launcherLink?.duplicates?.size ?: 0,
+                                    // mods the loader version is too old for (none once a fitting version is planned)
+                                    loaderUnmet = loaderInfo?.let { li ->
+                                        val planned = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.SetLoader>().firstOrNull()?.to
+                                        if (planned != null) li.unmetBy(planned) else li.unmet
+                                    }.orEmpty(),
+                                    loader = loaderInfo,
                                     launchesDirectly = linkedInstance?.let { container.launchers.canLaunchInstance(it.launcher) } ?: true,
                                     instanceLoader = linkedInstance?.let { i -> listOfNotNull(i.loader?.replaceFirstChar { it.uppercase() }, i.loaderVersion).joinToString(" ").ifBlank { null } },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
@@ -875,6 +883,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 hasCurseForgeKey = config.hasCurseForgeKey,
                                 configModIds = { selected?.let { container.packCompat.knownModIds(it.path) }.orEmpty() },
                                 instanceDir = linkedInstance?.gameDir,
+                                loader = loaderInfo,
+                                plannedLoader = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.SetLoader>().firstOrNull()?.to,
+                                onSetLoader = pack::setLoaderVersion,
                                 // a saved config changes what the instance is missing and what Git shows
                                 onConfigSaved = { linkVersion++; gitRefresh++ },
                                 configChanges = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.EditConfig>().associate { it.relPath to it.text },
@@ -909,6 +920,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     )
                                 },
                                 flowActions = dev.visualpakku.desktop.ui.PackFlowActions(
+                                    onUpdateLoader = { v -> pack.setLoaderVersion(v) },
                                     onLinkInstance = { openInstanceCheck() },
                                     onCheckInstance = { openInstanceCheck(linkedInstance) },
                                     onTakeIntoPack = { openInstanceCheck(linkedInstance) },

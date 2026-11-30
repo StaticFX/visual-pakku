@@ -72,7 +72,7 @@ class PackCompat(
                         jar?.let { u.projectId to PackMod(u.projectId, u.name, read(it)) }
                     } }
                 }
-                Outcome.Ok(CompatReport(current.awaitAll().filterNotNull(), updated.awaitAll().filterNotNull().toMap()))
+                Outcome.Ok(CompatReport(current.awaitAll().filterNotNull(), updated.awaitAll().filterNotNull().toMap(), LoaderNeeds.packLoader(packDir)))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -147,6 +147,20 @@ class PackCompat(
             val stored = dir.resolve("$sha.json").takeIf { Files.exists(it) } ?: return@mapNotNull null
             runCatching { f.group to ids(infoJson.decodeFromString<List<ModInfo>>(Files.readString(stored))) }.getOrNull()
         }.toMap()
+    }
+
+    /**
+     * The pack's mods as far as their jars were read before (nothing downloaded or hashed), for
+     * checks that must be quick, like what they require of the loader version.
+     */
+    suspend fun storedMods(packDir: Path): List<PackMod> = withContext(Dispatchers.IO) {
+        val dir = infoDir?.resolve(INFO_VERSION) ?: return@withContext emptyList()
+        val files = (dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true) as? Outcome.Ok)?.value.orEmpty()
+        files.filter { it.relPath.startsWith("mods/") }.mapNotNull { f ->
+            val sha = f.sha1 ?: return@mapNotNull null
+            val stored = dir.resolve("$sha.json").takeIf { Files.exists(it) } ?: return@mapNotNull null
+            runCatching { PackMod(f.group, f.label, infoJson.decodeFromString<List<ModInfo>>(Files.readString(stored))) }.getOrNull()
+        }
     }
 
     private companion object {

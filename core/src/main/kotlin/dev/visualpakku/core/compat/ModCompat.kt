@@ -44,7 +44,22 @@ data class CompatIssue(
  * The pack as jars, and the new jars of the available updates. [check] says which problems a set of
  * updates would bring that the pack doesn't have now.
  */
-class CompatReport(val current: List<PackMod>, val updated: Map<String, PackMod>) {
+class CompatReport(
+    val current: List<PackMod>,
+    val updated: Map<String, PackMod>,
+    /** The pack's loader and its version ("neoforge" to "21.1.262"). */
+    val loader: Pair<String, String>? = null,
+) {
+    /** What the pack's mods (with the updates in [apply]) require of the loader's version. */
+    fun loaderNeeds(apply: Set<String> = emptySet()): List<LoaderNeed> {
+        val l = loader ?: return emptyList()
+        return LoaderNeeds.of(current.map { m -> if (m.projectId in apply) updated[m.projectId] ?: m else m }, l.first)
+    }
+
+    /** Requirements of the updates in [apply] the pack's loader version doesn't meet (one per update). */
+    fun loaderTooOld(apply: Set<String>): List<LoaderNeed> =
+        LoaderNeeds.unmet(loaderNeeds(apply), loader?.second).filter { it.projectId in apply }
+
     private val baseline by lazy { problems(current).map { it.key }.toSet() }
 
     /**

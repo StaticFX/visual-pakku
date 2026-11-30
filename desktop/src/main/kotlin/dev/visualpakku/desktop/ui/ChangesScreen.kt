@@ -158,6 +158,7 @@ private fun changeStyle(c: Change) = when (c) {
     is Change.SetSide -> Icons.Layers to AppTheme.extra.sideBoth
     is Change.Pin -> (if (c.pinned) Icons.Pin else Icons.PinOff) to AppTheme.extra.muted
     is Change.EditInfo -> Icons.Settings to AppTheme.extra.muted
+    is Change.SetLoader -> Icons.ArrowUp to MaterialTheme.colorScheme.secondary
     is Change.Resync -> Icons.Link2 to MaterialTheme.colorScheme.secondary
     is Change.Settings -> Icons.Settings to AppTheme.extra.muted
     is Change.EditConfig -> Icons.FileDiff to MaterialTheme.colorScheme.secondary
@@ -171,6 +172,7 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
     is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
     is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
+    is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { tr("$it ${c.to}", "$it ${c.to}") }
     is Change.Resync -> c.label
     is Change.Settings -> tr("Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name}")
     is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
@@ -181,6 +183,7 @@ private fun changeDetail(c: Change): String? = when (c) {
     is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
         "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
     is Change.Update -> c.toFile
+    is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it with the next sync.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Abgleich.")
     is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
     else -> null
 }

@@ -198,6 +198,7 @@ class ChangesViewModel(
                     is Change.Pin -> (if (it.pinned) "Pin " else "Unpin ") + it.name
                     is Change.AddLocalFile -> "Add ${it.file.fileName}"
                     is Change.EditInfo -> "Update pack info"
+                    is Change.SetLoader -> "${dev.visualpakku.core.model.Loader(it.loader, it.to).displayName} ${it.to}"
                     is Change.Resync -> it.label
                     is Change.Settings -> "Pakku settings of ${it.name}"
                     is Change.EditConfig -> "Edit ${it.relPath.substringAfterLast('/')}"

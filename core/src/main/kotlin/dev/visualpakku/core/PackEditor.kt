@@ -17,6 +17,8 @@ interface PackEditor {
 
     /** Pinned projects keep their version: Pakku's update strategy "none" in pakku.json. */
     suspend fun setPinned(pack: PackId, projectId: String, pinned: Boolean): Outcome<Unit>
+    /** The version of the pack's mod loader [loader] ("neoforge", "fabric", …). */
+    suspend fun setLoaderVersion(pack: PackId, loader: String, version: String): Outcome<Unit>
 
     suspend fun planRemoval(pack: PackId, projectId: String): Outcome<RemovalPlan>
     suspend fun remove(pack: PackId, projectIds: Set<String>): Outcome<Unit>

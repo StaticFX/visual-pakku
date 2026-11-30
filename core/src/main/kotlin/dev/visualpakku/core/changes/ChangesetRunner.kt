@@ -93,6 +93,7 @@ class ChangesetRunner(
                 is Change.Pin -> editor.setPinned(sandboxId, change.projectId, change.pinned)
                 is Change.AddLocalFile -> editor.addLocalFile(sandboxId, change.file, change.kind, change.side)
                 is Change.EditInfo -> editor.updatePackInfo(sandboxId, change.name, change.version, change.author)
+                is Change.SetLoader -> editor.setLoaderVersion(sandboxId, change.loader, change.to)
                 is Change.Settings -> editor.setProjectSettings(sandboxId, change.projectId, change.settings)
                 is Change.EditConfig -> withContext(Dispatchers.IO) {
                     val target = sandbox.resolve(change.relPath).normalize()
@@ -192,6 +193,7 @@ class ChangesetRunner(
         is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
         is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
+        is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { l -> tr("$l ${c.from} → ${c.to}", "$l ${c.from} → ${c.to}") }
         is Change.Settings -> tr("Change the Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name} ändern")
         is Change.Resync -> c.label
         is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")

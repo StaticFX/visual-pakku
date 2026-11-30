@@ -113,7 +113,14 @@ class InstanceSyncer(
         else null
         // These apps manage their own files: only a problem while they're open, which the UI checks live.
         val closeFirst = instance.launcher.takeIf { it in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER) }
-        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked, closeFirst)
+        val packLoader = pack.loaders.firstOrNull()
+        val loader = packLoader?.takeIf { l ->
+            l.version.isNotBlank() && instance.loader.equals(l.name, ignoreCase = true) && instance.loaderVersion != l.version
+        }?.let { l ->
+            LoaderSync(l.name, instance.loaderVersion, l.version, dev.visualpakku.core.launchers.InstanceLoader.canSet(instance),
+                downgrade = instance.loaderVersion != null && dev.visualpakku.core.compat.VersionRanges.compare(instance.loaderVersion, l.version) > 0)
+        }
+        val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked, closeFirst, loader)
         pending[token] = Pending(pack, instance, desired, plan)
         Outcome.Ok(plan)
     }
@@ -195,6 +202,10 @@ class InstanceSyncer(
         }
 
         writeManifest(gameDir, SyncManifest(p.pack.id.value, manifest))
+        // the launcher installs the loader version on its next start
+        p.plan.loader?.takeIf { it.canSet }?.let { l ->
+            (dev.visualpakku.core.launchers.InstanceLoader.set(p.instance, l.loader, l.to) as? Outcome.Failure)?.let { errors += it.error.message }
+        }
         Outcome.Ok(SyncResult(written, removed, skipped, backupDir.takeIf { backedUp }, errors))
     }
 

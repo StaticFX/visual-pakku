@@ -72,6 +72,9 @@ data class PackFlowState(
     val duplicatesInGame: Int = 0,
     /** The launcher can start this instance itself (Prism); else Play only opens the launcher. */
     val launchesDirectly: Boolean = true,
+    /** Mods the pack's loader version doesn't fit (from their jars). */
+    val loaderUnmet: List<dev.visualpakku.core.compat.LoaderNeed> = emptyList(),
+    val loader: dev.visualpakku.desktop.state.LoaderInfo? = null,
 )
 
 class PackFlowActions(
@@ -95,6 +98,8 @@ class PackFlowActions(
     val onInstanceSettings: (() -> Unit)? = null,
     /** Pick which copy of a twice-installed mod stays. */
     val onFixDuplicates: () -> Unit = {},
+    /** Plans the loader version (e.g. the newest one that fits every mod). */
+    val onUpdateLoader: (String) -> Unit = {},
 )
 
 private enum class Tone { NORMAL, WARN, ERROR }
@@ -502,6 +507,18 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
         trn(s.duplicatesInGame, "1 mod is installed twice in $launcher.", "${s.duplicatesInGame} mods are installed twice in $launcher.",
             "1 Mod ist in $launcher doppelt installiert.", "${s.duplicatesInGame} Mods sind in $launcher doppelt installiert."),
         tr("Fix Now", "Beheben"), a.onFixDuplicates, error = true, fromLauncher = true))
+    s.loader?.takeIf { s.loaderUnmet.isNotEmpty() }?.let { l ->
+        val names = s.loaderUnmet.map { it.name }.distinct()
+        val target = l.fitting
+        add(Attention(
+            tr("Mods Need Another ${l.displayName}", "Mods brauchen ein anderes ${l.displayName}"),
+            names.take(2).joinToString().let { who ->
+                val more = if (names.size > 2) tr(" and ${names.size - 2} more", " und ${names.size - 2} weitere") else ""
+                if (names.size == 1) tr("$who needs ${l.displayName} ${s.loaderUnmet[0].range}", "$who braucht ${l.displayName} ${s.loaderUnmet[0].range}")
+                else tr("$who$more need another ${l.displayName} version", "$who$more brauchen eine andere ${l.displayName}-Version")
+            } + tr(", the pack has ${l.version}. The game won't start like this.", ", das Pack hat ${l.version}. So startet das Spiel nicht."),
+            target?.let { tr("Use $it", "$it nehmen") }, { target?.let(a.onUpdateLoader) }, error = true, fromLauncher = false))
+    }
     if (s.errors > 0) add(Attention(
         tr("Problems In The Pack", "Probleme im Pack"),
         trn(s.errors, "1 problem", "${s.errors} problems", "1 Problem", "${s.errors} Probleme") +

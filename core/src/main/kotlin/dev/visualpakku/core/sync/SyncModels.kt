@@ -58,9 +58,21 @@ data class SyncPlan(
     val blockedReason: String? = null,
     /** This launcher manages its own files and must be closed while syncing (shown live, as it can change). */
     val closeFirst: dev.visualpakku.core.instances.LauncherKind? = null,
+    /** The instance's loader version differs from the pack's. */
+    val loader: LoaderSync? = null,
 ) {
     fun count(kind: ChangeKind) = changes.count { it.kind == kind }
+    /** What an update would do: file changes (not conflicts) plus the loader version. */
+    val pendingCount: Int get() = actionable.count { it.kind != ChangeKind.CONFLICT } + (if (loader != null) 1 else 0)
     val actionable: List<SyncChange> get() = changes.filter { it.kind in setOf(ChangeKind.NEW, ChangeKind.UPDATED, ChangeKind.REMOVED, ChangeKind.CONFLICT) }
+}
+
+/**
+ * The pack wants [loader] [to], the instance has [from]. [canSet]: we set it in the launcher's files;
+ * otherwise the user changes it in the launcher. [downgrade]: the instance has the newer one.
+ */
+data class LoaderSync(val loader: String, val from: String?, val to: String, val canSet: Boolean, val downgrade: Boolean) {
+    val displayName: String get() = dev.visualpakku.core.model.Loader(loader, to).displayName
 }
 
 data class SyncResult(val written: Int, val removed: Int, val skipped: Int, val backupDir: Path?, val errors: List<String>)

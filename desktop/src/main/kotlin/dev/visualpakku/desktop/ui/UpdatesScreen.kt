@@ -152,6 +152,12 @@ fun UpdatesScreen(
                                     if (on) tr("selected together", "zusammen ausgewählt") else tr("ticking it selects both", "Anhaken wählt beide aus"))
                                 !on -> alone.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
                             }
+                            // needs a newer loader: it's planned along with the update
+                            report?.loaderTooOld(setOf(u.projectId))?.firstOrNull()?.let { need ->
+                                val l = report.loader?.let { dev.visualpakku.core.model.Loader(it.first, it.second) }
+                                NoticeLine(tr("Needs ${l?.displayName ?: need.loader} ${need.range}, the pack has ${l?.version}", "Braucht ${l?.displayName ?: need.loader} ${need.range}, das Pack hat ${l?.version}"),
+                                    tr("a fitting version is planned along with it", "eine passende Version wird mit eingeplant"))
+                            }
                         },
                     )
                 }

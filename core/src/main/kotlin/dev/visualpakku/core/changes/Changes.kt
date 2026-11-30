@@ -37,6 +37,9 @@ sealed interface Change {
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("settings")
     data class Settings(override val projectId: String, val name: String, val settings: dev.visualpakku.core.model.ProjectSettings,
                         override val key: String = "settings:$projectId") : Change
+    /** The pack's mod loader version ([loader] e.g. "neoforge") from [from] to [to]. */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("loader")
+    data class SetLoader(val loader: String, val from: String, val to: String, override val key: String = "loader") : Change
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("info")
     data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
     /**

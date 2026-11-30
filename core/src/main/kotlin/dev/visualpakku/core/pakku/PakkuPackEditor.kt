@@ -112,6 +112,15 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
 
     // -- PINNING --
 
+    override suspend fun setLoaderVersion(pack: PackId, loader: String, version: String): Outcome<Unit> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val name = lock.getLoaders().firstOrNull { it.equals(loader, ignoreCase = true) }
+            ?: return@guarded fail(dev.visualpakku.core.i18n.tr("The pack doesn't use $loader.", "Das Pack nutzt $loader nicht."))
+        lock.setLoader(name, version.trim())
+        lock.write()?.let { return@guarded fail(it.rawMessage) }
+        Outcome.Ok(Unit)
+    }
+
     override suspend fun setPinned(pack: PackId, projectId: String, pinned: Boolean): Outcome<Unit> = guarded(pack.path) {
         val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
         val config = ConfigFile.readOrNew().getOrElse { return@guarded fail(it.rawMessage) }
