@@ -15,12 +15,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import dev.visualpakku.desktop.theme.Pixel
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,78 +57,54 @@ private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).
 private fun ease(p: Float) = 1f - (1f - p) * (1f - p)
 
 
-// -- THE STAGE: shared layout of the tour slides --
+// -- THE FILM'S CLOCK --
 
 /**
- * A slide's own clock: 0..1 over [durationMs], looping. [seek] jumps to a phase (clicking a phase
- * label). Without animation it stands at [still].
+ * A film's clock: 0..1 over [durationMs]. It plays once and comes to rest at the end (or loops if
+ * [loop]), can be paused, and [seek] jumps to a point (clicking a chapter). It starts at [initial].
  */
 @Stable
-internal class TourClock(private val durationMs: Long, still: Float) {
-    var t by mutableStateOf(still)
+internal class TourClock(private val durationMs: Long, initial: Float, private val loop: Boolean = false) {
+    var t by mutableStateOf(initial)
         private set
-    private var origin = Long.MIN_VALUE
+    var paused by mutableStateOf(false)
+    val finished: Boolean get() = !loop && t >= 1f
     private var pending: Float? = null
     private var running = false
 
     suspend fun run() {
         running = true
-        while (true) withFrameMillis { now ->
-            if (origin == Long.MIN_VALUE) origin = now
-            pending?.let { origin = now - (it * durationMs).toLong(); pending = null }
-            t = ((now - origin) % durationMs) / durationMs.toFloat()
-        }
+        var last = Long.MIN_VALUE
+        try {
+            while (true) withFrameMillis { now ->
+                val dt = if (last == Long.MIN_VALUE) 0L else now - last
+                last = now
+                pending?.let { t = it; pending = null }
+                if (!paused && !finished) t = (t + dt / durationMs.toFloat()).let { if (loop) it % 1f else it.coerceAtMost(1f) }
+            }
+        } finally { running = false }
     }
 
     fun seek(to: Float) { if (running) pending = to else t = to }
 }
 
-@Composable
-internal fun rememberTourClock(animate: Boolean, durationMs: Long, still: Float): TourClock {
-    val clock = remember { TourClock(durationMs, still) }
-    if (animate) LaunchedEffect(clock) { clock.run() }
-    return clock
-}
-
-/** A phase of a slide: where it starts on the clock and what it's called. */
+/** A chapter of the film: where it starts on the clock and what it's called. */
 internal class Phase(val at: Float, val label: String)
 
-/**
- * Every tour slide: a one-word title, one big stage with the animation, the phases below it (the
- * current one lit and filling up, each clickable), and at most one tip.
- */
+/** The film's chapters, for the scrubber and the arrow keys. */
 @Composable
-internal fun TourStage(title: String, phases: List<Phase>, clock: TourClock, tip: String? = null, stage: @Composable BoxScope.() -> Unit) {
-    val extra = AppTheme.extra
-    Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepTitle(title)
-        Box(Modifier.fillMaxWidth().height(480.dp).clip(MaterialTheme.shapes.large).background(extra.card), content = stage)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val t = clock.t
-            val current = phases.indexOfLast { t >= it.at }.coerceAtLeast(0)
-            phases.forEachIndexed { i, ph ->
-                val end = phases.getOrNull(i + 1)?.at ?: 1f
-                val fill = when { i < current -> 1f; i > current -> 0f; else -> span(t, ph.at, end) }
-                val active = i == current
-                Column(
-                    Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable { clock.seek(ph.at + 0.001f) }.padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
-                        Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                    }
-                    Text("${i + 1}  ${ph.label}", style = MaterialTheme.typography.labelLarge,
-                        color = if (active) MaterialTheme.colorScheme.onSurface else extra.subtle, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-        tip?.let {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppIcon(Icons.Info, extra.warning, 14.dp)
-                Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
-        }
-    }
+internal fun filmChapters() = listOf(
+    Phase(0f, tr("Sources", "Quellen")), Phase(PACK, tr("One pack", "Ein Pack")),
+    Phase(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher")), Phase(TO_UPDATES, tr("Safe updates", "Sichere Updates")),
+)
+
+/** Jumps to the chapter [delta] away from the current one (arrow keys). */
+internal fun TourClock.stepChapter(delta: Int) {
+    val starts = listOf(0f, PACK, LAUNCHERS_IN, TO_UPDATES)
+    val current = starts.indexOfLast { t >= it }.coerceAtLeast(0)
+    val target = if (finished && delta < 0) starts.lastIndex else current + delta
+    if (target > starts.lastIndex) seek(1f) else seek(starts[target.coerceAtLeast(0)] + 0.001f)
+    paused = false
 }
 
 /** The pack as a Minecraft chest, drawn in pixels: the thread through the whole tour. */
@@ -143,51 +127,224 @@ internal fun Chest(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modif
 
 private class Src(val name: String, val color: Color, val icon: @Composable (Color, androidx.compose.ui.unit.Dp) -> Unit)
 
+/** The whole film, plays once. */
+internal const val FILM_MS = 50_000L
+
 // Where each scene sits on the film's clock (0..1).
-private const val SOURCES_IN = 0.06f
-private const val PULL = 0.12f
-private const val PACK = 0.24f
-private const val LAUNCHERS_IN = 0.36f
-private const val TO_UPDATES = 0.56f
-private const val UPDATES = 0.62f
+private const val SOURCES_IN = 0.02f
+private const val PULL = 0.06f
+internal const val PACK = 0.18f
+internal const val LAUNCHERS_IN = 0.28f
+internal const val TO_UPDATES = 0.48f
+private const val UPDATES = 0.53f
+
+/** Camera keyframes over the pack scene: clock, focus (fractions of the stage) and zoom. */
+private class Shot(val at: Float, val x: Float, val y: Float, val zoom: Float)
+private val shots = listOf(
+    Shot(0f, 0.5f, 0.36f, 1.9f), Shot(0.03f, 0.5f, 0.36f, 1.9f),          // close on Visual Pakku
+    Shot(0.07f, 0.5f, 0.27f, 1.2f), Shot(PACK, 0.5f, 0.30f, 1.2f),           // pull out: the sources arrive
+    Shot(PACK + 0.04f, 0.5f, 0.50f, 1.4f), Shot(LAUNCHERS_IN, 0.5f, 0.52f, 1.3f), // push in on the pack
+    Shot(LAUNCHERS_IN + 0.05f, 0.5f, 0.52f, 1.0f), Shot(1f, 0.5f, 0.52f, 1.0f),  // wide: every launcher
+)
+
+private fun camera(t: Float): Shot {
+    val k = shots.indexOfLast { t >= it.at }.coerceIn(0, shots.lastIndex - 1)
+    val a = shots[k]; val b = shots[k + 1]
+    val p = ease(span(t, a.at, b.at)).let { it * it * (3 - 2 * it) }
+    return Shot(t, a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, a.zoom + (b.zoom - a.zoom) * p)
+}
 
 /**
- * The whole tour in one animation: Visual Pakku in the middle, the sources come down from the top
- * and their mods are pulled in, out comes one pack, the pack goes into every launcher, then the
- * picture cleanly turns into the update check.
+ * The whole tour as one film over the full window, no wizard chrome: Visual Pakku in the middle,
+ * the sources come down from the top and their mods are pulled in, out comes one pack, the pack
+ * goes into every launcher, then the update check. A camera follows what's happening, one big
+ * caption says it. It plays once and settles on the whole system with the way into setup.
  */
 @Composable
-internal fun TourFilm(animate: Boolean) {
-    val clock = rememberTourClock(animate, 64_000, 0.5f)
+internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, onBack: () -> Unit) {
+    if (animate) LaunchedEffect(clock) { clock.run() }
+    val extra = AppTheme.extra
     val t = clock.t
     val g = span(t, UPDATES, 1f)   // the update graph's own clock
+    val end by animateFloatAsState(if (clock.finished) 1f else 0f, tween(if (animate) 1100 else 0))
+    val chapters = filmChapters()
+    val chapter = chapters.indexOfLast { t >= it.at }.coerceAtLeast(0)
     val caption = when {
-        t < PULL -> tr("Visual Pakku manages your modpack.", "Visual Pakku verwaltet dein Modpack.")
-        t < PACK -> tr("It pulls mods from Modrinth, CurseForge, GitHub and your own files …", "Es holt Mods von Modrinth, CurseForge, GitHub und aus deinen eigenen Dateien …")
-        t < LAUNCHERS_IN -> tr("… and makes one pack out of them.", "… und macht daraus ein Pack.")
+        t < PULL -> tr("All your mods, from anywhere, in one pack.", "Alle deine Mods, von überall, in einem Pack.")
+        t < PACK -> tr("Mods come from Modrinth, CurseForge, GitHub and your own files …", "Mods kommen von Modrinth, CurseForge, GitHub und aus deinen Dateien …")
+        t < LAUNCHERS_IN -> tr("… and become one pack.", "… und werden ein Pack.")
         t < TO_UPDATES -> tr("The pack goes into every launcher and stays up to date there.", "Das Pack kommt in jeden Launcher und bleibt dort aktuell.")
         t < UPDATES -> tr("Before an update goes in …", "Bevor ein Update reinkommt …")
         g < 0.25f -> tr("… every mod file is read: who needs whom.", "… wird jede Mod-Datei gelesen: wer braucht wen.")
         g < 0.5f -> tr("An update breaks a rule: High Skies needs Aeronautics 1.3.2.", "Ein Update bricht eine Regel: High Skies braucht Aeronautics 1.3.2.")
-        g < 0.75f -> tr("Updating High Skies too fixes it: both are selected together.", "Das Update von High Skies behebt es: beide werden zusammen ausgewählt.")
-        else -> tr("No fix yet: the update is left out, you decide.", "Noch keine Lösung: Das Update bleibt weg, du entscheidest.")
+        g < 0.75f -> tr("Updating High Skies too fixes it.", "Das Update von High Skies behebt es.")
+        else -> tr("No fix yet: the update stays out. You decide.", "Noch keine Lösung: Das Update bleibt weg. Du entscheidest.")
     }
-    TourStage(
-        tr("How Visual Pakku works", "So funktioniert Visual Pakku"),
-        listOf(Phase(0f, tr("Sources", "Quellen")), Phase(PACK, tr("One pack", "Ein Pack")),
-            Phase(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher")), Phase(TO_UPDATES, tr("Safe updates", "Sichere Updates"))),
-        clock,
-    ) {
-        // a clean cut: scene 1 shrinks away completely, then the update graph grows in
-        val mid = (TO_UPDATES + UPDATES) / 2
-        val out = span(t, TO_UPDATES, mid)
-        val into = span(t, mid, UPDATES)
-        if (out < 1f) Box(Modifier.fillMaxSize().alpha(1f - ease(out)).scale(1f - 0.1f * ease(out))) { PackScene(t, animate) }
-        if (into > 0f) Box(Modifier.fillMaxSize().alpha(ease(into)).scale(0.94f + 0.06f * ease(into))) { CompatGraph(g, Modifier.fillMaxSize()) }
-        // what's happening, in one line
-        androidx.compose.animation.AnimatedContent(caption, Modifier.align(Alignment.TopStart).padding(16.dp),
-            transitionSpec = { fadeIn(tween(350, delayMillis = 250)) togetherWith androidx.compose.animation.fadeOut(tween(200)) }) { text ->
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
+
+    // the light covers the whole window: the film has no box around it
+    Box(Modifier.fillMaxSize()) { Backdrop(if (end > 0.5f) 4 else chapter, g, animate) }
+    Column(Modifier.fillMaxSize()) {
+        // a quiet top bar: where you are, pause, the way out
+        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onBack).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppLogoIcon(22.dp)
+                Text("Visual Pakku", fontFamily = Pixel, fontSize = 16.sp, color = extra.muted)
+            }
+            Spacer(Modifier.weight(1f))
+            if (!clock.finished) TextButton(onClick = { clock.paused = !clock.paused }) {
+                IconLabel(if (clock.paused) Icons.Play else Icons.Pause, if (clock.paused) tr("Play", "Abspielen") else tr("Pause", "Pause"))
+            }
+            if (!clock.finished) TextButton(onClick = onSetup) { Text(tr("Skip to setup", "Zur Einrichtung")) }
+            else Spacer(Modifier.height(40.dp))
+        }
+        // the stage: no box, the window itself, lit by the current chapter
+        // the stage fades out at its top and bottom instead of cutting the camera's picture off
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.09f to Color.Black, 0.91f to Color.Black, 1f to Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            }) {
+            if (end < 1f) Box(Modifier.fillMaxSize().alpha(1f - end)) {
+                // a clean cut: the pack scene shrinks away, then the update graph grows in
+                val mid = (TO_UPDATES + UPDATES) / 2
+                val out = span(t, TO_UPDATES, mid)
+                val into = span(t, mid, UPDATES)
+                if (out < 1f) Box(Modifier.fillMaxSize().alpha(1f - ease(out)).graphicsLayer {
+                    val c = camera(t)
+                    val s = c.zoom * (1f - 0.1f * ease(out))
+                    scaleX = s; scaleY = s
+                    translationX = -(c.x - 0.5f) * size.width * s
+                    translationY = -(c.y - 0.5f) * size.height * s
+                }) { PackScene(t, animate) }
+                if (into > 0f) Box(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 8.dp).alpha(ease(into)).scale(0.94f + 0.06f * ease(into))) {
+                    CompatGraph(g, Modifier.fillMaxSize())
+                }
+            }
+            // the end: the camera pulls back, the whole system stands still side by side
+            if (end > 0f) Diorama(Modifier.fillMaxSize().alpha(end).graphicsLayer { val s = 1.06f - 0.06f * end; scaleX = s; scaleY = s })
+        }
+        // caption and chapters, or the end card
+        Box(Modifier.fillMaxWidth().height(168.dp).padding(horizontal = 36.dp), contentAlignment = Alignment.TopCenter) {
+            if (end < 1f) Column(Modifier.alpha(1f - end).centered(TourWidth), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                Caption(caption, animate, Modifier.fillMaxWidth().height(64.dp))
+                Scrubber(chapters, clock)
+            }
+            if (end > 0f) EndCard(Modifier.alpha(end).graphicsLayer { translationY = (1f - end) * 20.dp.toPx() },
+                onSetup = onSetup, onReplay = { clock.seek(0f); clock.paused = false })
+        }
+    }
+}
+
+/**
+ * The stage's light: a faint pixel grid, a glow in the chapter's colour (mixed sources green, the
+ * chest's warm wood, launcher green, the graph's cyan turning red on a clash), and a vignette.
+ */
+@Composable
+private fun Backdrop(chapter: Int, graph: Float, animate: Boolean) {
+    val tint = when (chapter) {
+        0 -> Color(0xFF7BC74D)
+        1 -> Color(0xFFD99A4E)
+        2 -> Color(0xFF7BC74D)
+        3 -> if (graph in 0.27f..0.5f || graph > 0.77f) MaterialTheme.colorScheme.error else Color(0xFF5FD8DA)
+        else -> Color(0xFF7BC74D)
+    }
+    val glow by androidx.compose.animation.animateColorAsState(tint, tween(1200))
+    val breathe = if (animate) {
+        val inf = androidx.compose.animation.core.rememberInfiniteTransition()
+        inf.animateFloat(0.8f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(3200), androidx.compose.animation.core.RepeatMode.Reverse)).value
+    } else 1f
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 24.dp.toPx()
+        val dot = 2.dp.toPx()
+        var y = step / 2
+        while (y < size.height) {
+            var x = step / 2
+            while (x < size.width) { drawRect(Color.White.copy(alpha = 0.03f), Offset(x, y), Size(dot, dot)); x += step }
+            y += step
+        }
+        val c = Offset(size.width / 2, size.height * 0.48f)
+        val r = size.minDimension * 0.75f
+        drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.13f * breathe), glow.copy(alpha = 0.04f), Color.Transparent), c, r), r, c)
+        val far = size.maxDimension * 0.75f
+        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)), c, far))
+    }
+}
+
+/** The film's one line, big, in the pixel face, typed out. Its space is kept, so nothing jumps. */
+@Composable
+private fun Caption(text: String, animate: Boolean, modifier: Modifier) {
+    val shown = remember(text) { androidx.compose.animation.core.Animatable(if (animate) 0f else text.length.toFloat()) }
+    LaunchedEffect(text) {
+        if (animate) shown.animateTo(text.length.toFloat(), tween(text.length * 26, easing = androidx.compose.animation.core.LinearEasing))
+    }
+    val n = shown.value.toInt()
+    val styled = androidx.compose.ui.text.buildAnnotatedString {
+        append(text.take(n))
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent)); append(text.drop(n)); pop()
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Text(styled, fontFamily = Pixel, fontSize = 22.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onBackground,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** The chapters as one thin bar: the current one fills up, each can be clicked. */
+@Composable
+private fun Scrubber(phases: List<Phase>, clock: TourClock) {
+    val extra = AppTheme.extra
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val t = clock.t
+        val current = phases.indexOfLast { t >= it.at }.coerceAtLeast(0)
+        phases.forEachIndexed { i, ph ->
+            val end = phases.getOrNull(i + 1)?.at ?: 1f
+            val fill = when { i < current -> 1f; i > current -> 0f; else -> span(t, ph.at, end) }
+            val active = i == current
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable { clock.seek(ph.at + 0.001f); clock.paused = false }
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))) {
+                    Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
+                }
+                Text(ph.label, style = MaterialTheme.typography.labelMedium,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else extra.subtle, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+/** The film's last frame: everything it showed, at rest, side by side. */
+@Composable
+private fun Diorama(modifier: Modifier) {
+    val extra = AppTheme.extra
+    Box(modifier) {
+        // each scene drawn at full stage size, then scaled down into its half
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 0.6f; scaleY = 0.6f; translationX = -size.width * 0.235f }) {
+            PackScene(TO_UPDATES - 0.001f, animate = false)
+        }
+        Box(Modifier.fillMaxSize().padding(horizontal = 40.dp).graphicsLayer { scaleX = 0.6f; scaleY = 0.6f; translationX = size.width * 0.235f }) {
+            CompatGraph(1f, Modifier.fillMaxSize(), glass = false)
+        }
+        // the seam between the two: one pack, checked before every update
+        Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight(0.5f).background(extra.subtle.copy(alpha = 0.3f)))
+    }
+}
+
+@Composable
+private fun EndCard(modifier: Modifier, onSetup: () -> Unit, onReplay: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(tr("That's Visual Pakku.", "Das ist Visual Pakku."), fontFamily = Pixel, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
+        Text(tr("Now let's make it yours: your instances, your accounts. Takes a minute.",
+            "Jetzt machen wir's zu deinem: deine Instanzen, deine Konten. Dauert eine Minute."), color = AppTheme.extra.muted)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(onClick = onReplay, variant = BlockVariant.Secondary) { IconLabel(Icons.RotateCcw, tr("Watch again", "Nochmal ansehen")) }
+            BlockButton(onClick = onSetup) { IconLabel(Icons.ChevronRight, tr("Set it up", "Einrichten")) }
         }
     }
 }
@@ -205,12 +362,12 @@ private fun PackScene(t: Float, animate: Boolean) {
     val launchers = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
     // the mods being pulled in: which source each comes from
     val mods = listOf(0, 1, 0, 2, 3, 0, 1, 1, 0, 2, 3, 0, 1, 0)
-    fun pullAt(i: Int) = PULL + 0.006f + i * 0.0078f
-    fun pull(i: Int) = span(t, pullAt(i), pullAt(i) + 0.022f)
-    val packOut = span(t, PACK, PACK + 0.05f)
+    fun pullAt(i: Int) = PULL + 0.004f + i * 0.0068f
+    fun pull(i: Int) = span(t, pullAt(i), pullAt(i) + 0.02f)
+    val packOut = span(t, PACK, PACK + 0.04f)
     fun launcherIn(i: Int) = span(t, LAUNCHERS_IN + i * 0.012f, LAUNCHERS_IN + i * 0.012f + 0.03f)
-    fun sendAt(i: Int) = LAUNCHERS_IN + 0.05f + i * 0.03f
-    fun send(i: Int) = span(t, sendAt(i), sendAt(i) + 0.06f)
+    fun sendAt(i: Int) = LAUNCHERS_IN + 0.04f + i * 0.025f
+    fun send(i: Int) = span(t, sendAt(i), sendAt(i) + 0.05f)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val d = androidx.compose.ui.platform.LocalDensity.current
@@ -280,20 +437,20 @@ private fun PackScene(t: Float, animate: Boolean) {
         }
 
         // Visual Pakku in the middle; it pulses with each mod it takes in
-        val intro = if (animate) span(t, 0f, 0.04f) else 1f
-        val gulp = mods.indices.maxOfOrNull { i -> val p = span(t, pullAt(i) + 0.022f, pullAt(i) + 0.03f); if (p in 0.01f..0.99f) sin(p * Math.PI.toFloat()) else 0f } ?: 0f
+        val intro = if (animate) span(t, 0f, 0.015f) else 1f
+        val gulp = mods.indices.maxOfOrNull { i -> val p = span(t, pullAt(i) + 0.02f, pullAt(i) + 0.028f); if (p in 0.01f..0.99f) sin(p * Math.PI.toFloat()) else 0f } ?: 0f
         Column(Modifier.offset { IntOffset((logo.x - 60f.px()).roundToInt(), (logo.y - 46f.px()).roundToInt()) }.width(120.dp).alpha(intro),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PixelSlot(92.dp, Modifier.scale((0.6f + 0.4f * ease(intro)) * (1f + 0.06f * gulp))) { AppLogoIcon(60.dp) }
             Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.background(extra.card).padding(horizontal = 6.dp))
+                modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 6.dp))
         }
 
         // the pack it makes
         if (packOut > 0f) {
             val at = logo + (chest - logo) * ease(packOut)
-            val inPack = mods.indices.count { t >= pullAt(it) + 0.022f }
-            Row(Modifier.offset { IntOffset((at.x - 110f.px()).roundToInt(), (at.y - 28f.px()).roundToInt()) }.width(220.dp).alpha(packOut)
+            val inPack = mods.indices.count { t >= pullAt(it) + 0.02f }
+            Row(Modifier.offset { IntOffset((at.x - 130f.px()).roundToInt(), (at.y - 28f.px()).roundToInt()) }.width(260.dp).alpha(packOut)
                 .panel().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chest(36.dp)
@@ -338,7 +495,7 @@ private class TourNode(val id: String, val name: String, val at: Offset, val fro
  * inside Sable: red, crossed out. The glass stays on whatever the phase is about.
  */
 @Composable
-private fun CompatGraph(t: Float, modifier: Modifier) {
+private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
     val green = MaterialTheme.colorScheme.primary
     val red = MaterialTheme.colorScheme.error
     val muted = AppTheme.extra.muted
@@ -444,6 +601,7 @@ private fun CompatGraph(t: Float, modifier: Modifier) {
                 prev + (stops[k].second - prev) * ease(span(t, stops[k].first, stops[k].first + 0.04f))
             }
         }
+        if (!glass) return@BoxWithConstraints
         val glass = 46.dp
         val bob = if (t in 0.02f..0.22f) 0f else 3f * sin(t * 85f)
         Box(Modifier.offset {

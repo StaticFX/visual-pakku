@@ -63,7 +63,7 @@ import kotlin.math.min
 internal val TourWidth = 940.dp
 
 // The tour's pages, in order (0 is the welcome screen without header).
-// The tour: one continuous film. Then setting up: instances, accounts, done.
+// The film (plays once). Then the workbench: instances, accounts, arrival.
 internal const val TOUR = 1
 internal const val INSTANCES = 2
 internal const val ACCOUNTS = 3
@@ -76,9 +76,12 @@ internal suspend fun frameDelay(ms: Long) {
 }
 
 /**
- * First-run guide: opening animation, an animated tour, import of found launcher instances,
- * accounts (GitHub, CurseForge), and a finish screen. Full-window on the first start; can be
- * skipped any time and reopened from Settings. Enter continues, Esc goes back (on the intro: skip).
+ * First-run guide in two parts that look different on purpose. The film shows what Visual Pakku
+ * does: full window, no wizard chrome, plays once and ends on the way into setup. The workbench is
+ * where you set it up for yourself: a rail with the steps on the left, real app surfaces on the
+ * right, motion only as feedback. Full-window on the first start; can be skipped any time and
+ * reopened from Settings. Enter continues, Esc goes back; in the film Space pauses and the arrows
+ * jump between chapters.
  */
 @Composable
 fun OnboardingScreen(
@@ -103,6 +106,8 @@ fun OnboardingScreen(
     var step by remember { mutableStateOf(initialStep) }
     val running by vm.running.collectAsState()
     val last = DONE
+    // the film's clock lives here, so going back from setup lands on the film's end, not its start
+    val film = remember { TourClock(FILM_MS, if (animate) 0f else 1f) }
     LaunchedEffect(step) {
         if (step == INSTANCES) vm.discover()
         if (step == ACCOUNTS && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
@@ -116,34 +121,43 @@ fun OnboardingScreen(
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val inFilm = step == TOUR
                 when (e.key) {
                     androidx.compose.ui.input.key.Key.Enter -> { next(); true }
                     androidx.compose.ui.input.key.Key.Escape -> { back(); true }
-                    // arrows only on the tour slides: the setup steps have text fields
+                    // film controls only in the film: the setup steps have text fields
+                    androidx.compose.ui.input.key.Key.Spacebar -> if (inFilm && !film.finished) { film.paused = !film.paused; true } else false
+                    androidx.compose.ui.input.key.Key.DirectionRight -> if (inFilm) { film.stepChapter(1); true } else false
+                    androidx.compose.ui.input.key.Key.DirectionLeft -> if (inFilm) { film.stepChapter(-1); true } else false
                     else -> false
                 }
             },
     ) {
-        AnimatedContent(step, transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s ->
-            when (s) {
-                0 -> Welcome(animate, onStart = { step = 1 }, onSkip = onFinish, onLanguage = onLanguage)
-                else -> Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 28.dp)) {
-                    TourHeader(s, last, onSkip = { if (s < INSTANCES) step = INSTANCES else onFinish() }, onStep = { step = it })
-                    Spacer(Modifier.height(24.dp))
-                    Box(Modifier.weight(1f)) {
-                        when (s) {
-                            TOUR -> TourFilm(animate)
-                            INSTANCES -> Instances(vm, window, onOpenPack, animate)
-                            ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
-                            else -> DoneStep(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
+        // film and workbench swap as whole screens; inside the workbench only the right side changes
+        val mode = when (step) { 0 -> 0; TOUR -> 1; else -> 2 }
+        AnimatedContent(mode, transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { m ->
+            when (m) {
+                0 -> Welcome(animate, onStart = { step = TOUR }, onSetup = { step = INSTANCES }, onSkip = onFinish, onLanguage = onLanguage)
+                1 -> TourFilm(film, animate, onSetup = { step = INSTANCES }, onBack = { step = 0 })
+                else -> Workbench(
+                    step, vm, githubLogin, curseForgeSource,
+                    onStep = { step = it }, onFilm = { step = TOUR }, onLater = onFinish,
+                ) { s ->
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            when (s) {
+                                INSTANCES -> Instances(vm, window, onOpenPack, animate)
+                                ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
+                                else -> Arrival(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
+                            }
                         }
+                        if (s < last) TourFooter(
+                            onBack = { step = s - 1 },
+                            next = if (s == ACCOUNTS) tr("Finish", "Abschließen") else tr("Continue", "Weiter"),
+                            nextEnabled = !(s == INSTANCES && running),
+                            onNext = { step = s + 1 },
+                        )
                     }
-                    if (s < last) TourFooter(
-                        onBack = { step = s - 1 },
-                        next = tr("Continue", "Weiter"),
-                        nextEnabled = !(s == INSTANCES && running),
-                        onNext = { step = s + 1 },
-                    )
                 }
             }
         }
@@ -153,7 +167,7 @@ fun OnboardingScreen(
 // -- 0. WELCOME --
 
 @Composable
-private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit, onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {}) {
+private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, onSkip: () -> Unit, onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {}) {
     val build = remember { Animatable(if (animate) 0f else 1f) }
     var showTitle by remember { mutableStateOf(!animate) }
     var showRest by remember { mutableStateOf(!animate) }
@@ -195,9 +209,13 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSkip: () -> Unit, o
                     Text(tr("Build, manage and share Minecraft modpacks.", "Minecraft-Modpacks bauen, verwalten und teilen."),
                         style = MaterialTheme.typography.titleMedium, color = AppTheme.extra.muted)
                     Spacer(Modifier.height(30.dp))
-                    BlockButton(onClick = onStart, enabled = showRest) { IconLabel(Icons.ChevronRight, tr("Get started", "Los geht's")) }
+                    // two equal ways in: watch first, or straight to your own setup
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BlockButton(onClick = onStart, enabled = showRest) { IconLabel(Icons.Play, tr("Show me how it works", "Zeig mir, wie's geht")) }
+                        BlockButton(onClick = onSetup, enabled = showRest, variant = BlockVariant.Secondary) { IconLabel(Icons.ChevronRight, tr("Set up right away", "Direkt einrichten")) }
+                    }
                     Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Skip tour", "Tour überspringen"), color = AppTheme.extra.muted) }
+                    TextButton(onClick = onSkip, enabled = showRest) { Text(tr("Not now", "Nicht jetzt"), color = AppTheme.extra.muted) }
                     Text(tr("Enter to continue · Esc to go back", "Enter: weiter · Esc: zurück"), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
                 }
             }
@@ -232,32 +250,86 @@ private fun BlockBuild(progress: Float, size: Dp) {
     }
 }
 
-// -- shared chrome --
+// -- the workbench: setting up, in the app's own clothes --
 
+/**
+ * Setup's frame: a plain app header (no film controls, no progress bar), a rail on the left with
+ * the steps and what's been done in each, and the step itself on the right.
+ */
 @Composable
-private fun TourHeader(step: Int, last: Int, onSkip: () -> Unit, onStep: (Int) -> Unit) {
+private fun Workbench(
+    step: Int, vm: OnboardingViewModel, githubLogin: String?, curseForgeSource: String?,
+    onStep: (Int) -> Unit, onFilm: () -> Unit, onLater: () -> Unit,
+    content: @Composable (Int) -> Unit,
+) {
     val extra = AppTheme.extra
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val progress by vm.progress.collectAsState()
+    val imported = progress.values.count { it is InstanceImport.Done }
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppLogoIcon(28.dp)
+            AppLogoIcon(26.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Visual Pakku", fontFamily = Pixel, fontSize = 20.sp)
+            Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
+            Text("  /  ", color = extra.subtle)
+            Text(tr("Set up", "Einrichten"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
             Spacer(Modifier.weight(1f))
-            val inTour = step == TOUR
-            Stepper(listOf(tr("Tour", "Tour"), tr("Your instances", "Deine Instanzen"), tr("Accounts", "Konten"), tr("Done", "Fertig")),
-                step - 1, onStep = { onStep(it + 1) })
-            Spacer(Modifier.width(16.dp))
-            if (step < last) TextButton(onClick = onSkip) {
-                Text(if (inTour) tr("Skip tour", "Tour überspringen") else tr("Set up later", "Später einrichten"))
+            TextButton(onClick = onFilm) { IconLabel(Icons.Play, tr("Watch the film", "Film ansehen")) }
+            // kept in place on the last step (only hidden), so the header never moves
+            TextButton(onClick = onLater, enabled = step < DONE, modifier = Modifier.alpha(if (step < DONE) 1f else 0f)) {
+                Text(tr("Set up later", "Später einrichten"))
             }
         }
-        // overall progress, eases between steps
-        val p by androidx.compose.animation.core.animateFloatAsState(step / last.toFloat(), tween(450))
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
-            Box(Modifier.fillMaxWidth(p).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.weight(1f)) {
+            // the rail: three steps, each with a chip for where it stands
+            Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                RailStep(1, tr("Your instances", "Deine Instanzen"), step == INSTANCES,
+                    chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else tr("optional", "optional"),
+                    done = imported > 0) { onStep(INSTANCES) }
+                RailStep(2, tr("Accounts", "Konten"), step == ACCOUNTS,
+                    chip = listOfNotNull(githubLogin?.let { "GitHub" }, curseForgeSource?.let { "CurseForge" }).joinToString(" · ").ifEmpty { tr("optional", "optional") },
+                    done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
+                RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
+                Spacer(Modifier.weight(1f))
+                Text(tr("Everything here can be changed later in Settings.", "Alles hier geht später auch in den Einstellungen."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(6.dp))
+            }
+            Spacer(Modifier.width(28.dp))
+            AnimatedContent(step, Modifier.weight(1f).fillMaxHeight(),
+                transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s -> content(s) }
         }
     }
 }
+
+@Composable
+private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, done: Boolean, onClick: () -> Unit) {
+    val extra = AppTheme.extra
+    val green = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .background(if (current) MaterialTheme.colorScheme.background.copy(alpha = 0.6f) else Color.Transparent)
+            .clickable(onClick = onClick).height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the current step's marker
+        Box(Modifier.width(3.dp).fillMaxHeight().background(if (current) green else Color.Transparent))
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(22.dp).border(1.dp, if (done || current) green else extra.subtle, RoundedCornerShape(2.dp))
+                .background(if (done) green.copy(alpha = 0.2f) else Color.Transparent), contentAlignment = Alignment.Center) {
+                if (done) AppIcon(Icons.Check, green, 12.dp)
+                else Text("$n", style = MaterialTheme.typography.labelSmall, color = if (current) green else extra.subtle)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (current) MaterialTheme.colorScheme.onSurface else extra.muted,
+                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
+                chip?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (done) green else extra.subtle) }
+            }
+        }
+    }
+}
+
+// -- shared chrome --
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit) {
@@ -284,7 +356,7 @@ internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
 }
 
 
-// -- 2. INSTANCES --
+// -- setup 1: INSTANCES --
 
 @Composable
 private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, animate: Boolean = true) {
@@ -304,7 +376,7 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
             Text(tr("New packs go to", "Neue Packs landen in"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            Text(packDir.toString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(packDir.toString().replaceFirst(System.getProperty("user.home"), "~"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             TextButton(onClick = { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running) {
                 Text(tr("Change …", "Ändern …"))
             }
@@ -497,7 +569,7 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
     }
 }
 
-// -- 3. ACCOUNTS --
+// -- setup 2: ACCOUNTS --
 
 @Composable
 private fun AccountsStep(
@@ -572,7 +644,7 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
 private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean) {
     val t = rememberInfiniteTransition()
     val flow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart))
-    val bob by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse))
+    val bob = 0f
     // burst when a connection appears while the step is open
     val ghBurst = remember { Animatable(1f) }
     val cfBurst = remember { Animatable(1f) }
@@ -626,10 +698,15 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
     }
 }
 
-// -- 4. DONE --
+// -- setup 3: ARRIVAL --
 
+/**
+ * The end of setup: what you now have, not a list of what you didn't do. Imported packs as cards
+ * (the chest from the film, now with your pack's name), connected accounts as one line, anything
+ * skipped as a quiet hint, and one way into the app.
+ */
 @Composable
-private fun DoneStep(
+private fun Arrival(
     vm: OnboardingViewModel, githubLogin: String?, curseForgeSource: String?, animate: Boolean,
     onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, onFinish: () -> Unit,
 ) {
@@ -638,14 +715,27 @@ private fun DoneStep(
     val imported = progress.values.filterIsInstance<InstanceImport.Done>()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Celebration(animate, Modifier.matchParentSize())
-        Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppLogoIcon(96.dp)
-            Text(tr("You're all set", "Alles bereit"), fontFamily = Pixel, fontSize = 32.sp)
-            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CheckLine(imported.isNotEmpty(), if (imported.isNotEmpty()) trn(imported.size, "1 pack imported", "${imported.size} packs imported", "1 Pack importiert", "${imported.size} Packs importiert")
-                    else tr("No instances imported (you can do it any time)", "Keine Instanzen importiert (geht jederzeit)"))
-                CheckLine(githubLogin != null, githubLogin?.let { tr("GitHub connected as @$it", "GitHub verbunden als @$it") } ?: tr("GitHub not connected", "GitHub nicht verbunden"))
-                CheckLine(curseForgeSource != null, if (curseForgeSource != null) tr("CurseForge key set", "CurseForge-Key gesetzt") else tr("CurseForge: Modrinth only for now", "CurseForge: vorerst nur Modrinth"))
+        Column(Modifier.widthIn(max = 620.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AppLogoIcon(88.dp)
+            Text(if (imported.isNotEmpty()) tr("Ready to play", "Bereit zum Spielen") else tr("You're all set", "Alles bereit"), fontFamily = Pixel, fontSize = 32.sp)
+            val accounts = listOfNotNull(githubLogin?.let { "GitHub @$it" }, curseForgeSource?.let { "CurseForge" })
+            Text(listOfNotNull(
+                imported.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 pack ready", "${it.size} packs ready", "1 Pack bereit", "${it.size} Packs bereit") },
+                accounts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+            ).joinToString("  ·  ").ifEmpty { tr("Start with your first pack: create one or import it from the home page.", "Fang mit deinem ersten Pack an: neu erstellen oder auf der Startseite importieren.") },
+                color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            // your packs, as the chest from the film
+            if (imported.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                imported.take(3).forEach { p ->
+                    Row(Modifier.width(196.dp).panel().clickable { onFinish(); onOpenPack(p.pack) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Chest(32.dp)
+                        Column {
+                            Text(p.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("${p.recognized} mods", "${p.recognized} Mods"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                        }
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BlockButton(variant = if (imported.isEmpty()) BlockVariant.Primary else BlockVariant.Secondary, onClick = onFinish) {
@@ -657,15 +747,15 @@ private fun DoneStep(
                     }
                 }
             }
+            // what was skipped: a hint, not a failure
+            val later = listOfNotNull(
+                tr("GitHub", "GitHub").takeIf { githubLogin == null },
+                tr("a CurseForge key", "ein CurseForge-Key").takeIf { curseForgeSource == null },
+            )
+            if (later.isNotEmpty()) Text(tr("${later.joinToString(" and ")} can be added any time in Settings.",
+                "${later.joinToString(" und ")} lässt sich jederzeit in den Einstellungen ergänzen."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
-    }
-}
-
-@Composable
-private fun CheckLine(ok: Boolean, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppIcon(if (ok) Icons.CircleCheck else Icons.Clock, if (ok) MaterialTheme.colorScheme.primary else AppTheme.extra.subtle, 16.dp)
-        Text(text, color = if (ok) MaterialTheme.colorScheme.onSurface else AppTheme.extra.muted)
     }
 }
 

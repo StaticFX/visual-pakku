@@ -590,7 +590,8 @@ class ScreenshotTest {
 
         // the opening animation, frame by frame
         renderFrames("onboarding-welcome", listOf(600, 1100, 1600, 2300, 3400)) { screen(0, true) }
-        renderFrames("onboarding-tour", listOf(2500, 6000, 10000, 15000, 19000, 27000, 34000, 38500, 44000, 52000, 60000)) { screen(1, true) }
+        // the film plays once (50 s) and settles on the end card
+        renderFrames("onboarding-tour", listOf(500, 2000, 4500, 8000, 11000, 15000, 19000, 23000, 27000, 33000, 40000, 47000, 51500)) { screen(1, true) }
 
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
