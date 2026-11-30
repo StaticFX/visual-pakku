@@ -53,6 +53,11 @@ class ConfigDocTest {
         assertNull(ConfigDoc.problem(e.getValue("crafting/growthAccelerator"), "50"))
     }
 
+    @Test fun `separator lines aren't part of the description`() {
+        val t = "[client]\n\t#.\n\t#Show item descriptions on Shift.\n\t#.\n\tenableTooltips = true\n"
+        assertEquals("Show item descriptions on Shift.", ConfigDoc.parse(ConfigFormat.TOML, t).single().comment)
+    }
+
     @Test fun `jsonc with comments as descriptions`() {
         val json = """
             {

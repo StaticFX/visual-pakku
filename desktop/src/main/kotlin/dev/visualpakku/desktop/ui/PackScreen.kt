@@ -408,7 +408,7 @@ private fun PackContentMain(
                 instance = instanceColumn(selection, null),
             )
             PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect, focus = graphFocus) }
-            PackTab.CONFIGS -> ConfigsTab(details.summary.id.path, details.projects, configEdits, selection.configModIds, configFocus,
+            PackTab.CONFIGS -> ConfigsTab(details.summary.id.path, details.projects, configEdits, meta, selection.configModIds, configFocus,
                 selection.instanceDir, onSaved = selection.onConfigSaved)
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }

@@ -596,6 +596,23 @@ class ScreenshotTest {
               "quality": { "weather": "DEFAULT", "leaves": "FANCY" }
             }
         """.trimIndent())
+        Files.writeString(dir.resolve("config/sodium-client.toml"), """
+            [client]
+            	#.
+            	#Show item descriptions on Shift and controls on Ctrl.
+            	enableTooltips = true
+            	#.
+            	#Display a tooltip when looking at overstressed components.
+            	enableOverstressedTooltip = true
+            	#.
+            	#Log a stack-trace when rendering issues happen within a moving contraption.
+            	explainRenderErrors = false
+            	#.
+            	#Higher density means more spawned particles.
+            	# Default: 0.5
+            	# Range: 0.0 ~ 1.0
+            	fanParticleDensity = 0.5
+        """.trimIndent())
         Files.writeString(dir.resolve("config/lithium.properties"), "#Lithium settings\nmixin.ai.pathing=true\nmixin.gen=false\n")
         Files.writeString(dir.resolve("config/jei-client.toml"), """
             [appearance]

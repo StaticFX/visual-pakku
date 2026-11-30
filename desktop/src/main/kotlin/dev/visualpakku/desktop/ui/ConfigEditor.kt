@@ -62,6 +62,8 @@ fun ConfigsTab(
     packDir: Path,
     projects: List<ProjectEntry>,
     edits: ConfigEdits,
+    /** Mod icons for the list. */
+    meta: Map<String, dev.visualpakku.core.model.ProjectMeta>,
     loadModIds: suspend () -> Map<String, Set<String>>,
     /** Open with this project's first config file selected (right click → Edit config). */
     focusProject: String?,
@@ -126,8 +128,16 @@ fun ConfigsTab(
                     contentPadding = PaddingValues(vertical = 6.dp)) {
                     groups.forEach { (pid, fs) ->
                         item(key = "g:$pid") {
-                            Text((pid?.let { byId[it]?.name } ?: tr("Other", "Andere")).uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted,
-                                modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 2.dp))
+                            // the mod's icon and name, so mods stand apart in a long list
+                            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val name = pid?.let { byId[it]?.name } ?: tr("Other", "Andere")
+                                if (pid != null) ProjectIcon(meta[pid]?.iconUrl, name, size = 22.dp, corner = 5.dp)
+                                else Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { AppIcon(Icons.Settings, extra.subtle, 14.dp) }
+                                Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f))
+                                if (fs.size > 1) Text("${fs.size}", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                            }
                         }
                         items(fs, key = { it.relPath }) { f -> FileRow(f.relPath.substringAfter('/'), f.relPath == selected, edits.texts.containsKey(f.relPath)) { selected = f.relPath } }
                     }
@@ -189,9 +199,10 @@ private fun FileRow(name: String, selected: Boolean, unsaved: Boolean, faded: Bo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent))
+        // indented under the mod's icon
         Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (faded) extra.muted else if (selected) MaterialTheme.colorScheme.onSurface else extra.muted.copy(alpha = 0.95f),
-            modifier = Modifier.weight(1f).padding(start = 11.dp, top = 6.dp, bottom = 6.dp, end = 8.dp))
+            modifier = Modifier.weight(1f).padding(start = 41.dp, top = 5.dp, bottom = 5.dp, end = 8.dp))
         if (unsaved) Box(Modifier.padding(end = 12.dp).size(7.dp).clip(RoundedCornerShape(1.dp)).background(extra.warning))
     }
 }
@@ -276,6 +287,7 @@ private fun OptionsForm(format: ConfigFormat, text: String, entries: List<Config
         if (entries.size > 8) SearchField(filter, { filter = it }, tr("Filter options", "Optionen filtern"), Modifier.width(320.dp), leadingIcon = Icons.Search)
         LazyColumn(Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
             var lastSection: List<String>? = null
+            var row = 0
             shown.forEach { e ->
                 if (e.section != lastSection && e.section.isNotEmpty()) {
                     val s = e.section
@@ -284,8 +296,15 @@ private fun OptionsForm(format: ConfigFormat, text: String, entries: List<Config
                             modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
                     }
                 }
+                if (e.section != lastSection) row = 0
                 lastSection = e.section
-                item(key = e.id) { OptionRow(e) { v -> onChange(ConfigDoc.set(format, text, e, v)) } }
+                // every other row a shade lighter, so a long list stays easy to follow across
+                val striped = row++ % 2 == 1
+                item(key = e.id) {
+                    Box(Modifier.background(if (striped) Color.White.copy(alpha = 0.03f) else Color.Transparent)) {
+                        OptionRow(e) { v -> onChange(ConfigDoc.set(format, text, e, v)) }
+                    }
+                }
             }
             if (shown.isEmpty()) item { Text(tr("No option matches.", "Keine Option passt."), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(16.dp)) }
         }
