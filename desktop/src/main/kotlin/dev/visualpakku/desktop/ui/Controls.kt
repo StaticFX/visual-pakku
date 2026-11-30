@@ -27,9 +27,29 @@ import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.state.Operations
 import dev.visualpakku.desktop.theme.AppTheme
 
-/** In-window modal: dimmed scrim plus a centered card. Escape or a click on the scrim dismisses it. */
+/**
+ * Modal: dimmed scrim plus a centered card, always over the whole window, wherever it's composed (a
+ * tab, a card, a panel); it sits in a popup at the window's origin, as big as the window. Escape or
+ * a click on the scrim dismisses it.
+ */
 @Composable
 fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
+    val atWindowOrigin = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset.Zero
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        ModalSurface(onDismiss, width, content)
+    }
+}
+
+@Composable
+private fun ModalSurface(onDismiss: () -> Unit, width: Dp, content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
@@ -52,25 +72,9 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
     }
 }
 
-/**
- * [Modal] over the whole window, wherever it's composed (a card, a tab): it sits in a popup at the
- * window's top left, as big as the window, so it's never clipped by the spot that opened it.
- */
+/** Same as [Modal] (which is always over the whole window now); kept for the places that say so. */
 @Composable
-fun WindowModal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
-    val atWindowOrigin = remember {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
-            ) = androidx.compose.ui.unit.IntOffset.Zero
-        }
-    }
-    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-        Modal(onDismiss, width, content)
-    }
-}
+fun WindowModal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) = Modal(onDismiss, width, content)
 
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier) {
