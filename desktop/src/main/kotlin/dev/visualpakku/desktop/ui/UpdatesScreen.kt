@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -283,9 +284,9 @@ private fun CompatBanner(
                 if (!selectionFits && safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
                     Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
                 }
-                TextButton(onClick = { open = !open }) {
-                    IconLabel(if (open) Icons.ChevronUp else Icons.ChevronDown, if (open) tr("Hide conflicts", "Konflikte ausblenden") else tr("Show conflicts", "Konflikte anzeigen"))
-                }
+                // the whole row opens and closes the list; the chevron only shows which way
+                val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, androidx.compose.animation.core.tween(Motion.MEDIUM))
+                Box(Modifier.graphicsLayer { rotationZ = turn }) { AppIcon(Icons.ChevronDown, error, 16.dp) }
             }
             AnimatedVisibility(open) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(start = 40.dp, end = 14.dp, bottom = 12.dp),
