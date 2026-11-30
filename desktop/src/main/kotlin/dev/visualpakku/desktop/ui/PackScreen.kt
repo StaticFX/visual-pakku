@@ -277,9 +277,9 @@ private fun PackContentMain(
             },
         )
     }
+    // everything above the list (cards, banner, tabs, toolbar) takes the height it needs and stays
+    // put; the tab's content gets the rest, and only the list in it scrolls
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
-        // everything above the list: on the Mods and Resources tabs it scrolls with the list
-        // (only the table header stays), so small windows still show mods
         val top: @Composable () -> Unit = { Column {
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
             onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
@@ -359,15 +359,16 @@ private fun PackContentMain(
             }
         }
 
+        top()
         androidx.compose.animation.AnimatedContent(
-            targetState = tab,
+            targetState = tab, modifier = Modifier.weight(1f),
             transitionSpec = { with(Motion) { fadeThrough(if (targetState.ordinal > initialState.ordinal) 1 else -1) } },
         ) { currentTab ->
         when (currentTab) {
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending, header = top,
+                available, busy, rows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, ProjectKind.MOD),
@@ -375,16 +376,16 @@ private fun PackContentMain(
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending, header = top,
+                available, busy, rows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, null),
             )
-            PackTab.GRAPH -> Column { top(); GraphView(details, selection.graph, meta, selection.selected, selection.onSelect) }
-            PackTab.GIT -> Column { top(); actions.gitTab() }
-            PackTab.EXPORT -> Column { top(); actions.exportTab() }
-            PackTab.SETTINGS -> Column { top(); PackSettings(details, actions) }
-            PackTab.INSTANCE -> Column { top(); actions.instanceTab() }
+            PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect) }
+            PackTab.GIT -> Column { actions.gitTab() }
+            PackTab.EXPORT -> Column { actions.exportTab() }
+            PackTab.SETTINGS -> Column { PackSettings(details, actions) }
+            PackTab.INSTANCE -> Column { actions.instanceTab() }
         }
         }
     }
