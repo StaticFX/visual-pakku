@@ -85,7 +85,10 @@ class LauncherControl(
         }
     }
 
-    fun info(kind: LauncherKind) = LauncherInfo(kind, state(kind), canLaunchInstance = kind == LauncherKind.PRISM && executable(kind) != null)
+    fun info(kind: LauncherKind) = LauncherInfo(kind, state(kind), canLaunchInstance = canLaunchInstance(kind))
+
+    /** The launcher can start an instance itself (Prism, installed); cheap: no process list. */
+    fun canLaunchInstance(kind: LauncherKind): Boolean = kind == LauncherKind.PRISM && executable(kind) != null
 
     /** Minecraft is running from this instance's game folder right now (files may be in use). */
     fun gameRunning(instance: GameInstance): Boolean {

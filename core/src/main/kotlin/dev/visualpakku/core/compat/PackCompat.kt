@@ -49,7 +49,8 @@ class PackCompat(private val cacheDir: Path) {
         }
         val total = files.size + updates.size
         var done = 0
-        val gate = Semaphore(6)
+        // hashing and reading jars is CPU work: a few at a time, so the UI keeps a core to draw on
+        val gate = Semaphore((Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4))
         try {
             coroutineScope {
                 val current = files.map { f ->

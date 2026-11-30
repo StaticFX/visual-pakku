@@ -290,7 +290,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         value = null
         val id = selected ?: return@produceState
         if (packState !is PackState.Success) return@produceState
-        value = (container.resync.analyze(id) as? dev.visualpakku.core.Outcome.Ok)?.value
+        // hashes the pack's local jars: off the UI thread, or opening a pack stutters
+        value = withContext(Dispatchers.IO) { (container.resync.analyze(id) as? dev.visualpakku.core.Outcome.Ok)?.value }
     }
     val linkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = { list ->
         selected?.let { id ->
@@ -306,8 +307,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // Issues are recomputed whenever pack data or the dependency graph changes.
     // ignored problems are kept in the pack (shared via git)
     var ignoredIssues by remember(selected, packState) { mutableStateOf(selected?.let { dev.visualpakku.core.issues.IgnoredIssues.read(it.path) }.orEmpty()) }
-    val allIssues = remember(packState, deps) {
-        currentDetails?.let { d -> deps?.let { dev.visualpakku.core.issues.PackIssues.analyze(d, it) } }
+    // analysed in the background (it walks the whole pack), not during composition
+    val allIssues by produceState<List<dev.visualpakku.core.issues.PackIssue>?>(null, packState, deps) {
+        val d = currentDetails; val g = deps
+        value = if (d != null && g != null) withContext(Dispatchers.Default) { dev.visualpakku.core.issues.PackIssues.analyze(d, g) } else null
     }
     val issues = remember(allIssues, ignoredIssues) { allIssues?.let { list -> val keys = ignoredIssues.map { it.key }.toSet(); list.filterNot { it.key in keys } } }
     val issueScope = rememberCoroutineScope()
@@ -350,7 +353,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         // automatic update: only when nothing in the instance was changed by hand and nothing is open
         if (instanceOptions.autoUpdate && plan.actionable.isNotEmpty() && plan.blockedReason == null &&
             plan.changes.none { it.kind == dev.visualpakku.core.sync.ChangeKind.CONFLICT || it.kind == dev.visualpakku.core.sync.ChangeKind.MANUAL } &&
-            container.launchers.state(inst.launcher) != dev.visualpakku.core.launchers.LauncherState.RUNNING) {
+            withContext(Dispatchers.IO) { container.launchers.state(inst.launcher) } != dev.visualpakku.core.launchers.LauncherState.RUNNING) {
             val n = plan.actionable.size
             when (val r = container.syncer.apply(plan.token)) {
                 is dev.visualpakku.core.Outcome.Ok -> {
@@ -754,7 +757,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 listState, allChanges.mapValues { it.value.size },
                                 onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
                                 links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath,
-                                    launchesDirectly = container.launchers.info(i.launcher).canLaunchInstance) },
+                                    launchesDirectly = container.launchers.canLaunchInstance(i.launcher)) },
                                 updateCounts = homeUpdates,
                                 onPlay = { id ->
                                     homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
@@ -839,7 +842,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
                                     duplicatesInGame = launcherLink?.duplicates?.size ?: 0,
-                                    launchesDirectly = linkedInstance?.let { container.launchers.info(it.launcher).canLaunchInstance } ?: true,
+                                    launchesDirectly = linkedInstance?.let { container.launchers.canLaunchInstance(it.launcher) } ?: true,
                                     instanceLoader = linkedInstance?.let { i -> listOfNotNull(i.loader?.replaceFirstChar { it.uppercase() }, i.loaderVersion).joinToString(" ").ifBlank { null } },
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
