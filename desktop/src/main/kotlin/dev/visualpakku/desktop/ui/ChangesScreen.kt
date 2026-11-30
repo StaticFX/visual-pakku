@@ -66,16 +66,12 @@ fun ChangesScreen(
         is ReviewState.Applying -> 2
         is ReviewState.Done -> 3
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink(details.summary.name, onClose)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Planned changes", "Geplante Änderungen"), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.weight(1f))
-            @Suppress("UNUSED_EXPRESSION") stage
-        }
-        Spacer(Modifier.height(18.dp))
-
+    // the same chrome as the other wizards: back to the pack, title, where you are; actions at the bottom
+    WizardScreen(
+        tr("Planned changes", "Geplante Änderungen"),
+        listOf(tr("Changes", "Änderungen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Done", "Fertig")),
+        stage, details.summary.name, onBack = onClose, onCancel = null,
+    ) {
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
                 ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details, updateNotices)
@@ -85,10 +81,12 @@ fun ChangesScreen(
                 is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings.filterNot(::isKeyNoise), onBackToCart, onApply, issueDelta, updateNotices)
                 is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"),
                     tr("Writing exactly the reviewed files into your pack.", "Schreibe genau die geprüften Dateien in dein Pack."), r.steps)
-                is ReviewState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WarningText(r.message, color = MaterialTheme.colorScheme.error)
-                    StepList(r.steps)
-                    BlockButton(variant = BlockVariant.Secondary, onClick = onBackToCart) { IconLabel(Icons.ArrowLeft, tr("Back to changes", "Zurück zu den Änderungen")) }
+                is ReviewState.Failed -> Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        WarningText(r.message, color = MaterialTheme.colorScheme.error)
+                        StepList(r.steps)
+                    }
+                    WizardFooter(onBackToCart) {}
                 }
                 is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose)
             }
@@ -136,10 +134,8 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                 }
             }
         }
-        // the next step, bottom right like everywhere in this flow
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClear) { Text(tr("Clear all", "Alle verwerfen")) }
-            Spacer(Modifier.weight(1f))
+        // the way back to the pack is the header's; here only what's next
+        WizardFooter(onBack = null, start = { TextLink(tr("Clear all", "Alle verwerfen"), onClear, color = extra.muted) }) {
             BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
         }
     }
@@ -309,13 +305,11 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
                 else -> summary(Modifier.widthIn(max = 820.dp).fillMaxHeight())
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
-            Spacer(Modifier.weight(1f))
+        WizardFooter(onBack, start = {
             // narrow windows: one at a time
-            if (!sideBySide && diff.files.isNotEmpty()) TextButton(onClick = { showFiles = !showFiles }) {
-                Text(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"))
-            }
+            if (!sideBySide && diff.files.isNotEmpty()) TextLink(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"),
+                { showFiles = !showFiles })
+        }) {
             if (risky)
                 BlockButton(variant = if (issueDelta?.introducesErrors == true || updateNotices.isNotEmpty()) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
                     IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
@@ -399,7 +393,8 @@ private fun Done(
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
-    Column(Modifier.centered(720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).centered(720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 34.dp)
             Spacer(Modifier.width(14.dp))
@@ -443,9 +438,8 @@ private fun Done(
                         BlockButton(enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(upload) }) {
                             IconLabel(Icons.Check, tr("Save version", "Version sichern"))
                         }
-                        if (upload) TextButton(enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(false) }) {
-                            Text(tr("Save without uploading", "Ohne Hochladen sichern"))
-                        }
+                        if (upload) TextLink(tr("Save without uploading", "Ohne Hochladen sichern"), { onCommit(false) },
+                            enabled = r.committing == null && r.commitMessage.isNotBlank())
                         r.committing?.let {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
@@ -457,13 +451,15 @@ private fun Done(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
-            // only one primary action at a time: committing comes first if the pack has git
-            val commitPending = r.git?.isRepo == true && !r.committed
-            BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
-                IconLabel(Icons.ArrowLeft, tr("Back to pack", "Zurück zum Pack"))
-            }
+    }
+    // the actions at the bottom right, like every step before
+    WizardFooter(onBack = null) {
+        BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
+        // only one primary action at a time: committing comes first if the pack has git
+        val commitPending = r.git?.isRepo == true && !r.committed
+        BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
+            IconLabel(Icons.Check, tr("Done", "Fertig"))
         }
+    }
     }
 }
