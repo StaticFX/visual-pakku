@@ -109,12 +109,21 @@ fun OnboardingScreen(
     // the film's clock lives here, so going back from setup lands on the film's end, not its start
     val film = remember { TourClock(FILM_MS, if (animate) 0f else 1f) }
     LaunchedEffect(step) {
-        if (step == INSTANCES) vm.discover()
         if (step == ACCOUNTS && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
     }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(step) { runCatching { focus.requestFocus() } }
-    fun next() { if (step == INSTANCES && running) return; if (step < last) step++ else onFinish() }
+    // the launchers are only searched once the user says so
+    var searchAllowed by remember { mutableStateOf(vm.searchAllowed) }
+    val selected by vm.selected.collectAsState()
+    val progressNow by vm.progress.collectAsState()
+    /** On the instances step with something picked, going on means importing it first. */
+    val importPending = step == INSTANCES && searchAllowed && selected.isNotEmpty()
+    fun next() {
+        if (step == INSTANCES && running) return
+        if (importPending) { vm.importSelected(); return }
+        if (step < last) step++ else onFinish()
+    }
     fun back() { if (step == 0) onFinish() else step-- }
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -146,16 +155,26 @@ fun OnboardingScreen(
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
                             when (s) {
-                                INSTANCES -> Instances(vm, window, onOpenPack, animate)
+                                INSTANCES -> Instances(vm, window, onOpenPack, animate, searchAllowed) { vm.searchAllowed = true; searchAllowed = true; vm.discover() }
                                 ACCOUNTS -> AccountsStep(githubLogin, githubSource, loginState, onDetectGitHub, onUseExisting, onBrowserLogin, curseForgeSource, onSaveCurseForgeKey, onOpenUrl)
                                 else -> Arrival(vm, githubLogin, curseForgeSource, animate, onOpenPack, onFinish)
                             }
                         }
+                        // one button that says what happens: skip, import what's picked, or go on
                         if (s < last) TourFooter(
                             onBack = { step = s - 1 },
-                            next = if (s == ACCOUNTS) tr("Finish", "Abschließen") else tr("Continue", "Weiter"),
+                            next = when {
+                                s == INSTANCES && running -> tr("Importing …", "Importiere …")
+                                s == INSTANCES && !searchAllowed -> tr("Skip", "Überspringen")
+                                s == INSTANCES && selected.isNotEmpty() -> trn(selected.size, "Import 1 pack", "Import ${selected.size} packs", "1 Pack importieren", "${selected.size} Packs importieren")
+                                s == INSTANCES && progressNow.isEmpty() -> tr("Skip", "Überspringen")
+                                s == ACCOUNTS -> tr("Finish", "Abschließen")
+                                else -> tr("Continue", "Weiter")
+                            },
+                            icon = if (s == INSTANCES && selected.isNotEmpty() && searchAllowed) Icons.FolderInput else Icons.ChevronRight,
+                            variant = if (s == INSTANCES && (!searchAllowed || (selected.isEmpty() && progressNow.isEmpty()))) BlockVariant.Secondary else BlockVariant.Primary,
                             nextEnabled = !(s == INSTANCES && running),
-                            onNext = { step = s + 1 },
+                            onNext = { if (s == INSTANCES && importPending) vm.importSelected() else step = s + 1 },
                         )
                     }
                 }
@@ -345,9 +364,12 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
 // -- shared chrome --
 
 @Composable
-private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit) {
+private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit,
+                       icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary) {
     WizardFooter(onBack) {
-        BlockButton(onClick = onNext, enabled = nextEnabled) { IconLabel(Icons.ChevronRight, next) }
+        BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant) {
+            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) { IconLabel(icon, next) }
+        }
     }
 }
 
@@ -372,7 +394,10 @@ internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
 // -- setup 1: INSTANCES --
 
 @Composable
-private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, animate: Boolean = true) {
+private fun Instances(
+    vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, animate: Boolean = true,
+    searchAllowed: Boolean, onAllowSearch: () -> Unit,
+) {
     val extra = AppTheme.extra
     val instances by vm.instances.collectAsState()
     val selected by vm.selected.collectAsState()
@@ -384,6 +409,7 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
         StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
             tr("Each one becomes a Visual Pakku pack. Mods are matched on Modrinth, everything else stays a local file, configs come along. Your launchers aren't changed.",
                 "Jede wird ein Visual-Pakku-Pack. Mods werden auf Modrinth erkannt, der Rest bleibt eine lokale Datei, Configs kommen mit. Deine Launcher bleiben unverändert."))
+        if (!searchAllowed) { SearchConsent(onAllowSearch); return@Column }
         // where new packs go
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -395,6 +421,7 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
             }
         }
         val list = instances
+        var query by remember { mutableStateOf("") }
         var scanning by remember { mutableStateOf(animate && !vm.scanShown) }
         // rows slide in one after another once the scan is done
         val reveal = remember { Animatable(if (scanning) 0f else 1f) }
@@ -409,10 +436,8 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
                     Checkbox(selectable.isNotEmpty() && selectable.all { it.root in selected }, { vm.selectAll(it) }, enabled = !running && selectable.isNotEmpty())
                     Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
                         color = extra.muted, modifier = Modifier.weight(1f))
-                    BlockButton(onClick = vm::importSelected, enabled = selected.isNotEmpty() && !running) {
-                        IconLabel(Icons.FolderInput, if (selected.isEmpty()) tr("Import selected", "Auswahl importieren")
-                            else trn(selected.size, "Import 1 pack", "Import ${selected.size} packs", "1 Pack importieren", "${selected.size} Packs importieren"))
-                    }
+                    // importing is the footer's button; up here only finding
+                    if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = tr("Search instances …", "Instanzen suchen …"))
                 }
                 // overall progress while importing
                 if (progress.isNotEmpty()) {
@@ -429,8 +454,12 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
                     }
                 }
                 // grouped by launcher: a header per launcher, its instances below
-                val groups = remember(list) { list.groupBy { it.launcher }.toSortedMap(compareBy { it.ordinal }) }
-                val order = remember(groups) { groups.values.flatten() }
+                // newest first inside each launcher; the search matches name, Minecraft version and loader
+                val shownList = list.filter { i -> query.isBlank() || listOfNotNull(i.name, i.mcVersion, i.loader).any { it.contains(query.trim(), ignoreCase = true) } }
+                    .sortedByDescending { stats[it.root]?.modified ?: 0L }
+                val groups = shownList.groupBy { it.launcher }.toSortedMap(compareBy { it.ordinal })
+                if (groups.isEmpty()) Text(tr("No instance matches “$query”.", "Keine Instanz passt zu „$query“."), color = extra.muted, modifier = Modifier.padding(start = 10.dp))
+                val order = groups.values.flatten()
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groups.forEach { (kind, members) ->
                         item(key = "launcher-$kind") {
@@ -464,6 +493,7 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
                                         inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
                                         st?.let { trn(it.mods, "1 mod", "${it.mods} mods", "1 Mod", "${it.mods} Mods") },
                                         st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
+                                        st?.takeIf { it.modified > 0 }?.let { tr("changed ", "geändert ") + ago(it.modified) },
                                     ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                                 }
                                 if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
@@ -496,6 +526,37 @@ private fun LauncherGroupHeader(
             Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
             Text(tr("running", "läuft"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/**
+ * Before anything is read: what will be searched, that it's read only, and the choice. The
+ * launchers' icons stand in a row; only "Search my launchers" starts the search.
+ */
+@Composable
+private fun SearchConsent(onAllow: () -> Unit) {
+    val extra = AppTheme.extra
+    val kinds = listOf(dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
+        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER)
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp).clip(MaterialTheme.shapes.large).background(extra.card).padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            kinds.forEach { k ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PixelSlot(56.dp) { PixelIcons.of(k)?.let { PixelIcon(it, 32.dp, color = launcherColor(k)) } }
+                    Text(k.displayName, style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                }
+            }
+        }
+        Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = Pixel, fontSize = 22.sp)
+        Text(tr("Visual Pakku looks into the usual folders of these launchers and lists the instances it finds. It only reads: nothing is changed, nothing leaves your computer.",
+            "Visual Pakku schaut in die üblichen Ordner dieser Launcher und listet die gefundenen Instanzen. Es wird nur gelesen: nichts wird geändert, nichts verlässt deinen Rechner."),
+            color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
+        BlockButton(onClick = onAllow, modifier = Modifier.height(42.dp)) {
+            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) { IconLabel(Icons.Search, tr("Search my launchers", "Launcher durchsuchen")) }
+        }
+        Text(tr("You can also skip this and import single instances later from the home page.",
+            "Du kannst das auch überspringen und einzelne Instanzen später auf der Startseite importieren."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
 

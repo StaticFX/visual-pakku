@@ -223,8 +223,8 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
                     CompatGraph(g, Modifier.fillMaxSize())
                 }
             }
-            // the end: the camera pulls back, the whole system stands still side by side
-            if (end > 0f) Diorama(Modifier.fillMaxSize().alpha(end).graphicsLayer { val s = 1.06f - 0.06f * end; scaleX = s; scaleY = s })
+            // the end: the four chapters as tiles to look back on (or replay)
+            if (end > 0f) Recap(end, onChapter = { clock.seek(it + 0.001f); clock.paused = false }, Modifier.fillMaxSize())
         }
         // caption and chapters, or the end card
         Box(Modifier.fillMaxWidth().height(168.dp).padding(horizontal = 36.dp), contentAlignment = Alignment.TopCenter) {
@@ -318,20 +318,60 @@ private fun Scrubber(phases: List<Phase>, clock: TourClock) {
     }
 }
 
-/** The film's last frame: everything it showed, at rest, side by side. */
+/**
+ * The film's last frame: its four chapters as four tiles, each with its picture and its point.
+ * They come in one after another; clicking one plays that chapter again.
+ */
 @Composable
-private fun Diorama(modifier: Modifier) {
+private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
     val extra = AppTheme.extra
-    Box(modifier) {
-        // each scene drawn at full stage size, then scaled down into its half
-        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 0.6f; scaleY = 0.6f; translationX = -size.width * 0.235f }) {
-            PackScene(TO_UPDATES - 0.001f, animate = false)
+    val green = MaterialTheme.colorScheme.primary
+    class Tile(val at: Float, val title: String, val body: String, val art: @Composable () -> Unit)
+    val tiles = listOf(
+        Tile(0f, tr("From anywhere", "Von überall"), tr("Modrinth, CurseForge, GitHub and your own files.", "Modrinth, CurseForge, GitHub und deine Dateien.")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PixelIcon(PixelIcons.Modrinth, 26.dp, color = extra.modrinth); PixelIcon(PixelIcons.CurseForge, 26.dp, color = extra.curseForge)
+                PixelIcon(PixelIcons.GitHub, 26.dp, color = extra.github); AppIcon(Icons.FilePlus, extra.muted, 26.dp)
+            }
+        },
+        Tile(PACK, tr("One pack", "Ein Pack"), tr("Everything in one place, versioned.", "Alles an einem Ort, mit Versionen.")) { Chest(56.dp) },
+        Tile(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher"), tr("Prism, CurseForge, Modrinth App, GDLauncher.", "Prism, CurseForge, Modrinth App, GDLauncher.")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER).forEach { k ->
+                    PixelIcons.of(k)?.let { PixelIcon(it, 26.dp, color = launcherColor(k)) }
+                }
+            }
+        },
+        Tile(TO_UPDATES, tr("Safe updates", "Sichere Updates"), tr("Checked before they go in. You decide.", "Geprüft, bevor sie reinkommen. Du entscheidest.")) {
+            // a tiny graph: two mods, one fine arrow, one clash
+            val red = MaterialTheme.colorScheme.error
+            Canvas(Modifier.size(96.dp, 56.dp)) {
+                val box = Size(30.dp.toPx(), 14.dp.toPx())
+                val a = Offset(4.dp.toPx(), 6.dp.toPx()); val b = Offset(size.width - box.width - 4.dp.toPx(), 6.dp.toPx())
+                val c = Offset(size.width / 2 - box.width / 2, size.height - box.height - 4.dp.toPx())
+                listOf(a to green, b to green, c to red).forEach { (o, col) -> drawRect(col, o, box, style = Stroke(2.dp.toPx())) }
+                drawLine(green, a + Offset(box.width, box.height / 2), b + Offset(0f, box.height / 2), 2.dp.toPx())
+                drawLine(red, c + Offset(box.width / 2, 0f), b + Offset(box.width / 2, box.height), 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
+            }
+        },
+    )
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            tiles.forEachIndexed { i, tile ->
+                val local = ((end - i * 0.12f) / 0.64f).coerceIn(0f, 1f)
+                Column(
+                    Modifier.width(224.dp).height(210.dp).graphicsLayer { alpha = local; translationY = (1f - ease(local)) * 28.dp.toPx() }
+                        .slot(border = green.copy(alpha = 0.3f)).clickable { onChapter(tile.at) }.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.CenterStart) { tile.art() }
+                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = green)
+                    Text(tile.title, fontFamily = Pixel, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(tile.body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+            }
         }
-        Box(Modifier.fillMaxSize().padding(horizontal = 40.dp).graphicsLayer { scaleX = 0.6f; scaleY = 0.6f; translationX = size.width * 0.235f }) {
-            CompatGraph(1f, Modifier.fillMaxSize(), glass = false)
-        }
-        // the seam between the two: one pack, checked before every update
-        Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight(0.5f).background(extra.subtle.copy(alpha = 0.3f)))
     }
 }
 

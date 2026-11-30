@@ -593,6 +593,9 @@ class ScreenshotTest {
         // the film plays once (50 s) and settles on the end card
         renderFrames("onboarding-tour", listOf(500, 2000, 4500, 8000, 11000, 15000, 19000, 23000, 27000, 33000, 40000, 47000, 51500)) { screen(1, true) }
 
+        // first the question, nothing searched yet
+        renderFrames("onboarding-consent", listOf(400)) { screen(2, false) }
+        vm.searchAllowed = true
         vm.discover()
         runBlocking { withTimeout(5_000) { while (vm.instances.value == null) delay(20) } }
         runBlocking { withTimeout(5_000) { while (vm.selected.value.isEmpty()) delay(20) } }

@@ -46,8 +46,11 @@ class OnboardingViewModel(
     /** The scan animation plays once per guide, not again when coming back to the step. */
     var scanShown = false
 
-    /** Mods and size of an instance, for the list. */
-    data class InstanceStats(val mods: Int, val bytes: Long)
+    /** The user agreed to look through their launchers (the search starts only then). */
+    var searchAllowed = false
+
+    /** Mods, size and when it was last changed or played (epoch ms, 0 if unknown), for the list. */
+    data class InstanceStats(val mods: Int, val bytes: Long, val modified: Long = 0L)
 
     private val _packDir = MutableStateFlow(packDir)
     val packDir: StateFlow<Path> = _packDir.asStateFlow()
@@ -128,7 +131,11 @@ class OnboardingViewModel(
     private fun statsOf(instance: GameInstance): InstanceStats {
         val mods = instance.gameDir.resolve("mods").takeIf { Files.isDirectory(it) }
             ?.let { d -> runCatching { d.listDirectoryEntries().filter { it.fileName.toString().endsWith(".jar") } }.getOrDefault(emptyList()) }.orEmpty()
-        return InstanceStats(mods.size, mods.sumOf { runCatching { Files.size(it) }.getOrDefault(0L) })
+        // the newest of what changes when you play or edit it: the log, options, saves, mods, the folder itself
+        val touched = listOf(instance.gameDir.resolve("logs/latest.log"), instance.gameDir.resolve("options.txt"), instance.gameDir.resolve("saves"),
+            instance.gameDir.resolve("mods"), instance.gameDir, instance.root)
+            .maxOfOrNull { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) } ?: 0L
+        return InstanceStats(mods.size, mods.sumOf { runCatching { Files.size(it) }.getOrDefault(0L) }, touched)
     }
 
     /** "my-pack", or "my-pack-2", … if that folder is taken. */
