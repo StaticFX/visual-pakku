@@ -272,18 +272,19 @@ private fun Workbench(
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
             Text(tr("Set up", "Einrichten"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onFilm) { IconLabel(Icons.Play, tr("Watch the film", "Film ansehen")) }
-            // kept in place on the last step (only hidden), so the header never moves
-            TextButton(onClick = onLater, enabled = step < DONE, modifier = Modifier.alpha(if (step < DONE) 1f else 0f)) {
-                Text(tr("Set up later", "Später einrichten"))
-            }
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
             // the rail: three steps, each with a chip for where it stands
             Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // where you came from: the film, done, can be watched again
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onFilm).padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { AppIcon(Icons.Play, extra.subtle, 14.dp) }
+                    Text(tr("Watch the film", "Film ansehen"), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)))
                 RailStep(1, tr("Your instances", "Deine Instanzen"), step == INSTANCES,
                     chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else tr("optional", "optional"),
                     done = imported > 0) { onStep(INSTANCES) }
@@ -292,8 +293,12 @@ private fun Workbench(
                     done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
                 RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
                 Spacer(Modifier.weight(1f))
-                Text(tr("Everything here can be changed later in Settings.", "Alles hier geht später auch in den Einstellungen."),
-                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(6.dp))
+                if (step < DONE) Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(tr("Everything here can also be done later in Settings.", "Alles hier geht auch später in den Einstellungen."),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    Text(tr("Set up later", "Später einrichten"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onLater).padding(vertical = 4.dp))
+                }
             }
             Spacer(Modifier.width(28.dp))
             AnimatedContent(step, Modifier.weight(1f).fillMaxHeight(),
@@ -415,39 +420,73 @@ private fun Instances(vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPa
                             style = MaterialTheme.typography.bodySmall, color = if (running) extra.muted else MaterialTheme.colorScheme.primary)
                     }
                 }
+                // grouped by launcher: a header per launcher, its instances below
+                val groups = remember(list) { list.groupBy { it.launcher }.toSortedMap(compareBy { it.ordinal }) }
+                val order = remember(groups) { groups.values.flatten() }
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(list, key = { it.root.toString() }) { inst ->
-                        val state = progress[inst.root]
-                        val st = stats[inst.root]
-                        val index = list.indexOf(inst)
-                        val shown = ((reveal.value * (list.size + 2)) - index).coerceIn(0f, 1f)
-                        Row(
-                            Modifier.fillMaxWidth().graphicsLayer { alpha = shown; translationY = (1f - shown) * 18.dp.toPx() }
-                                .clip(MaterialTheme.shapes.medium).background(extra.card)
-                                .clickable(enabled = state == null && !running) { vm.toggle(inst) }.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Checkbox(inst.root in selected || state is InstanceImport.Done, { vm.toggle(inst) }, enabled = state == null && !running)
-                            LocalImageIcon(inst.iconPath, inst.name, 36.dp, 8.dp)
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                    if (state == null && vm.alreadyImported(inst)) WithTooltip(tr("You already have a pack with this name", "Es gibt schon ein Pack mit diesem Namen")) {
-                                        Pill(tr("already a pack", "schon ein Pack"), extra.muted)
-                                    }
-                                }
-                                Text(listOfNotNull(
-                                    inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
-                                    st?.let { trn(it.mods, "1 mod", "${it.mods} mods", "1 Mod", "${it.mods} Mods") },
-                                    st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
-                                ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    groups.forEach { (kind, members) ->
+                        item(key = "launcher-$kind") {
+                            val first = order.indexOf(members.first())
+                            val shown = ((reveal.value * (list.size + 2)) - first + 0.5f).coerceIn(0f, 1f)
+                            LauncherGroupHeader(kind, members, selected, progress.keys, running, Modifier.graphicsLayer { alpha = shown }) { on ->
+                                members.filter { it.root !in progress && (it.root in selected) != on }.forEach(vm::toggle)
                             }
-                            Box(Modifier.width(130.dp)) { LauncherChip(inst.launcher) }
-                            if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
+                        }
+                        items(members, key = { it.root.toString() }) { inst ->
+                            val state = progress[inst.root]
+                            val st = stats[inst.root]
+                            val index = order.indexOf(inst)
+                            val shown = ((reveal.value * (list.size + 2)) - index).coerceIn(0f, 1f)
+                            Row(
+                                Modifier.fillMaxWidth().graphicsLayer { alpha = shown; translationY = (1f - shown) * 18.dp.toPx() }
+                                    .clip(MaterialTheme.shapes.medium).background(extra.card)
+                                    .clickable(enabled = state == null && !running) { vm.toggle(inst) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Checkbox(inst.root in selected || state is InstanceImport.Done, { vm.toggle(inst) }, enabled = state == null && !running)
+                                LocalImageIcon(inst.iconPath, inst.name, 36.dp, 8.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        if (state == null && vm.alreadyImported(inst)) WithTooltip(tr("You already have a pack with this name", "Es gibt schon ein Pack mit diesem Namen")) {
+                                            Pill(tr("already a pack", "schon ein Pack"), extra.muted)
+                                        }
+                                    }
+                                    Text(listOfNotNull(
+                                        inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
+                                        st?.let { trn(it.mods, "1 mod", "${it.mods} mods", "1 Mod", "${it.mods} Mods") },
+                                        st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
+                                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                                }
+                                if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** A launcher's heading over its instances: icon, name, whether it's running, how many, select them all. */
+@Composable
+private fun LauncherGroupHeader(
+    kind: dev.visualpakku.core.instances.LauncherKind, members: List<dev.visualpakku.core.instances.GameInstance>,
+    selected: Set<java.nio.file.Path>, importing: Set<java.nio.file.Path>, running: Boolean, modifier: Modifier, onSelect: (Boolean) -> Unit,
+) {
+    val extra = AppTheme.extra
+    val open = members.filter { it.root !in importing }
+    val launcherRunning = rememberLauncherState(kind) == dev.visualpakku.core.launchers.LauncherState.RUNNING
+    Row(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Checkbox(open.isNotEmpty() && open.all { it.root in selected }, onSelect, enabled = !running && open.isNotEmpty())
+        PixelIcons.of(kind)?.let { PixelIcon(it, 18.dp, color = launcherColor(kind)) }
+        Text(kind.displayName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(trn(members.size, "1 instance", "${members.size} instances", "1 Instanz", "${members.size} Instanzen"),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (launcherRunning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
+            Text(tr("running", "läuft"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
