@@ -224,6 +224,8 @@ private fun ProjectCard(
 
     var menu by remember { mutableStateOf(false) }
     var menuX by remember { mutableStateOf(0.dp) }
+    // a click on a menu item also reaches the row under it as the menu closes: ignore that one
+    var menuClosedAt by remember { mutableStateOf(0L) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
@@ -237,7 +239,9 @@ private fun ProjectCard(
                         menu = true
                     }
                 }
-                .clickable(interactionSource = interaction, indication = null) { (actions.onOpenPage ?: actions.onSelect)(project) }
+                .clickable(interactionSource = interaction, indication = null) {
+                    if (System.currentTimeMillis() - menuClosedAt > 400) (actions.onOpenPage ?: actions.onSelect)(project)
+                }
                 .alpha(if (busy) 0.6f else if (willRemove) 0.55f else 1f)
                 .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +323,7 @@ private fun ProjectCard(
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
     }
-    ProjectMenu(project, menu, menuX, actions) { menu = false }
+    ProjectMenu(project, menu, menuX, actions) { menu = false; menuClosedAt = System.currentTimeMillis() }
     }
 }
 
