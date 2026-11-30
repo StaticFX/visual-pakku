@@ -5,7 +5,8 @@ import java.security.MessageDigest
 import kotlin.io.path.inputStream
 
 internal object Hashing {
-    fun sha1(file: Path): String = digest("SHA-1", file)
+    /** A file's SHA-1; unchanged files come from [FileHashCache.shared] instead of being read again. */
+    fun sha1(file: Path): String = FileHashCache.shared?.sha1(file) { digest("SHA-1", it) } ?: digest("SHA-1", file)
 
     fun digest(algorithm: String, file: Path): String {
         val md = MessageDigest.getInstance(algorithm)

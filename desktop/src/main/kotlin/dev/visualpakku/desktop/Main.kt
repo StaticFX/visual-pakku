@@ -109,7 +109,10 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     /** The last mod update check per pack. */
     val modUpdates = dev.visualpakku.core.library.ModUpdateCache(initial.dataDir.resolve("mod-updates"))
     /** Jars of packs and their updates, read to see which updates break other mods. */
-    val packCompat = dev.visualpakku.core.compat.PackCompat(initial.dataDir.resolve("jar-cache"))
+    /** Checksums of unchanged files are remembered across starts, so opening a pack doesn't re-read every jar. */
+    val hashCache = dev.visualpakku.core.sync.FileHashCache(initial.dataDir.resolve("hash-cache").resolve("sha1.tsv"))
+        .also { dev.visualpakku.core.sync.FileHashCache.shared = it }
+    val packCompat = dev.visualpakku.core.compat.PackCompat(initial.dataDir.resolve("jar-cache"), infoDir = initial.dataDir.resolve("mod-info"))
     val events = AppEvents()
     val operations = Operations()
     val updater = dev.visualpakku.core.update.Updater()
@@ -1038,6 +1041,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             tr("Downloaded jars, read to see which mods need which.", "Geladene Jars, gelesen um zu sehen, welche Mods welche brauchen."), config.dataDir.resolve("jar-cache")),
                         dev.visualpakku.desktop.ui.CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"),
                             tr("What the last mod update check found, per pack.", "Was die letzte Suche nach Mod-Updates gefunden hat, pro Pack."), config.dataDir.resolve("mod-updates")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("File checksums", "Datei-Prüfsummen"),
+                            tr("So unchanged mods aren't read again each time a pack opens.", "Damit unveränderte Mods nicht bei jedem Öffnen eines Packs neu gelesen werden."),
+                            config.dataDir.resolve("hash-cache"), onClear = { container.hashCache.clear() }),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod details from jars", "Mod-Angaben aus den Jars"),
+                            tr("What each mod file says it needs, read once per file.", "Was jede Mod-Datei an Abhängigkeiten angibt, einmal pro Datei gelesen."), config.dataDir.resolve("mod-info")),
                         dev.visualpakku.desktop.ui.CacheDir(tr("CurseForge downloads", "CurseForge-Downloads"),
                             tr("Files you downloaded by hand for CurseForge mods.", "Dateien, die du für CurseForge-Mods von Hand geladen hast."), config.dataDir.resolve("browser-downloads")),
                     ),

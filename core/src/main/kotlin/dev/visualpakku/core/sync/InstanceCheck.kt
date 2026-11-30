@@ -135,9 +135,5 @@ object InstanceCheck {
         return base.substring(0, cut).lowercase().filter { it.isLetter() }
     }
 
-    private fun sha1(p: Path): String {
-        val md = MessageDigest.getInstance("SHA-1")
-        p.inputStream().use { s -> val buf = ByteArray(64 * 1024); while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha1(p: Path): String = Hashing.sha1(p)
 }

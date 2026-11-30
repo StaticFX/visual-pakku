@@ -92,7 +92,7 @@ class PackResync(
                 val folder = file.parent.name // mods, resourcepacks, shaderpacks, datapacks
                 val target = scratch.resolve(folder).createDirectories().resolve(file.name)
                 Files.copy(file, target)
-                bySha[Hashing.sha1(target)] = entry.id to file
+                bySha[Hashing.sha1(file)] = entry.id to file   // same bytes as the copy, and the original's hash is remembered
             }
             val scratchLock = LockFile().apply {
                 setTarget(lock.getProjectProvider().get()?.serialName ?: "modrinth")

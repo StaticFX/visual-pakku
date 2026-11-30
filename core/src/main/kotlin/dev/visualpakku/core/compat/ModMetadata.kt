@@ -16,6 +16,7 @@ import java.util.zip.ZipInputStream
 enum class RangeSyntax { MAVEN, FABRIC }
 
 /** "This mod needs [modId] in [range]" (or must not have it, when [incompatible]). */
+@kotlinx.serialization.Serializable
 data class ModDependency(
     val modId: String,
     /** Null or blank: any version. Fabric: alternatives (any of them may match). */
@@ -26,6 +27,7 @@ data class ModDependency(
 )
 
 /** One mod declared in a jar: its id, its own version, what it needs. */
+@kotlinx.serialization.Serializable
 data class ModInfo(
     val id: String,
     /** Null when the jar doesn't say (or only a placeholder we couldn't resolve). */

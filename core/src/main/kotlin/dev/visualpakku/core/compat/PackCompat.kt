@@ -32,7 +32,12 @@ import kotlin.io.path.isRegularFile
  * [CompatReport]. Pack jars come from the linked instance when it has the same file, else from
  * [cacheDir] (downloaded once). Update jars are downloaded into [cacheDir] too.
  */
-class PackCompat(private val cacheDir: Path) {
+class PackCompat(
+    private val cacheDir: Path,
+    /** Where what each jar declares is kept, by the jar's SHA-1 (null: only in memory). */
+    private val infoDir: Path? = null,
+) {
+    private val infoJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build()
     private val metaCache = ConcurrentHashMap<String, List<ModInfo>>()
 
@@ -77,9 +82,20 @@ class PackCompat(private val cacheDir: Path) {
         }
     }
 
+    /**
+     * What [jar] declares. By its SHA-1 (itself remembered for unchanged files): from memory, else
+     * from [infoDir], else read from the jar and kept in both. The same jar in several packs or
+     * instances is read once, ever.
+     */
     private fun read(jar: Path): List<ModInfo> {
-        val key = "$jar|${jar.fileSize()}|${jar.getLastModifiedTime().toMillis()}"
-        return metaCache.getOrPut(key) { ModMetadata.read(jar) }
+        val sha = runCatching { sha1(jar) }.getOrNull() ?: return ModMetadata.read(jar)
+        return metaCache.getOrPut(sha) {
+            val stored = infoDir?.resolve(INFO_VERSION)?.resolve("$sha.json")
+            stored?.takeIf { Files.exists(it) }?.let { f -> runCatching { infoJson.decodeFromString<List<ModInfo>>(Files.readString(f)) }.getOrNull() }
+                ?: ModMetadata.read(jar).also { info ->
+                    stored?.let { f -> runCatching { Files.createDirectories(f.parent); Files.writeString(f, infoJson.encodeToString(info)) } }
+                }
+        }
     }
 
     private fun jarFor(f: DesiredFile, gameDir: Path?): Path? {
@@ -113,14 +129,12 @@ class PackCompat(private val cacheDir: Path) {
         }
     }
 
-    private fun sha1(p: Path): String {
-        val md = MessageDigest.getInstance("SHA-1")
-        Files.newInputStream(p).use { input ->
-            val buf = ByteArray(64 * 1024)
-            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
-        }
-        return hex(md.digest())
-    }
+    private fun sha1(p: Path): String = dev.visualpakku.core.sync.Hashing.sha1(p)
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        /** Bump when ModMetadata reads jars differently, so old stored results aren't used. */
+        const val INFO_VERSION = "v1"
+    }
 }
