@@ -127,6 +127,16 @@ private val Inter = FontFamily(
 // same line height as labelLarge, so pixel and Inter buttons are the same height
 val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
 
+/**
+ * Pixel digits for small count badges: the line is exactly as tall as the glyphs and trimmed, so a
+ * number sits in the middle of its badge (PixelLabel's taller button line would push it down).
+ */
+fun pixelCount(size: androidx.compose.ui.unit.TextUnit = 11.sp): TextStyle = PixelLabel.copy(
+    fontSize = size, lineHeight = size,
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
+)
+
 /** Pixel font for headings, tabs and the primary button. Body text stays Inter for readability. */
 val Pixel = FontFamily(
     Font("fonts/monocraft-regular.ttf", FontWeight.Normal),

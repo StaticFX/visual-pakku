@@ -625,7 +625,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                     }, if (active) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else extra.muted)
-                    counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = extra.subtle) }
+                    counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = dev.visualpakku.desktop.theme.pixelCount(), color = extra.subtle) }
                     if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }
                 }
             }

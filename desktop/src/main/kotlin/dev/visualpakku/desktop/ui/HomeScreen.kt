@@ -144,7 +144,7 @@ private fun CountSlot(pending: Int) {
         if (pending > 0) WithTooltip(trn(pending, "1 planned change", "$pending planned changes", "1 geplante Änderung", "$pending geplante Änderungen")) {
             Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(AppTheme.extra.pending).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center) {
-                Text("$pending", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = Color(0xFF1A1400))
+                Text("$pending", style = dev.visualpakku.desktop.theme.pixelCount(), color = Color(0xFF1A1400))
             }
         }
     }
@@ -187,7 +187,7 @@ private fun CardFooter(link: HomeLink?, updates: Int) {
         if (updates > 0) WithTooltip(trn(updates, "1 mod update available", "$updates mod updates available", "1 Mod-Update verfügbar", "$updates Mod-Updates verfügbar")) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 12.dp)
-                Text("$updates", style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.primary)
+                Text("$updates", style = dev.visualpakku.desktop.theme.pixelCount(), color = MaterialTheme.colorScheme.primary)
             }
         }
     }
