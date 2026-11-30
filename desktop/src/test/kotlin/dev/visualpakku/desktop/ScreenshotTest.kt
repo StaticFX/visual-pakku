@@ -504,10 +504,23 @@ class ScreenshotTest {
             GitHubLoginDialog(dev.visualpakku.desktop.state.LoginState.Choosing(listOf(found), browserAvailable = false), {}, {}, {})
         }
         val cfg = dev.visualpakku.core.config.AppConfig("k", Path.of("/Users/me/Library/Application Support/Visual Pakku"), dev.visualpakku.core.config.AppConfig.KeySource.PAKKU_CLI)
-        render("settings.png", details, home = true) {
-            HomeScreen(PackListState.Success(emptyList()), emptyMap(), {}, {}, {})
-            SettingsDialog(cfg, "", {}, {}, githubSection = { GitHubSettings("StaticFX", "GitHub CLI", {}, {}) },
-                updateSection = { dev.visualpakku.desktop.ui.UpdateSettings(dev.visualpakku.desktop.state.UpdateState.UpToDate, true, {}, {}) })
+        // the settings screen, one frame per tab; storage measures a real folder
+        val data = Files.createTempDirectory("vp-data")
+        listOf("cache" to 3_400_000, "jar-cache" to 52_000_000, "mod-updates" to 24_000, "browser-downloads" to 0).forEach { (d, bytes) ->
+            data.resolve(d).also { it.toFile().mkdirs() }.let { if (bytes > 0) it.resolve("x.bin").toFile().writeBytes(ByteArray(bytes)) }
+        }
+        val caches = listOf("cache", "jar-cache", "mod-updates", "browser-downloads").map { dev.visualpakku.desktop.ui.CacheDir(it, "What's in $it.", data.resolve(it)) }
+        dev.visualpakku.desktop.ui.SettingsTab.entries.forEach { tab ->
+            renderFrames("settings-${tab.name.lowercase()}", listOf(600)) {
+                dev.visualpakku.desktop.ui.SettingsScreen(
+                    onClose = {}, onLanguage = {}, autoModUpdates = true, onAutoModUpdates = {},
+                    updateState = dev.visualpakku.desktop.state.UpdateState.UpToDate, appAutoCheck = true, onAppAutoCheck = {}, onCheckApp = {},
+                    githubLogin = "StaticFX", githubSource = "GitHub CLI", onGitHubLogin = {}, onGitHubLogout = {},
+                    config = cfg, currentKey = "", onSaveKey = {}, onOpenUrl = {},
+                    packDir = Path.of(System.getProperty("user.home"), "Visual Pakku"), onPickPackDir = {}, dataDir = data, caches = caches, onReveal = {},
+                    logsDir = data.resolve("logs"), onOpenLog = {}, onShowTour = {}, initialTab = tab,
+                )
+            }
         }
         // update banner states over the home page
         val update = dev.visualpakku.core.update.AvailableUpdate("1.2.0", "Visual Pakku 1.2.0",

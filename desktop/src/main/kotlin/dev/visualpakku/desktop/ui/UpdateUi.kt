@@ -54,44 +54,6 @@ private fun ReleaseNotes(update: AvailableUpdate, onDismiss: () -> Unit, onOpenU
     }
 }
 
-/** "Updates" block for the settings dialog. */
-@Composable
-fun UpdateSettings(state: UpdateState, autoCheck: Boolean, onAutoCheck: (Boolean) -> Unit, onCheck: () -> Unit) {
-    val extra = AppTheme.extra
-    FieldLabel(tr("Updates", "Updates"))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(tr("Version ${AppVersion.current}", "Version ${AppVersion.current}"))
-            Text(
-                when (state) {
-                    UpdateState.Checking -> tr("Checking …", "Prüfe …")
-                    UpdateState.UpToDate -> tr("You're up to date.", "Du bist auf dem neuesten Stand.")
-                    is UpdateState.Available -> tr("Version ${state.update.version} is available (see the banner at the top).", "Version ${state.update.version} ist verfügbar (siehe Banner oben).")
-                    is UpdateState.Downloading -> tr("Downloading ${state.update.version} …", "Lade ${state.update.version} …")
-                    is UpdateState.Ready -> tr("${state.update.version} is downloaded and ready to install.", "${state.update.version} ist geladen und bereit.")
-                    is UpdateState.Failed -> state.message
-                    UpdateState.Idle -> tr("Updates come from the GitHub releases of Visual Pakku.", "Updates kommen aus den GitHub-Releases von Visual Pakku.")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = when (state) {
-                    UpdateState.UpToDate, is UpdateState.Available, is UpdateState.Ready -> MaterialTheme.colorScheme.primary
-                    is UpdateState.Failed -> MaterialTheme.colorScheme.error
-                    else -> extra.subtle
-                },
-            )
-        }
-        BlockButton(onClick = onCheck, variant = BlockVariant.Secondary, enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading) {
-            if (state is UpdateState.Checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-            else Text(tr("Check now", "Jetzt prüfen"))
-        }
-    }
-    // the checkbox's touch padding would indent it; pull it back to the text edge
-    Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(autoCheck, onAutoCheck)
-        Text(tr("Check for updates automatically", "Automatisch nach Updates suchen"), color = extra.muted)
-    }
-}
-
 /**
  * The update control in the top bar: "Update 1.2.0" → a click downloads in the background (the chip
  * shows the progress) → "Restart to update" installs it and starts the new version.

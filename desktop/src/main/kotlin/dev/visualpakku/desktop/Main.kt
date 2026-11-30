@@ -993,59 +993,46 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onClose = { duplicatesOpen = false },
                 )
             }
-            if (settingsOpen) {
-                SettingsDialog(
+            // -- settings, over the whole window --
+            androidx.compose.animation.AnimatedVisibility(settingsOpen, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) {
+                var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
+                var packDir by remember { mutableStateOf(container.defaultPackDir()) }
+                dev.visualpakku.desktop.ui.SettingsScreen(
+                    onClose = { settingsOpen = false },
+                    onLanguage = { lang -> scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) } },
+                    autoModUpdates = autoMods,
+                    onAutoModUpdates = { on -> autoMods = on; scope.launch { container.settings.write(container.settings.read().copy(autoCheckModUpdates = on)) } },
+                    updateState = updateState, appAutoCheck = updateAutoCheck, onAppAutoCheck = appUpdate::setAutoCheck, onCheckApp = { appUpdate.check() },
+                    githubLogin = githubSession?.login, githubSource = githubSession?.source?.displayName,
+                    onGitHubLogin = startLogin, onGitHubLogout = account::logout,
+                    config = config, currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
+                    onSaveKey = { key ->
+                        container.saveCurseForgeKey(key)
+                        container.events.toast(if (key.isBlank()) tr("CurseForge key removed.", "CurseForge-Key entfernt.") else tr("CurseForge key saved.", "CurseForge-Key gespeichert."))
+                    },
                     onOpenUrl = openBrowser,
+                    packDir = packDir,
+                    onPickPackDir = {
+                        dev.visualpakku.desktop.ui.FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->
+                            packDir = d
+                            scope.launch { container.settings.write(container.settings.read().copy(defaultPackDir = d.toString())) }
+                        }
+                    },
+                    dataDir = config.dataDir,
+                    caches = listOf(
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"),
+                            tr("Names, descriptions and pictures from Modrinth and CurseForge.", "Namen, Beschreibungen und Bilder von Modrinth und CurseForge."), config.dataDir.resolve("cache")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod files for update checks", "Mod-Dateien für Update-Prüfungen"),
+                            tr("Downloaded jars, read to see which mods need which.", "Geladene Jars, gelesen um zu sehen, welche Mods welche brauchen."), config.dataDir.resolve("jar-cache")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"),
+                            tr("What the last mod update check found, per pack.", "Was die letzte Suche nach Mod-Updates gefunden hat, pro Pack."), config.dataDir.resolve("mod-updates")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("CurseForge downloads", "CurseForge-Downloads"),
+                            tr("Files you downloaded by hand for CurseForge mods.", "Dateien, die du für CurseForge-Mods von Hand geladen hast."), config.dataDir.resolve("browser-downloads")),
+                    ),
+                    onReveal = reveal,
+                    logsDir = AppLog.dir, onOpenLog = ::openLog,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
-                    updateSection = {
-                        var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                androidx.compose.material3.Text(tr("Check for mod updates automatically", "Automatisch nach Mod-Updates suchen"))
-                                androidx.compose.material3.Text(tr("When you open a pack and its last check is more than 6 hours old.",
-                                    "Wenn du ein Pack öffnest und die letzte Suche älter als 6 Stunden ist."),
-                                    style = MaterialTheme.typography.bodySmall, color = dev.visualpakku.desktop.theme.AppTheme.extra.muted)
-                            }
-                            dev.visualpakku.desktop.ui.Switch(autoMods, { on ->
-                                autoMods = on
-                                scope.launch { container.settings.write(container.settings.read().copy(autoCheckModUpdates = on)) }
-                            })
-                        }
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        dev.visualpakku.desktop.ui.UpdateSettings(updateState, updateAutoCheck, appUpdate::setAutoCheck, { appUpdate.check() })
-                        AppLog.dir?.let { logs ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.Text(tr("Log files, in case something goes wrong", "Log-Dateien, falls etwas schiefgeht"), Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall, color = dev.visualpakku.desktop.theme.AppTheme.extra.muted)
-                                androidx.compose.material3.TextButton(onClick = { reveal(logs) }) { androidx.compose.material3.Text(tr("Open logs folder", "Log-Ordner öffnen")) }
-                            }
-                        }
-                    },
-                    config = config,
-                    currentKey = container.settings.read().curseForgeApiKey.orEmpty(),
-                    onSave = { key ->
-                        settingsOpen = false
-                        scope.launch {
-                            container.saveCurseForgeKey(key)
-                            container.events.toast(if (key.isBlank()) tr("CurseForge disabled.", "CurseForge deaktiviert.") else tr("CurseForge key saved.", "CurseForge-Key gespeichert."))
-                        }
-                    },
-                    onDismiss = { settingsOpen = false },
-                    languageSection = {
-                        FieldLabel(tr("Language", "Sprache"))
-                        Segmented(Language.entries, I18n.language, { it.label }, { lang ->
-                            I18n.language = lang
-                            scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) }
-                        })
-                    },
-                    githubSection = {
-                        GitHubSettings(
-                            login = githubSession?.login,
-                            source = githubSession?.source?.displayName,
-                            onLogin = startLogin,
-                            onLogout = account::logout,
-                        )
-                    },
                 )
             }
 
