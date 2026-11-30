@@ -98,7 +98,11 @@ class GitViewModel(
     private fun currentRemote(): String? = (_state.value as? GitState.Ready)?.status?.remoteUrl
 
     /** "GitHub", or the other server's name, for the pack's remote. */
-    val hostName: String get() = GitHubAccount.hostOf(currentRemote())?.takeIf { it != "github.com" } ?: "GitHub"
+    val hostName: String get() {
+        val remote = currentRemote() ?: return "GitHub"   // not online yet: GitHub is where it goes by default
+        val host = GitHubAccount.hostOf(remote)
+        return when { host == "github.com" -> "GitHub"; host != null -> host; else -> tr("the remote", "dem Remote") }
+    }
 
     /**
      * The sign-in for [url]: GitHub's or the token saved for another server; for SSH the installed git

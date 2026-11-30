@@ -53,17 +53,21 @@ fun GitHistory(
     history: List<HistoryEntry>?, modifier: Modifier = Modifier, initiallyExpanded: String? = null,
     /** Opens a changed project: its page in the pack, or a search if it's gone. */
     onOpenProject: (ProjectChange) -> Unit = {},
+    /** Remote branches wear the GitHub mark; elsewhere a plain server icon. */
+    hostIsGitHub: Boolean = true,
 ) {
     val extra = AppTheme.extra
     when {
         history == null -> LoadingState(tr("Reading the history …", "Lese den Verlauf …"), modifier.fillMaxWidth().height(160.dp))
-        history.isEmpty() -> Text(tr("No versions yet.", "Noch keine Versionen."), modifier.padding(12.dp), color = extra.muted)
+        history.isEmpty() -> Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
+            CenteredMessage(tr("No versions yet", "Noch keine Versionen"), tr("Save a version and it shows up here.", "Sichere eine Version, dann erscheint sie hier."), icon = Icons.Clock)
+        }
         else -> {
             val graphWidth = LaneWidth * (history.maxOf { it.graph.width }.coerceAtMost(8)) + 10.dp
             var expanded by remember { mutableStateOf(initiallyExpanded) }
             LazyColumn(modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(history, key = { it.id }) { e ->
-                    HistoryRow(e, graphWidth, expanded == e.id, onOpenProject) { expanded = if (expanded == e.id) null else e.id }
+                    HistoryRow(e, graphWidth, expanded == e.id, onOpenProject, hostIsGitHub) { expanded = if (expanded == e.id) null else e.id }
                 }
             }
         }
@@ -71,35 +75,38 @@ fun GitHistory(
 }
 
 @Composable
-private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpenProject: (ProjectChange) -> Unit, onClick: () -> Unit) {
+private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpenProject: (ProjectChange) -> Unit, hostIsGitHub: Boolean, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
             .background(if (expanded) MaterialTheme.colorScheme.background.copy(alpha = 0.5f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+            .clickable(onClick = onClick).padding(start = 10.dp, end = 20.dp),
     ) {
         GraphCell(e, Modifier.width(graphWidth).fillMaxHeight())
-        Column(Modifier.weight(1f).padding(vertical = 7.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // subject and refs take the free space; author and time stay right-aligned in every row
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(e.subject, fontWeight = if (e.isHead) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false))
-                    e.branches.forEach { RefPill(it, laneColor(e.graph.lane), current = e.isHead) }
-                    e.remoteBranches.forEach { RefPill(it, extra.muted, remote = true) }
+        Column(Modifier.weight(1f).padding(vertical = 5.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    // where the branches are first, then the subject (cut, full text on hover)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        e.branches.forEach { RefPill(it, laneColor(e.graph.lane), current = e.isHead) }
+                        e.remoteBranches.forEach { RefPill(it, extra.muted, remote = true, gitHub = hostIsGitHub) }
+                        WithTooltip(e.subject) {
+                            Text(e.subject, fontWeight = if (e.isHead) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { ChangeChips(e) }
                 }
-                Avatar(e.author, e.authorEmail, 18.dp)
-                Text(e.author, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
-                WithTooltip(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(java.time.ZoneId.systemDefault())
-                    .format(java.time.Instant.ofEpochSecond(e.timeEpochSeconds))) {
-                    Text(ago(e.timeEpochSeconds * 1000), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+                // a fixed column: who, then when and which; every row ends in the same place
+                Column(Modifier.width(170.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Avatar(e.author, e.authorEmail, 16.dp)
+                        Text(e.author, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    WithTooltip(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.Instant.ofEpochSecond(e.timeEpochSeconds))) {
+                        Text(ago(e.timeEpochSeconds * 1000) + "  ·  " + e.shortId, style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1)
+                    }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChangeChips(e)
-                if (!e.pushed) Pill(tr("not uploaded", "nicht hochgeladen"), extra.warning)
-                Spacer(Modifier.weight(1f))
-                Text(e.shortId, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle)
             }
             if (expanded) Details(e, onOpenProject)
         }
@@ -148,12 +155,12 @@ private fun GraphCell(e: HistoryEntry, modifier: Modifier) {
 }
 
 @Composable
-private fun RefPill(name: String, color: Color, current: Boolean = false, remote: Boolean = false) {
+private fun RefPill(name: String, color: Color, current: Boolean = false, remote: Boolean = false, gitHub: Boolean = true) {
     Row(
         Modifier.clip(MaterialTheme.shapes.small).background(color.copy(alpha = if (current) 0.25f else 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (remote) PixelIcon(PixelIcons.GitHub, 10.dp, color = color) else AppIcon(Icons.GitBranch, color, 10.dp)
+        if (remote) { if (gitHub) PixelIcon(PixelIcons.GitHub, 10.dp, color = color) else AppIcon(Icons.Server, color, 10.dp) } else AppIcon(Icons.GitBranch, color, 10.dp)
         Text(name, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }

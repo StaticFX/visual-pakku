@@ -71,8 +71,8 @@ internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onM
             "Du darfst in dieses Repo nicht pushen. Es wird nur lesend verknüpft; bitte den Besitzer um eine Einladung."))
         LinkOption(
             Icons.GitBranch, tr("Keep my version, as a new branch", "Meine Version behalten, als neuen Branch"),
-            if (plan.repo.canPush) tr("Your files become a commit on top of $branch, on your own branch, and get pushed. Nothing of theirs changes. Merge it into $branch in the Git tab when you're ready.",
-                "Deine Dateien werden ein Commit auf $branch, in einem eigenen Branch, und werden gepusht. An ihrem Stand ändert sich nichts. Später im Git-Tab in $branch mergen.")
+            if (plan.repo.canPush) tr("Your files become a commit on top of $branch, on your own branch, and get pushed. Nothing of theirs changes. Merge it into $branch in the History tab when you're ready.",
+                "Deine Dateien werden ein Commit auf $branch, in einem eigenen Branch, und werden gepusht. An ihrem Stand ändert sich nichts. Später im Verlauf-Tab in $branch mergen.")
             else tr("Your files become a commit on top of $branch on a local branch. Nothing is pushed.", "Deine Dateien werden ein Commit auf $branch in einem lokalen Branch. Es wird nichts gepusht."),
             recommended = true, onClick = onMine,
         )
@@ -82,7 +82,7 @@ internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onM
                 "Dieser Ordner wird durch $branch aus dem Repo ersetzt. Deine aktuellen Dateien werden vorher in ein Backup kopiert."),
             recommended = false, onClick = onTheirs,
         )
-        Row { Spacer(Modifier.weight(1f)); TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) } }
+        Row { Spacer(Modifier.weight(1f)); BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) } }
     }
 }
 
@@ -244,7 +244,7 @@ internal fun StuckCommits(
                 },
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
             )
-            if (problem != null) TextButton(onClick = onDismiss) { Text(tr("Hide", "Ausblenden")) }
+            if (problem != null) TextLink(tr("Hide", "Ausblenden"), onDismiss, color = extra.muted)
         }
         Text(
             when (kind) {
@@ -257,125 +257,256 @@ internal fun StuckCommits(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Zweig behalten")) }
-            if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null) TextButton(onClick = { openUrl(repoUrl) }) {
-                IconLabel(Icons.ExternalLink, tr("Ask for access on $host", "Zugriff auf $host anfragen"))
-            }
+            if (kind == dev.visualpakku.core.git.GitProblem.NO_PERMISSION && repoUrl != null)
+                TextLink(tr("Ask for access on $host", "Zugriff auf $host anfragen"), { openUrl(repoUrl) }, Icons.ExternalLink)
         }
     }
 }
 
+/**
+ * A pack that's online: one status card (where it is, how it stands, the branch, mirrors; one main
+ * action and everything else in a menu), then Unsaved | Versions, then that list filling the rest.
+ */
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
                  onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
-    val host = vm.hostName
     val extra = AppTheme.extra
-    var message by remember { mutableStateOf("") }
     val busy = working != null
     var confirmReset by remember { mutableStateOf(false) }
     var otherOpen by remember { mutableStateOf(false) }
     var mirrorOpen by remember { mutableStateOf(false) }
+    var branchOpen by remember { mutableStateOf(false) }
     if (otherOpen) OtherRemoteDialog(vm, current = status.remoteUrl) { otherOpen = false }
     if (mirrorOpen) OtherRemoteDialog(vm, current = null, asMirror = true) { mirrorOpen = false }
-    Box(Modifier.fillMaxSize()) {
+    if (branchOpen) NewBranchDialog(status, onCreate = { vm.createBranch(it); branchOpen = false }) { branchOpen = false }
+    val history by vm.history.collectAsState()
+    var showHistory by remember(vm) { mutableStateOf(status.isClean) }
 
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!vm.worksWithoutLogin) LoginHint(session, onLogin)
-            val problem by vm.problem.collectAsState()
-            StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
-                repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
-            // status bar
-            Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if ("github.com" in status.remoteUrl.orEmpty()) PixelIcon(PixelIcons.GitHub, 18.dp, color = MaterialTheme.colorScheme.primary)
-                else AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(status.remoteUrl?.removeSuffix(".git")?.let { u -> if ("github.com" in u) u.substringAfter("github.com").drop(1) else u.substringAfter("://").substringAfter('@') }
-                        ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                }
-                if (status.ahead > 0) Pill(tr("↑${status.ahead} to upload", "↑${status.ahead} hochzuladen"), MaterialTheme.colorScheme.primary, filled = true)
-                if (status.behind > 0) Pill(tr("↓${status.behind} new", "↓${status.behind} neu"), MaterialTheme.colorScheme.secondary, filled = true)
-                if (status.ahead == 0 && status.behind == 0 && status.hasUpstream) Pill(tr("up to date", "aktuell"), extra.muted)
-                val openUrl = LocalOpenUrl.current
-                dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let { web ->
-                    BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(web) }) {
-                        IconLabel(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"))
-                    }
-                }
-                if (status.remoteUrl != null) WithTooltip(tr("Throw away what's only here and take $host's main branch", "Verwerfen, was nur hier ist, und den main-Branch von $host nehmen")) {
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { confirmReset = true }) {
-                        IconLabel(Icons.Undo2, tr("Reset to $host…", "Auf $host-Stand…"))
-                    }
-                }
-                BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
-                    enabled = !busy && (session != null || vm.worksWithoutLogin) && status.remoteUrl != null, onClick = vm::sync) {
-                    IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
-                }
-            }
-
-            RemotesCard(vm, busy, onChangeMain = { otherOpen = true }, onAddMirror = { mirrorOpen = true })
-
-            // changes to commit | history
-            val history by vm.history.collectAsState()
-            var showHistory by remember(vm) { mutableStateOf(status.isClean) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ViewTab(tr("Unsaved", "Nicht gesichert"), status.changes.size.takeIf { it > 0 }, !showHistory) { showHistory = false }
-                ViewTab(tr("Versions", "Versionen"), history?.size, showHistory) { showHistory = true }
-            }
-            if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject)
-            else if (status.isClean) Text(tr("All saved.", "Alles gesichert."),
-                color = extra.muted, style = MaterialTheme.typography.bodySmall)
-            else {
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    items(status.changes.entries.sortedBy { it.key }, key = { it.key }) { (path, change) ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card).padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val (label, color) = when (change) {
-                                FileChange.ADDED, FileChange.UNTRACKED -> tr("new", "neu") to MaterialTheme.colorScheme.secondary
-                                FileChange.MODIFIED -> tr("modified", "geändert") to MaterialTheme.colorScheme.primary
-                                FileChange.REMOVED -> tr("deleted", "gelöscht") to MaterialTheme.colorScheme.error
-                                FileChange.CONFLICT -> tr("conflict", "Konflikt") to extra.warning
-                            }
-                            Box(Modifier.width(76.dp)) { Pill(label, color, filled = true) }
-                            Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                TextInput(message, { message = it }, placeholder = tr("What changed? e.g. Updated Sodium", "Was hat sich geändert? z. B. Sodium aktualisiert"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // saving uploads right away when the pack is online; most people never want a local-only version
-                    val online = status.remoteUrl != null && status.hasUpstream
-                    BlockButton(enabled = !busy && message.isNotBlank() && session != null,
-                        onClick = { vm.commit(message, andPush = online); message = "" }) { IconLabel(Icons.Check, tr("Save version", "Version sichern")) }
-                    if (online) TextButton(enabled = !busy && message.isNotBlank() && session != null,
-                        onClick = { vm.commit(message, andPush = false); message = "" }) { Text(tr("Save without uploading", "Ohne Hochladen sichern")) }
-                    working?.let {
-                        Spacer(Modifier.width(6.dp))
-                        CircularProgressIndicator(Modifier.size(16.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
-                        Text("$it …", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    }
-                }
-            }
-        }
-
-        // branches: an advanced thing, shown when there are several (or on request)
-        val info by vm.branches.collectAsState()
-        var showBranches by remember(vm) { mutableStateOf(false) }
-        val several = (info?.local?.size ?: 0) > 1 || (info?.remoteOnly?.isNotEmpty() == true)
-        if (several || showBranches) Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Branches(vm, status, busy)
-        }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        val problem by vm.problem.collectAsState()
+        StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
+            repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
+        StatusCard(vm, status, session, busy, working,
+            onReset = { confirmReset = true }, onChangeRemote = { otherOpen = true }, onAddMirror = { mirrorOpen = true }, onNewBranch = { branchOpen = true }, onLogin = onLogin)
+        // one switch, the same control as elsewhere in the app
+        Segmented(listOf(false, true), showHistory, { h ->
+            if (h) tr("Versions", "Versionen") + (history?.size?.let { " $it" } ?: "")
+            else tr("Unsaved", "Ungesichert") + status.changes.size.takeIf { it > 0 }?.let { " $it" }.orEmpty()
+        }, { showHistory = it })
+        if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject, hostIsGitHub = vm.hostName == "GitHub")
+        else Unsaved(vm, status, session, busy, working, Modifier.weight(1f).fillMaxWidth())
     }
     if (confirmReset) ResetDialog(status, linkedInstance, onClose = { confirmReset = false }, host = vm.hostName) { thenSync ->
         confirmReset = false
         vm.resetToRemote(onDone = { if (thenSync) onSyncLauncher() })
     }
+}
+
+/** "owner/name" on GitHub, "host · group/name" elsewhere, the folder's name for a remote on this computer. */
+private fun repoLabel(url: String?): String {
+    val u = url?.removeSuffix("/")?.removeSuffix(".git") ?: return tr("Not online", "Nicht online")
+    if ("github.com" in u) return u.substringAfter("github.com").trimStart('/', ':')
+    if (u.startsWith("file:") || u.startsWith("/")) return u.substringAfterLast('/')
+    val host = dev.visualpakku.desktop.state.GitHubAccount.hostOf(u)
+    val path = u.substringAfter("://").substringAfter('@').substringAfter(host ?: "").trimStart('/', ':').split('/').takeLast(2).joinToString("/")
+    return listOfNotNull(host, path.takeIf { it.isNotEmpty() }).joinToString(" · ")
+}
+
+@Composable
+private fun StatusCard(
+    vm: GitViewModel, status: GitStatus, session: GitHubSession?, busy: Boolean, working: String?,
+    onReset: () -> Unit, onChangeRemote: () -> Unit, onAddMirror: () -> Unit, onNewBranch: () -> Unit, onLogin: () -> Unit,
+) {
+    val extra = AppTheme.extra
+    val host = vm.hostName
+    val openUrl = LocalOpenUrl.current
+    val remotes by vm.remotes.collectAsState()
+    val mirrors = remotes.filter { !it.main }
+    val canSync = !busy && (session != null || vm.worksWithoutLogin) && status.remoteUrl != null
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (host == "GitHub") PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
+            else AppIcon(Icons.Server, MaterialTheme.colorScheme.onSurface, 22.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WithTooltip(status.remoteUrl ?: "") {
+                        Text(repoLabel(status.remoteUrl), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    when {
+                        status.ahead > 0 && status.behind > 0 -> Pill(tr("↑${status.ahead} ↓${status.behind}", "↑${status.ahead} ↓${status.behind}"), extra.warning, filled = true)
+                        status.ahead > 0 -> Pill(tr("↑${status.ahead} to upload", "↑${status.ahead} hochzuladen"), MaterialTheme.colorScheme.primary, filled = true)
+                        status.behind > 0 -> Pill(tr("↓${status.behind} new", "↓${status.behind} neu"), MaterialTheme.colorScheme.secondary, filled = true)
+                        status.hasUpstream -> Pill(tr("up to date", "aktuell"), extra.muted)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BranchMenu(vm, status, busy, onNewBranch)
+                    if (mirrors.isNotEmpty()) Text("·  " + trn(mirrors.size, "1 mirror", "${mirrors.size} mirrors", "1 Spiegel", "${mirrors.size} Spiegel"),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+            }
+            working?.let {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text("$it …", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
+            }
+            // not signed in on a GitHub pack: the way in, instead of a dead Sync
+            if (session == null && !vm.worksWithoutLogin && host == "GitHub") BlockButton(variant = BlockVariant.Secondary, onClick = onLogin) {
+                IconLabel(Icons.User, tr("Sign in to sync", "Zum Abgleichen anmelden"))
+            } else {
+                // the main action when everything is saved and something is waiting; else a quiet one (saving comes first)
+                val primary = status.isClean && (status.ahead > 0 || status.behind > 0)
+                BlockButton(variant = if (primary) BlockVariant.Primary else BlockVariant.Secondary, enabled = canSync, onClick = vm::sync) {
+                    IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
+                }
+            }
+            MoreMenu(vm, status, busy, mirrors.isNotEmpty(), onOpen = { dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let(openUrl) },
+                onChangeRemote, onAddMirror, onReset)
+        }
+        // mirrors: only listed when one needs a look (or on request)
+        if (mirrors.isNotEmpty()) MirrorList(vm, mirrors, busy)
+    }
+}
+
+@Composable
+private fun MoreMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, hasMirrors: Boolean, onOpen: () -> Unit,
+                     onChangeRemote: () -> Unit, onAddMirror: () -> Unit, onReset: () -> Unit) {
+    val host = vm.hostName
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(Icons.Ellipsis, tr("More", "Mehr"), enabled = !busy) { open = true }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+                androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
+            if (dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl) != null) item(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"), onClick = onOpen)
+            item(Icons.Link2, tr("Change remote…", "Remote ändern…"), onClick = onChangeRemote)
+            item(Icons.Plus, tr("Add mirror…", "Spiegel hinzufügen…"), onClick = onAddMirror)
+            if (hasMirrors) item(Icons.RefreshCw, tr("Check mirrors", "Spiegel prüfen"), onClick = vm::checkMirrors)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            item(Icons.Undo2, tr("Reset to $host…", "Auf Stand von $host zurücksetzen…"), MaterialTheme.colorScheme.error, onClick = onReset)
+        }
+    }
+}
+
+/** "Branch main ▾": switch, merge or delete branches, make a new one. */
+@Composable
+private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNewBranch: () -> Unit) {
+    val extra = AppTheme.extra
+    val info by vm.branches.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    val dirty = status.changes.values.any { it != FileChange.UNTRACKED }
+    Box {
+        Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = !busy) { open = true }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AppIcon(Icons.GitBranch, extra.muted, 13.dp)
+            Text(tr("Branch ${status.branch}", "Branch ${status.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            AppIcon(Icons.ChevronDown, extra.subtle, 12.dp)
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            val b = info
+            b?.local?.forEach { name ->
+                val current = name == b.current
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(name, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal) },
+                    leadingIcon = { AppIcon(if (current) Icons.Check else Icons.GitBranch, if (current) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp) },
+                    trailingIcon = if (current) null else { {
+                        Row {
+                            IconAction(Icons.GitMerge, tr("Merge into ${b.current}", "In ${b.current} mergen"), enabled = !busy) { open = false; vm.merge(name) }
+                            IconAction(Icons.Trash2, tr("Delete", "Löschen"), enabled = !busy) { open = false; vm.deleteBranch(name) }
+                        }
+                    } },
+                    enabled = !current && !dirty,
+                    onClick = { open = false; vm.checkout(name) },
+                )
+            }
+            b?.remoteOnly?.forEach { name ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(name, color = extra.muted) },
+                    leadingIcon = { AppIcon(Icons.Download, extra.subtle, 14.dp) },
+                    trailingIcon = { Text(tr("only on ${vm.hostName}", "nur auf ${vm.hostName}"), style = MaterialTheme.typography.labelSmall, color = extra.subtle) },
+                    enabled = !dirty, onClick = { open = false; vm.checkout(name) })
+            }
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("New branch…", "Neuer Branch…")) }, leadingIcon = { AppIcon(Icons.Plus, MaterialTheme.colorScheme.onSurface, 14.dp) },
+                enabled = !dirty, onClick = { open = false; onNewBranch() })
+            if (dirty) Text(tr("Save or discard your changes to switch branches.", "Sichere oder verwirf deine Änderungen, um den Branch zu wechseln."),
+                style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun NewBranchDialog(status: GitStatus, onCreate: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    Modal(onClose, width = 440.dp) {
+        DialogTitle(tr("New branch", "Neuer Branch"), tr("Starts from ${status.branch}; you switch to it right away.", "Startet bei ${status.branch}; du wechselst direkt dorthin."))
+        TextInput(name, { name = it }, placeholder = tr("e.g. shader-test", "z. B. shader-test"))
+        DialogButtons(tr("Create", "Anlegen"), { onCreate(name.trim()) }, onClose, enabled = name.isNotBlank())
+    }
+}
+
+/** The mirrors: listed when one is behind or unreachable, else behind a "Show mirrors" link. */
+@Composable
+private fun MirrorList(vm: GitViewModel, mirrors: List<GitViewModel.RemoteRow>, busy: Boolean) {
+    val extra = AppTheme.extra
+    val trouble = mirrors.any { it.state == dev.visualpakku.core.git.PackGit.MirrorState.BEHIND || it.state == dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE }
+    var shown by remember { mutableStateOf(false) }
+    if (!trouble && !shown) { TextLink(tr("Show mirrors", "Spiegel zeigen"), { shown = true }, modifier = Modifier.height(24.dp)); return }
+    Column(Modifier.fillMaxWidth().padding(start = 34.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        fun short(url: String) = url.removeSuffix(".git").substringAfter("://").substringAfter('@').replaceFirst(':', '/')
+        mirrors.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (r.state) {
+                    dev.visualpakku.core.git.PackGit.MirrorState.IN_SYNC -> Pill(tr("up to date", "aktuell"), extra.muted)
+                    dev.visualpakku.core.git.PackGit.MirrorState.BEHIND -> Pill(tr("behind", "veraltet"), extra.warning)
+                    dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE -> Pill(tr("unreachable", "nicht erreichbar"), MaterialTheme.colorScheme.error)
+                    null -> Pill(tr("mirror", "Spiegel"), extra.subtle)
+                }
+                Text(short(r.url), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                TextLink(tr("Make main", "Zum Haupt-Remote"), { vm.makeMain(r.name) }, enabled = !busy)
+                Spacer(Modifier.width(12.dp))
+                TextLink(tr("Remove", "Entfernen"), { vm.removeMirror(r.name) }, enabled = !busy, color = extra.muted)
+            }
+        }
+        if (!trouble) TextLink(tr("Hide mirrors", "Spiegel ausblenden"), { shown = false }, color = extra.muted, modifier = Modifier.height(24.dp))
+    }
+}
+
+/** What isn't saved yet: the changed files, what changed, and saving it as a version. */
+@Composable
+private fun Unsaved(vm: GitViewModel, status: GitStatus, session: GitHubSession?, busy: Boolean, working: String?, modifier: Modifier) {
+    val extra = AppTheme.extra
+    var message by remember { mutableStateOf("") }
+    if (status.isClean) {
+        Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
+            CenteredMessage(tr("All saved", "Alles gesichert"), tr("Changes to the pack show up here until you save them as a version.",
+                "Änderungen am Pack erscheinen hier, bis du sie als Version sicherst."), icon = Icons.CircleCheck)
+        }
+        return
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
+            items(status.changes.entries.sortedBy { it.key }, key = { it.key }) { (path, change) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val (label, color) = when (change) {
+                        FileChange.ADDED, FileChange.UNTRACKED -> tr("new", "neu") to MaterialTheme.colorScheme.secondary
+                        FileChange.MODIFIED -> tr("modified", "geändert") to MaterialTheme.colorScheme.primary
+                        FileChange.REMOVED -> tr("deleted", "gelöscht") to MaterialTheme.colorScheme.error
+                        FileChange.CONFLICT -> tr("conflict", "Konflikt") to extra.warning
+                    }
+                    Pill(label, color, filled = true)
+                    Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        TextInput(message, { message = it }, placeholder = tr("What changed? e.g. Updated Sodium", "Was hat sich geändert? z. B. Sodium aktualisiert"))
+        // saving uploads right away when the pack is online; most people never want a local-only version
+        val online = status.remoteUrl != null && status.hasUpstream
+        val can = !busy && message.isNotBlank() && (session != null || vm.worksWithoutLogin)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Spacer(Modifier.weight(1f))
+            if (online) TextLink(tr("Save without uploading", "Ohne Hochladen sichern"), { vm.commit(message, andPush = false); message = "" }, enabled = can)
+            BlockButton(enabled = can, onClick = { vm.commit(message, andPush = online); message = "" }) { IconLabel(Icons.Check, tr("Save version", "Version sichern")) }
+        }
     }
 }
 
@@ -415,69 +546,6 @@ private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () 
             }
         }
     }
-}
-
-
-@Composable
-private fun ViewTab(label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
-    val extra = AppTheme.extra
-    Row(
-        Modifier.clip(MaterialTheme.shapes.medium)
-            .background(if (selected) extra.card else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) MaterialTheme.colorScheme.onSurface else extra.muted,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-        count?.let { Text("$it", style = MaterialTheme.typography.labelSmall, color = extra.subtle) }
-    }
-}
-
-@Composable
-private fun Branches(vm: GitViewModel, status: GitStatus, busy: Boolean) {
-    val host = vm.hostName
-    val info by vm.branches.collectAsState()
-    val extra = AppTheme.extra
-    var newName by remember { mutableStateOf("") }
-    val b = info ?: return
-    Text("BRANCHES", style = MaterialTheme.typography.labelSmall, color = extra.muted)
-    for (name in b.local) {
-        val current = name == b.current
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                .background(if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else extra.card)
-                .then(if (!current && !busy) Modifier.hoverScale(1.01f).clickable { vm.checkout(name) } else Modifier)
-                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, Modifier.weight(1f), fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (current) Pill(tr("current", "aktuell"), MaterialTheme.colorScheme.primary)
-            else {
-                IconAction(Icons.ArrowLeft, tr("Merge into ${b.current}", "In ${b.current} mergen"), enabled = !busy) { vm.merge(name) }
-                IconAction(Icons.Trash2, tr("Delete", "Löschen"), enabled = !busy) { vm.deleteBranch(name) }
-            }
-        }
-    }
-    for (name in b.remoteOnly) {
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(extra.card)
-                .then(if (!busy) Modifier.hoverScale(1.01f).clickable { vm.checkout(name) } else Modifier)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, Modifier.weight(1f), color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Pill(tr("only on $host", "nur auf $host"), extra.subtle)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextInput(newName, { newName = it }, Modifier.weight(1f), placeholder = tr("new-branch", "neuer-branch"))
-        WithTooltip(tr("Create branch and switch", "Branch anlegen und wechseln")) {
-            BlockButton(variant = BlockVariant.Secondary, enabled = !busy && newName.isNotBlank(), onClick = { vm.createBranch(newName); newName = "" }) {
-                AppIcon(Icons.Plus, size = 16.dp)
-            }
-        }
-    }
-    if (status.changes.values.any { it != FileChange.UNTRACKED }) Text(tr("Can't switch with uncommitted changes.", "Mit ungesicherten Änderungen ist kein Wechsel möglich."), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
 }
 
 
@@ -527,47 +595,5 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, asMirror: Boo
         (state as? GitViewModel.OtherRemote.Failed)?.let { WarningText(it.message, color = MaterialTheme.colorScheme.error) }
         DialogButtons(if (asMirror) tr("Add mirror", "Spiegel hinzufügen") else tr("Connect", "Verbinden"), { vm.useOtherRemote(url, token, asMirror) }, onClose,
             enabled = host != null && (!needsToken || saved || token.isNotBlank()) && (!ssh || vm.hasGit) && url.trim() != current, busy = checking)
-    }
-}
-
-
-/**
- * The pack's remotes: the main one (pull, status, reset) and its mirrors, which get every push.
- * Each mirror says whether it's up to date; it can become the main one or be removed.
- */
-@Composable
-private fun RemotesCard(vm: GitViewModel, busy: Boolean, onChangeMain: () -> Unit, onAddMirror: () -> Unit) {
-    val extra = AppTheme.extra
-    val remotes by vm.remotes.collectAsState()
-    if (remotes.isEmpty()) return
-    fun short(url: String) = url.removeSuffix(".git").substringAfter("://").substringAfter('@').replaceFirst(':', '/')
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Remotes", "Remotes"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (remotes.size > 1) TextLink(tr("Check mirrors", "Spiegel prüfen"), vm::checkMirrors, Icons.RefreshCw, enabled = !busy)
-            Spacer(Modifier.width(16.dp))
-            TextLink(tr("Add mirror…", "Spiegel hinzufügen…"), onAddMirror, Icons.Plus, enabled = !busy)
-        }
-        remotes.forEach { r ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.width(92.dp)) {
-                    when {
-                        r.main -> Pill(tr("main", "Haupt"), MaterialTheme.colorScheme.primary)
-                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.IN_SYNC -> Pill(tr("up to date", "aktuell"), extra.muted)
-                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.BEHIND -> Pill(tr("behind", "veraltet"), extra.warning)
-                        r.state == dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE -> Pill(tr("unreachable", "nicht erreichbar"), MaterialTheme.colorScheme.error)
-                        else -> Pill(tr("mirror", "Spiegel"), extra.subtle)
-                    }
-                }
-                Text(short(r.url), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (r.main) TextLink(tr("Change…", "Ändern…"), onChangeMain, enabled = !busy)
-                else {
-                    TextLink(tr("Make main", "Zum Haupt-Remote"), { vm.makeMain(r.name) }, enabled = !busy)
-                    Spacer(Modifier.width(12.dp))
-                    TextLink(tr("Remove", "Entfernen"), { vm.removeMirror(r.name) }, enabled = !busy, color = extra.muted)
-                }
-            }
-        }
     }
 }
