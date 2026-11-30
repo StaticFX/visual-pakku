@@ -78,7 +78,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest,      family: mac,     arch: arm64 }
+          # macos-14 (Apple silicon): macos-latest arm64 runners were at capacity for hours (v1.2.1 never got one)
+          - { os: macos-14,          family: mac,     arch: arm64 }
           - { os: macos-15-intel,    family: mac,     arch: x64 }
           - { os: windows-latest,    family: windows, arch: x64 }
           - { os: windows-11-arm,    family: windows, arch: arm64 }
