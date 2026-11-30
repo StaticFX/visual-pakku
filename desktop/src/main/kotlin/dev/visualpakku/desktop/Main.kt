@@ -99,7 +99,10 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val exporter = PackExporter()
     val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
-    val packGit = dev.visualpakku.core.git.PackGit()
+    /** The installed git, looked for once (it runs a process); null if there's none. */
+    val gitCli: dev.visualpakku.core.git.GitCli? by lazy { dev.visualpakku.core.git.GitCli.detect() }
+    val packGit = dev.visualpakku.core.git.PackGit(cli = { gitCli },
+        defaultTransport = { dev.visualpakku.core.git.GitTransport.of(settings.read().gitTransport) ?: dev.visualpakku.core.git.GitTransport.AUTO })
     val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
     /** The last mod update check per pack. */
@@ -1022,6 +1025,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     gitServer = gitServer?.host?.let { h -> dev.visualpakku.desktop.ui.GitServerInfo(h.kind, h.name, h.webUrl, gitServer!!.login) },
                     onConnectServer = { kind, url, token -> account.connectServer(kind, url, token) },
                     onDisconnectServer = account::disconnectServer,
+                    gitTransport = dev.visualpakku.core.git.GitTransport.of(container.settings.read().gitTransport) ?: dev.visualpakku.core.git.GitTransport.AUTO,
+                    onGitTransport = { t -> scope.launch { container.settings.write(container.settings.read().copy(gitTransport = t.name)) } },
+                    findGit = { container.gitCli },
                     packDir = packDir,
                     onPickPackDir = {
                         dev.visualpakku.desktop.ui.FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->

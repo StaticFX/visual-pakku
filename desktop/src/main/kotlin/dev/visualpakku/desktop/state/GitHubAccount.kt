@@ -23,11 +23,13 @@ import kotlinx.coroutines.launch
 data class GitHubSession(
     val token: String, val login: String, val userId: Long, val source: LoginSource = LoginSource.DEVICE_FLOW,
     val host: dev.visualpakku.core.git.GitHost? = null, val email: String? = null,
+    /** Who commits are written as when it isn't the account (the user's git config, for the installed git). */
+    val identityOverride: PackGit.Identity? = null,
 ) {
     val isGitHub: Boolean get() = host == null || host.kind == dev.visualpakku.core.git.GitServerKind.GITHUB
     /** "GitHub" or the server's name. */
     val hostName: String get() = host?.name ?: "GitHub"
-    val identity get() = if (isGitHub) PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
+    val identity get() = identityOverride ?: if (isGitHub) PackGit.Identity(login, "$userId+$login@users.noreply.github.com")
         else PackGit.Identity(login, email ?: "$login@${hostName}")
 }
 

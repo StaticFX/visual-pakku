@@ -49,6 +49,24 @@ class GitViewModel(
     private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
     val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
 
+    private val _transport = MutableStateFlow(git.repoTransport(pack.id.path))
+    /** This repo's own way to its remote, or null for the default from Settings. */
+    val transport: StateFlow<dev.visualpakku.core.git.GitTransport?> = _transport.asStateFlow()
+    /** What the default from Settings is right now (for "Default (…)"). */
+    val defaultTransport: dev.visualpakku.core.git.GitTransport get() = git.transportOf(null)
+
+    /** The installed git reaches the remote by itself: no sign-in in the app needed. */
+    val worksWithoutLogin: Boolean get() = git.worksWithoutLogin(pack.id.path, currentRemote())
+
+    fun setTransport(t: dev.visualpakku.core.git.GitTransport?) {
+        scope.launch {
+            when (val r = git.setRepoTransport(pack.id.path, t)) {
+                is Outcome.Ok -> _transport.value = t
+                is Outcome.Failure -> events.error(r.error.message)
+            }
+        }
+    }
+
     init { refresh(fetch = false) }
 
     fun refresh(fetch: Boolean) {
@@ -278,9 +296,19 @@ class GitViewModel(
         }
     }
 
-    /** Runs [action] with the sign-in that fits the pack's remote (or [session] when given). */
+    /**
+     * Runs [action] with the sign-in that fits the pack's remote (or [session] when given). Over the
+     * installed git no sign-in is needed (its own SSH keys and credential helpers), and commits carry
+     * the name and email from the user's git config.
+     */
     private fun withSession(label: String, session: GitHubSession? = account.sessionFor(currentRemote()), action: suspend (GitHubSession) -> Outcome<*>) {
-        val s = session ?: run { events.toast(tr("Sign in with GitHub or your Git server in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub oder deinem Git-Server anmelden.")); return }
+        // the installed git needs no sign-in from the app: a stand-in session, named like the user
+        val base = session ?: if (git.worksWithoutLogin(pack.id.path, currentRemote()))
+            System.getProperty("user.name").orEmpty().ifBlank { "git" }.let { me -> GitHubSession("", me, 0, identityOverride = PackGit.Identity(me, "$me@localhost")) }
+        else null
+        if (base == null) { events.toast(tr("Sign in with GitHub or your Git server in Settings first.", "Bitte zuerst in den Einstellungen mit GitHub oder deinem Git-Server anmelden.")); return }
+        // commits made for the installed git carry the user's git config name and email
+        val s = git.identityFor(pack.id.path, null)?.let { base.copy(identityOverride = it) } ?: base
         val current = _state.value as? GitState.Ready
         if (current?.working != null) return
         if (current != null) _state.value = current.copy(working = label)

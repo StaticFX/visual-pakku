@@ -48,6 +48,8 @@ data class Settings(
     @SerialName("git_server_login") val gitServerLogin: String? = null,
     @SerialName("git_server_user_id") val gitServerUserId: Long? = null,
     @SerialName("git_server_email") val gitServerEmail: String? = null,
+    /** How packs reach their remote by default (GitTransport name: AUTO, CLI, BUILTIN); a repo can choose its own. */
+    @SerialName("git_transport") val gitTransport: String? = null,
 )
 
 /** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */

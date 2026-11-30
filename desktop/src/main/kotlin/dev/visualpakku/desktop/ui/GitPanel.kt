@@ -273,6 +273,13 @@ internal fun StuckCommits(
     }
 }
 
+/** "Automatic", "Installed git", "Built-in". */
+internal fun transportLabel(t: dev.visualpakku.core.git.GitTransport) = when (t) {
+    dev.visualpakku.core.git.GitTransport.AUTO -> tr("Automatic", "Automatisch")
+    dev.visualpakku.core.git.GitTransport.CLI -> tr("Installed git", "Installiertes git")
+    dev.visualpakku.core.git.GitTransport.BUILTIN -> tr("Built-in", "Eingebaut")
+}
+
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
                  onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
@@ -285,7 +292,9 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LoginHint(session != null, onLogin)
+            val transport by vm.transport.collectAsState()
+            val signedIn = remember(session, transport) { session != null || vm.worksWithoutLogin }
+            LoginHint(signedIn, onLogin)
             val problem by vm.problem.collectAsState()
             StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
                 repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl))
@@ -297,7 +306,8 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                 if ("github.com" in status.remoteUrl.orEmpty()) PixelIcon(PixelIcons.GitHub, 18.dp, color = MaterialTheme.colorScheme.primary)
                 else AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(status.remoteUrl?.removeSuffix(".git")?.substringAfter("github.com/") ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
+                    Text(status.remoteUrl?.removeSuffix(".git")?.let { u -> if ("github.com" in u) u.substringAfter("github.com").drop(1) else u.substringAfter("://").substringAfter('@') }
+                        ?: tr("No remote", "Kein Remote"), fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Branch ${status.branch}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
@@ -316,9 +326,18 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
                     }
                 }
                 BlockButton(variant = if (status.ahead > 0 || status.behind > 0) BlockVariant.Primary else BlockVariant.Secondary,
-                    enabled = !busy && session != null && status.remoteUrl != null, onClick = vm::sync) {
+                    enabled = !busy && signedIn && status.remoteUrl != null, onClick = vm::sync) {
                     IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
                 }
+            }
+            // how this repo reaches its remote: the default from Settings, the installed git, or the built-in way
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("Transfer", "Übertragung"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                val options = listOf<dev.visualpakku.core.git.GitTransport?>(null, dev.visualpakku.core.git.GitTransport.CLI, dev.visualpakku.core.git.GitTransport.BUILTIN)
+                Segmented(options, transport, { t -> when (t) {
+                    null -> tr("Default (${transportLabel(vm.defaultTransport)})", "Standard (${transportLabel(vm.defaultTransport)})")
+                    else -> transportLabel(t)
+                } }, { vm.setTransport(it) }, enabled = { !busy })
             }
 
             // changes to commit | history
