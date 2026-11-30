@@ -498,7 +498,7 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, onClose: () -
     val needsToken = !ssh && host != null && host != "github.com"
     val saved = needsToken && remember(host) { vm.hasTokenFor(host!!) }
     val checking = state is GitViewModel.OtherRemote.Checking
-    Modal(onClose, width = 560.dp) {
+    WindowModal(onClose, width = 560.dp) {
         DialogTitle(if (current != null) tr("Change remote", "Remote ändern") else tr("Use another Git server", "Anderen Git-Server verwenden"),
             tr("Gitea, Forgejo, GitLab or any other server. Make the repository there first, then paste its address.",
                 "Gitea, Forgejo, GitLab oder jeder andere Server. Leg das Repo dort an und füge seine Adresse ein."))

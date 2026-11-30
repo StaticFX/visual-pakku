@@ -448,7 +448,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
 private fun BehindWarning(s: PackFlowState, needs: Int, onSync: () -> Unit, onPlayAnyway: () -> Unit, onCancel: () -> Unit) {
     val name = s.instanceName ?: tr("The instance", "Die Instanz")
     val launcher = s.launcher?.displayName?.substringBefore(' ') ?: "Launcher"
-    Modal(onCancel, width = 500.dp) {
+    WindowModal(onCancel, width = 500.dp) {
         DialogTitle(tr("$name isn't up to date", "$name ist nicht aktuell"),
             trn(needs, "It still needs 1 change from the pack. If you play now, you play without it.",
                 "It still needs $needs changes from the pack. If you play now, you play without them.",

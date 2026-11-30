@@ -52,6 +52,26 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
     }
 }
 
+/**
+ * [Modal] over the whole window, wherever it's composed (a card, a tab): it sits in a popup at the
+ * window's top left, as big as the window, so it's never clipped by the spot that opened it.
+ */
+@Composable
+fun WindowModal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
+    val atWindowOrigin = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset.Zero
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        Modal(onDismiss, width, content)
+    }
+}
+
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.muted)

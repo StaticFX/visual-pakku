@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
@@ -579,6 +580,20 @@ class ScreenshotTest {
             dir.resolve("$prefix-${target}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
         scene.close()
+    }
+
+    @Test
+    fun `window modal from inside a small card`() {
+        // opened from a small spot, it must still cover the whole window
+        renderFrames("window-modal", listOf(500)) {
+            Box(Modifier.padding(40.dp).size(300.dp, 120.dp).background(androidx.compose.ui.graphics.Color.DarkGray)) {
+                WindowModal({}, width = 500.dp) {
+                    androidx.compose.material3.Text("Willy Brandtmeister isn't up to date", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                    androidx.compose.material3.Text("It still needs 1 change from the pack.")
+                    Row { BlockButton(onClick = {}) { androidx.compose.material3.Text("Sync first") } }
+                }
+            }
+        }
     }
 
     @Test
