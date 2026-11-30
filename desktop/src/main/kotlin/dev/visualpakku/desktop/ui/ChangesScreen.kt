@@ -162,6 +162,7 @@ private fun changeStyle(c: Change) = when (c) {
     is Change.EditInfo -> Icons.Settings to AppTheme.extra.muted
     is Change.Resync -> Icons.Link2 to MaterialTheme.colorScheme.secondary
     is Change.Settings -> Icons.Settings to AppTheme.extra.muted
+    is Change.EditConfig -> Icons.FileDiff to MaterialTheme.colorScheme.secondary
 }
 
 private fun changeTitle(c: Change) = when (c) {
@@ -174,6 +175,7 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
     is Change.Resync -> c.label
     is Change.Settings -> tr("Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name}")
+    is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
 }
 
 private fun changeDetail(c: Change): String? = when (c) {
@@ -181,6 +183,7 @@ private fun changeDetail(c: Change): String? = when (c) {
     is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
         "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
     is Change.Update -> c.toFile
+    is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
     else -> null
 }
 

@@ -42,26 +42,28 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
-/**
- * Edits kept while the pack is open: unsaved text per config file (relative path). They survive
- * switching tabs and files; Save writes one file, Revert drops its edit.
- */
-class ConfigEdits { val texts = mutableStateMapOf<String, String>() }
-
 /** A config the linked instance has and the pack doesn't (made at the first game start): it can be taken into the pack. */
 private data class InstanceOnly(val relPath: String, val path: Path)
 
 /**
  * The Configs tab: the pack's config files on the left, grouped by the mod they belong to and
  * searchable by file, mod, option name and description; the chosen file on the right, as a form
- * (switches, numbers with their range, choices, text) or as plain text. Changes stay in the
- * editor until Save writes the file into the pack; syncing then brings it into the instance.
+ * (switches, numbers with their range, choices, text) or as plain text. Every edit goes into the
+ * pack's change list (one entry per file): reviewed as a diff with the other changes, written on
+ * apply, kept across restarts; syncing then brings it into the instance.
  */
 @Composable
 fun ConfigsTab(
     packDir: Path,
     projects: List<ProjectEntry>,
-    edits: ConfigEdits,
+    /** Config files with an edit in the change list: relative path → the new text. */
+    staged: Map<String, String>,
+    /** Puts an edit of [file] into the change list ([text] null: drops it); [options] = how many options differ. */
+    onStage: (file: ConfigFile, text: String?, options: Int) -> Unit,
+    /** Opens the review of the pack's change list. */
+    onReview: () -> Unit,
+    /** Changes when the pack was reloaded (e.g. after applying): files are read again. */
+    revision: Any?,
     /** Mod icons for the list. */
     meta: Map<String, dev.visualpakku.core.model.ProjectMeta>,
     loadModIds: suspend () -> Map<String, Set<String>>,
@@ -74,7 +76,7 @@ fun ConfigsTab(
     val extra = AppTheme.extra
     val scope = rememberCoroutineScope()
     var reload by remember { mutableStateOf(0) }
-    val files by produceState<List<ConfigFile>?>(null, packDir, projects, reload) {
+    val files by produceState<List<ConfigFile>?>(null, packDir, projects, reload, revision) {
         value = withContext(Dispatchers.IO) { ConfigCatalog.list(packDir, projects, runCatching { loadModIds() }.getOrDefault(emptyMap())) }
     }
     // what each file contains, for searching option names and descriptions too
@@ -139,7 +141,7 @@ fun ConfigsTab(
                                 if (fs.size > 1) Text("${fs.size}", style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                             }
                         }
-                        items(fs, key = { it.relPath }) { f -> FileRow(f.relPath.substringAfter('/'), f.relPath == selected, edits.texts.containsKey(f.relPath)) { selected = f.relPath } }
+                        items(fs, key = { it.relPath }) { f -> FileRow(f.relPath.substringAfter('/'), f.relPath == selected, f.relPath in staged) { selected = f.relPath } }
                     }
                     val onlyThere = instanceOnly.filter { q.isEmpty() || q in it.relPath.lowercase() }
                     if (onlyThere.isNotEmpty()) {
@@ -158,8 +160,8 @@ fun ConfigsTab(
                     for ((_, fs) in groups) { row++; val i = fs.indexOfFirst { it.relPath == selected }; if (i >= 0) { state.animateScrollToItem((row + i - 1).coerceAtLeast(0)); break }; row += fs.size }
                 }
                 Text(trn(list.size, "1 config file", "${list.size} config files", "1 Config-Datei", "${list.size} Config-Dateien") +
-                    if (edits.texts.isNotEmpty()) tr(" · ${edits.texts.size} unsaved", " · ${edits.texts.size} ungespeichert") else "",
-                    style = MaterialTheme.typography.bodySmall, color = if (edits.texts.isNotEmpty()) extra.warning else extra.subtle)
+                    if (staged.isNotEmpty()) tr(" · ${staged.size} in the change list", " · ${staged.size} in der Änderungsliste") else "",
+                    style = MaterialTheme.typography.bodySmall, color = if (staged.isNotEmpty()) extra.warning else extra.subtle)
             }
         }
         // -- the chosen file --
@@ -169,7 +171,8 @@ fun ConfigsTab(
             val other = instanceOnly.firstOrNull { "i:" + it.relPath == sel }
             when {
                 file != null -> key(file.relPath) {
-                    ConfigFileEditor(file, file.projectId?.let { byId[it]?.name }, edits, onSaved = { onSaved(); reload++ })
+                    ConfigFileEditor(file, file.projectId?.let { byId[it]?.name }, staged[file.relPath], revision,
+                        onStage = { t, n -> onStage(file, t, n) }, onReview = onReview)
                 }
                 other != null -> key(other.relPath) {
                     InstanceOnlyView(other.relPath, other.path) {
@@ -228,21 +231,27 @@ private fun InstanceOnlyView(relPath: String, path: Path, onTake: () -> Unit) {
     }
 }
 
-/** One file: a header with Form / Text, Revert and Save, then the options or the text. */
+/** One file: a header with Form / Text and its state in the change list, then the options or the text. */
 @Composable
-private fun ConfigFileEditor(file: ConfigFile, modName: String?, edits: ConfigEdits, onSaved: () -> Unit) {
+private fun ConfigFileEditor(file: ConfigFile, modName: String?, stagedText: String?, revision: Any?,
+                             onStage: (text: String?, options: Int) -> Unit, onReview: () -> Unit) {
     val extra = AppTheme.extra
-    val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(file.path) { original = withContext(Dispatchers.IO) { runCatching { Files.readString(file.path) }.getOrDefault("") } }
+    LaunchedEffect(file.path, revision) { original = withContext(Dispatchers.IO) { runCatching { Files.readString(file.path) }.getOrDefault("") } }
     val base = original ?: return
-    val text = edits.texts[file.relPath] ?: base
-    fun update(t: String) { if (t == base) edits.texts.remove(file.relPath) else edits.texts[file.relPath] = t }
+    val text = stagedText ?: base
     val canForm = file.format != ConfigFormat.TEXT
+    val baseEntries = remember(base, file.format) { ConfigDoc.parse(file.format, base) }
+    fun update(t: String) {
+        if (t == base) { onStage(null, 0); return }
+        // how many options differ from the file, for the change list
+        val now = ConfigDoc.parse(file.format, t).associate { it.id to it.raw }
+        val n = baseEntries.count { now[it.id] != it.raw } + now.keys.count { id -> baseEntries.none { it.id == id } }
+        onStage(t, n)
+    }
     val entries = remember(text, file.format) { ConfigDoc.parse(file.format, text) }
     var asText by remember(file.relPath) { mutableStateOf(!canForm || entries.isEmpty()) }
-    val dirty = edits.texts.containsKey(file.relPath)
-    var saving by remember { mutableStateOf(false) }
+    val dirty = stagedText != null
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,14 +261,12 @@ private fun ConfigFileEditor(file: ConfigFile, modName: String?, edits: ConfigEd
                     .joinToString("  ·  ").ifEmpty { tr("Plain text", "Reiner Text") }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             if (canForm && entries.isNotEmpty()) Segmented(listOf(false, true), asText, { if (it) tr("Text", "Text") else tr("Form", "Formular") }, { asText = it })
-            if (dirty) TextLink(tr("Revert", "Verwerfen"), { edits.texts.remove(file.relPath) }, color = extra.muted)
-            BlockButton(enabled = dirty && !saving, onClick = {
-                saving = true
-                scope.launch {
-                    withContext(Dispatchers.IO) { Files.writeString(file.path, text) }
-                    original = text; edits.texts.remove(file.relPath); saving = false; onSaved()
-                }
-            }) { IconLabel(Icons.Check, tr("Save", "Speichern")) }
+            // edits go straight into the change list; reviewed and applied with the pack's other changes
+            if (dirty) {
+                Pill(tr("in the change list", "in der Änderungsliste"), extra.warning)
+                TextLink(tr("Discard", "Verwerfen"), { onStage(null, 0) }, color = extra.muted)
+            }
+            BlockButton(enabled = dirty, onClick = onReview) { IconLabel(Icons.ListChecks, tr("Review changes", "Änderungen prüfen")) }
         }
         if (asText) TextEditor(text, ::update, Modifier.weight(1f).fillMaxWidth())
         else OptionsForm(file.format, text, entries, ::update, Modifier.weight(1f).fillMaxWidth())

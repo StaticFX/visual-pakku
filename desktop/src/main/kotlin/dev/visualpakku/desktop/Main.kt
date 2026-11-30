@@ -101,6 +101,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
     /** Tokens (GitHub, other Git servers) in the operating system's password store. */
     val secrets: SecretStore = SecretStore.forThisComputer(initial.dataDir)
+    /** Every pack's change list, kept between starts. */
+    val changeStore = dev.visualpakku.core.changes.ChangeStore(initial.dataDir.resolve("changes.json"))
     /** The installed git, looked for once (it runs a process); null if there's none. Used for SSH remotes. */
     val gitCli: dev.visualpakku.core.git.GitCli? by lazy { dev.visualpakku.core.git.GitCli.detect() }
     val packGit = dev.visualpakku.core.git.PackGit(cli = { gitCli })
@@ -224,6 +226,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         ChangesViewModel(
             ChangesetRunner(container.repository, container.editor, container.installer, container.resync), container.packGit, account, container.events,
             onApplied = { packRef.reloadAfterApply() },
+            store = container.changeStore,
         )
     }
     val pack = remember {
@@ -863,6 +866,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 instanceDir = linkedInstance?.gameDir,
                                 // a saved config changes what the instance is missing and what Git shows
                                 onConfigSaved = { linkVersion++; gitRefresh++ },
+                                configChanges = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.EditConfig>().associate { it.relPath to it.text },
+                                onConfigChange = { f, text, n ->
+                                    selected?.let { id ->
+                                        if (text == null) changes.remove(id, "config:${f.relPath}")
+                                        else changes.add(id, dev.visualpakku.core.changes.Change.EditConfig(f.relPath, text, n, f.projectId))
+                                    }
+                                },
                                 onLinkLookup = { p, platform, input ->
                                     val id = selected
                                     when (val r = id?.let { container.resync.lookup(it, p.id, platform, input) }) {

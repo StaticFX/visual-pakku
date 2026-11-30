@@ -179,6 +179,7 @@ data class SearchQuery(
 
 data class Category(val id: String, val kind: ProjectKind)
 
+@kotlinx.serialization.Serializable
 data class SearchHit(
     /** Stable key for lists: Modrinth id, or "cf:<id>" for CurseForge-only hits. */
     val key: String,

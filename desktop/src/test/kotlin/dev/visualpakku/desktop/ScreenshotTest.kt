@@ -634,8 +634,10 @@ class ScreenshotTest {
         val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}))
         // several frames: the files are read in the background
         renderFrames("configs", listOf(3000)) {
+            // one edit already in the change list: the file is marked, the editor says so
+            val jei = Files.readString(dir.resolve("config/jei-client.toml"))
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "CONFIGS",
-                selection = PackSelection())
+                selection = PackSelection(configChanges = mapOf("config/jei-client.toml" to jei.replace("maxColumns = 12", "maxColumns = 20"))))
         }
         kotlin.test.assertTrue(dev.visualpakku.core.configs.ConfigCatalog.list(dir, details.projects).any { it.projectId == sodium.id })
     }

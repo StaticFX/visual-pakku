@@ -49,11 +49,25 @@ class ChangesViewModel(
     private val git: PackGit,
     private val account: GitHubAccount,
     private val events: AppEvents,
+    /** Where the change lists are kept between starts (null: only in memory). */
+    private val store: dev.visualpakku.core.changes.ChangeStore? = null,
     /** Reload the pack after changes were written. */
     private val onApplied: (PackId) -> Unit,
 ) : ViewModel() {
-    private val _changes = MutableStateFlow<Map<PackId, List<Change>>>(emptyMap())
+    private val _changes = MutableStateFlow<Map<PackId, List<Change>>>(
+        store?.load()?.mapKeys { (dir, _) -> PackId.of(dir) }.orEmpty())
     val changes: StateFlow<Map<PackId, List<Change>>> = _changes.asStateFlow()
+
+    init {
+        // every change of a list goes to disk, so nothing staged is lost on quit
+        store?.let { s ->
+            scope.launch {
+                _changes.collect { all ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { s.save(all.mapKeys { it.key.path }) }
+                }
+            }
+        }
+    }
 
     private val _review = MutableStateFlow<ReviewState>(ReviewState.Closed)
     val review: StateFlow<ReviewState> = _review.asStateFlow()
@@ -166,6 +180,7 @@ class ChangesViewModel(
                     is Change.EditInfo -> "Update pack info"
                     is Change.Resync -> it.label
                     is Change.Settings -> "Pakku settings of ${it.name}"
+                    is Change.EditConfig -> "Edit ${it.relPath.substringAfterLast('/')}"
                 }
             }
             return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"

@@ -4,6 +4,7 @@ package dev.visualpakku.core.model
  * A project's settings in pakku.json, as the form in the detail panel shows them. null fields
  * mean "not set" (Pakku's default applies).
  */
+@kotlinx.serialization.Serializable
 data class ProjectSettings(
     val side: Side? = null,
     /** Update strategy "none": updates skip it. */

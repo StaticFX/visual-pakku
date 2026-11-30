@@ -88,8 +88,12 @@ class PackSelection(
     val configModIds: suspend () -> Map<String, Set<String>> = { emptyMap() },
     /** The linked instance's game folder, for configs only it has. */
     val instanceDir: java.nio.file.Path? = null,
-    /** A config file was saved or taken into the pack (the instance comparison and Git status are stale). */
+    /** A config file was taken into the pack (the instance comparison and Git status are stale). */
     val onConfigSaved: () -> Unit = {},
+    /** Config edits in the change list: relative path → new text. */
+    val configChanges: Map<String, String> = emptyMap(),
+    /** Puts a config edit into the change list (text null: drops it). */
+    val onConfigChange: (dev.visualpakku.core.configs.ConfigFile, String?, Int) -> Unit = { _, _, _ -> },
 )
 
 /**
@@ -261,7 +265,6 @@ private fun PackContentMain(
     var graphFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
     // right click → "Edit config": the Configs tab with that mod's file; unsaved edits live as long as the pack is open
     var configFocus by remember(details.summary.id) { mutableStateOf<String?>(null) }
-    val configEdits = remember(details.summary.id) { ConfigEdits() }
     val withConfigs by produceState(emptySet<String>(), details) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             dev.visualpakku.core.configs.ConfigCatalog.list(details.summary.id.path, details.projects, runCatching { selection.configModIds() }.getOrDefault(emptyMap()))
@@ -408,8 +411,8 @@ private fun PackContentMain(
                 instance = instanceColumn(selection, null),
             )
             PackTab.GRAPH -> Column { GraphView(details, selection.graph, meta, selection.selected, selection.onSelect, focus = graphFocus) }
-            PackTab.CONFIGS -> ConfigsTab(details.summary.id.path, details.projects, configEdits, meta, selection.configModIds, configFocus,
-                selection.instanceDir, onSaved = selection.onConfigSaved)
+            PackTab.CONFIGS -> ConfigsTab(details.summary.id.path, details.projects, selection.configChanges, selection.onConfigChange,
+                selection.onShowChanges, details, meta, selection.configModIds, configFocus, selection.instanceDir, onSaved = selection.onConfigSaved)
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
             PackTab.SETTINGS -> Column { PackSettings(details, actions) }

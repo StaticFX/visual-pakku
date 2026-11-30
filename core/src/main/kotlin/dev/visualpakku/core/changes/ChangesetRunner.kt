@@ -36,13 +36,15 @@ class ChangesetRunner(
     private val installer: ProjectInstaller,
     private val resync: dev.visualpakku.core.resync.PackResync? = null,
 ) {
-    private class Staged(val pack: PackId, val dir: Path, val baseline: Map<String, String?>)
+    /** [configs]: config files (pack-relative) the changeset edits; they're tracked like the pakku files. */
+    private class Staged(val pack: PackId, val dir: Path, val baseline: Map<String, String?>, val configs: Set<String>)
 
     private val staged = ConcurrentHashMap<String, Staged>()
 
     /** Files a changeset may modify, relative to the pack root. Everything else stays untouched. */
-    private fun trackedFiles(root: Path): List<String> = buildList {
+    private fun trackedFiles(root: Path, configs: Set<String> = emptySet()): List<String> = buildList {
         add("pakku.json"); add("pakku-lock.json")
+        addAll(configs)
         val pakkuDir = root.resolve(".pakku")
         if (pakkuDir.isDirectory()) pakkuDir.walk().filter { it.isRegularFile() }.forEach { add(root.relativize(it).invariantSeparatorsPathString) }
     }
@@ -55,9 +57,10 @@ class ChangesetRunner(
 
         set(0, StepState.RUNNING)
         val root = pack.path
-        val baseline = withContext(Dispatchers.IO) { trackedFiles(root).associateWith { hashOf(root.resolve(it)) } }
+        val configs = changes.filterIsInstance<Change.EditConfig>().map { it.relPath }.toSet()
+        val baseline = withContext(Dispatchers.IO) { trackedFiles(root, configs).associateWith { hashOf(root.resolve(it)) } }
         val sandbox = withContext(Dispatchers.IO) { Files.createTempDirectory("visual-pakku-stage") }
-        withContext(Dispatchers.IO) { copyTracked(root, sandbox) }
+        withContext(Dispatchers.IO) { copyTracked(root, sandbox, configs) }
         set(0, StepState.DONE)
         val sandboxId = PackId.of(sandbox)
 
@@ -91,6 +94,11 @@ class ChangesetRunner(
                 is Change.AddLocalFile -> editor.addLocalFile(sandboxId, change.file, change.kind, change.side)
                 is Change.EditInfo -> editor.updatePackInfo(sandboxId, change.name, change.version, change.author)
                 is Change.Settings -> editor.setProjectSettings(sandboxId, change.projectId, change.settings)
+                is Change.EditConfig -> withContext(Dispatchers.IO) {
+                    val target = sandbox.resolve(change.relPath).normalize()
+                    if (!target.startsWith(sandbox)) Outcome.Failure(CoreError.Pakku("Not inside the pack: ${change.relPath}"))
+                    else { Files.createDirectories(target.parent); Files.writeString(target, change.text); Outcome.Ok(Unit) }
+                }
                 is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
                     ?: Outcome.Failure(CoreError.Stale(tr("Resync isn't available.", "Resync ist nicht verfügbar.")))
             }
@@ -106,17 +114,17 @@ class ChangesetRunner(
         val after = (repository.loadDetails(sandboxId) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(tr("The result could not be read.", "Das Ergebnis konnte nicht gelesen werden.")))
         val (projects, info) = SemanticDiff.compute(before, after.copy(summary = after.summary.copy(id = before.summary.id)), explicitlyAdded)
         val files = withContext(Dispatchers.IO) {
-            (trackedFiles(root) + trackedFiles(sandbox)).distinct().sorted().mapNotNull { rel ->
+            (trackedFiles(root, configs) + trackedFiles(sandbox, configs)).distinct().sorted().mapNotNull { rel ->
                 val a = root.resolve(rel).takeIf { it.isRegularFile() }
                 val b = sandbox.resolve(rel).takeIf { it.isRegularFile() }
-                if (rel.endsWith(".json") || a == null || b == null) TextDiff.diff(rel, a?.readText(), b?.readText())
+                if (rel.endsWith(".json") || rel in configs || a == null || b == null) TextDiff.diff(rel, a?.readText(), b?.readText())
                 else if (hashOf(a) != hashOf(b)) FileDiff(rel, emptyList(), 0, 0) else null
             }
         }
         set(last, StepState.DONE)
 
         val token = UUID.randomUUID().toString()
-        staged[token] = Staged(pack, sandbox, baseline)
+        staged[token] = Staged(pack, sandbox, baseline, configs)
         Outcome.Ok(StagedChangeset(token, ChangesetDiff(projects, info, files), warnings.distinct(), steps.toList()))
     } catch (e: CancellationException) {
         throw e
@@ -131,13 +139,13 @@ class ChangesetRunner(
         val steps = mutableListOf(
             Step(tr("Check the pack was not changed meanwhile", "Prüfen, ob das Pack zwischendurch geändert wurde"), StepState.RUNNING),
             Step(tr("Write pakku.json and pakku-lock.json", "pakku.json und pakku-lock.json schreiben"), StepState.PENDING),
-            Step(tr("Write local files", "Lokale Dateien schreiben"), StepState.PENDING),
+            Step(tr("Write local files and configs", "Lokale Dateien und Configs schreiben"), StepState.PENDING),
             Step(tr("Clean up sandbox", "Sandbox aufräumen"), StepState.PENDING),
         )
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
         onStep(steps.toList())
 
-        val current = trackedFiles(root).associateWith { hashOf(root.resolve(it)) }
+        val current = trackedFiles(root, s.configs).associateWith { hashOf(root.resolve(it)) }
         if (current != s.baseline) {
             set(0, StepState.FAILED, tr("files changed on disk", "Dateien auf der Festplatte geändert"))
             s.dir.toFile().deleteRecursively()
@@ -158,7 +166,10 @@ class ChangesetRunner(
             val livePakku = trackedFiles(root).filter { it.startsWith(".pakku/") }.toSet()
             for (rel in stagedPakku) if (hashOf(root.resolve(rel)) != hashOf(s.dir.resolve(rel))) replace(s.dir.resolve(rel), root.resolve(rel))
             for (rel in livePakku - stagedPakku) Files.deleteIfExists(root.resolve(rel))
-            set(2, StepState.DONE, trn(stagedPakku.size, "1 file", "${stagedPakku.size} files", "1 Datei", "${stagedPakku.size} Dateien"))
+            // edited configs
+            for (rel in s.configs) s.dir.resolve(rel).takeIf { it.exists() }?.let { replace(it, root.resolve(rel)) }
+            val written = stagedPakku.size + s.configs.size
+            set(2, StepState.DONE, trn(written, "1 file", "$written files", "1 Datei", "$written Dateien"))
 
             set(3, StepState.RUNNING)
             s.dir.toFile().deleteRecursively()
@@ -183,10 +194,11 @@ class ChangesetRunner(
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
         is Change.Settings -> tr("Change the Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name} ändern")
         is Change.Resync -> c.label
+        is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")
     }
 
-    private fun copyTracked(from: Path, to: Path) {
-        for (rel in trackedFiles(from)) {
+    private fun copyTracked(from: Path, to: Path, configs: Set<String> = emptySet()) {
+        for (rel in trackedFiles(from, configs)) {
             val src = from.resolve(rel)
             if (!src.exists()) continue
             val dst = to.resolve(rel)

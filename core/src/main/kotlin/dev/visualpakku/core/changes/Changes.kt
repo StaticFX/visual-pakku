@@ -10,24 +10,49 @@ import java.util.UUID
  * One staged modification of a pack ("an item in the cart"). Nothing touches the pack until the
  * whole changeset is reviewed and applied.
  */
+@kotlinx.serialization.Serializable
 sealed interface Change {
     val key: String
     /** Project this change is about, if any (to mark it as pending in lists). */
     val projectId: String? get() = null
 
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("add")
     data class Add(val hit: SearchHit, val kind: ProjectKind, override val key: String = UUID.randomUUID().toString()) : Change
     /** [ids] = the project plus orphaned dependencies the user chose to remove too. */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("remove")
     data class Remove(override val projectId: String, val name: String, val ids: Set<String>, override val key: String = "remove:$projectId") : Change
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("update")
     data class Update(override val projectId: String, val name: String, val toFile: String?, override val key: String = "update:$projectId") : Change
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("side")
     data class SetSide(override val projectId: String, val name: String, val side: Side, override val key: String = "side:$projectId") : Change
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("pin")
     data class Pin(override val projectId: String, val name: String, val pinned: Boolean, override val key: String = "pin:$projectId") : Change
-    data class AddLocalFile(val file: Path, val kind: ProjectKind, val side: Side, override val key: String = "local:$file") : Change
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("local-file")
+    data class AddLocalFile(@kotlinx.serialization.Serializable(with = PathAsString::class) val file: Path, val kind: ProjectKind, val side: Side,
+                            override val key: String = "local:$file") : Change
     /** Link a local file or project to a platform source found by a resync ([findingKey]). */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("resync")
     data class Resync(val findingKey: String, val label: String, override val projectId: String? = null, override val key: String = findingKey) : Change
     /** The project's pakku.json settings from the form in the detail panel. */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("settings")
     data class Settings(override val projectId: String, val name: String, val settings: dev.visualpakku.core.model.ProjectSettings,
                         override val key: String = "settings:$projectId") : Change
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("info")
     data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
+    /**
+     * A config file of the pack ([relPath], e.g. "config/jei-client.toml") with its new [text].
+     * [options] is how many options differ, for the list; [projectId] the mod it belongs to.
+     */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("config")
+    data class EditConfig(val relPath: String, val text: String, val options: Int, override val projectId: String? = null,
+                          override val key: String = "config:$relPath") : Change
+}
+
+/** Paths in stored changes are written as plain strings. */
+object PathAsString : kotlinx.serialization.KSerializer<Path> {
+    override val descriptor = kotlinx.serialization.descriptors.PrimitiveSerialDescriptor("Path", kotlinx.serialization.descriptors.PrimitiveKind.STRING)
+    override fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: Path) = encoder.encodeString(value.toString())
+    override fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): Path = Path.of(decoder.decodeString())
 }
 
 enum class StepState { PENDING, RUNNING, DONE, FAILED, SKIPPED }
