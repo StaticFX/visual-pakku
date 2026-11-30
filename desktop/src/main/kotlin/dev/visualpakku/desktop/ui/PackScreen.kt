@@ -249,6 +249,8 @@ private fun PackContentMain(
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var lastTyped by remember { mutableStateOf(0L) }
 
+    // right click → "Show in dependency graph": the graph opens focused on that project
+    val listRows = remember(rows, selection.onSelect) { rows.withGraph { p -> selection.onSelect(p.id); tab = PackTab.GRAPH } }
     val mods = details.projects.filter { it.kind == ProjectKind.MOD }
     val resources = details.projects.filter { it.kind != ProjectKind.MOD }
     val available = (updates as? UpdatesState.Checked)?.available.orEmpty()
@@ -368,7 +370,7 @@ private fun PackContentMain(
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
                 if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending, header = null,
+                available, busy, listRows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, ProjectKind.MOD),
@@ -376,7 +378,7 @@ private fun PackContentMain(
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
                 if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
-                available, busy, rows, meta, selection.selected, selection.pending, header = null,
+                available, busy, listRows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
                 instance = instanceColumn(selection, null),

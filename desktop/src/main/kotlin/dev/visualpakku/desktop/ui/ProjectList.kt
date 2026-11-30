@@ -57,7 +57,13 @@ class ProjectActions(
     val onLinkTo: (ProjectEntry, dev.visualpakku.core.model.Platform) -> Unit = { _, _ -> },
     /** Pin (true) or unpin the version: pinned mods are skipped by updates. */
     val onPin: ((ProjectEntry, Boolean) -> Unit)? = null,
-)
+    /** Opens the Dependencies tab focused on this project; null hides the menu item. */
+    val onShowInGraph: ((ProjectEntry) -> Unit)? = null,
+) {
+    /** The same actions plus "Show in dependency graph". */
+    fun withGraph(show: (ProjectEntry) -> Unit) = ProjectActions(onSideChange, onRemove, onUpdate, onSelect, onLinkSource, onOpenPage, onEdit,
+        onFindOnModrinth, onFindOnCurseForge, onLinkTo, onPin, show)
+}
 
 /**
  * The launcher side of the list: how each pack file looks in the linked instance, and what the
@@ -327,6 +333,7 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compos
         if (dev.visualpakku.core.model.Platform.MODRINTH in platforms || dev.visualpakku.core.model.Platform.CURSEFORGE in platforms)
             item(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { actions.onOpenPage?.invoke(project) }
         item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
+        actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms) {
             item(Icons.Search, tr("Find on Modrinth", "Auf Modrinth suchen")) { actions.onFindOnModrinth(project) }
