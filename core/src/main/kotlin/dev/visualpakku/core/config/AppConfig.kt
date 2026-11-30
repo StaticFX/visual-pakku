@@ -33,9 +33,9 @@ data class AppConfig(
         /**
          * Client id of Visual Pakku's GitHub OAuth App, shipped with the app so users can just click
          * "Sign in with GitHub". It is public by design (device flow, no client secret), like the
-         * GitHub CLI's own. Empty until the OAuth app is registered.
+         * GitHub CLI's own.
          */
-        const val BUILT_IN_GITHUB_CLIENT_ID = ""
+        const val BUILT_IN_GITHUB_CLIENT_ID = "Ov23liiyXXYmgLE2kCKM"
 
         /** Client id for the device flow (env > local properties > settings > built-in). */
         fun githubClientId(
