@@ -418,7 +418,10 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                 }))
             }
             a.onPlay?.let { play ->
-                BlockButton(onClick = play, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
+                // the instance is behind the pack: say so before playing an old state
+                var warn by remember { mutableStateOf(false) }
+                if (warn) BehindWarning(s, needs ?: 0, onSync = { warn = false; a.onExport() }, onPlayAnyway = { warn = false; play() }, onCancel = { warn = false })
+                BlockButton(onClick = { if ((needs ?: 0) > 0) warn = true else play() }, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
                     variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary) {
                     if (s.launchesDirectly) {
                         AppIcon(Icons.Play, size = 18.dp)
@@ -433,6 +436,31 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Before playing (or opening the launcher) while the instance still lacks changes from the pack:
+ * bring them in first (the recommended way), or go ahead with the instance as it is.
+ */
+@Composable
+private fun BehindWarning(s: PackFlowState, needs: Int, onSync: () -> Unit, onPlayAnyway: () -> Unit, onCancel: () -> Unit) {
+    val name = s.instanceName ?: tr("The instance", "Die Instanz")
+    val launcher = s.launcher?.displayName?.substringBefore(' ') ?: "Launcher"
+    Modal(onCancel, width = 500.dp) {
+        DialogTitle(tr("$name isn't up to date", "$name ist nicht aktuell"),
+            trn(needs, "It still needs 1 change from the pack. If you play now, you play without it.",
+                "It still needs $needs changes from the pack. If you play now, you play without them.",
+                "Ihr fehlt noch 1 Änderung aus dem Pack. Spielst du jetzt, fehlt sie im Spiel.",
+                "Ihr fehlen noch $needs Änderungen aus dem Pack. Spielst du jetzt, fehlen sie im Spiel."))
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextLink(tr("Cancel", "Abbrechen"), onCancel, color = AppTheme.extra.muted)
+            Spacer(Modifier.weight(1f))
+            BlockButton(variant = BlockVariant.Secondary, onClick = onPlayAnyway) {
+                Text(if (s.launchesDirectly) tr("Play anyway", "Trotzdem spielen") else tr("Open $launcher anyway", "$launcher trotzdem öffnen"))
+            }
+            BlockButton(onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Sync first", "Erst abgleichen")) }
         }
     }
 }
