@@ -90,9 +90,9 @@ fun SettingsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogoIcon(26.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
+            Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
-            Text(tr("Settings", "Einstellungen"), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp, color = extra.muted)
+            Text(tr("Settings", "Einstellungen"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
             Spacer(Modifier.weight(1f))
             TextLink(tr("Close", "Schließen"), onClose, Icons.X)
         }
@@ -370,7 +370,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(tr("Caches", "Caches"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(if (measuring) "…" else sizeLabel(total), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 20.sp)
+            Text(if (measuring) "…" else sizeLabel(total), fontFamily = Pixel, fontSize = 20.sp)
         }
         CacheBar(caches.map { sizes[it.dir] ?: 0L }, focusCache) { focusCache = it }
         Text(tr("Safe to clear: Visual Pakku fetches again what it needs, which may take a moment the next time.",
@@ -384,9 +384,9 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
             LaunchedEffect(hovered) { if (hovered) focusCache = i else if (focusCache == i) focusCache = null }
             Row(Modifier.fillMaxWidth().hoverable(interaction), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // the row is the bar's legend: its colour, then name and what it holds
-                Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))   // an empty cache has no segment: its swatch is only an outline
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp))   // an empty cache has no segment: its swatch is only an outline
                     .then(if ((size ?: 0L) > 0L) Modifier.background(cacheColors[i % cacheColors.size])
-                        else Modifier.border(1.dp, cacheColors[i % cacheColors.size], androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))))
+                        else Modifier.border(1.dp, cacheColors[i % cacheColors.size], RoundedCornerShape(3.dp))))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(c.title)
                     Text(c.body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
@@ -501,7 +501,7 @@ private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> U
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AppLogoIcon(40.dp)
             Column(Modifier.weight(1f)) {
-                Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
+                Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
                 Text(tr("Version ${AppVersion.current} · built on Pakku", "Version ${AppVersion.current} · baut auf Pakku auf"),
                     style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
             }

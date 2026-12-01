@@ -17,17 +17,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Visual Pakku's design tokens. A calm, dark-first launcher look: layered slate surfaces instead of
- * hard borders (window → panel → card → elevated), one emerald accent, generous spacing, rounded
- * corners from one scale and Inter throughout. Screens take colours, radii, spacing and type from
- * here; nothing else should hardcode them.
+ * Visual Pakku's design tokens, in its own "subtle Minecraft" look: neutral deepslate greys, grass
+ * green as the one accent, ore colours for status, bevelled blocks with a hard 1dp edge, inset
+ * "slots" for inputs, near-square corners, and a pixel face (Monocraft) for headings, tabs and
+ * labels while body text stays Inter. No Mojang assets. Screens take colours, radii, spacing,
+ * block metrics and type from here; nothing else should hardcode them.
  */
 
 @Immutable
 data class ExtraColors(
     /** The navigation rail and app header. */
     val sidebar: Color,
-    /** Cards and rows that stand on the page. */
+    /** Blocks and cards that stand on the page. */
     val card: Color,
     val cardHover: Color,
     val muted: Color,
@@ -39,95 +40,121 @@ data class ExtraColors(
     val sideServer: Color,
     val sideBoth: Color,
     val warning: Color,
-    /** Edge highlights; transparent in this look (kept for older drawing code). */
+    /** Top/left and bottom/right edges of bevelled blocks (swapped while a block is pressed in). */
     val bevelLight: Color,
     val bevelDark: Color,
     /** Pending (staged, not yet applied) changes. */
     val pending: Color,
-    /** Inset fields, checkbox and switch tracks. */
+    /** Inset fields, checkbox/switch tracks: like Minecraft's chat and anvil boxes. */
     val slot: Color,
-    /** Hairline around inputs and the rare separator. */
+    /** A slot's 1dp edge, at rest and while focused (white-ish, like the game's text field). */
+    val slotEdge: Color,
+    val slotEdgeFocused: Color,
+    /** The 1dp outer edge of blocks and panels. */
     val outlineHard: Color,
     /** Surfaces above the page: modals, menus, tooltips. */
     val elevated: Color,
-    /** A pressed or selected card. */
+    /** A pressed or selected block (the chosen segment, an active rail place). */
     val cardActive: Color,
-    /** The accent at low strength: selection fills, active nav items. */
+    /** The accent at low strength: selection fills, the "Continue" block. */
     val accentSoft: Color,
     /** Dims the page under a modal. */
     val scrim: Color,
     /** Hairline between list rows and sections. */
     val hairline: Color,
+    /** The hard, unblurred drop shadow under modals and menus (block games have no soft shadows). */
+    val dropShadow: Color,
+    /** Block button fills and their ink. */
+    val blockPrimary: Color,
+    val onBlockPrimary: Color,
+    val blockSecondary: Color,
+    val blockDanger: Color,
+    val onBlockDanger: Color,
+    val blockWarning: Color,
+    val onBlockWarning: Color,
+    val blockDisabled: Color,
 )
 
-// -- palette: cool slate, lightest last --
-private val Slate950 = Color(0xFF0E1014)
-private val Slate900 = Color(0xFF13161B)
-private val Slate850 = Color(0xFF181B21)
-private val Slate800 = Color(0xFF1D2128)
-private val Slate750 = Color(0xFF232832)
-private val Slate700 = Color(0xFF2A303B)
-private val Slate600 = Color(0xFF363D4A)
-private val Text = Color(0xFFE8EAEF)
-private val Muted = Color(0xFF9CA3B0)
-private val Subtle = Color(0xFF6B7281)
-// one accent: emerald. Status hues stay apart from it: amber warns, red errors, gold is planned.
-private val Emerald = Color(0xFF3DD68C)
-private val Amber = Color(0xFFF2B544)
-private val Gold = Color(0xFFE9C84A)
-private val Red = Color(0xFFF06A6A)
+// Neutral deepslate / stone greys (no blue tint, so the grass green doesn't look acidic)
+private val Deep0 = Color(0xFF151515)
+private val Deep1 = Color(0xFF1C1C1C)
+private val Deep2 = Color(0xFF242424)
+private val Deep3 = Color(0xFF2E2E2E)
+private val Deep4 = Color(0xFF3A3A3A)
+private val Line = Color(0xFF3A3A3A)
+private val Slot = Color(0xFF0F0F0F)
+private val Text = Color(0xFFE8E6E1)
+private val Muted = Color(0xFFA8A59C)
+private val Subtle = Color(0xFF75736C)
+// Status: green does/ok, amber warns, red errors, gold is only for planned changes
+private val Grass = Color(0xFF7BC74D)
+private val GrassBlock = Color(0xFF4F8A32)
+private val Amber = Color(0xFFE0A93B)
+private val Gold = Color(0xFFE8C547)
+private val Redstone = Color(0xFFE0625A)
 
 private val DarkScheme = darkColorScheme(
-    primary = Emerald,
-    onPrimary = Color(0xFF04230F),
-    primaryContainer = Color(0xFF123526),
-    onPrimaryContainer = Color(0xFFC3F5DA),
-    // no second accent: updates and "new" things use the accent too
-    secondary = Emerald,
-    onSecondary = Color(0xFF04230F),
+    primary = Grass,
+    onPrimary = Color(0xFF13200B),
+    primaryContainer = Color(0xFF24341B),
+    onPrimaryContainer = Color(0xFFD5F2C2),
+    // no second accent: updates and "new" things are green too
+    secondary = Grass,
+    onSecondary = Color(0xFF13200B),
     tertiary = Gold,
-    background = Slate950,
+    background = Deep0,
     onBackground = Text,
-    surface = Slate900,
+    surface = Deep1,
     onSurface = Text,
-    surfaceVariant = Slate800,
+    surfaceVariant = Deep2,
     onSurfaceVariant = Muted,
-    outline = Color(0xFF262B34),
-    outlineVariant = Color(0xFF20242C),
-    error = Red,
-    errorContainer = Color(0xFF3A1C1F),
-    onErrorContainer = Color(0xFFFFDAD8),
+    outline = Line,
+    outlineVariant = Line,
+    error = Redstone,
+    errorContainer = Color(0xFF3F1F1B),
+    onErrorContainer = Color(0xFFFFDAD6),
     inverseSurface = Text,
-    inverseOnSurface = Slate950,
-    // menus and popups: the elevated surface, no tonal tint
-    surfaceContainer = Slate800, surfaceContainerLow = Slate850, surfaceContainerHigh = Slate800, surfaceContainerHighest = Slate750,
-    surfaceContainerLowest = Slate950, surfaceBright = Slate750, surfaceDim = Slate950, surfaceTint = Color.Transparent,
+    inverseOnSurface = Deep0,
+    // menus and popups use these: plain surface, no tonal tint
+    surfaceContainer = Deep1, surfaceContainerLow = Deep1, surfaceContainerHigh = Deep1, surfaceContainerHighest = Deep2,
+    surfaceContainerLowest = Deep0, surfaceBright = Deep2, surfaceDim = Deep0, surfaceTint = Color.Transparent,
 )
 
 private val DarkExtras = ExtraColors(
-    sidebar = Slate900,
-    card = Slate850,
-    cardHover = Slate800,
+    sidebar = Deep1,
+    card = Deep2,
+    cardHover = Deep3,
     muted = Muted,
     subtle = Subtle,
-    modrinth = Color(0xFF1BD96A),
-    curseForge = Color(0xFFF16436),
-    github = Color(0xFFC9D1D9),
+    modrinth = Color(0xFF5BB98B),
+    curseForge = Color(0xFFD9825A),
+    github = Color(0xFFC3C1BA),
     // sides carry no hue: client/server are quiet text, "both" (the default) quieter still
     sideClient = Muted,
     sideServer = Muted,
     sideBoth = Subtle,
     warning = Amber,
-    bevelLight = Color.Transparent,
-    bevelDark = Color.Transparent,
+    bevelLight = Color(0x17FFFFFF),
+    bevelDark = Color(0x66000000),
     pending = Gold,
-    slot = Color(0xFF111318),
-    outlineHard = Slate700,
-    elevated = Slate800,
-    cardActive = Slate750,
-    accentSoft = Emerald.copy(alpha = 0.14f),
-    scrim = Color(0xB3080A0D),
-    hairline = Color(0xFF20242B),
+    slot = Slot,
+    slotEdge = Color(0xFF4A4A4A),
+    slotEdgeFocused = Color(0xFFBFBFBF),
+    outlineHard = Color(0x99000000),
+    elevated = Deep1,
+    cardActive = Deep4,
+    accentSoft = Color(0x9924341B),
+    scrim = Color(0x99000000),
+    hairline = Line,
+    dropShadow = Color(0x80000000),
+    blockPrimary = GrassBlock,
+    onBlockPrimary = Color(0xFFF3FCEB),
+    blockSecondary = Deep3,
+    blockDanger = Color(0xFF9E322C),
+    onBlockDanger = Color(0xFFFFEEEC),
+    blockWarning = Color(0xFFC48A1C),
+    onBlockWarning = Color(0xFF1E1400),
+    blockDisabled = Color(0xFF262626),
 )
 
 val LocalExtraColors = staticCompositionLocalOf { DarkExtras }
@@ -135,22 +162,36 @@ val LocalExtraColors = staticCompositionLocalOf { DarkExtras }
 object AppTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
     /** Window background as AWT colour, so native window paints never flash white. */
-    val windowBackground = java.awt.Color(0x0E, 0x10, 0x14)
+    val windowBackground = java.awt.Color(0x15, 0x15, 0x15)
 }
 
-/** Corner radii: one scale for every surface. */
+/** Corner radii: blocks are square or nearly so. Nothing in the app is rounder than [xl]. */
 object Radii {
-    /** Tags, badges, checkbox. */
-    val xs = 4.dp
-    /** Small chips and segmented options. */
-    val sm = 6.dp
-    /** Buttons, inputs, list rows. */
-    val md = 8.dp
+    /** Dots, markers, tiny swatches: square. */
+    val none = 0.dp
+    /** Tags, badges, checkbox, chips, segmented options. */
+    val xs = 1.dp
+    val sm = 2.dp
+    /** Buttons, inputs, list rows, rail tiles. */
+    val md = 2.dp
     /** Cards and panels. */
-    val lg = 12.dp
-    /** Modals and hero cards. */
-    val xl = 16.dp
-    val pill = 999.dp
+    val lg = 3.dp
+    /** Modals, menus and hero cards. */
+    val xl = 4.dp
+    @Deprecated("Nothing is round in this look", ReplaceWith("sm"))
+    val pill = 2.dp
+}
+
+/** How blocks are built: the bevel's width, the hard outer edge, and how far a pressed block sinks. */
+object BlockMetrics {
+    val bevel = 2.dp
+    /** The thinner bevel of small blocks (segment chips, the switch knob, tabs). */
+    val bevelSmall = 1.dp
+    val outline = 1.dp
+    /** A block pressed in moves down by this much while its bevel inverts. */
+    val pressSink = 1.dp
+    /** The hard drop shadow's offset under modals and floating panels. */
+    val dropShadow = 4.dp
 }
 
 /** Spacing scale (4dp grid). */
@@ -182,52 +223,54 @@ val Inter = FontFamily(
     Font("fonts/inter-700.ttf", FontWeight.Bold),
 )
 
-/** The pixel face: only for the wordmark and playful onboarding moments, never for UI text. */
+/** Pixel font for headings, titles, tabs, rail and section labels, and the primary button. Body text stays Inter. */
 val Pixel = FontFamily(
     Font("fonts/monocraft-regular.ttf", FontWeight.Normal),
     Font("fonts/monocraft-bold.ttf", FontWeight.Bold),
 )
 
-/** Label of the strongest button in a view and of tabs: Inter semibold. (The name is historical.) */
-val PixelLabel: TextStyle get() = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+/** The pixel face as a label: primary buttons, tabs, breadcrumbs. */
+// same line height as labelLarge, so pixel and Inter buttons are the same height
+val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+
+/** Small pixel caps for section headers ("ALL PACKS", "UPDATES AVAILABLE"). */
+val PixelSection: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp)
 
 /**
- * Digits for small count badges: tabular, the line exactly as tall as the glyphs and trimmed, so a
- * number sits in the middle of its badge.
+ * Pixel digits for small count badges: the line is exactly as tall as the glyphs and trimmed, so a
+ * number sits in the middle of its badge (PixelLabel's taller button line would push it down).
  */
-fun pixelCount(size: androidx.compose.ui.unit.TextUnit = 11.sp): TextStyle = TextStyle(
-    fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = size, lineHeight = size,
-    fontFeatureSettings = "tnum",
+fun pixelCount(size: androidx.compose.ui.unit.TextUnit = 11.sp): TextStyle = PixelLabel.copy(
+    fontSize = size, lineHeight = size,
     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
         androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
 )
 
-private fun style(size: Int, weight: FontWeight, line: Int, tracking: Double = 0.0) =
-    TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp)
+private fun TextStyle.inter() = copy(fontFamily = Inter)
+private fun TextStyle.pixel(size: Int) = copy(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = size.sp, letterSpacing = 0.sp)
 
-/** Type scale: semibold titles with slight negative tracking, regular body, medium labels. */
-private val AppTypography = Typography(
-    displayLarge = style(40, FontWeight.Bold, 48, -0.8),
-    displayMedium = style(32, FontWeight.Bold, 40, -0.6),
-    displaySmall = style(28, FontWeight.SemiBold, 36, -0.5),
-    headlineLarge = style(28, FontWeight.SemiBold, 36, -0.5),
-    headlineMedium = style(24, FontWeight.SemiBold, 32, -0.4),
-    headlineSmall = style(20, FontWeight.SemiBold, 28, -0.3),
-    titleLarge = style(17, FontWeight.SemiBold, 24, -0.2),
-    titleMedium = style(15, FontWeight.SemiBold, 22, -0.1),
-    titleSmall = style(13, FontWeight.SemiBold, 20),
-    bodyLarge = style(15, FontWeight.Normal, 23),
-    bodyMedium = style(14, FontWeight.Normal, 21),
-    bodySmall = style(12, FontWeight.Normal, 17),
-    labelLarge = style(13, FontWeight.Medium, 20),
-    labelMedium = style(12, FontWeight.Medium, 16),
-    labelSmall = style(11, FontWeight.SemiBold, 16, 0.4),
-)
+/** Pixel headings and large titles; Inter for everything people read in bulk. */
+private val AppTypography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.pixel(40), displayMedium = displayMedium.pixel(32), displaySmall = displaySmall.pixel(26),
+        headlineLarge = headlineLarge.pixel(26), headlineMedium = headlineMedium.pixel(22), headlineSmall = headlineSmall.pixel(19),
+        titleLarge = titleLarge.pixel(17),
+        titleMedium = titleMedium.inter().copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = titleSmall.inter().copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
+        // Inter for buttons, links and controls; the pixel face is reserved for titles, tabs and the
+        // one primary button per view (PixelLabel), so it still stands out.
+        labelLarge = labelLarge.inter().copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
+        labelMedium = labelMedium.inter().copy(fontWeight = FontWeight.Medium),
+        labelSmall = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
+    )
+}
 
+/** Block corners: 2dp controls, 3dp cards and panels, 4dp modals and menus. */
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(Radii.xs),
+    extraSmall = RoundedCornerShape(Radii.sm),
     small = RoundedCornerShape(Radii.md),
-    medium = RoundedCornerShape(Radii.md),
+    medium = RoundedCornerShape(Radii.lg),
     large = RoundedCornerShape(Radii.lg),
     extraLarge = RoundedCornerShape(Radii.xl),
 )

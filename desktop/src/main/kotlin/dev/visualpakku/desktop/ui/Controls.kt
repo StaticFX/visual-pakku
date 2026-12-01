@@ -85,12 +85,14 @@ private fun ModalSurface(
     val origin = remember { MorphOrigin.take() }
     var target by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     LaunchedEffect(target != null) { if (target != null) progress.animateTo(1f, Motion.morphSpec()) }
-    val fill = extra.elevated
+    val fill = MaterialTheme.colorScheme.surface
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // a block, from the clicked element's near-square corner to a modal's: never rounder than that
     val fromCorner = with(density) { dev.visualpakku.desktop.theme.Radii.md.toPx() }
     val toCorner = with(density) { dev.visualpakku.desktop.theme.Radii.xl.toPx() }
-    val shadowBlur = with(density) { 28.dp.toPx() }
-    val shadowDrop = with(density) { 10.dp.toPx() }
+    val shadowDrop = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.dropShadow.toPx() }
+    val edgeW = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx() }
+    val bevelW = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx() }
     Box(
         Modifier.fillMaxSize()
             .drawBehind { drawRect(extra.scrim, alpha = progress.value.coerceIn(0f, 1f)) }
@@ -110,22 +112,31 @@ private fun ModalSurface(
                     fun lerp(a: Float, b: Float) = a + (b - a) * p
                     val l = lerp(o.left - t.left, 0f); val tp = lerp(o.top - t.top, 0f)
                     val r = lerp(o.right - t.left, size.width); val b = lerp(o.bottom - t.top, size.height)
-                    val corner = lerp(fromCorner, toCorner)
+                    val corner = androidx.compose.ui.geometry.CornerRadius(lerp(fromCorner, toCorner))
                     val alpha = if (origin == null) p.coerceIn(0f, 1f) else (p / 0.12f).coerceIn(0f, 1f)
-                    // a soft drop shadow under the card
-                    drawIntoCanvas { c ->
-                        val paint = org.jetbrains.skia.Paint().apply {
-                            color = org.jetbrains.skia.Color.makeARGB((110 * alpha).toInt(), 0, 0, 0)
-                            maskFilter = org.jetbrains.skia.MaskFilter.makeBlur(org.jetbrains.skia.FilterBlurMode.NORMAL, shadowBlur / 2)
-                        }
-                        c.nativeCanvas.drawRRect(org.jetbrains.skia.RRect.makeLTRB(l, tp + shadowDrop, r, b + shadowDrop, corner), paint)
-                    }
+                    val w = r - l; val h = b - tp
+                    // a hard drop shadow, offset down and right (block games have no soft shadows)
+                    drawRoundRect(extra.dropShadow, androidx.compose.ui.geometry.Offset(l + shadowDrop, tp + shadowDrop),
+                        androidx.compose.ui.geometry.Size(w, h), corner, alpha = alpha)
                     val shape = androidx.compose.ui.graphics.Path().apply {
-                        addRoundRect(androidx.compose.ui.geometry.RoundRect(l, tp, r, b, androidx.compose.ui.geometry.CornerRadius(corner)))
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(l, tp, r, b, corner))
                     }
                     drawPath(shape, fill, alpha = alpha)
-                    // the content rides with the card's top-left corner, so its header leads
-                    clipPath(shape) { translate(l, tp) { this@drawWithContent.drawContent() } }
+                    clipPath(shape) {
+                        // the raised panel's bevel: light top/left, dark bottom/right
+                        translate(l, tp) {
+                            drawRect(extra.bevelLight, size = androidx.compose.ui.geometry.Size(w, bevelW), alpha = alpha)
+                            drawRect(extra.bevelLight, size = androidx.compose.ui.geometry.Size(bevelW, h), alpha = alpha)
+                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(0f, h - bevelW), androidx.compose.ui.geometry.Size(w, bevelW), alpha = alpha)
+                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(w - bevelW, 0f), androidx.compose.ui.geometry.Size(bevelW, h), alpha = alpha)
+                        }
+                        // the content rides with the card's top-left corner, so its header leads
+                        translate(l, tp) { this@drawWithContent.drawContent() }
+                    }
+                    // the hard 1dp outer edge
+                    drawRoundRect(extra.outlineHard, androidx.compose.ui.geometry.Offset(l + edgeW / 2, tp + edgeW / 2),
+                        androidx.compose.ui.geometry.Size(w - edgeW, h - edgeW), corner, alpha = alpha,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(edgeW))
                 }
                 // swallow clicks so they don't reach the scrim
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -204,11 +215,10 @@ fun <T> Segmented(
     color: @Composable (T) -> Color = { MaterialTheme.colorScheme.primary },
     compact: Boolean = false,
 ) {
-    // a quiet track; the chosen option is a raised chip in it
+    // an inset track; the chosen option is a small raised block in it (no colour tint)
     val extra = AppTheme.extra
     Row(
-        Modifier.height(if (compact) 28.dp else ControlHeight)
-            .clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(extra.slot).padding(3.dp),
+        Modifier.height(if (compact) 28.dp else ControlHeight).slot().padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -220,6 +230,7 @@ fun <T> Segmented(
             Box(
                 Modifier.fillMaxHeight()
                     .clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(chip)
+                    .then(if (active) Modifier.drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, dev.visualpakku.desktop.theme.BlockMetrics.bevelSmall.toPx()) } else Modifier)
                     .clickable(enabled = on && !active) { onSelect(option) }
                     .padding(horizontal = if (compact) 8.dp else 12.dp),
                 contentAlignment = Alignment.Center,
@@ -258,8 +269,7 @@ fun OperationsIndicator(running: List<Operations.Op>, modifier: Modifier = Modif
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         running.takeLast(4).forEach { op ->
             Row(
-                Modifier.shadow(12.dp, RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.pill))
-                    .panel(AppTheme.extra.elevated, corner = dev.visualpakku.desktop.theme.Radii.pill).padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.panel(AppTheme.extra.elevated).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)

@@ -76,8 +76,8 @@ fun InstanceList(
                             // Launcher marker (our own colours, no third-party logos).
                             Box(
                                 Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(14.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(MaterialTheme.colorScheme.surface).padding(2.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(launcherColor(inst.launcher)),
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.surface).padding(2.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(launcherColor(inst.launcher)),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -106,7 +106,7 @@ fun InstanceList(
 /** Our own colour per launcher, used for small markers. */
 @Composable
 fun launcherColor(kind: LauncherKind): androidx.compose.ui.graphics.Color = when (kind) {
-    LauncherKind.PRISM -> androidx.compose.ui.graphics.Color(0xFF3DD68C)
+    LauncherKind.PRISM -> androidx.compose.ui.graphics.Color(0xFF7BC74D)
     LauncherKind.CURSEFORGE -> AppTheme.extra.curseForge
     LauncherKind.MODRINTH_APP -> AppTheme.extra.modrinth
     LauncherKind.GDLAUNCHER -> androidx.compose.ui.graphics.Color(0xFF7C8FA8) // GDLauncher blue, desaturated

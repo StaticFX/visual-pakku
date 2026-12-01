@@ -48,7 +48,7 @@ fun LauncherStatePill(state: LauncherState?) {
         LauncherState.NOT_INSTALLED -> extra.subtle to tr("Not installed", "Nicht installiert")
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (state == LauncherState.RUNNING) color else Color.Transparent)
+        Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(if (state == LauncherState.RUNNING) color else Color.Transparent)
             .then(if (state != LauncherState.RUNNING) Modifier.background(color.copy(alpha = 0.35f)) else Modifier))
         Text(label, style = MaterialTheme.typography.labelSmall, color = color)
     }
@@ -61,7 +61,7 @@ fun LauncherChip(kind: LauncherKind) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Pill(kind.displayName, launcherColor(kind))
         if (running) WithTooltip(tr("${kind.displayName} is running", "${kind.displayName} läuft")) {
-            Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
         }
     }
 }

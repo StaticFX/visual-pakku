@@ -190,7 +190,7 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
                 verticalAlignment = Alignment.CenterVertically) {
                 AppLogoIcon(26.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
+                Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             }
             Spacer(Modifier.weight(1f))
             if (!clock.finished) {
@@ -248,11 +248,11 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
 @Composable
 private fun Backdrop(chapter: Int, graph: Float, animate: Boolean) {
     val tint = when (chapter) {
-        0 -> Color(0xFF3DD68C)
+        0 -> Color(0xFF7BC74D)
         1 -> Color(0xFFD99A4E)
-        2 -> Color(0xFF3DD68C)
+        2 -> Color(0xFF7BC74D)
         3 -> if (graph in 0.27f..0.5f || graph > 0.77f) MaterialTheme.colorScheme.error else Color(0xFF5FD8DA)
-        else -> Color(0xFF3DD68C)
+        else -> Color(0xFF7BC74D)
     }
     val glow by androidx.compose.animation.animateColorAsState(tint, tween(1200))
     val breathe = if (animate) {
@@ -289,7 +289,7 @@ private fun Caption(text: String, animate: Boolean, modifier: Modifier) {
         pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent)); append(text.drop(n)); pop()
     }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
-        Text(styled, fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onBackground,
+        Text(styled, fontFamily = Pixel, fontSize = 22.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onBackground,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -369,7 +369,7 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
                 ) {
                     Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.CenterStart) { tile.art() }
                     Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = green)
-                    Text(tile.title, fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(tile.title, fontFamily = Pixel, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
                     Text(tile.body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
@@ -380,7 +380,7 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
 @Composable
 private fun EndCard(modifier: Modifier, onSetup: () -> Unit, onReplay: () -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr("That's Visual Pakku.", "Das ist Visual Pakku."), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
+        Text(tr("That's Visual Pakku.", "Das ist Visual Pakku."), fontFamily = Pixel, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
         Text(tr("Now let's make it yours: your instances, your accounts. Takes a minute.",
             "Jetzt machen wir's zu deinem: deine Instanzen, deine Konten. Dauert eine Minute."), color = AppTheme.extra.muted)
         Spacer(Modifier.height(6.dp))
@@ -484,7 +484,7 @@ private fun PackScene(t: Float, animate: Boolean) {
         Column(Modifier.offset { IntOffset((logo.x - 60f.px()).roundToInt(), (logo.y - 46f.px()).roundToInt()) }.width(120.dp).alpha(intro),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PixelSlot(92.dp, Modifier.scale((0.6f + 0.4f * ease(intro)) * (1f + 0.06f * gulp))) { AppLogoIcon(60.dp) }
-            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge,
+            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 6.dp))
         }
 

@@ -93,7 +93,7 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier.graphicsLayer { scaleX = badgeScale.value; scaleY = badgeScale.value }
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(extra.pending).padding(horizontal = 6.dp, vertical = 1.dp),
+                        .clip(RoundedCornerShape(3.dp)).background(extra.pending).padding(horizontal = 6.dp, vertical = 1.dp),
                 ) { Text("$count", color = MaterialTheme.colorScheme.background, style = MaterialTheme.typography.labelLarge) }
             }
         }

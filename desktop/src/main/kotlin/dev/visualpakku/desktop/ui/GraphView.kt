@@ -203,8 +203,8 @@ private fun FocusPicker(nodes: List<GNode>, dependents: Map<String, Int>, onPick
 @Composable
 private fun NodeChip(n: GNode, count: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.hoverScale(1.03f).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(AppTheme.extra.card)
-            .border(1.dp, if (n.entryId == null) AppTheme.extra.warning else MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))
+        modifier.hoverScale(1.03f).clip(RoundedCornerShape(3.dp)).background(AppTheme.extra.card)
+            .border(1.dp, if (n.entryId == null) AppTheme.extra.warning else MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp))
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -367,7 +367,7 @@ private fun Legend() {
         LegendItem(tr("optional", "optional"), extra.subtle, dashed = true)
         LegendItem(tr("conflict", "Konflikt"), MaterialTheme.colorScheme.error, dashed = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).border(1.dp, extra.warning, androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)))
+            Box(Modifier.size(12.dp).border(1.dp, extra.warning, RoundedCornerShape(3.dp)))
             Spacer(Modifier.width(6.dp))
             Text(tr("missing", "fehlt"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }

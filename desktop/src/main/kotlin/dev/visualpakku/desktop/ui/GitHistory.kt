@@ -39,7 +39,7 @@ private val NodeY = 21.dp
 
 /** Lane colors: block-game greens, sky, gold, redstone … repeating. */
 private val laneColors = listOf(
-    Color(0xFF3DD68C), Color(0xFFD9B24A), Color(0xFFB5B2A8), Color(0xFFC98A5A),
+    Color(0xFF7BC74D), Color(0xFFD9B24A), Color(0xFFB5B2A8), Color(0xFFC98A5A),
     Color(0xFF6FA88F), Color(0xFFD7685E),
 )
 private fun laneColor(i: Int) = laneColors[i % laneColors.size]
@@ -254,7 +254,7 @@ private fun sideWord(side: String?) = when (side?.uppercase()) {
 private fun Avatar(name: String, email: String, size: Dp) {
     val id = Regex("^(\\d+)\\+[^@]+@users\\.noreply\\.github\\.com$").find(email)?.groupValues?.get(1)
     if (id != null) ProjectIcon("https://avatars.githubusercontent.com/u/$id?s=64", name, size, size / 2)
-    else Box(Modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(laneColor(name.hashCode().mod(laneColors.size)).copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    else Box(Modifier.size(size).clip(RoundedCornerShape(1.dp)).background(laneColor(name.hashCode().mod(laneColors.size)).copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White)
     }
 }

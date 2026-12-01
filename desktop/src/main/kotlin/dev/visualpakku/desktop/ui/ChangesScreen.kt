@@ -114,7 +114,7 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
         Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
             color = extra.muted)
         if (updateNotices.isNotEmpty()) Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("Notices", "Hinweise").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            Text(tr("Notices", "Hinweise").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
             updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
         }
         IssueDeltaList(issueDelta, onFix)
@@ -198,7 +198,7 @@ private fun LiveSteps(title: String, subtitle: String, steps: List<Step>) {
         val done = steps.count { it.state == StepState.DONE }
         LinearProgressIndicator(
             progress = { if (steps.isEmpty()) 0f else done.toFloat() / steps.size },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)),
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
         )
         StepList(steps)
     }
@@ -245,7 +245,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
         Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (updateNotices.isNotEmpty() || problems.isNotEmpty() || warnings.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().slot(focused = risky).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Notices", "Hinweise").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    Text(tr("Notices", "Hinweise").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
                     updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
                     problems.forEach { issue ->
                         WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
@@ -272,7 +272,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
     // the files Pakku will write, line by line
     val files = @Composable { m: Modifier ->
         Column(m) {
-            Text(tr("File changes", "Dateiänderungen").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            Text(tr("File changes", "Dateiänderungen").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 diff.files.forEach { f ->

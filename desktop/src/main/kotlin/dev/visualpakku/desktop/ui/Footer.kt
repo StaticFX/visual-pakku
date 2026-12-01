@@ -23,9 +23,9 @@ import dev.visualpakku.desktop.theme.Icons
 fun Footer(onOpenUrl: (String) -> Unit, update: String? = null, onUpdate: () -> Unit = {}) {
     val extra = AppTheme.extra
     Column {
-        // quiet credits on the page itself: no bar, no divider
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Row(
-            Modifier.fillMaxWidth().height(28.dp).background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().height(28.dp).background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
