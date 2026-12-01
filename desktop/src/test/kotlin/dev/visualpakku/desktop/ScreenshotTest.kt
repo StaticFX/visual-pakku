@@ -837,6 +837,11 @@ class ScreenshotTest {
         render("loader-tab-neoforge.png", load(neoDir)) {
             PackScreen(PackState.Success(load(neoDir)), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "LOADER")
         }
+        render("sources-banner.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                selection = PackSelection(flow = dev.visualpakku.desktop.ui.PackFlowState(sourceMoves =
+                    List(2) { SourceMove(SourceKind.LOCAL, Platform.MODRINTH) } + List(13) { SourceMove(SourceKind.CURSEFORGE, Platform.MODRINTH) })))
+        }
         render("loader-banner.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                 selection = PackSelection(flow = dev.visualpakku.desktop.ui.PackFlowState(loaderUnmet = info.unmet, loader = info)))

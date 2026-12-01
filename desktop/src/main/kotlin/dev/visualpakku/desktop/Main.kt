@@ -1050,11 +1050,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     errors = issues.orEmpty().count { it.severity == IssueSeverity.ERROR },
                                     warnings = issues.orEmpty().count { it.severity == IssueSeverity.WARNING },
                                     updates = (updates as? UpdatesState.Checked)?.available?.size,
-                                    linkable = packSources?.findings.orEmpty().count { f ->
+                                    sourceMoves = packSources?.findings.orEmpty().filter { f ->
                                         val id = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }
                                         id !in pending.linking
-                                    },
-                                    linkableLocal = packSources?.findings.orEmpty().count { f -> f is ResyncFinding.LocalFileOnPlatform && f.localId !in pending.linking },
+                                    }.map { dev.visualpakku.desktop.ui.moveOf(it) },
                                 ),
                                 hasCurseForgeKey = config.hasCurseForgeKey,
                                 sourcePage = { f -> container.resync.pageUrl(f) },

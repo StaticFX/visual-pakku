@@ -87,9 +87,8 @@ data class PackFlowState(
     /** null: not checked yet. */
     val updates: Int? = null,
     /** Local files that can be linked to a platform project. */
-    val linkable: Int = 0,
-    /** Of [linkable]: how many are local files (the rest are projects that are also on the other platform). */
-    val linkableLocal: Int = 0,
+    /** Better sources the background check found (and that aren't planned yet): from where to where. */
+    val sourceMoves: List<SourceMove> = emptyList(),
     /** The instance's own Minecraft version and loader, as the launcher has them. */
     val instanceMc: String? = null,
     val instanceLoader: String? = null,
@@ -133,7 +132,9 @@ class PackFlowActions(
 private enum class Tone { NORMAL, WARN, ERROR }
 
 /** One open item: what, how many, what to do about it. */
-private data class StatusItem(val text: String, val action: String, val onClick: () -> Unit, val tone: Tone = Tone.NORMAL)
+private data class StatusItem(val text: String, val action: String, val onClick: () -> Unit, val tone: Tone = Tone.NORMAL,
+    /** An improvement on offer, not something wrong: the pack still counts as fine. */
+    val upgrade: Boolean = false)
 
 /** The pack's open items in priority order: the first one is "the next thing to do". */
 private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = buildList {
@@ -152,23 +153,30 @@ private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = 
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare))
     if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 mod update", "${s.updates} mod updates", "1 Mod-Update", "${s.updates} Mod-Updates"), tr("Show updates", "Updates zeigen"), a.onOpenUpdates))
     if (s.errors == 0 && s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show warnings", "Warnungen zeigen"), a.onOpenProblems, Tone.WARN))
-    if (s.linkable > 0) add(StatusItem(sourcesText(s), tr("Review", "Ansehen"), a.onLinkSources))
+    if (s.sourceMoves.isNotEmpty()) add(StatusItem(sourcesText(s.sourceMoves), tr("Review", "Ansehen"), a.onLinkSources, upgrade = true))
 }
 
 /**
- * What the background check found, by kind: local files that are on a platform, and mods that are
- * also on the other platform ("2 local files and 13 mods have a source on Modrinth or CurseForge").
+ * Better sources, by direction: "2 local files are on Modrinth.", "13 CurseForge mods can also come
+ * from Modrinth.", or together "2 local files and 13 CurseForge mods can come from Modrinth."
  */
-private fun sourcesText(s: PackFlowState): String {
-    val local = s.linkableLocal
-    val also = s.linkable - local
-    return when {
-        also == 0 -> trn(local, "1 local file is on Modrinth or CurseForge", "$local local files are on Modrinth or CurseForge",
-            "1 lokale Datei gibt es auf Modrinth oder CurseForge", "$local lokale Dateien gibt es auf Modrinth oder CurseForge")
-        local == 0 -> trn(also, "1 mod is also on the other platform", "$also mods are also on the other platform",
-            "1 Mod gibt es auch auf der anderen Plattform", "$also Mods gibt es auch auf der anderen Plattform")
-        else -> tr("$local local ${if (local == 1) "file" else "files"} and $also ${if (also == 1) "mod" else "mods"} have another source",
-            "$local lokale ${if (local == 1) "Datei" else "Dateien"} und $also ${if (also == 1) "Mod" else "Mods"} haben eine weitere Quelle")
+private fun sourcesText(moves: List<SourceMove>): String {
+    fun localWord(n: Int) = trn(n, "1 local file", "$n local files", "1 lokale Datei", "$n lokale Dateien")
+    fun modWord(n: Int, from: SourceKind) = when (from) {
+        SourceKind.CURSEFORGE -> trn(n, "1 CurseForge mod", "$n CurseForge mods", "1 CurseForge-Mod", "$n CurseForge-Mods")
+        else -> trn(n, "1 Modrinth mod", "$n Modrinth mods", "1 Modrinth-Mod", "$n Modrinth-Mods")
+    }
+    return moves.groupBy { it.to }.entries.sortedBy { it.key.ordinal }.joinToString(" ") { (to, list) ->
+        val local = list.count { it.from == SourceKind.LOCAL }
+        val mods = list.filter { it.from != SourceKind.LOCAL }.groupBy { it.from }
+        val modParts = mods.map { (from, l) -> modWord(l.size, from) }
+        when {
+            mods.isEmpty() -> if (local == 1) tr("1 local file is on ${to.displayName}.", "1 lokale Datei gibt es auf ${to.displayName}.")
+                else tr("$local local files are on ${to.displayName}.", "$local lokale Dateien gibt es auf ${to.displayName}.")
+            local == 0 -> tr("${modParts.joinToString(" and ")} can also come from ${to.displayName}.", "${modParts.joinToString(" und ")} können auch von ${to.displayName} kommen.")
+            else -> tr("${localWord(local)} and ${modParts.joinToString(" and ")} can come from ${to.displayName}.",
+                "${localWord(local)} und ${modParts.joinToString(" und ")} können von ${to.displayName} kommen.")
+        }
     }
 }
 
@@ -398,7 +406,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
                 s.hasRemote -> tr("online on GitHub", "online auf GitHub")
                 else -> tr("saved on this computer", "auf diesem Computer gesichert")
             },
-            ok = items.isEmpty())))
+            ok = items.all { it.upgrade })))
     }
 }
 
@@ -598,6 +606,8 @@ private fun Modifier.drawBehindDashed(color: Color) = this.drawBehind {
 private data class Attention(
     val title: String, val detail: String, val action: String?, val onClick: () -> Unit,
     val error: Boolean, val fromLauncher: Boolean,
+    /** Not a problem but an improvement (a better source): its own green banner. */
+    val upgrade: Boolean = false,
 )
 
 private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails): List<Attention> = buildList {
@@ -658,10 +668,10 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
         ).joinToString(" · ") + ".",
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare, error = false, fromLauncher = false))
     // mod updates aren't here: the list shows them at the top and the toolbar has their button
-    if (s.linkable > 0) add(Attention(
-        tr("Sources Found", "Quellen gefunden"),
-        sourcesText(s) + ".",
-        tr("Review", "Ansehen"), a.onLinkSources, error = false, fromLauncher = false))
+    if (s.sourceMoves.isNotEmpty()) add(Attention(
+        tr("Better sources found", "Bessere Quellen gefunden"),
+        sourcesText(s.sourceMoves),
+        tr("Review", "Ansehen"), a.onLinkSources, error = false, fromLauncher = false, upgrade = true))
 }
 
 /**
@@ -676,14 +686,16 @@ fun AttentionBanner(details: PackDetails, s: PackFlowState, a: PackFlowActions, 
     if (list.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         list.filter { it.error }.takeIf { it.isNotEmpty() }?.let { Banner(it, error = true, s) }
-        list.filter { !it.error }.takeIf { it.isNotEmpty() }?.let { Banner(it, error = false, s) }
+        list.filter { !it.error && !it.upgrade }.takeIf { it.isNotEmpty() }?.let { Banner(it, error = false, s) }
+        // an improvement on offer, not a warning: green
+        list.filter { it.upgrade }.takeIf { it.isNotEmpty() }?.let { Banner(it, error = false, s, upgrade = true) }
     }
 }
 
 @Composable
-private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
-    // a block of the ore's colour: redstone for errors, amber for warnings, with its own bevel
-    val ore = if (error) MaterialTheme.colorScheme.error else AppTheme.extra.warning
+private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState, upgrade: Boolean = false) {
+    // a block of the ore's colour: redstone for errors, amber for warnings, grass for an upgrade, with its own bevel
+    val ore = when { error -> MaterialTheme.colorScheme.error; upgrade -> MaterialTheme.colorScheme.primary; else -> AppTheme.extra.warning }
     val fill = lerp(AppTheme.extra.card, ore, 0.16f)
     val edge = lerp(AppTheme.extra.card, ore, 0.55f)
     val ink = lerp(ore, Color.White, 0.1f)
@@ -698,7 +710,7 @@ private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
     ) {
         val single = items.singleOrNull()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppIcon(if (error) Icons.CircleX else Icons.TriangleAlert, ink, 18.dp)
+            AppIcon(when { error -> Icons.CircleX; upgrade -> Icons.ArrowUp; else -> Icons.TriangleAlert }, ink, 18.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(single?.title ?: if (error) trn(items.size, "1 Problem Needs Attention", "${items.size} Problems Need Attention", "1 Problem braucht Aufmerksamkeit", "${items.size} Probleme brauchen Aufmerksamkeit")
                     else trn(items.size, "1 Thing To Look At", "${items.size} Things To Look At", "1 Sache zum Ansehen", "${items.size} Sachen zum Ansehen"),
