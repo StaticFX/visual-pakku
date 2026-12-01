@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.toComposeImageBitmap
 
 /**
  * Minecraft-style pixel art drawn from a character grid, rendered monochrome.
@@ -159,28 +161,6 @@ object PixelIcons {
         dev.visualpakku.core.instances.LauncherKind.FOLDER -> null
     }
 
-    /** NeoForge: the fox head of its logo, in its orange. 16x16 monochrome. */
-    val NeoForge = PixelArt(
-        listOf(
-            "................",
-            ".XX..........XX.",
-            ".XXX........XXX.",
-            ".XXXX......XXXX.",
-            ".XXXXXXXXXXXXXX.",
-            "XXXXXXXXXXXXXXXX",
-            "XXX..XXXXXX..XXX",
-            "XXX..XXXXXX..XXX",
-            "XXXXXXXXXXXXXXXX",
-            ".XXXXXXXXXXXXXX.",
-            "..XXXXX..XXXXX..",
-            "...XXXXXXXXXX...",
-            "....XXXXXXXX....",
-            ".....XXXXXX.....",
-            "......XXXX......",
-            "................",
-        ),
-    )
-
     /** Fabric: a roll of striped cloth, like its logo. 16x16 monochrome. */
     val Fabric = PixelArt(
         listOf(
@@ -225,9 +205,11 @@ object PixelIcons {
         ),
     )
 
-    /** The mod loader's mark and colour ("neoforge", "NeoForge", …); Forge gets the anvil. Null for unknown loaders. */
+    /** The mod loader's pixel mark and colour ("fabric", "Quilt", …); Forge gets the anvil. Null for unknown loaders (and NeoForge, which has its own logo: [LoaderIcon]). */
+    /** Whether [LoaderIcon] has a mark for this loader. */
+    fun hasLoaderMark(name: String): Boolean = name.equals("neoforge", ignoreCase = true) || loader(name) != null
+
     fun loader(name: String): Pair<PixelArt, Color>? = when (name.lowercase()) {
-        "neoforge" -> NeoForge to Color(0xFFE0782B)
         "fabric" -> Fabric to Color(0xFFDBD0B4)
         "forge" -> CurseForge to Color(0xFF8FA3BF)
         "quilt" -> Quilt to Color(0xFFA77BE0)
@@ -264,3 +246,29 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPixelArt(art: PixelArt,
     val px = size / art.rows.first().length
     art.rows.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c != '.' && c != 'K') drawRect(color, Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }
 }
+
+/** NeoForge's own logo (the fox on a stone tile, CC BY 4.0, see THIRD_PARTY_NOTICES.md), loaded once. */
+private val neoForgeLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+    runCatching<androidx.compose.ui.graphics.ImageBitmap?> {
+        val bytes = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/loaders/neoforge.png")?.use { it.readBytes() }
+        bytes?.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
+    }.getOrNull()
+}
+
+/**
+ * A mod loader's mark at [size]: NeoForge's real logo, else the pixel mark in the loader's colour
+ * (or [fallbackTint] when not [active]). Pixel art is drawn without smoothing, so it stays crisp.
+ */
+@Composable
+fun LoaderIcon(name: String, size: Dp, active: Boolean = true, inactiveTint: Color = Color.Gray, modifier: Modifier = Modifier) {
+    if (name.equals("neoforge", ignoreCase = true)) neoForgeLogo?.let { logo ->
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.graphics.painter.BitmapPainter(logo, filterQuality = androidx.compose.ui.graphics.FilterQuality.None),
+            contentDescription = "NeoForge", modifier = modifier.size(size).then(if (active) Modifier else Modifier.graphicsLayerAlpha(0.6f)),
+        )
+        return
+    }
+    PixelIcons.loader(name)?.let { (art, color) -> PixelIcon(art, size, modifier, color = if (active) color else inactiveTint) }
+}
+
+private fun Modifier.graphicsLayerAlpha(a: Float): Modifier = this.alpha(a)

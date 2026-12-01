@@ -220,3 +220,9 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## NeoForge logo
+File: `desktop/src/main/resources/icons/loaders/neoforge.png`, shown for packs that use NeoForge.
+"NeoForged" logo by the NeoForged Project, from https://github.com/neoforged/websites
+(`static/img/authors/neoforged.png`), licensed under Creative Commons Attribution 4.0
+International (https://creativecommons.org/licenses/by/4.0/). Unmodified.

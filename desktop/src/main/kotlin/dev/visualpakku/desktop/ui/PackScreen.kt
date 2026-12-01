@@ -360,7 +360,7 @@ private fun PackContentMain(
                 }, style = MaterialTheme.typography.titleLarge)
             }
         } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 },
-            loaderMark = details.summary.loaders.firstOrNull()?.let { PixelIcons.loader(it.name) }) { tab = it }
+            loaderName = details.summary.loaders.firstOrNull()?.name) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             val current = if (tab == PackTab.MODS) mods else resources
@@ -607,7 +607,7 @@ private fun LoaderTab(details: PackDetails, selection: PackSelection) {
                 androidx.compose.foundation.Canvas(Modifier.size(16.dp)) { drawAppLogo(androidx.compose.ui.geometry.Offset.Zero, size.width) }
             }
             s.loaders.forEach { l ->
-                fact(l.displayName, l.version) { PixelIcons.loader(l.name)?.let { (art, color) -> PixelIcon(art, 18.dp, color = color) } ?: AppIcon(Icons.Box, extra.muted, 16.dp) }
+                fact(l.displayName, l.version) { if (PixelIcons.hasLoaderMark(l.name)) LoaderIcon(l.name, 18.dp) else AppIcon(Icons.Box, extra.muted, 16.dp) }
             }
             fact(tr("Platform", "Plattform"), s.target?.displayName ?: "?") {
                 when (s.target) {
@@ -633,7 +633,7 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
     val versions = info.versions
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PixelIcons.loader(info.displayName)?.let { (art, color) -> PixelIcon(art, 18.dp, color = color) }
+            if (PixelIcons.hasLoaderMark(info.displayName)) LoaderIcon(info.displayName, 18.dp)
             Text(tr("${info.displayName} version", "${info.displayName}-Version"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
             if (planned != null) Pill(tr("$planned planned", "$planned geplant"), MaterialTheme.colorScheme.secondary)
         }
@@ -677,7 +677,7 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
  */
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(),
-                   loaderMark: Pair<PixelArt, androidx.compose.ui.graphics.Color>? = null, onSelect: (PackTab) -> Unit) {
+                   loaderName: String? = null, onSelect: (PackTab) -> Unit) {
     val extra = AppTheme.extra
     val density = androidx.compose.ui.platform.LocalDensity.current
     // where each tab sits, for the indicator
@@ -730,7 +730,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // the Loader tab wears the loader's own mark (NeoForge's fox, Fabric's roll, …)
-                        if (tab == PackTab.LOADER && loaderMark != null) PixelIcon(loaderMark.first, 14.dp, color = if (active) loaderMark.second else ink)
+                        if (tab == PackTab.LOADER && loaderName != null && PixelIcons.hasLoaderMark(loaderName)) LoaderIcon(loaderName, 16.dp, active = active, inactiveTint = ink)
                         else AppIcon(when (tab) {
                             PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
                             PackTab.CONFIGS -> Icons.Settings; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
