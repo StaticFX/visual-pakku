@@ -417,12 +417,13 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
 }
 
 /**
- * The caches' series, one hue each in a fixed order (blue, orange, aqua, yellow, magenta, green): the validated
+ * The caches' series, one hue each in a fixed order (blue, orange, aqua, yellow, magenta, green, then violet, brown, grey): the validated
  * dark steps of the categorical palette, checked against the card (#242424) for colour-blind
  * separation between neighbours and 3:1 contrast. Identity never rests on colour alone: every
  * segment has its row (swatch, name, size) below and a tooltip.
  */
-private val cacheColors = listOf(Color(0xFF3987E5), Color(0xFFD95926), Color(0xFF199E70), Color(0xFFC98500), Color(0xFFD55181), Color(0xFF0CA30C))
+private val cacheColors = listOf(Color(0xFF3987E5), Color(0xFFD95926), Color(0xFF199E70), Color(0xFFC98500), Color(0xFFD55181), Color(0xFF0CA30C),
+    Color(0xFF8B5CF6), Color(0xFF9C6B3E), Color(0xFF8A8F98))
 
 /**
  * One bar, split by share: 2dp card-coloured gaps between the segments, rounded only at the bar's
