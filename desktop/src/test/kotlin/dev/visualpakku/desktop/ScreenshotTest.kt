@@ -809,6 +809,13 @@ class ScreenshotTest {
         render("loader-settings.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "LOADER", selection = PackSelection(loader = info))
         }
+        // the Loader tab on a NeoForge pack: its mark in the tab and the facts
+        val neoDir = Files.createTempDirectory("neo").resolve("demo-pack")
+        Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(neoDir.toFile())
+        neoDir.resolve("pakku-lock.json").toFile().let { f -> f.writeText(f.readText().replaceFirst("\"fabric\": \"0.16.14\"", "\"neoforge\": \"21.1.200\"")) }
+        render("loader-tab-neoforge.png", load(neoDir)) {
+            PackScreen(PackState.Success(load(neoDir)), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "LOADER")
+        }
         render("loader-banner.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                 selection = PackSelection(flow = dev.visualpakku.desktop.ui.PackFlowState(loaderUnmet = info.unmet, loader = info)))

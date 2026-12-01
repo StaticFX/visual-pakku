@@ -359,7 +359,8 @@ private fun PackContentMain(
                     else -> tr("Instance settings", "Instanz-Einstellungen")
                 }, style = MaterialTheme.typography.titleLarge)
             }
-        } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
+        } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 },
+            loaderMark = details.summary.loaders.firstOrNull()?.let { PixelIcons.loader(it.name) }) { tab = it }
         Spacer(Modifier.height(14.dp))
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             val current = if (tab == PackTab.MODS) mods else resources
@@ -594,13 +595,27 @@ private fun LoaderTab(details: PackDetails, selection: PackSelection) {
     val extra = AppTheme.extra
     Column(Modifier.centered(560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            @Composable fun fact(label: String, value: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.width(160.dp), color = extra.muted)
+            // every row has its mark in one column, so the labels line up
+            @Composable fun fact(label: String, value: String, mark: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(170.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { mark() }
+                    Text(label, color = extra.muted)
+                }
                 Text(value, fontWeight = FontWeight.Medium)
             }
-            fact("Minecraft", s.mcVersions.joinToString().ifEmpty { "?" })
-            s.loaders.forEach { fact(it.displayName, it.version) }
-            fact(tr("Platform", "Plattform"), s.target?.displayName ?: "?")
+            fact("Minecraft", s.mcVersions.joinToString().ifEmpty { "?" }) {
+                androidx.compose.foundation.Canvas(Modifier.size(16.dp)) { drawAppLogo(androidx.compose.ui.geometry.Offset.Zero, size.width) }
+            }
+            s.loaders.forEach { l ->
+                fact(l.displayName, l.version) { PixelIcons.loader(l.name)?.let { (art, color) -> PixelIcon(art, 18.dp, color = color) } ?: AppIcon(Icons.Box, extra.muted, 16.dp) }
+            }
+            fact(tr("Platform", "Plattform"), s.target?.displayName ?: "?") {
+                when (s.target) {
+                    dev.visualpakku.core.model.PackTarget.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 16.dp, color = extra.modrinth)
+                    dev.visualpakku.core.model.PackTarget.CURSEFORGE -> PixelIcon(PixelIcons.CurseForge, 16.dp, color = extra.curseForge)
+                    else -> AppIcon(Icons.Layers, extra.muted, 16.dp)
+                }
+            }
         }
         selection.loader?.let { LoaderVersionPicker(it, selection.plannedLoader, selection.onSetLoader) }
     }
@@ -618,6 +633,7 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
     val versions = info.versions
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PixelIcons.loader(info.displayName)?.let { (art, color) -> PixelIcon(art, 18.dp, color = color) }
             Text(tr("${info.displayName} version", "${info.displayName}-Version"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
             if (planned != null) Pill(tr("$planned planned", "$planned geplant"), MaterialTheme.colorScheme.secondary)
         }
@@ -660,7 +676,8 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
  * line, with a grass-green bar beneath it that slides over to the tab you pick.
  */
 @Composable
-private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
+private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(),
+                   loaderMark: Pair<PixelArt, androidx.compose.ui.graphics.Color>? = null, onSelect: (PackTab) -> Unit) {
     val extra = AppTheme.extra
     val density = androidx.compose.ui.platform.LocalDensity.current
     // where each tab sits, for the indicator
@@ -712,7 +729,9 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIcon(when (tab) {
+                        // the Loader tab wears the loader's own mark (NeoForge's fox, Fabric's roll, …)
+                        if (tab == PackTab.LOADER && loaderMark != null) PixelIcon(loaderMark.first, 14.dp, color = if (active) loaderMark.second else ink)
+                        else AppIcon(when (tab) {
                             PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
                             PackTab.CONFIGS -> Icons.Settings; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
                         }, if (active) MaterialTheme.colorScheme.primary else ink, 14.dp)

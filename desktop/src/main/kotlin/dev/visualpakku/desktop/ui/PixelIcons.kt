@@ -159,6 +159,81 @@ object PixelIcons {
         dev.visualpakku.core.instances.LauncherKind.FOLDER -> null
     }
 
+    /** NeoForge: the fox head of its logo, in its orange. 16x16 monochrome. */
+    val NeoForge = PixelArt(
+        listOf(
+            "................",
+            ".XX..........XX.",
+            ".XXX........XXX.",
+            ".XXXX......XXXX.",
+            ".XXXXXXXXXXXXXX.",
+            "XXXXXXXXXXXXXXXX",
+            "XXX..XXXXXX..XXX",
+            "XXX..XXXXXX..XXX",
+            "XXXXXXXXXXXXXXXX",
+            ".XXXXXXXXXXXXXX.",
+            "..XXXXX..XXXXX..",
+            "...XXXXXXXXXX...",
+            "....XXXXXXXX....",
+            ".....XXXXXX.....",
+            "......XXXX......",
+            "................",
+        ),
+    )
+
+    /** Fabric: a roll of striped cloth, like its logo. 16x16 monochrome. */
+    val Fabric = PixelArt(
+        listOf(
+            "................",
+            ".........XXXX...",
+            "........XX..XX..",
+            ".......XX.XX.XX.",
+            "......XX.XX.XX..",
+            ".....XX.XX.XX...",
+            "....XX.XX.XX....",
+            "...XX.XX.XX.....",
+            "..XX.XX.XX......",
+            ".XX.XX.XX.......",
+            ".X.XX.XX........",
+            ".XXXXXX.........",
+            "..XXXX..........",
+            "................",
+            "................",
+            "................",
+        ),
+    )
+
+    /** Quilt: four patches. 16x16 monochrome. */
+    val Quilt = PixelArt(
+        listOf(
+            "................",
+            "................",
+            "..XXXXX..XXXXX..",
+            "..XXXXX..XXXXX..",
+            "..XX.XX..XXXXX..",
+            "..XXXXX..XX.XX..",
+            "..XXXXX..XXXXX..",
+            "................",
+            "................",
+            "..XXXXX..XXXXX..",
+            "..XX.XX..XXXXX..",
+            "..XXXXX..XX.XX..",
+            "..XXXXX..XXXXX..",
+            "..XXXXX..XXXXX..",
+            "................",
+            "................",
+        ),
+    )
+
+    /** The mod loader's mark and colour ("neoforge", "NeoForge", …); Forge gets the anvil. Null for unknown loaders. */
+    fun loader(name: String): Pair<PixelArt, Color>? = when (name.lowercase()) {
+        "neoforge" -> NeoForge to Color(0xFFE0782B)
+        "fabric" -> Fabric to Color(0xFFDBD0B4)
+        "forge" -> CurseForge to Color(0xFF8FA3BF)
+        "quilt" -> Quilt to Color(0xFFA77BE0)
+        else -> null
+    }
+
     fun of(platform: dev.visualpakku.core.model.Platform): PixelArt = when (platform) {
         dev.visualpakku.core.model.Platform.MODRINTH -> Modrinth
         dev.visualpakku.core.model.Platform.CURSEFORGE -> CurseForge
