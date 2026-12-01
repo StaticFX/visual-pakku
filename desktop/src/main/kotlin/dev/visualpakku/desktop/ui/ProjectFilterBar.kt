@@ -81,7 +81,7 @@ fun SortMenu(sort: ProjectSort, hasDates: Boolean, onChange: (ProjectSort) -> Un
                     text = {
                         Column {
                             Text(sortLabel(s))
-                            if (!enabled) Text(tr("Needs the pack in git (dates come from its history)", "Braucht das Pack in git (Daten kommen aus der Historie)"),
+                            if (!enabled) Text(tr("Needs saved versions (the dates come from the history)", "Braucht gesicherte Versionen (die Daten kommen aus dem Verlauf)"),
                                 style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                         }
                     },

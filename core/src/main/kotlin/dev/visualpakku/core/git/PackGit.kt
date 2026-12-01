@@ -51,8 +51,8 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
     /** The installed git for an SSH remote; null for HTTPS (built-in). */
     private fun cliFor(url: String?): GitCli? =
         if (!GitCli.isSsh(url)) null
-        else cli() ?: throw IllegalStateException(tr("SSH remotes need git installed on this computer. Install git, or use the HTTPS address with a token.",
-            "SSH-Remotes brauchen ein installiertes git. Installiere git oder nutze die HTTPS-Adresse mit einem Token."))
+        else cli() ?: throw IllegalStateException(tr("SSH addresses need git installed on this computer. Install git, or use the HTTPS address with a token.",
+            "SSH-Adressen brauchen ein installiertes git. Installiere git oder nutze die HTTPS-Adresse mit einem Token."))
 
     private fun workDir(git: Git): Path = git.repository.workTree.toPath()
 
@@ -93,7 +93,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             Outcome.Failure(CoreError.Network(when {
                 e is GitCli.Failure -> e.message!!
                 "not authorized" in e.message.orEmpty().lowercase() || "authentication" in e.message.orEmpty().lowercase() ->
-                    tr("The server didn't accept the token (or the repository doesn't exist).", "Der Server hat den Token nicht akzeptiert (oder das Repo existiert nicht).")
+                    tr("The server didn't accept the token, or the repository doesn't exist.", "Der Server hat den Token nicht akzeptiert, oder das Repository existiert nicht.")
                 else -> e.message ?: e.toString()
             }))
         }
@@ -119,7 +119,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         Git.open(dir.toFile()).use { git ->
             val config = git.repository.config
             if (config.getSubsections("remote").any { config.getString("remote", it, "url") == url })
-                return@use Outcome.Failure(CoreError.Pakku(tr("This address is already a remote of the pack.", "Diese Adresse ist schon ein Remote des Packs.")))
+                return@use Outcome.Failure(CoreError.Pakku(tr("The pack already uses this address.", "Das Pack nutzt diese Adresse schon.")))
             val host = Regex("^[\\w.-]+@([\\w.-]+):").find(url)?.groupValues?.get(1) ?: runCatching { java.net.URI(url).host }.getOrNull() ?: "mirror"
             val base = host.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "mirror" }
             val taken = config.getSubsections("remote")
@@ -190,7 +190,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             .flatMap { it.remoteUpdates }.filter { it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE }
         if (rejected.isNotEmpty()) throw IllegalStateException(
             if (rejected.first().status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD)
-                tr("it has commits the main remote doesn't (it was changed on its own)", "dort gibt es Commits, die das Haupt-Remote nicht hat (es wurde separat geändert)")
+                tr("it has versions the main server doesn't (it was changed on its own)", "dort gibt es Versionen, die der Hauptserver nicht hat (er wurde separat geändert)")
             else tr("rejected: ${rejected.first().status}", "abgelehnt: ${rejected.first().status}"))
     }
 
@@ -375,7 +375,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         return default?.takeIf { it in remoteBranches }
             ?: listOf("main", "master").firstOrNull { it in remoteBranches }
             ?: remoteBranches.firstOrNull { it != "HEAD" }
-            ?: throw IllegalStateException(tr("The repository has no branches.", "Das Repository hat keine Branches."))
+            ?: throw IllegalStateException(tr("The repository is empty.", "Das Repository ist leer."))
     }
 
     private fun uniqueBranch(git: Git, wanted: String): String {
@@ -428,7 +428,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             val branch = git.repository.branch
             fetchOrigin(git, token)
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
-                ?: return@use Outcome.Failure(CoreError.Pakku(tr("The branch \"$branch\" doesn't exist on GitHub yet. Push first.", "Auf GitHub gibt es den Branch \"$branch\" noch nicht. Erst pushen.")))
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("The variant \"$branch\" isn't on GitHub yet. Upload it first.", "Die Variante \"$branch\" ist noch nicht auf GitHub. Lade sie erst hoch.")))
             mergeInto(git, upstream, "origin/$branch", who)
         }
     }
@@ -442,7 +442,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         Git.open(dir.toFile()).use { git ->
             val status = git.status().call()
             if (status.hasUncommittedChanges() || status.untracked.isNotEmpty()) return@use Outcome.Failure(CoreError.Pakku(
-                tr("Commit or discard your uncommitted changes first.", "Bitte zuerst die nicht committeten Änderungen committen oder verwerfen.")))
+                tr("Save or discard your unsaved changes first.", "Bitte zuerst die ungesicherten Änderungen sichern oder verwerfen.")))
             val branch = git.repository.branch
             runCatching { fetchOrigin(git, token) }
             val upstream = git.repository.resolve("refs/remotes/origin/$branch")
@@ -515,7 +515,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             val s = git.status().call()
             val dirty = s.added + s.changed + s.modified + s.removed + s.missing + s.conflicting
             if (dirty.isNotEmpty()) {
-                return@use Outcome.Failure(CoreError.Pakku(tr("There are uncommitted changes (${dirty.size} files). Commit first, then switch branches.", "Es gibt ungesicherte Änderungen (${dirty.size} Dateien). Erst committen, dann den Branch wechseln.")))
+                return@use Outcome.Failure(CoreError.Pakku(tr("There are unsaved changes (${dirty.size} files). Save them first, then switch variants.", "Es gibt ungesicherte Änderungen (${dirty.size} Dateien). Erst sichern, dann die Variante wechseln.")))
             }
             val exists = git.repository.findRef("refs/heads/$name") != null
             val cmd = git.checkout().setName(name)
@@ -531,7 +531,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
     /** Creates [name] from the current commit and switches to it (uncommitted changes move along). */
     suspend fun createBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
         if (!org.eclipse.jgit.lib.Repository.isValidRefName("refs/heads/$name")) {
-            return@run Outcome.Failure(CoreError.Pakku(tr("\"$name\" is not a valid branch name.", "\"$name\" ist kein gültiger Branch-Name.")))
+            return@run Outcome.Failure(CoreError.Pakku(tr("\"$name\" isn't a valid name for a variant.", "\"$name\" ist kein gültiger Name für eine Variante.")))
         }
         Git.open(dir.toFile()).use { git ->
             if (git.repository.findRef("refs/heads/$name") != null) return@use Outcome.Failure(CoreError.Pakku("Branch \"$name\" gibt es schon."))
@@ -550,12 +550,12 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
 
     suspend fun deleteBranch(dir: Path, name: String): Outcome<Unit> = run(dir) {
         Git.open(dir.toFile()).use { git ->
-            if (git.repository.branch == name) return@use Outcome.Failure(CoreError.Pakku(tr("The current branch can't be deleted.", "Der aktuelle Branch kann nicht gelöscht werden.")))
+            if (git.repository.branch == name) return@use Outcome.Failure(CoreError.Pakku(tr("The variant you're on can't be deleted.", "Die aktuelle Variante kann nicht gelöscht werden.")))
             try {
                 git.branchDelete().setBranchNames("refs/heads/$name").setForce(false).call()
                 Outcome.Ok(Unit)
             } catch (e: org.eclipse.jgit.api.errors.NotMergedException) {
-                Outcome.Failure(CoreError.Pakku(tr("\"$name\" has commits that are not merged yet.", "\"$name\" enthält Commits, die noch nicht gemergt sind.")))
+                Outcome.Failure(CoreError.Pakku(tr("\"$name\" has versions that weren't brought in yet.", "\"$name\" enthält Versionen, die noch nicht übernommen sind.")))
             }
         }
     }
@@ -568,7 +568,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             MergeResult.MergeStatus.MERGED_NOT_COMMITTED -> {
                 val id = who ?: Identity("Visual Pakku", "visual-pakku@localhost")
                 git.commit().unsigned().setMessage("Merge $label").setAuthor(ident(id)).setCommitter(ident(id)).call()
-                Outcome.Ok(tr("$label merged.", "$label zusammengeführt."))
+                Outcome.Ok(tr("$label brought in.", "$label übernommen."))
             }
             MergeResult.MergeStatus.CONFLICTING -> {
                 // Never leave conflict markers in the pack (it wouldn't load) or a half merge (every later
@@ -576,10 +576,10 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
                 val files = merge.conflicts?.keys?.joinToString().orEmpty()
                 git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).setRef(org.eclipse.jgit.lib.Constants.HEAD).call()
                 Outcome.Failure(CoreError.Git(GitProblem.CONFLICT,
-                    tr("Your commits and the ones from $label change the same files ($files). Nothing was changed. Move your commits to a branch to get the new ones.",
-                        "Deine Commits und die aus $label ändern dieselben Dateien ($files). Es wurde nichts verändert. Verschiebe deine Commits in einen Branch, um die neuen zu holen.")))
+                    tr("Your versions and the ones from $label change the same files ($files). Nothing was changed. Keep yours as a separate variant to get the new ones.",
+                        "Deine Versionen und die aus $label ändern dieselben Dateien ($files). Es wurde nichts verändert. Behalte deine als eigene Variante, um die neuen zu holen.")))
             }
-            else -> Outcome.Failure(CoreError.Pakku(tr("Merge failed (${merge.mergeStatus}).", "Zusammenführen fehlgeschlagen (${merge.mergeStatus}).")))
+            else -> Outcome.Failure(CoreError.Pakku(tr("Couldn't combine the versions (${merge.mergeStatus}).", "Versionen konnten nicht zusammengeführt werden (${merge.mergeStatus}).")))
         }
     }
 
@@ -602,10 +602,10 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             try { c.run(workDir(git), *(if (overwrite) arrayOf("push", "--force-with-lease", "origin", branch) else arrayOf("push", "origin", branch))) } catch (e: GitCli.Failure) {
                 val o = e.output.lowercase()
                 if ("non-fast-forward" in o || "fetch first" in o || "[rejected]" in o) throw GitProblemException(GitProblem.DIVERGED,
-                    tr("Push rejected: the server has newer commits. Pull first, then push.", "Push abgelehnt: Auf dem Server gibt es neuere Commits. Erst Pull, dann Push."))
+                    tr("Upload rejected: there are newer versions online. Get them first, then upload.", "Hochladen abgelehnt: Online gibt es neuere Versionen. Hol sie zuerst, dann lade hoch."))
                 if (("403" in o || "permission to" in o || "not allowed" in o || "forbidden" in o) && "publickey" !in o) throw GitProblemException(GitProblem.NO_PERMISSION,
-                    tr("You don't have permission to push to this repository. Ask its owner to invite you.",
-                        "Du hast keine Berechtigung, in dieses Repo zu pushen. Bitte den Besitzer um eine Einladung."))
+                    tr("You can't upload to this repository. Ask its owner to invite you.",
+                        "Du darfst in dieses Repository nichts hochladen. Bitte den Besitzer um eine Einladung."))
                 throw e
             }
             git.repository.config.apply {
@@ -629,8 +629,8 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             val m = e.message.orEmpty().lowercase()
             if (listOf("403", "denied", "not authorized", "permission", "not permitted", "forbidden").any { it in m }) throw GitProblemException(
                 GitProblem.NO_PERMISSION,
-                tr("You don't have permission to push to this repository. Ask its owner to invite you.",
-                    "Du hast keine Berechtigung, in dieses Repo zu pushen. Bitte den Besitzer um eine Einladung."))
+                tr("You can't upload to this repository. Ask its owner to invite you.",
+                    "Du darfst in dieses Repository nichts hochladen. Bitte den Besitzer um eine Einladung."))
             throw e
         }
         val rejected = results.flatMap { it.remoteUpdates }.filter {
@@ -639,8 +639,8 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
         if (rejected.isNotEmpty()) {
             val reason = rejected.first().status
             throw IllegalStateException(
-                if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) tr("Push rejected: GitHub has newer commits. Pull first, then push.", "Push abgelehnt: Auf GitHub gibt es neuere Commits. Erst Pull, dann Push.")
-                else tr("Push rejected: $reason", "Push abgelehnt: $reason")
+                if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) tr("Upload rejected: there are newer versions on GitHub. Get them first, then upload.", "Hochladen abgelehnt: Auf GitHub gibt es neuere Versionen. Hol sie zuerst, dann lade hoch.")
+                else tr("Upload rejected: $reason", "Hochladen abgelehnt: $reason")
             ).let { ex -> if (reason == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) GitProblemException(GitProblem.DIVERGED, ex.message!!) else ex }
         }
         git.repository.config.apply {

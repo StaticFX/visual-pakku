@@ -120,7 +120,7 @@ class ImportViewModel(
         val t = input.trim()
         val other = t.takeIf { (it.startsWith("https://") || it.startsWith("http://") || dev.visualpakku.core.git.GitCli.isSsh(it)) && dev.visualpakku.core.git.GitHubClient.fullNameOf(it) == null }
         val url = other ?: dev.visualpakku.core.git.GitHubClient.cloneUrlOf(t)
-            ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repo-Link aus.")
+            ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repository-Link aus.")
         val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url) ?: url.removeSuffix("/").removeSuffix(".git").substringAfterLast(':').let { p ->
             p.split('/').takeLast(2).joinToString("/") }
         cloneRepo(dev.visualpakku.core.git.GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
@@ -131,15 +131,15 @@ class ImportViewModel(
         val s = github?.sessionFor(repo.cloneUrl) // null: public repo, SSH, or no token for that server
         val g = git ?: return
         val target = defaultParentDir.resolve(repo.fullName.substringAfterLast('/'))
-        go(ImportStep.Analyzing(tr("Cloning ${repo.fullName} …", "Klone ${repo.fullName} …")))
+        go(ImportStep.Analyzing(tr("Downloading ${repo.fullName} …", "Lade ${repo.fullName} herunter …")))
         scope.launch {
             if (java.nio.file.Files.exists(target)) {
                 _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
             }
-            when (val r = operations.track(tr("Cloning ${repo.fullName}", "Klone ${repo.fullName}")) { g.clone(repo.cloneUrl, target, s?.token) }) {
+            when (val r = operations.track(tr("Downloading ${repo.fullName}", "Lade ${repo.fullName} herunter")) { g.clone(repo.cloneUrl, target, s?.token) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
                 is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
-                else _step.value = ImportStep.Failed(tr("${repo.fullName} was cloned to $target but contains no pakku-lock.json.", "${repo.fullName} wurde nach $target geklont, enthält aber keine pakku-lock.json."))
+                else _step.value = ImportStep.Failed(tr("${repo.fullName} was downloaded to $target, but it isn't a Pakku pack (no pakku-lock.json).", "${repo.fullName} wurde nach $target heruntergeladen, ist aber kein Pakku-Pack (keine pakku-lock.json)."))
             }
         }
     }

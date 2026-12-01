@@ -44,8 +44,8 @@ fun ShareDialog(
     var inviteResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     val scope = rememberCoroutineScope()
     val message = tr(
-        "Here's our modpack \"$packName\": $webUrl\nOpen Visual Pakku → Create / Import → Clone from GitHub, paste the link.",
-        "Hier ist unser Modpack „$packName“: $webUrl\nIn Visual Pakku: Erstellen / Importieren → Von GitHub klonen, Link einfügen.",
+        "Here's our modpack \"$packName\": $webUrl\nOpen Visual Pakku → Create / Import → Download from GitHub, paste the link.",
+        "Hier ist unser Modpack „$packName“: $webUrl\nIn Visual Pakku: Erstellen / Importieren → Von GitHub herunterladen, Link einfügen.",
     )
 
     Modal(onDismiss, width = 560.dp) {
@@ -75,20 +75,16 @@ fun ShareDialog(
             }
             BlockButton(variant = BlockVariant.Secondary, onClick = { onOpenUrl(webUrl) }) { IconLabel(Icons.ExternalLink, tr("Open on GitHub", "Auf GitHub öffnen")) }
         }
-        Text(tr("Your friend opens Visual Pakku → Create / Import → Clone from GitHub and pastes the link.",
-            "Dein Kollege öffnet Visual Pakku → Erstellen / Importieren → Von GitHub klonen und fügt den Link ein."),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted)
-
         HorizontalDivider()
 
         // invite (private repos need it; for public ones it grants push access)
-        Text(tr("Invite to the repository", "Zum Repo einladen"), fontWeight = FontWeight.SemiBold)
+        Text(tr("Invite to the repository", "Zum Repository einladen"), fontWeight = FontWeight.SemiBold)
         if (!signedIn) {
             Text(tr("Sign in with GitHub (Settings) to invite people.", "Mit GitHub anmelden (Einstellungen), um Leute einzuladen."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         } else {
             Text(
-                if (repo?.isPrivate == true) tr("The repository is private: your friend needs an invitation to clone it.", "Das Repo ist privat: Dein Kollege braucht eine Einladung, um es zu klonen.")
-                else tr("Optional: invited people can also push changes.", "Optional: Eingeladene können auch Änderungen pushen."),
+                if (repo?.isPrivate == true) tr("The repository is private: your friends need an invitation to download it.", "Das Repository ist privat: Wer es herunterladen will, braucht eine Einladung.")
+                else tr("Invited people can also upload changes.", "Eingeladene können auch Änderungen hochladen."),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

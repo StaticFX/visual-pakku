@@ -73,7 +73,7 @@ class PackGitTest {
         git.commit(pack, "Local", me).orFail()
         val rejected = git.push(pack, "unused-token")
         assertIs<Outcome.Failure>(rejected)
-        assertTrue("Pull" in rejected.error.message, rejected.error.message)
+        assertTrue("Get them first" in rejected.error.message, rejected.error.message)
 
         // pull creates a merge commit (no conflict: different files), then the push goes through
         git.pull(pack, null).orFail()

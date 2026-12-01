@@ -36,8 +36,8 @@ fun GitPanel(
 ) {
     val state by vm.state.collectAsState()
     when (val s = state) {
-        GitState.Loading -> CenteredMessage(tr("Reading Git status …", "Lese Git-Status …"), icon = Icons.Link2)
-        is GitState.Error -> CenteredMessage(tr("Git error", "Git-Fehler"), s.message, icon = Icons.TriangleAlert) {
+        GitState.Loading -> CenteredMessage(tr("Reading the history …", "Lese den Verlauf …"), icon = Icons.Link2)
+        is GitState.Error -> CenteredMessage(tr("Couldn't read the history", "Verlauf konnte nicht gelesen werden"), s.message, icon = Icons.TriangleAlert) {
             BlockButton(variant = BlockVariant.Secondary, onClick = { vm.refresh(false) }) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
         }
         is GitState.Ready -> if (!s.status.isRepo) Box(Modifier.fillMaxSize()) {
@@ -65,21 +65,21 @@ internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onM
         )
         if (r.onlyMine.isNotEmpty() || r.onlyTheirs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DiffList(tr("Only in yours", "Nur bei dir"), r.onlyMine, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-            DiffList(tr("Only in the repo", "Nur im Repo"), r.onlyTheirs, extra.warning, Modifier.weight(1f))
+            DiffList(tr("Only there", "Nur dort"), r.onlyTheirs, extra.warning, Modifier.weight(1f))
         }
-        if (!plan.repo.canPush) WarningText(tr("You can't push to this repo. It's linked read-only; ask the owner to invite you to push.",
-            "Du darfst in dieses Repo nicht pushen. Es wird nur lesend verknüpft; bitte den Besitzer um eine Einladung."))
+        if (!plan.repo.canPush) WarningText(tr("You can't upload to this repository, so it's linked read-only. Ask the owner to invite you.",
+            "Du darfst in dieses Repository nichts hochladen, deshalb wird es nur lesend verknüpft. Bitte den Besitzer um eine Einladung."))
         LinkOption(
-            Icons.GitBranch, tr("Keep my version, as a new branch", "Meine Version behalten, als neuen Branch"),
-            if (plan.repo.canPush) tr("Your files become a commit on top of $branch, on your own branch, and get pushed. Nothing of theirs changes. Merge it into $branch in the History tab when you're ready.",
-                "Deine Dateien werden ein Commit auf $branch, in einem eigenen Branch, und werden gepusht. An ihrem Stand ändert sich nichts. Später im Verlauf-Tab in $branch mergen.")
-            else tr("Your files become a commit on top of $branch on a local branch. Nothing is pushed.", "Deine Dateien werden ein Commit auf $branch in einem lokalen Branch. Es wird nichts gepusht."),
+            Icons.GitBranch, tr("Keep my version as a new variant", "Meine Version als neue Variante behalten"),
+            if (plan.repo.canPush) tr("Your files are saved as a new variant based on $branch and uploaded. Nothing of theirs changes. Bring it into $branch from the History tab when you're ready.",
+                "Deine Dateien werden als neue Variante auf Basis von $branch gesichert und hochgeladen. An ihrem Stand ändert sich nichts. Übernimm sie später im Verlauf-Tab in $branch.")
+            else tr("Your files are saved as a new variant based on $branch, only on this computer. Nothing is uploaded.", "Deine Dateien werden als neue Variante auf Basis von $branch gesichert, nur auf diesem Computer. Es wird nichts hochgeladen."),
             recommended = true, onClick = onMine,
         )
         LinkOption(
-            Icons.Download, tr("Use the repo's version", "Die Version aus dem Repo nehmen"),
-            tr("This folder is replaced by $branch from the repo. Your current files are copied to a backup first.",
-                "Dieser Ordner wird durch $branch aus dem Repo ersetzt. Deine aktuellen Dateien werden vorher in ein Backup kopiert."),
+            Icons.Download, tr("Use their version", "Ihre Version nehmen"),
+            tr("This folder is replaced by their $branch. Your current files are copied to a backup first.",
+                "Dieser Ordner wird durch ihr $branch ersetzt. Deine aktuellen Dateien werden vorher in ein Backup kopiert."),
             recommended = false, onClick = onTheirs,
         )
         Row { Spacer(Modifier.weight(1f)); BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) } }
@@ -125,7 +125,7 @@ private fun LoginHint(session: GitHubSession?, onLogin: () -> Unit) {
     ) {
         AppIcon(Icons.Link2, MaterialTheme.colorScheme.primary, 18.dp)
         Spacer(Modifier.width(10.dp))
-        Text(tr("Sign in with GitHub to put packs online and keep them in sync.", "Mit GitHub anmelden, um Packs online zu stellen und abzugleichen."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Sign in with GitHub to put packs online.", "Mit GitHub anmelden, um Packs online zu stellen."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         BlockButton(onClick = onLogin) { Text(tr("Sign in with GitHub", "Mit GitHub anmelden")) }
     }
 }
@@ -142,7 +142,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     val extra = AppTheme.extra
 
     Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tr("Put this pack online to back it up, keep versions and share it.", "Stell das Pack online, um es zu sichern, Versionen zu behalten und es zu teilen."),
+        Text(tr("Put this pack online to back it up and share it.", "Stell das Pack online, um es zu sichern und zu teilen."),
             color = extra.muted)
         LoginHint(session, onLogin)
 
@@ -152,7 +152,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
         ) {
             Text(tr("Put online on GitHub", "Auf GitHub online stellen"), fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "repo-name", enabled = session != null)
+                TextInput(name, { name = it }, Modifier.weight(1f), placeholder = "pack-name", enabled = session != null)
                 Segmented(listOf(true, false), private, { if (it) tr("Private", "Privat") else tr("Public", "Öffentlich") }, { private = it }, enabled = { session != null })
                 BlockButton(
                     modifier = Modifier.hoverScale(1.03f), enabled = session != null && name.isNotBlank(),
@@ -178,9 +178,9 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(tr("Link to an existing repo", "Mit einem bestehenden Repo verknüpfen"), fontWeight = FontWeight.SemiBold)
-                Text(tr("Also someone else's, e.g. a friend's pack. If it already has a pack, you choose whose version to keep.",
-                    "Auch fremde, z. B. das Pack von Freunden. Enthält es schon ein Pack, wählst du, welche Version bleibt."),
+                Text(tr("Link to an existing repository", "Mit einem bestehenden Repository verknüpfen"), fontWeight = FontWeight.SemiBold)
+                Text(tr("Yours or a friend's. If it already has a pack, you choose which version to keep.",
+                    "Deins oder das von Freunden. Enthält es schon ein Pack, wählst du, welche Version bleibt."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextInput(other, { other = it }, Modifier.weight(1f), placeholder = tr("owner/name or GitHub link", "owner/name oder GitHub-Link"), enabled = busy == null)
@@ -190,7 +190,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
             }
             Text(tr("Or pick one of yours", "Oder eins von deinen auswählen"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
             when (val list = repos) {
-                null -> Text(tr("Loading repos …", "Lade Repos …"), color = extra.subtle, style = MaterialTheme.typography.bodySmall)
+                null -> Text(tr("Loading your repositories …", "Lade deine Repositorys …"), color = extra.subtle, style = MaterialTheme.typography.bodySmall)
                 else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(list, key = { it.fullName }) { repo ->
                         Row(
@@ -259,19 +259,19 @@ internal fun StuckCommits(
         }
         Text(
             when (kind) {
-                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You can't upload to this pack online. Keep your versions apart to get new ones again.",
-                    "Du darfst in dieses Pack online nichts hochladen. Leg deine Versionen beiseite, um wieder neue zu holen.")
-                dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours on a separate branch, or replace what's online with yours. Nothing was changed yet.",
-                    "Sie zu holen würde Zeilen ändern, die du auch geändert hast. Behalte deine in einem eigenen Branch oder ersetze, was online ist. Noch wurde nichts verändert.")
-                else -> tr("Someone uploaded since you last looked. Get those first: yours go up right after, on top of them. Nothing was changed yet.",
-                    "Seit deinem letzten Blick hat jemand hochgeladen. Hol das zuerst: deine gehen direkt danach obendrauf hoch. Noch wurde nichts verändert.")
+                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You can't upload to this pack. Keep your versions as a separate variant to get new ones again.",
+                    "Du darfst in dieses Pack nichts hochladen. Behalte deine Versionen als eigene Variante, um wieder neue zu holen.")
+                dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours as a separate variant, or replace what's online with yours. Nothing was changed yet.",
+                    "Sie zu holen würde Zeilen ändern, die du auch geändert hast. Behalte deine als eigene Variante oder ersetze, was online ist. Noch wurde nichts verändert.")
+                else -> tr("Someone uploaded in the meantime. Get those first; yours are uploaded right after. Nothing was changed yet.",
+                    "Inzwischen hat jemand hochgeladen. Hol das zuerst; deine werden direkt danach hochgeladen. Noch wurde nichts verändert.")
             },
             style = MaterialTheme.typography.bodySmall, color = extra.muted,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             when (kind) {
                 dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> {
-                    BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Branch behalten")) }
+                    BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate variant", "Meine als eigene Variante behalten")) }
                     if (repoUrl != null) TextLink(tr("Ask for access on $host", "Zugriff auf $host anfragen"), { openUrl(repoUrl) }, Icons.ExternalLink)
                 }
                 else -> {
@@ -279,7 +279,7 @@ internal fun StuckCommits(
                     if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED && onGetNewThenUpload != null)
                         BlockButton(onClick = onGetNewThenUpload, enabled = !busy) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
                     BlockButton(variant = if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED) BlockVariant.Secondary else BlockVariant.Primary, onClick = onMove, enabled = !busy) {
-                        IconLabel(Icons.GitBranch, tr("Keep mine as a separate branch", "Meine als eigenen Branch behalten"))
+                        IconLabel(Icons.GitBranch, tr("Keep mine as a separate variant", "Meine als eigene Variante behalten"))
                     }
                     Spacer(Modifier.weight(1f))
                     if (onOverwrite != null) TextLink(tr("Overwrite online…", "Online überschreiben…"), { confirmOverwrite = true }, enabled = !busy, color = error)
@@ -404,7 +404,7 @@ private fun MoreMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, hasMirr
             @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
             if (dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl) != null) item(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"), onClick = onOpen)
-            item(Icons.Link2, tr("Change remote…", "Remote ändern…"), onClick = onChangeRemote)
+            item(Icons.Link2, tr("Change server address…", "Serveradresse ändern…"), onClick = onChangeRemote)
             item(Icons.Plus, tr("Add mirror…", "Spiegel hinzufügen…"), onClick = onAddMirror)
             if (hasMirrors) item(Icons.RefreshCw, tr("Check mirrors", "Spiegel prüfen"), onClick = vm::checkMirrors)
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -424,7 +424,7 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
         Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = !busy) { open = true }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AppIcon(Icons.GitBranch, extra.muted, 13.dp)
-            Text(tr("Branch ${status.branch}", "Branch ${status.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(tr("Variant ${status.branch}", "Variante ${status.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             AppIcon(Icons.ChevronDown, extra.subtle, 12.dp)
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
@@ -436,7 +436,7 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
                     leadingIcon = { AppIcon(if (current) Icons.Check else Icons.GitBranch, if (current) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp) },
                     trailingIcon = if (current) null else { {
                         Row {
-                            IconAction(Icons.GitMerge, tr("Merge into ${b.current}", "In ${b.current} mergen"), enabled = !busy) { open = false; vm.merge(name) }
+                            IconAction(Icons.GitMerge, tr("Bring into ${b.current}", "In ${b.current} übernehmen"), enabled = !busy) { open = false; vm.merge(name) }
                             IconAction(Icons.Trash2, tr("Delete", "Löschen"), enabled = !busy) { open = false; vm.deleteBranch(name) }
                         }
                     } },
@@ -451,9 +451,9 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
                     enabled = !dirty, onClick = { open = false; vm.checkout(name) })
             }
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("New branch…", "Neuer Branch…")) }, leadingIcon = { AppIcon(Icons.Plus, MaterialTheme.colorScheme.onSurface, 14.dp) },
+            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("New variant…", "Neue Variante…")) }, leadingIcon = { AppIcon(Icons.Plus, MaterialTheme.colorScheme.onSurface, 14.dp) },
                 enabled = !dirty, onClick = { open = false; onNewBranch() })
-            if (dirty) Text(tr("Save or discard your changes to switch branches.", "Sichere oder verwirf deine Änderungen, um den Branch zu wechseln."),
+            if (dirty) Text(tr("Save or discard your changes to switch variants.", "Sichere oder verwirf deine Änderungen, um die Variante zu wechseln."),
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
@@ -463,7 +463,7 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
 private fun NewBranchDialog(status: GitStatus, onCreate: (String) -> Unit, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     Modal(onClose, width = 440.dp) {
-        DialogTitle(tr("New branch", "Neuer Branch"), tr("Starts from ${status.branch}; you switch to it right away.", "Startet bei ${status.branch}; du wechselst direkt dorthin."))
+        DialogTitle(tr("New variant", "Neue Variante"), tr("Starts as a copy of ${status.branch}; you switch to it right away.", "Startet als Kopie von ${status.branch}; du wechselst direkt dorthin."))
         TextInput(name, { name = it }, placeholder = tr("e.g. shader-test", "z. B. shader-test"))
         DialogButtons(tr("Create", "Anlegen"), { onCreate(name.trim()) }, onClose, enabled = name.isNotBlank())
     }
@@ -487,7 +487,7 @@ private fun MirrorList(vm: GitViewModel, mirrors: List<GitViewModel.RemoteRow>, 
                     null -> Pill(tr("mirror", "Spiegel"), extra.subtle)
                 }
                 Text(short(r.url), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                TextLink(tr("Make main", "Zum Haupt-Remote"), { vm.makeMain(r.name) }, enabled = !busy)
+                TextLink(tr("Make main", "Zum Hauptserver machen"), { vm.makeMain(r.name) }, enabled = !busy)
                 Spacer(Modifier.width(12.dp))
                 TextLink(tr("Remove", "Entfernen"), { vm.removeMirror(r.name) }, enabled = !busy, color = extra.muted)
             }
@@ -503,8 +503,7 @@ private fun Unsaved(vm: GitViewModel, status: GitStatus, session: GitHubSession?
     var message by remember { mutableStateOf("") }
     if (status.isClean) {
         Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
-            CenteredMessage(tr("All saved", "Alles gesichert"), tr("Changes to the pack show up here until you save them as a version.",
-                "Änderungen am Pack erscheinen hier, bis du sie als Version sicherst."), icon = Icons.CircleCheck)
+            CenteredMessage(tr("All saved", "Alles gesichert"), icon = Icons.CircleCheck)
         }
         return
     }
@@ -543,15 +542,15 @@ private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () 
     var thenSync by remember { mutableStateOf(linkedInstance != null) }
     Modal(onClose, width = 560.dp) {
         Text(tr("Reset to $host?", "Auf $host-Stand zurücksetzen?"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("The pack becomes exactly what the main branch on $host has.", "Das Pack wird genau das, was der main-Branch auf $host hat."), color = extra.muted)
+        Text(tr("The pack becomes exactly what's on $host.", "Das Pack wird genau das, was auf $host liegt."), color = extra.muted)
         Column(Modifier.fillMaxWidth().slot().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val lost = status.changes.size
             if (lost > 0) WarningText(trn(lost, "1 unsaved change is thrown away.", "$lost unsaved changes are thrown away.",
                 "1 nicht gesicherte Änderung wird verworfen.", "$lost nicht gesicherte Änderungen werden verworfen."), color = MaterialTheme.colorScheme.error)
-            if (status.ahead > 0) Text(trn(status.ahead, "1 saved version that isn't on $host is kept on a backup branch.",
-                "${status.ahead} saved versions that aren't on $host are kept on a backup branch.",
-                "1 gesicherte Version, die nicht auf $host ist, bleibt in einem Backup-Branch.",
-                "${status.ahead} gesicherte Versionen, die nicht auf $host sind, bleiben in einem Backup-Branch."), style = MaterialTheme.typography.bodySmall)
+            if (status.ahead > 0) Text(trn(status.ahead, "1 saved version that isn't on $host is kept as a backup variant.",
+                "${status.ahead} saved versions that aren't on $host are kept as a backup variant.",
+                "1 gesicherte Version, die nicht auf $host ist, bleibt als Backup-Variante erhalten.",
+                "${status.ahead} gesicherte Versionen, die nicht auf $host sind, bleiben als Backup-Variante erhalten."), style = MaterialTheme.typography.bodySmall)
             if (status.branch != null && status.branch !in setOf("main", "master")) Text(tr("Switches from ${status.branch} to main; ${status.branch} stays as it is.",
                 "Wechselt von ${status.branch} zu main; ${status.branch} bleibt wie er ist."), style = MaterialTheme.typography.bodySmall)
             if (lost == 0 && status.ahead == 0) Text(tr("Nothing unsaved here: this just takes what's new on $host.",
@@ -561,7 +560,7 @@ private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () 
             modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { thenSync = !thenSync }.padding(end = 8.dp)) {
             Checkbox(thenSync, { thenSync = it })
             Column {
-                Text(tr("Then update the launcher instance", "Danach die Launcher-Instanz aktualisieren"))
+                Text(tr("Then update the instance", "Danach die Instanz aktualisieren"))
                 Text(linkedInstance, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
         }
@@ -594,27 +593,27 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, asMirror: Boo
     val saved = needsToken && remember(host) { vm.hasTokenFor(host!!) }
     val checking = state is GitViewModel.OtherRemote.Checking
     WindowModal(onClose, width = 560.dp) {
-        DialogTitle(when { asMirror -> tr("Add a mirror", "Spiegel hinzufügen"); current != null -> tr("Change the main remote", "Haupt-Remote ändern")
+        DialogTitle(when { asMirror -> tr("Add a mirror", "Spiegel hinzufügen"); current != null -> tr("Change the server", "Server ändern")
                 else -> tr("Use another Git server", "Anderen Git-Server verwenden") },
-            if (asMirror) tr("Every push also goes here, e.g. a backup on your own server. Make an empty repository there first, then paste its address.",
-                "Jeder Push geht auch hierhin, z. B. als Backup auf deinem eigenen Server. Leg dort ein leeres Repo an und füge seine Adresse ein.")
-            else tr("Gitea, Forgejo, GitLab or any other server. Make the repository there first, then paste its address.",
-                "Gitea, Forgejo, GitLab oder jeder andere Server. Leg das Repo dort an und füge seine Adresse ein."))
+            if (asMirror) tr("Every upload also goes here, e.g. a backup on your own server. Create an empty repository there first, then paste its address.",
+                "Jedes Hochladen geht auch hierhin, z. B. als Backup auf deinem eigenen Server. Leg dort ein leeres Repository an und füge seine Adresse ein.")
+            else tr("Gitea, Forgejo, GitLab or any other server. Create the repository there first, then paste its address.",
+                "Gitea, Forgejo, GitLab oder jeder andere Server. Leg das Repository dort an und füge seine Adresse ein."))
         TextInput(url, { url = it; vm.resetOther() }, placeholder = "https://git.example.com/me/pack.git", enabled = !checking)
         if (url.isBlank()) Text(tr("or over SSH: git@git.example.com:me/pack.git", "oder über SSH: git@git.example.com:me/pack.git"),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         when {
             ssh -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppIcon(if (vm.hasGit) Icons.CircleCheck else Icons.TriangleAlert, if (vm.hasGit) MaterialTheme.colorScheme.primary else extra.warning, 14.dp)
-                Text(if (vm.hasGit) tr("SSH: uses your installed git and your SSH keys. Nothing is saved here.", "SSH: nutzt dein installiertes git und deine SSH-Keys. Hier wird nichts gespeichert.")
+                Text(if (vm.hasGit) tr("Uses your installed git and SSH keys. Nothing is saved here.", "Nutzt dein installiertes git und deine SSH-Keys. Hier wird nichts gespeichert.")
                     else tr("SSH needs git installed on this computer. Use the HTTPS address with a token instead.", "SSH braucht ein installiertes git. Nutze stattdessen die HTTPS-Adresse mit Token."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             needsToken -> {
                 TextInput(token, { token = it; vm.resetOther() }, secret = true, enabled = !checking,
                     placeholder = if (saved) tr("Saved token for $host is used", "Gespeicherter Token für $host wird genutzt") else tr("Personal access token", "Persönlicher Zugriffstoken"))
-                Text(tr("Needs read and write access to the repository. Saved in your system's password store, for every pack on $host.",
-                    "Braucht Lese- und Schreibrechte für das Repo. Wird im Passwortspeicher deines Systems abgelegt, für alle Packs auf $host."),
+                Text(tr("Needs read and write access to the repository. Saved in your system's password store for every pack on $host.",
+                    "Braucht Lese- und Schreibrechte für das Repository. Wird im Passwortspeicher deines Systems abgelegt, für alle Packs auf $host."),
                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
         }

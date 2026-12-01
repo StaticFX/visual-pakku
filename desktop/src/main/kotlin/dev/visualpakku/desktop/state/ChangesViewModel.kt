@@ -143,7 +143,7 @@ class ChangesViewModel(
         val pack = reviewPack ?: return
         val session = account.session.value
         if (push && session == null) { events.toast(tr("Sign in with GitHub first (Settings).", "Bitte zuerst mit GitHub anmelden (Einstellungen).")); return }
-        _review.value = done.copy(committing = if (push) tr("Committing and pushing …", "Commit und Push …") else tr("Committing …", "Commit …"))
+        _review.value = done.copy(committing = if (push) tr("Saving and uploading …", "Sichere und lade hoch …") else tr("Saving …", "Sichere …"))
         scope.launch {
             val who = session?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
             val c = git.commit(pack.path, done.commitMessage, who)
@@ -194,13 +194,17 @@ class ChangesViewModel(
                     is Change.Add -> "Add ${it.hit.name}"
                     is Change.Remove -> "Remove ${it.name}"
                     is Change.Update -> "Update ${it.name}"
-                    is Change.SetSide -> "${it.name}: side ${it.side.name.lowercase()}"
+                    is Change.SetSide -> "${it.name}: " + when (it.side) {
+                        dev.visualpakku.core.model.Side.CLIENT -> "client only"
+                        dev.visualpakku.core.model.Side.SERVER -> "server only"
+                        dev.visualpakku.core.model.Side.BOTH -> "client and server"
+                    }
                     is Change.Pin -> (if (it.pinned) "Pin " else "Unpin ") + it.name
                     is Change.AddLocalFile -> "Add ${it.file.fileName}"
                     is Change.EditInfo -> "Update pack info"
                     is Change.SetLoader -> "${dev.visualpakku.core.model.Loader(it.loader, it.to).displayName} ${it.to}"
                     is Change.Resync -> it.label
-                    is Change.Settings -> "Pakku settings of ${it.name}"
+                    is Change.Settings -> "Settings of ${it.name}"
                     is Change.EditConfig -> "Edit ${it.relPath.substringAfterLast('/')}"
                 }
             }

@@ -83,8 +83,8 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
                 if (vm.hasCurseForgeKey) tr("Modrinth and CurseForge.", "Modrinth und CurseForge.")
                 else tr("Modrinth. CurseForge with an API key.", "Modrinth. CurseForge mit API-Key."),
                 onClick = vm::chooseModpackSearch)
-            SourceCard(Icons.Link2, tr("Clone from GitHub", "Von GitHub klonen"),
-                tr("From a link someone shared, or one of your repos.", "Per geteiltem Link oder aus deinen Repos."),
+            SourceCard(Icons.Link2, tr("Download from GitHub", "Von GitHub herunterladen"),
+                tr("From a shared link or one of your repositories.", "Per geteiltem Link oder aus deinen Repositorys."),
                 enabled = vm.canClone, onClick = vm::chooseGitHubSource)
         }
         SourceGroup(tr("From your computer", "Von deinem Computer")) {
@@ -179,7 +179,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                 }
             }
             if (p.overrideFiles > 0) {
-                Text(tr("${p.overrideFiles} files from the overrides (configs, scripts) are taken over.", "${p.overrideFiles} Dateien aus den Overrides (Configs, Skripte) werden übernommen."),
+                Text(tr("${p.overrideFiles} extra files (configs, scripts) are included.", "${p.overrideFiles} weitere Dateien (Configs, Skripte) werden übernommen."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             p.warnings.forEach { WarningText(it) }
@@ -250,23 +250,23 @@ private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git
         // A link someone shared with you; public repos work without signing in.
         item(key = "link") {
             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FieldLabel(tr("Repository link", "Repo-Link"))
+                FieldLabel(tr("Repository link", "Repository-Link"))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextInput(link, { link = it; linkError = null }, Modifier.weight(1f), placeholder = "https://github.com/owner/pack")
-                    BlockButton(enabled = link.isNotBlank(), onClick = { linkError = vm.cloneLink(link) }) { IconLabel(Icons.Download, tr("Clone", "Klonen")) }
+                    BlockButton(enabled = link.isNotBlank(), onClick = { linkError = vm.cloneLink(link) }) { IconLabel(Icons.Download, tr("Download", "Herunterladen")) }
                 }
                 linkError?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-                Text(tr("Got a link from a friend? Paste it here. Private repos need you to be signed in and invited.",
-                    "Link von jemandem bekommen? Hier einfügen. Für private Repos musst du angemeldet und eingeladen sein."),
+                Text(tr("Private repositories need you to be signed in and invited.",
+                    "Für private Repositorys musst du angemeldet und eingeladen sein."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
         item(key = "mine") {
-            Text(tr("YOUR REPOSITORIES", "DEINE REPOS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+            Text(tr("YOUR REPOSITORIES", "DEINE REPOSITORYS"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
         }
-        if (repos == null) item(key = "loading") { Text(tr("Loading repos …", "Lade Repos …"), color = extra.muted) }
+        if (repos == null) item(key = "loading") { Text(tr("Loading your repositories …", "Lade deine Repositorys …"), color = extra.muted) }
         else if (repos.isEmpty()) item(key = "none") {
-            Text(if (vm.signedIn) tr("No repositories found.", "Keine Repos gefunden.") else tr("Sign in with GitHub (Settings) to see your repositories.", "Mit GitHub anmelden (Einstellungen), um deine Repos zu sehen."),
+            Text(if (vm.signedIn) tr("No repositories found.", "Keine Repositorys gefunden.") else tr("Sign in with GitHub (Settings) to see your repositories.", "Mit GitHub anmelden (Einstellungen), um deine Repositorys zu sehen."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
         items(repos.orEmpty(), key = { it.fullName }) { repo ->
@@ -393,8 +393,8 @@ internal fun CurseForgeOnly(
         )
         Segmented(listOf(false, true), automatic, { if (it) tr("Download automatically", "Automatisch laden") else tr("Download in the browser", "Im Browser laden") }, onAutomatic)
         if (automatic) {
-            Text(tr("The files are taken from CurseForge's CDN and added to the pack as local files.",
-                "Die Dateien werden von CurseForges CDN geladen und als lokale Dateien ins Pack übernommen."),
+            Text(tr("The files are downloaded from CurseForge directly and added to the pack as local files.",
+                "Die Dateien werden direkt von CurseForge geladen und als lokale Dateien ins Pack übernommen."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {

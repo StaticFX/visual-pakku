@@ -964,7 +964,7 @@ class ScreenshotTest {
             }
             val git = dev.visualpakku.core.git.GitStatus(true, "main", "https://github.com/devin/willy.git")
             render("done.png", details) {
-                ChangesScreen(details, emptyList(), dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI, Sodium: side both, Remove Mod Menu"),
+                ChangesScreen(details, emptyList(), dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI, Sodium: client and server, Remove Mod Menu"),
                     true, {}, {}, {}, {}, {}, {}, {}, {}, {},
                     instanceName = "Willy Brandtmeister", launcher = dev.visualpakku.core.instances.LauncherKind.values().first())
             }

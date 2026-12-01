@@ -114,8 +114,8 @@ internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Un
         if (found.isEmpty()) BlockButton(variant = BlockVariant.Secondary, onClick = onRetry) { IconLabel(Icons.RefreshCw, tr("Search again", "Erneut suchen")) }
     }
     Text(
-        tr("Visual Pakku uses the login for your pack repositories (list, clone, push). The token stays on this computer.",
-            "Visual Pakku nutzt die Anmeldung für deine Pack-Repositories (auflisten, klonen, pushen). Das Token bleibt auf diesem Computer."),
+        tr("The sign-in stays on this computer.",
+            "Die Anmeldung bleibt auf diesem Computer."),
         style = MaterialTheme.typography.bodySmall, color = extra.muted,
     )
 }

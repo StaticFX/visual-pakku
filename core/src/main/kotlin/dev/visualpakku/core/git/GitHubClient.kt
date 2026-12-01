@@ -144,7 +144,7 @@ class GitHubClient(private val clientId: () -> String?) {
         when (res.statusCode()) {
             in 200..299 -> res.body()
             401 -> throw IllegalStateException(tr("GitHub sign-in is invalid or expired. Please sign in again.", "GitHub-Anmeldung ungültig oder abgelaufen. Bitte neu anmelden."))
-            422 -> throw IllegalStateException(tr("GitHub rejected the request (e.g. the repository name already exists).", "GitHub hat die Anfrage abgelehnt (z. B. Repo-Name existiert schon)."))
+            422 -> throw IllegalStateException(tr("GitHub rejected the request (e.g. the repository name already exists).", "GitHub hat die Anfrage abgelehnt (z. B. Repository-Name existiert schon)."))
             else -> throw IllegalStateException(tr("GitHub responded with HTTP ${res.statusCode()}", "GitHub antwortet mit HTTP ${res.statusCode()}"))
         }
     }
