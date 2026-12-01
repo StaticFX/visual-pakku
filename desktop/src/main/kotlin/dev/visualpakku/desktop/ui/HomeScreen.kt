@@ -117,7 +117,6 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        item(key = "create-import") { CreateTile(onCreate) }
                     }
                 }
             }
@@ -286,28 +285,6 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
             Text(item.lastOpened?.let { tr("Opened ", "Geöffnet ") + ago(it) } ?: tr("Not opened yet", "Noch nicht geöffnet"),
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1)
         }
-    }
-}
-
-/** The last tile of the grid: an empty inventory slot, the size of a pack card, that creates or imports a pack. */
-@Composable
-private fun CreateTile(onCreate: () -> Unit) {
-    val extra = AppTheme.extra
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val glow by androidx.compose.animation.animateColorAsState(
-        if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
-    Column(
-        Modifier.height(PackCardHeight).fillMaxWidth().morphSource()
-            .slot(corner = Radii.lg, border = if (hovered) extra.slotEdgeFocused.copy(alpha = 0.5f) else null).background(glow)
-            .hoverable(interaction).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
-            .clickable(interactionSource = interaction, indication = null, onClick = onCreate).padding(Spacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 24.dp)
-        Spacer(Modifier.height(Spacing.md))
-        Text(tr("Create / Import", "Erstellen / Importieren"), style = dev.visualpakku.desktop.theme.PixelLabel, color = MaterialTheme.colorScheme.primary)
     }
 }
 

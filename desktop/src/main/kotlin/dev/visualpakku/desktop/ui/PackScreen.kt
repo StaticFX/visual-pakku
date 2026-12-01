@@ -42,13 +42,14 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, CONFIGS, GIT, EXPORT, SETTINGS, INSTANCE;
+    MODS, RESOURCES, GRAPH, CONFIGS, LOADER, GIT, EXPORT, SETTINGS, INSTANCE;
 
     val label: String get() = when (this) {
         MODS -> tr("Mods", "Mods")
         RESOURCES -> tr("Resources", "Ressourcen")
         GRAPH -> tr("Dependencies", "Abhängigkeiten")
         CONFIGS -> tr("Configs", "Configs")
+        LOADER -> tr("Loader", "Loader")
         GIT -> tr("History", "Verlauf")
         EXPORT -> tr("Export", "Export")
         SETTINGS -> tr("Settings", "Einstellungen")
@@ -437,6 +438,7 @@ private fun PackContentMain(
                 selection.onShowChanges, details, meta, selection.configModIds, configFocus, selection.instanceDir, onSaved = selection.onConfigSaved)
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
+            PackTab.LOADER -> Column { LoaderTab(details, selection) }
             PackTab.SETTINGS -> Column { PackSettings(details, actions, selection) }
             PackTab.INSTANCE -> Column { actions.instanceTab() }
         }
@@ -596,15 +598,27 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions, selec
             Text(s.id.value, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
             TextButton(onClick = actions.onRevealFolder) { IconLabel(Icons.FolderOpen, tr("Open", "Öffnen")) }
         }
-        FieldLabel("Minecraft & Loader")
-        Text(
-            "Minecraft ${s.mcVersions.joinToString()} · ${s.loaders.joinToString { "${it.displayName} ${it.version}" }} · ${s.target?.displayName ?: "?"}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        selection.loader?.let { LoaderVersionPicker(it, selection.plannedLoader, selection.onSetLoader) }
-
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
         PackRemoval(actions)
+    }
+}
+
+/** What the pack runs on: Minecraft, the loader and its version, the platform. The loader version can be changed here. */
+@Composable
+private fun LoaderTab(details: PackDetails, selection: PackSelection) {
+    val s = details.summary
+    val extra = AppTheme.extra
+    Column(Modifier.centered(560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            @Composable fun fact(label: String, value: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.width(160.dp), color = extra.muted)
+                Text(value, fontWeight = FontWeight.Medium)
+            }
+            fact("Minecraft", s.mcVersions.joinToString().ifEmpty { "?" })
+            s.loaders.forEach { fact(it.displayName, it.version) }
+            fact(tr("Platform", "Plattform"), s.target?.displayName ?: "?")
+        }
+        selection.loader?.let { LoaderVersionPicker(it, selection.plannedLoader, selection.onSetLoader) }
     }
 }
 
@@ -716,7 +730,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                     ) {
                         AppIcon(when (tab) {
                             PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
-                            PackTab.CONFIGS -> Icons.Settings; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+                            PackTab.CONFIGS -> Icons.Settings; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
                         }, if (active) MaterialTheme.colorScheme.primary else ink, 14.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = ink)

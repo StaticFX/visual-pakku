@@ -128,7 +128,7 @@ private fun AccountChip(login: String) {
 
 /**
  * The navigation rail on the left: the logo, the library, the most recent packs as their icons
- * (one click switches), create/import, and settings at the bottom. A stone column with a hard right
+ * (one click switches), and settings at the bottom. A stone column with a hard right
  * edge; places are little blocks, the open one raised with a grass-green marker that slides in from the edge.
  */
 @Composable
@@ -137,7 +137,6 @@ fun NavRail(
     selected: PackId?,
     onHome: () -> Unit,
     onOpen: (PackId) -> Unit,
-    onCreate: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -180,9 +179,6 @@ fun NavRail(
                     PackAvatar(s.id.path, s.name, size = 32.dp, corner = Radii.sm)
                 }
             }
-            RailItem(tr("Create / Import", "Erstellen / Importieren"), active = false, onClick = onCreate, dashed = true) { tint ->
-                AppIcon(Icons.Plus, tint, 18.dp)
-            }
         }
         Spacer(Modifier.height(Spacing.sm))
         RailItem(tr("Settings", "Einstellungen"), active = false, onClick = onSettings) { tint -> AppIcon(Icons.Settings, tint, 19.dp) }
@@ -191,10 +187,10 @@ fun NavRail(
 
 /**
  * A place in the rail: a 44dp tile with a tooltip. Hovered it lights up; the active one is a raised
- * block with the grass-green marker; pressed, it's pushed in. [dashed] makes it an empty slot (create).
+ * block with the grass-green marker; pressed, it's pushed in.
  */
 @Composable
-private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, dashed: Boolean = false, content: @Composable (Color) -> Unit) {
+private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -211,12 +207,9 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, dashed
             Box(
                 Modifier.size(44.dp)
                     .graphicsLayer { translationY = if (pressed) dev.visualpakku.desktop.theme.BlockMetrics.pressSink.toPx() else 0f }
-                    .then(
-                        if (dashed && !raised) Modifier.slot(corner = Radii.md)
-                        else Modifier.border(dev.visualpakku.desktop.theme.BlockMetrics.outline, if (raised) extra.outlineHard else Color.Transparent, shape)
-                            .clip(shape).background(fill)
-                            .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx()) }
-                    )
+                    .border(dev.visualpakku.desktop.theme.BlockMetrics.outline, if (raised) extra.outlineHard else Color.Transparent, shape)
+                    .clip(shape).background(fill)
+                    .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx()) }
                     .hoverable(interaction).pointerHoverIcon(PointerIcon.Hand)
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center,

@@ -739,7 +739,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         dev.visualpakku.desktop.ui.LocalGoHome provides goHome) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
           Row(Modifier.fillMaxSize()) {
-            NavRail(listState, selected, onHome = goHome, onOpen = openPack, onCreate = openImport, onSettings = { settingsOpen = true })
+            NavRail(listState, selected, onHome = goHome, onOpen = openPack, onSettings = { settingsOpen = true })
             Column(Modifier.weight(1f).fillMaxSize()) {
                 TopBar(
                     packName = if (importVm == null) currentDetails?.summary?.name else null,

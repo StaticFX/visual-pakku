@@ -441,7 +441,7 @@ class ScreenshotTest {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
                 Row(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
-                    NavRail(PackListState.Success(listOf(PackListItem.Loaded(details.summary, lastOpened = 0L))), if (home) null else details.summary.id, {}, {}, {}, {})
+                    NavRail(PackListState.Success(listOf(PackListItem.Loaded(details.summary, lastOpened = 0L))), if (home) null else details.summary.id, {}, {}, {})
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
                         TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin", update = topBarUpdate, showSettings = false)
                         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
@@ -806,8 +806,11 @@ class ScreenshotTest {
         val info = dev.visualpakku.desktop.state.LoaderInfo("fabric", "0.16.14",
             need("sodium", "Sodium", ">=0.16.0") + need("create", "Create Fly", ">=0.17.0") + need("aero", "Aeronautics", ">=0.17.2"),
             listOf("0.17.3", "0.17.2", "0.17.0", "0.16.14", "0.16.10"))
-        render("loader-settings.png", details, height = 1250) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "SETTINGS", selection = PackSelection(loader = info))
+        render("loader-settings.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "LOADER", selection = PackSelection(loader = info))
+        }
+        render("pack-settings.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "SETTINGS")
         }
         render("loader-banner.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
