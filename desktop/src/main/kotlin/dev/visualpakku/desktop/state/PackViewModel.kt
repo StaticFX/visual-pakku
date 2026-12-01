@@ -155,8 +155,14 @@ class PackViewModel(
                 if (done == total || now - lastShown >= 200) { lastShown = now; _compat.value = CompatState.Checking(done, total) }
             }
             if (id != currentId) return@launch
+            // what the list and the update manager ask the report for (per update, which go together, the
+            // loader's needs) is a lot of version comparing in a big pack: worked out here, not while drawing
+            val needs = (r as? Outcome.Ok)?.value?.let { rep ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { rep.perUpdate; rep.companions; rep.loaderNeeds() }
+            }
+            if (id != currentId) return@launch
             // the jars were all read now: what the mods require of the loader is complete
-            (r as? Outcome.Ok)?.value?.let { rep -> _loader.update { it?.copy(needs = rep.loaderNeeds()) } }
+            needs?.let { n -> _loader.update { it?.copy(needs = n) } }
             _compat.value = when (r) {
                 is Outcome.Ok -> CompatState.Ready(r.value)
                 is Outcome.Failure -> CompatState.Failed(r.error.message)

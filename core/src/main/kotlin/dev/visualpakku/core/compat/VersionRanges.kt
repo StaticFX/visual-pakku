@@ -7,6 +7,9 @@ package dev.visualpakku.core.compat
  */
 object VersionRanges {
 
+    // compiled once: compare() runs thousands of times when a big pack's updates are checked
+    private val versionParts = Regex("""\d+|[A-Za-z]+""")
+
     /** Compares two versions: numbers numerically, pre-releases (`-beta`) before the release, build metadata (`+…`) ignored. */
     fun compare(a: String, b: String): Int {
         fun split(v: String): Pair<List<String>, List<String>> {
@@ -14,7 +17,7 @@ object VersionRanges {
             val main = core.substringBefore('-')
             val pre = if ('-' in core) core.substringAfter('-').split('.', '-').filter { it.isNotEmpty() } else emptyList()
             // "1.3.3a" -> 1, 3, 3, a; "2.1.4." -> 2, 1, 4
-            return Regex("""\d+|[A-Za-z]+""").findAll(main).map { it.value }.toList() to pre
+            return versionParts.findAll(main).map { it.value }.toList() to pre
         }
         fun cmpPart(x: String, y: String): Int {
             val xn = x.toLongOrNull(); val yn = y.toLongOrNull()
