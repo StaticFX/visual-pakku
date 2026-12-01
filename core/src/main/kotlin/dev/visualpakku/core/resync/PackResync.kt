@@ -367,6 +367,21 @@ class PackResync(
         }
     }
 
+    /** The page of what [finding] found, on its platform (Modrinth first), for a look before linking. */
+    fun pageUrl(finding: ResyncFinding): String? {
+        val project = found[finding.key] ?: return null
+        val platform = when (finding) {
+            is ResyncFinding.LocalFileOnPlatform -> finding.platforms.minByOrNull { it.ordinal }
+            is ResyncFinding.AlsoOnPlatform -> finding.platform
+        }
+        return when (platform) {
+            Platform.MODRINTH -> project.slug["modrinth"]?.let { "https://modrinth.com/project/$it" }
+            Platform.CURSEFORGE -> project.id["curseforge"]?.let { dev.visualpakku.core.curseforge.CurseForgeWeb.projectPage(it.toLong()) }
+                ?: project.slug["curseforge"]?.let { "https://www.curseforge.com/minecraft/mc-mods/$it" }
+            else -> null
+        }
+    }
+
     /** Applies one finding to [pack] (normally the changeset sandbox). */
     suspend fun apply(pack: PackId, key: String): Outcome<String> = try {
         val project = found[key] ?: return Outcome.Failure(CoreError.Stale(tr("Please link the sources again.", "Bitte die Quellen erneut verknüpfen.")))

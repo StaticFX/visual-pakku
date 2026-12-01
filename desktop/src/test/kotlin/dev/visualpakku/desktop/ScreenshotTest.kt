@@ -283,7 +283,7 @@ class ScreenshotTest {
                 dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("b", "Example Performance Mod", "l2", "exampleperf-2.0-neoforge-1.21.1.jar", setOf(Platform.CURSEFORGE), blocked = true),
                 dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("c", "Sodium", "l3", "sodium-old.jar", setOf(Platform.MODRINTH), byName = true),
                 dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform("d", "Iris Shaders", "p1", Platform.CURSEFORGE, "Iris Shaders"),
-            ), onLink = {}, onClose = {})
+            ), pageOf = { "https://modrinth.com" }, onLink = {}, onClose = {})
         }
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.preview(dev.visualpakku.desktop.state.ExportState.Running(dev.visualpakku.core.export.ExportFormat.SERVER_PACK,

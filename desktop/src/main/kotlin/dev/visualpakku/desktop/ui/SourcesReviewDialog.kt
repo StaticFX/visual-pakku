@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.visualpakku.core.model.Platform
 import dev.visualpakku.core.resync.ResyncFinding
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
@@ -21,53 +20,67 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 /**
- * Before linking: every source the background check found, one row each (the file, what it was
- * found as, where), ticked by default except the uncertain ones. Linking plans the ticked ones.
+ * Before linking: every source the background check found, one compact row each (platform mark,
+ * the project, your file under it, a tag when there's a catch, its page), ticked except the
+ * "other version" ones. "Link N" plans the ticked ones.
  */
 @Composable
-fun SourcesReviewDialog(findings: List<ResyncFinding>, onLink: (List<ResyncFinding>) -> Unit, onClose: () -> Unit) {
+fun SourcesReviewDialog(
+    findings: List<ResyncFinding>,
+    /** The found project's page, if known. */
+    pageOf: (ResyncFinding) -> String? = { null },
+    onLink: (List<ResyncFinding>) -> Unit,
+    onClose: () -> Unit,
+) {
     val extra = AppTheme.extra
+    val openUrl = LocalOpenUrl.current
     // "same mod, another file" swaps the file: not ticked until the user says so
     var picked by remember(findings) {
         mutableStateOf(findings.filterNot { it is ResyncFinding.LocalFileOnPlatform && it.byName }.map { it.key }.toSet())
     }
-    Modal(onClose, width = 640.dp) {
-        DialogTitle(tr("Found on Modrinth and CurseForge", "Auf Modrinth und CurseForge gefunden"),
-            tr("Linked files get their updates from there.", "Verknüpfte Dateien bekommen ihre Updates von dort."))
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Modal(onClose, width = 600.dp) {
+        DialogTitle(tr("Sources found", "Quellen gefunden"))
+        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             findings.forEach { f ->
                 val on = f.key in picked
+                val platform = when (f) {
+                    is ResyncFinding.LocalFileOnPlatform -> f.platforms.minBy { it.ordinal }
+                    is ResyncFinding.AlsoOnPlatform -> f.platform
+                }
                 Row(
                     Modifier.fillMaxWidth().slot(focused = on).clickable { picked = if (on) picked - f.key else picked + f.key }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Checkbox(on, { picked = if (it) picked + f.key else picked - f.key })
-                    val platform = when (f) {
-                        is ResyncFinding.LocalFileOnPlatform -> f.platforms.sortedBy { it.ordinal }.first()
-                        is ResyncFinding.AlsoOnPlatform -> f.platform
-                    }
-                    PixelIcon(PixelIcons.of(platform), 18.dp, color = platformColor(platform))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    WithTooltip(platform.displayName) { PixelIcon(PixelIcons.of(platform), 18.dp, color = platformColor(platform)) }
+                    Column(Modifier.weight(1f)) {
                         Text(when (f) {
                             is ResyncFinding.LocalFileOnPlatform -> f.name
                             is ResyncFinding.AlsoOnPlatform -> f.foundName
                         }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(when (f) {
                             is ResyncFinding.LocalFileOnPlatform -> f.fileName
-                            is ResyncFinding.AlsoOnPlatform -> tr("${f.name}, also on ${platform.displayName}", "${f.name}, auch auf ${platform.displayName}")
+                            is ResyncFinding.AlsoOnPlatform -> f.name
                         }, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        (f as? ResyncFinding.LocalFileOnPlatform)?.let { l ->
-                            when {
-                                l.byName -> Text(tr("Same mod, another file: linking brings its newest version.", "Derselbe Mod, andere Datei: Verknüpfen bringt die neueste Version."),
-                                    style = MaterialTheme.typography.bodySmall, color = extra.warning)
-                                l.blocked -> Text(tr("Download by hand on CurseForge; your copy is kept.", "Manueller Download auf CurseForge; deine Kopie bleibt erhalten."),
-                                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                                l.switchesTarget -> Text(tr("The pack becomes a Modrinth + CurseForge pack.", "Das Pack wird ein Modrinth- und CurseForge-Pack."),
-                                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    }
+                    // the catch, if any, as a tag; the full sentence on hover
+                    (f as? ResyncFinding.LocalFileOnPlatform)?.let { l ->
+                        when {
+                            l.byName -> WithTooltip(tr("Your file isn't this exact file. Linking brings the newest version that fits the pack.",
+                                "Deine Datei ist nicht genau diese. Verknüpfen bringt die neueste passende Version.")) {
+                                Pill(tr("Other version", "Andere Version"), extra.warning)
+                            }
+                            l.blocked -> WithTooltip(tr("Its author doesn't allow downloads through other apps. Your copy is kept.",
+                                "Der Autor erlaubt keine Downloads über andere Apps. Deine Kopie bleibt erhalten.")) {
+                                Pill(tr("By hand", "Manuell"), extra.muted)
+                            }
+                            l.switchesTarget -> WithTooltip(tr("The pack becomes a Modrinth + CurseForge pack.", "Das Pack wird ein Modrinth- und CurseForge-Pack.")) {
+                                Pill(tr("Adds CurseForge", "Mit CurseForge"), extra.muted)
                             }
                         }
                     }
+                    pageOf(f)?.let { url -> IconAction(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { openUrl(url) } }
                 }
             }
         }
@@ -77,7 +90,7 @@ fun SourcesReviewDialog(findings: List<ResyncFinding>, onLink: (List<ResyncFindi
             Spacer(Modifier.weight(1f))
             BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
             BlockButton(enabled = picked.isNotEmpty(), onClick = { onLink(findings.filter { it.key in picked }) }) {
-                IconLabel(Icons.Link2, trn(picked.size, "Link 1 file", "Link ${picked.size} files", "1 Datei verknüpfen", "${picked.size} Dateien verknüpfen"))
+                IconLabel(Icons.Link2, trn(picked.size, "Link 1", "Link ${picked.size}", "1 verknüpfen", "${picked.size} verknüpfen"))
             }
         }
     }

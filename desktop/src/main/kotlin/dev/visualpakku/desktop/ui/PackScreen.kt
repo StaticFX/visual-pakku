@@ -135,6 +135,8 @@ class PackSelection(
     /** Links a project to a platform project the user names; returns why it didn't work. */
     val onLinkLookup: suspend (ProjectEntry, Platform, String) -> String? = { _, _, _ -> null },
     val hasCurseForgeKey: Boolean = false,
+    /** The page of what a background finding found. */
+    val sourcePage: (ResyncFinding) -> String? = { null },
     /** Modrinth (and CurseForge, with a key) projects that might be this one, by name. */
     val onSearchSources: suspend (ProjectEntry) -> SourceSearch = { SourceSearch(emptyList()) },
     /** Mod ids per project from what's stored about their jars (for matching config files). */
@@ -320,6 +322,9 @@ private fun PackContent(
             onLink = { pl, slug -> selection.onLinkLookup(e, pl, slug) },
             hasCurseForgeKey = selection.hasCurseForgeKey,
             onBrowseCurseForge = { actions.onFindOnCurseForge(e.name) },
+            foundPage = selection.sources?.findings?.firstOrNull { f ->
+                when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId == e.id; is ResyncFinding.AlsoOnPlatform -> f.projectId == e.id }
+            }?.let(selection.sourcePage),
             onLinkByHand = { findingSources = null; linking = e to (if (Platform.MODRINTH in e.slugs) Platform.CURSEFORGE else Platform.MODRINTH) },
             onClose = { findingSources = null })
     }
@@ -399,7 +404,7 @@ private fun PackContentMain(
                 val id = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }
                 id !in selection.pending.linking
             }
-            SourcesReviewDialog(open, onLink = { picked -> selection.onLinkSources(picked); reviewSources = false }) { reviewSources = false }
+            SourcesReviewDialog(open, pageOf = selection.sourcePage, onLink = { picked -> selection.onLinkSources(picked); reviewSources = false }) { reviewSources = false }
         }
         var confirmDelete by remember { mutableStateOf(false) }
         val hasIcon = remember(details.summary.id, PackIcons.version) { PackIcon.of(details.summary.id.path) != null }

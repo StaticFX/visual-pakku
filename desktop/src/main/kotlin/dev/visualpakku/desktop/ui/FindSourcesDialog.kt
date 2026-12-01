@@ -39,8 +39,11 @@ fun FindSourcesDialog(
     onBrowseCurseForge: () -> Unit,
     onLinkByHand: () -> Unit,
     onClose: () -> Unit,
+    /** The page of what [found] found. */
+    foundPage: String? = null,
 ) {
     val extra = AppTheme.extra
+    val openUrl = LocalOpenUrl.current
     val scope = rememberCoroutineScope()
     var hits by remember(project.id) { mutableStateOf<List<SearchHit>?>(null) }
     var identity by remember(project.id) { mutableStateOf<String?>(null) }
@@ -56,23 +59,27 @@ fun FindSourcesDialog(
     val missing = listOf(Platform.MODRINTH, Platform.CURSEFORGE).filter { it !in project.slugs }
 
     Modal(onClose, width = 600.dp) {
-        DialogTitle(tr("Find on external sources", "In externen Quellen suchen"), project.name)
-        // what the mod file says it is: that's what's searched for
-        identity?.let { Text(tr("The file says it's $it.", "Laut Datei ist das $it."), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
-        (found as? ResyncFinding.LocalFileOnPlatform)?.takeIf { it.blocked }?.let {
-            WarningText(tr("Its author doesn't allow downloads through other apps. Your copy is kept, so you won't have to download it again.",
-                "Der Autor erlaubt keine Downloads über andere Apps. Deine Kopie wird aufbewahrt, du musst sie nicht erneut laden."))
-        }
+        // what the mod file says it is, else the file's name
+        DialogTitle(tr("Find sources", "Quellen suchen"), identity ?: project.name)
         found?.let { f ->
-            Row(Modifier.fillMaxWidth().slot(focused = true).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
-                Text(when (f) {
-                    is ResyncFinding.LocalFileOnPlatform -> if (f.byName)
-                        tr("The same mod is on ${f.platforms.joinToString(" and ") { it.displayName }}: ${f.name}.", "Derselbe Mod ist auf ${f.platforms.joinToString(" und ") { it.displayName }}: ${f.name}.")
-                        else tr("This exact file is on ${f.platforms.joinToString(" and ") { it.displayName }}.",
-                        "Genau diese Datei gibt es auf ${f.platforms.joinToString(" und ") { it.displayName }}.")
-                    is ResyncFinding.AlsoOnPlatform -> tr("Also on ${f.platform.displayName} as ${f.foundName}.", "Auch auf ${f.platform.displayName} als ${f.foundName}.")
-                }, Modifier.weight(1f))
+            val platform = when (f) {
+                is ResyncFinding.LocalFileOnPlatform -> f.platforms.minBy { it.ordinal }
+                is ResyncFinding.AlsoOnPlatform -> f.platform
+            }
+            Row(Modifier.fillMaxWidth().slot(focused = true).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PixelIcon(PixelIcons.of(platform), 18.dp, color = platformColor(platform))
+                Column(Modifier.weight(1f)) {
+                    Text(when (f) { is ResyncFinding.LocalFileOnPlatform -> f.name; is ResyncFinding.AlsoOnPlatform -> f.foundName },
+                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (f is ResyncFinding.LocalFileOnPlatform && f.byName) tr("Same mod", "Derselbe Mod") else tr("Exact match", "Genau diese Datei"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                (f as? ResyncFinding.LocalFileOnPlatform)?.takeIf { it.blocked }?.let {
+                    WithTooltip(tr("Its author doesn't allow downloads through other apps. Your copy is kept.",
+                        "Der Autor erlaubt keine Downloads über andere Apps. Deine Kopie bleibt erhalten.")) { Pill(tr("By hand", "Manuell"), extra.muted) }
+                }
+                foundPage?.let { url -> IconAction(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { openUrl(url) } }
                 BlockButton(onClick = { onLinkFound(f); onClose() }) { IconLabel(Icons.Link2, tr("Link", "Verknüpfen")) }
             }
         }
@@ -93,6 +100,10 @@ fun FindSourcesDialog(
                             Text(h.author.takeIf { it.isNotBlank() }?.let { tr("by $it", "von $it") } ?: h.summary,
                                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        // its page: Modrinth's if it's there, else CurseForge's
+                        (h.slugs[Platform.MODRINTH]?.let { "https://modrinth.com/project/$it" }
+                            ?: h.slugs[Platform.CURSEFORGE]?.let { "https://www.curseforge.com/minecraft/${dev.visualpakku.core.curseforge.CurseForgeBrowse.classSlug(project.kind)}/$it" })
+                            ?.let { url -> IconAction(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { openUrl(url) } }
                         // one Link per platform the mod is still missing
                         missing.filter { it in h.slugs }.forEach { pl ->
                             BlockButton(variant = BlockVariant.Secondary, enabled = linking == null, onClick = {

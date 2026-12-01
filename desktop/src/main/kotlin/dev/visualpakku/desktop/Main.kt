@@ -1039,6 +1039,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     },
                                 ),
                                 hasCurseForgeKey = config.hasCurseForgeKey,
+                                sourcePage = { f -> container.resync.pageUrl(f) },
                                 configModIds = { selected?.let { container.packCompat.knownModIds(it.path) }.orEmpty() },
                                 instanceDir = linkedInstance?.gameDir,
                                 loader = loaderInfo,
