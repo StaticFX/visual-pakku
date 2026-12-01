@@ -192,7 +192,7 @@ fun UpdatesScreen(
                     items(fitting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                 }
                 if (pinned.isNotEmpty()) PinnedStrip(pinned, onPin)
-                WizardFooter(onBack = null, start = {
+                WizardActions(start = {
                     if (issues.isNotEmpty()) Text(tr("The conflicts come along as notices in the planned changes.", "Die Konflikte kommen als Hinweise mit in die geplanten Änderungen."),
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }) {

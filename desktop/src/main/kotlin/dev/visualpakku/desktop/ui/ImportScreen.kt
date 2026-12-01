@@ -185,11 +185,10 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
             p.warnings.forEach { WarningText(it) }
             s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            WizardActions {
                 BlockButton(onClick = vm::import, enabled = !s.importing && s.name.isNotBlank() && s.folderName.isNotBlank()) {
                     if (s.importing) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                    Text(tr("Create pack", "Pack anlegen"))
+                    IconLabel(Icons.Check, tr("Create pack", "Pack anlegen"))
                 }
             }
         }

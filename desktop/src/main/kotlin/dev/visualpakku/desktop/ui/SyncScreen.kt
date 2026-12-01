@@ -36,9 +36,13 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
     val step by vm.step.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         ScreenHeader(vm.pack.name, onClose, tr("Update instance", "Instanz aktualisieren"))
+        // the same action bar as the wizards
+        val actionSlot = rememberWizardActionSlot()
+        Spacer(Modifier.height(12.dp))
+        WizardActionBar(actionSlot)
         Spacer(Modifier.height(16.dp))
 
-        when (val s = step) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides actionSlot) { when (val s = step) {
             SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
             is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
@@ -87,7 +91,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                     if (s.instance != null) BlockButton(onClick = vm::replan) { Text(tr("Try again", "Erneut versuchen")) }
                 }
             }
-        }
+        } }
     }
 }
 
@@ -218,11 +222,9 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                tr("Replaced files go to a backup.", "Ersetzte Dateien landen im Backup."),
-                style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f),
-            )
+        WizardActions(start = {
+            Text(tr("Replaced files go to a backup.", "Ersetzte Dateien landen im Backup."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        }) {
             BlockButton(onClick = vm::apply, enabled = plan.blockedReason == null && (plan.actionable.any { it.kind != ChangeKind.CONFLICT } || plan.loader?.canSet == true || overwrite.isNotEmpty())) {
                 IconLabel(Icons.RefreshCw, tr("Update instance", "Instanz aktualisieren"))
             }

@@ -21,9 +21,11 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 
 /*
- * The shared chrome of the full-screen wizards (import, update manager, onboarding):
- * a header with back link, title, stepper and cancel; the step body with a fade-through
- * between steps; and a footer with Back on the left and the step's actions on the right.
+ * The shared chrome of the full-screen wizards (import, planned changes, save version, update
+ * manager, update instance, onboarding): a header with back link, title, stepper and cancel; right
+ * under it one action bar, the same place in every wizard, with the step's way back and context on
+ * the left and its actions on the right; then the step body with a fade-through between steps.
+ * Steps put their buttons into the bar with [WizardActions], wherever they sit in the tree.
  */
 
 /** A full-screen wizard: [WizardHeader] on top, [content] below it, filling the rest. */
@@ -40,11 +42,79 @@ fun WizardScreen(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val slot = rememberWizardActionSlot()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         WizardHeader(title, steps, step, backLabel, onBack, onCancel, onStep, showSteps, actions)
-        Spacer(Modifier.height(20.dp))
-        content()
+        Spacer(Modifier.height(12.dp))
+        WizardActionBar(slot)
+        Spacer(Modifier.height(16.dp))
+        androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides slot) { content() }
     }
+}
+
+/** One step's entry in the action bar: its way back, what goes on the left, and its actions. */
+class WizardActionEntry internal constructor(
+    internal val key: Any,
+    internal val onBack: (() -> Unit)?,
+    internal val start: @Composable RowScope.() -> Unit,
+    internal val actions: @Composable RowScope.() -> Unit,
+)
+
+/** Where a wizard's steps put their actions; the bar shows the entry of the step registered last (the one coming in). */
+class WizardActionSlot {
+    internal val entries = androidx.compose.runtime.mutableStateListOf<WizardActionEntry>()
+}
+
+val LocalWizardActions = androidx.compose.runtime.staticCompositionLocalOf<WizardActionSlot?> { null }
+
+@Composable
+fun rememberWizardActionSlot(): WizardActionSlot = androidx.compose.runtime.remember { WizardActionSlot() }
+
+/**
+ * The action bar: one fixed height (so the step below never jumps), Back and [WizardActionEntry.start]
+ * on the left, the actions on the right. Empty while a step has nothing to offer.
+ */
+@Composable
+fun WizardActionBar(slot: WizardActionSlot, modifier: Modifier = Modifier) {
+    val entry = slot.entries.lastOrNull()
+    AnimatedContent(entry?.key, modifier.fillMaxWidth().height(40.dp), transitionSpec = { with(Motion) { fadeThrough(1) } }) { key ->
+        val e = slot.entries.lastOrNull { it.key == key } ?: return@AnimatedContent
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            e.onBack?.let { BackLink(tr("Back", "Zurück"), it) }
+            e.start(this)
+            Spacer(Modifier.weight(1f))
+            e.actions(this)
+        }
+    }
+}
+
+/**
+ * The current step's actions, shown in the wizard's action bar. Outside a wizard (no bar) they're a
+ * plain row where they're called.
+ */
+@Composable
+fun WizardActions(
+    onBack: (() -> Unit)? = null,
+    start: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val slot = LocalWizardActions.current
+    if (slot == null) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            onBack?.let { BackLink(tr("Back", "Zurück"), it) }
+            start()
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
+        return
+    }
+    val key = androidx.compose.runtime.remember { Any() }
+    val entry = WizardActionEntry(key, onBack, start, actions)
+    androidx.compose.runtime.SideEffect {
+        val i = slot.entries.indexOfFirst { it.key === key }
+        if (i >= 0) slot.entries[i] = entry else slot.entries.add(entry)
+    }
+    androidx.compose.runtime.DisposableEffect(key) { onDispose { slot.entries.removeAll { it.key === key } } }
 }
 
 @Composable
@@ -77,22 +147,6 @@ fun WizardHeader(
 @Composable
 fun ColumnScope.WizardBody(step: Int, modifier: Modifier = Modifier.weight(1f).fillMaxWidth(), content: @Composable (Int) -> Unit) {
     AnimatedContent(step, modifier, transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { content(it) }
-}
-
-/** Back on the left (if there is one), [start] next to it, the step's [actions] on the right. */
-@Composable
-fun WizardFooter(
-    onBack: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    start: @Composable RowScope.() -> Unit = {},
-    actions: @Composable RowScope.() -> Unit,
-) {
-    Row(modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (onBack != null) BackLink(tr("Back", "Zurück"), onBack)
-        start()
-        Spacer(Modifier.weight(1f))
-        actions()
-    }
 }
 
 @Composable

@@ -106,7 +106,7 @@ fun SaveVersionScreen(
                         else UpdateInstanceCard(instanceName, launcher, onSync)
                     }
                 }
-                WizardFooter(onBack = null) {
+                WizardActions {
                     when (s) {
                         0 -> {
                             val online = status?.remoteUrl != null && status.hasUpstream

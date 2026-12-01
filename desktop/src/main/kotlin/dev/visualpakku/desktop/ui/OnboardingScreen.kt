@@ -165,7 +165,7 @@ fun OnboardingScreen(
                         // one button that says what happens: skip, import what's picked, or go on
                         val footerIn by androidx.compose.animation.core.animateFloatAsState(if (s == INSTANCES && searching) 0f else 1f, tween(700, delayMillis = 100))
                         if (s < last && !(s == INSTANCES && searching)) TourFooter(
-                            modifier = Modifier.centered(TourWidth).alpha(footerIn),
+                            modifier = Modifier.alpha(footerIn),
                             onBack = { step = s - 1 },
                             next = when {
                                 s == INSTANCES && running -> tr("Importing…", "Importiere…")
@@ -295,6 +295,8 @@ private fun Workbench(
     val extra = AppTheme.extra
     val progress by vm.progress.collectAsState()
     val imported = progress.values.count { it is InstanceImport.Done }
+    // the step's actions sit in the header line, like every wizard's action bar
+    val actionSlot = rememberWizardActionSlot()
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogoIcon(26.dp)
@@ -302,6 +304,8 @@ private fun Workbench(
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
             Text(tr("Set up", "Einrichten"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
+            Spacer(Modifier.width(28.dp))
+            WizardActionBar(actionSlot, Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
@@ -322,7 +326,9 @@ private fun Workbench(
             }
             Spacer(Modifier.width(28.dp))
             AnimatedContent(step, Modifier.weight(1f).fillMaxHeight(),
-                transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s -> content(s) }
+                transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s ->
+                androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides actionSlot) { content(s) }
+            }
         }
     }
 }
@@ -363,8 +369,8 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit,
                        icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary,
                        modifier: Modifier = Modifier) {
-    WizardFooter(onBack, modifier) {
-        BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant) { IconLabel(icon, next) }
+    WizardActions(onBack) {
+        BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant, modifier = modifier) { IconLabel(icon, next) }
     }
 }
 

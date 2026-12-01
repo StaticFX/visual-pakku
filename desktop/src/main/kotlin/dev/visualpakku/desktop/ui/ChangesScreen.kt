@@ -105,7 +105,7 @@ fun ChangesScreen(
                         WarningText(r.message, color = MaterialTheme.colorScheme.error)
                         StepList(r.steps)
                     }
-                    WizardFooter(onBackToCart) {}
+                    WizardActions(onBack = onBackToCart)
                 }
                 is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload, instanceName, launcher,
                     instanceStep = instanceStep, onSkipSave = { instanceStep = true })
@@ -123,9 +123,14 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
         CenteredMessage(tr("Nothing planned yet", "Noch nichts geplant"), icon = Icons.ShoppingBasket)
         return
     }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    WizardActions(start = {
         Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
             color = extra.muted)
+        TextLink(tr("Clear all", "Alle verwerfen"), onClear, color = extra.muted)
+    }) {
+        BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (updateNotices.isNotEmpty()) Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Notices", "Hinweise").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
             updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
@@ -148,10 +153,6 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                     IconAction(Icons.Undo2, tr("Remove from changes", "Aus den Änderungen nehmen")) { onRemove(c.key) }
                 }
             }
-        }
-        // the way back to the pack is the header's; here only what's next
-        WizardFooter(onBack = null, start = { TextLink(tr("Clear all", "Alle verwerfen"), onClear, color = extra.muted) }) {
-            BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
         }
     }
 }
@@ -323,7 +324,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
                 else -> summary(Modifier.widthIn(max = 820.dp).fillMaxHeight())
             }
         }
-        WizardFooter(onBack, start = {
+        WizardActions(onBack, start = {
             // narrow windows: one at a time
             if (!sideBySide && diff.files.isNotEmpty()) TextLink(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"),
                 { showFiles = !showFiles })
@@ -450,7 +451,7 @@ private fun Done(
             else UpdateInstanceCard(instanceName, launcher, onSync)
         }
     }
-    WizardFooter(onBack = null) {
+    WizardActions {
         BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, tr("Done", "Fertig")) }
     }
     }
