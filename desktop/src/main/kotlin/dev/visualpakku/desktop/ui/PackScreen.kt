@@ -25,7 +25,6 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.onPlaced
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.positionInParent
@@ -658,8 +657,8 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
 }
 
 /**
- * Underlined tabs: icon and label, the open one bright with an accent bar beneath it that slides
- * over to the tab you pick.
+ * Tabs on a baseline: pixel icon and pixel label; the open one is a raised block tab joined to the
+ * line, with a grass-green bar beneath it that slides over to the tab you pick.
  */
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
@@ -683,48 +682,59 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
     val x = ax.value
     val w = aw.value
     Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(extra.hairline))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the baseline the tabs stand on
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             PackTab.entries.filter { !it.hidden }.forEach { tab ->
                 val active = tab == selected
                 val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 val ink by androidx.compose.animation.animateColorAsState(
                     if (active || hovered) MaterialTheme.colorScheme.onSurface else extra.muted, androidx.compose.animation.core.tween(Motion.SHORT))
-                val hoverFill by androidx.compose.animation.animateColorAsState(
-                    if (hovered && !active) extra.card else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
-                Box(Modifier.height(46.dp).onPlaced { c -> spots[tab] = c.positionInParent().x to c.size.width.toFloat() },
+                val tabFill by androidx.compose.animation.animateColorAsState(
+                    if (active) extra.card else if (hovered) extra.card.copy(alpha = 0.6f) else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
+                Box(Modifier.height(40.dp).onPlaced { c -> spots[tab] = c.positionInParent().x to c.size.width.toFloat() },
                     contentAlignment = Alignment.Center) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(hoverFill)
+                        Modifier.fillMaxHeight().clip(RoundedCornerShape(topStart = dev.visualpakku.desktop.theme.Radii.sm, topEnd = dev.visualpakku.desktop.theme.Radii.sm))
+                            .background(tabFill)
+                            .drawBehind {
+                                // the open tab: light top/left, dark right, no bottom edge so it joins the line
+                                if (active) {
+                                    val bw = dev.visualpakku.desktop.theme.BlockMetrics.bevelSmall.toPx() * 2
+                                    drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width, bw))
+                                    drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(bw, size.height))
+                                    drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(size.width - bw, 0f), androidx.compose.ui.geometry.Size(bw, size.height))
+                                }
+                            }
                             .hoverable(interaction)
                             .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
                             .clickable(interactionSource = interaction, indication = null) { onSelect(tab) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppIcon(when (tab) {
                             PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
                             PackTab.CONFIGS -> Icons.Settings; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
-                        }, if (active) MaterialTheme.colorScheme.primary else ink, 15.dp)
+                        }, if (active) MaterialTheme.colorScheme.primary else ink, 14.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(tab.label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), color = ink)
+                        Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = ink)
                         counts[tab]?.let {
                             Spacer(Modifier.width(7.dp))
-                            Box(Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.pill)).background(extra.cardActive).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(extra.slot).padding(horizontal = 5.dp, vertical = 3.dp)) {
                                 Text("$it", style = dev.visualpakku.desktop.theme.pixelCount(), color = extra.muted)
                             }
                         }
-                        if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(CircleShape).background(extra.pending)) }
+                        if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }
                     }
                 }
             }
         }
         if (placed) Box(
             Modifier.align(Alignment.BottomStart)
-                .offset { androidx.compose.ui.unit.IntOffset((x + w * 0.12f).toInt(), 0) }
-                .width(with(density) { (w * 0.76f).toDp() }).height(3.dp)
-                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(MaterialTheme.colorScheme.primary),
+                .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), 0) }
+                .width(with(density) { w.toDp() }).height(2.dp)
+                .background(MaterialTheme.colorScheme.primary),
         )
     }
 }
@@ -746,13 +756,12 @@ private fun PackLoading(id: dev.visualpakku.core.model.PackId, name: String?) {
             }
             Box(Modifier.width(cardW).height(176.dp)
                 .sharedContainer(MorphKeys.packCard(id.value), MaterialTheme.shapes.large)
-                .clip(MaterialTheme.shapes.large).background(extra.card)) {
-                PackCover(id.path, title, Modifier.fillMaxWidth().height(96.dp), extra.card, strength = 0.45f)
+                .panel(extra.card)) {
                 Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp)) {
                     Box(Modifier.height(24.dp))
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MorphPackAvatar(id, title, 48.dp, dev.visualpakku.desktop.theme.Radii.md, true)
+                        MorphPackAvatar(id, title, 48.dp, dev.visualpakku.desktop.theme.Radii.sm, true)
                         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.sharedPiece(MorphKeys.packName(id.value), text = true))
                     }
@@ -769,7 +778,7 @@ private fun Welcome(actions: PackScreenActions) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).background(AppTheme.extra.accentSoft),
+                Modifier.size(64.dp).slot(corner = dev.visualpakku.desktop.theme.Radii.lg),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
             Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)

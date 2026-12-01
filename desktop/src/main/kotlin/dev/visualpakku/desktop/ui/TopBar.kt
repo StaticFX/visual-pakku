@@ -9,9 +9,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -38,8 +41,8 @@ import dev.visualpakku.desktop.theme.Radii
 import dev.visualpakku.desktop.theme.Spacing
 
 /**
- * The header above every screen: where you are (Library › pack), then the planned changes, the app
- * update, the account and settings. Flat on the page; the navigation rail does the framing.
+ * The header above every screen: where you are (Library › pack, in the pixel face), then the
+ * planned changes, the app update, the account and settings. A stone strip with a hard bottom edge.
  */
 @Composable
 fun TopBar(
@@ -59,7 +62,13 @@ fun TopBar(
 ) {
     val extra = AppTheme.extra
     Row(
-        Modifier.fillMaxWidth().height(Dimens.headerHeight).padding(start = Spacing.xl - 6.dp, end = Spacing.lg),
+        Modifier.fillMaxWidth().height(Dimens.headerHeight).background(MaterialTheme.colorScheme.surface)
+            .drawBehind {
+                // a hard edge under the strip, like a block's dark side
+                val w = dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx()
+                drawRect(extra.hairline, androidx.compose.ui.geometry.Offset(0f, size.height - w), androidx.compose.ui.geometry.Size(size.width, w))
+            }
+            .padding(start = Spacing.xl - 6.dp, end = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Crumb(tr("Library", "Bibliothek"), current = packName == null, icon = Icons.House, onClick = onHome)
@@ -101,17 +110,17 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit, modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { AppIcon(it, color, 15.dp); Spacer(Modifier.width(8.dp)) }
-        Text(label, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 14.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The signed-in account: a round initial and the login. */
+/** The signed-in account: a square initial (a little block) and the login. */
 @Composable
 private fun AccountChip(login: String) {
     val extra = AppTheme.extra
     Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(extra.accentSoft), contentAlignment = Alignment.Center) {
-            Text(login.take(1).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Box(Modifier.size(24.dp).panel(extra.accentSoft, corner = Radii.sm), contentAlignment = Alignment.Center) {
+            Text(login.take(1).uppercase(), style = dev.visualpakku.desktop.theme.pixelCount(12.sp), color = MaterialTheme.colorScheme.primary)
         }
         Text("@$login", style = MaterialTheme.typography.bodySmall, color = extra.muted)
     }
@@ -119,8 +128,8 @@ private fun AccountChip(login: String) {
 
 /**
  * The navigation rail on the left: the logo, the library, the most recent packs as their icons
- * (one click switches), create/import, and settings at the bottom. The open place carries an accent
- * marker that slides in from the edge.
+ * (one click switches), create/import, and settings at the bottom. A stone column with a hard right
+ * edge; places are little blocks, the open one raised with a grass-green marker that slides in from the edge.
  */
 @Composable
 fun NavRail(
@@ -134,17 +143,27 @@ fun NavRail(
 ) {
     val extra = AppTheme.extra
     Column(
-        modifier.width(Dimens.railWidth).fillMaxHeight().background(extra.sidebar).padding(vertical = Spacing.md),
+        modifier.width(Dimens.railWidth).fillMaxHeight().background(extra.sidebar)
+            .drawBehind {
+                // the rail's right side: a dark line, like a bevelled block's shaded edge
+                val w = dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx()
+                drawRect(extra.hairline, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+            }
+            .padding(vertical = Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radii.md)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onHome),
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radii.sm)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onHome),
             contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
         Spacer(Modifier.height(Spacing.md))
         RailItem(tr("Library", "Bibliothek"), active = selected == null, onClick = onHome) { tint ->
             AppIcon(Icons.House, tint, 20.dp)
         }
         Spacer(Modifier.height(Spacing.sm))
-        Box(Modifier.width(28.dp).height(1.dp).background(extra.hairline))
+        Box(Modifier.width(28.dp).height(2.dp).drawBehind {
+            // a carved groove: dark line over a light one
+            drawRect(extra.bevelDark, size = androidx.compose.ui.geometry.Size(size.width, size.height / 2))
+            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Size(size.width, size.height / 2))
+        })
         Spacer(Modifier.height(Spacing.sm))
         val recent = (packs as? PackListState.Success)?.items.orEmpty().filterIsInstance<PackListItem.Loaded>()
             .sortedByDescending { it.lastOpened ?: 0L }.take(7)
@@ -157,7 +176,7 @@ fun NavRail(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             shown.forEach { s ->
                 RailItem(s.name, active = s.id == selected, onClick = { onOpen(s.id) }) { _ ->
-                    PackAvatar(s.id.path, s.name, size = 36.dp, corner = Radii.md)
+                    PackAvatar(s.id.path, s.name, size = 32.dp, corner = Radii.sm)
                 }
             }
             RailItem(tr("Create / Import", "Erstellen / Importieren"), active = false, onClick = onCreate, dashed = true) { tint ->
@@ -169,23 +188,34 @@ fun NavRail(
     }
 }
 
-/** A place in the rail: a 44dp tile with a tooltip; the active one is filled and marked. */
+/**
+ * A place in the rail: a 44dp tile with a tooltip. Hovered it lights up; the active one is a raised
+ * block with the grass-green marker; pressed, it's pushed in. [dashed] makes it an empty slot (create).
+ */
 @Composable
 private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, dashed: Boolean = false, content: @Composable (Color) -> Unit) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val marker by animateDpAsState(if (active) 22.dp else if (hovered) 10.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 700f))
-    val fill by animateColorAsState(if (active) extra.accentSoft else if (hovered) extra.cardHover else Color.Transparent, tween(Motion.SHORT))
+    val fill by animateColorAsState(if (active) extra.cardActive else if (hovered) extra.cardHover else Color.Transparent, tween(Motion.SHORT))
     val tint = if (active) MaterialTheme.colorScheme.primary else if (hovered) MaterialTheme.colorScheme.onSurface else extra.muted
-    WithTooltip(label) {
+    val raised = active || hovered
+    val shape = RoundedCornerShape(Radii.md)
+    WithTooltip(label, label = true) {
         Box(Modifier.width(Dimens.railWidth).height(44.dp), contentAlignment = Alignment.Center) {
-            // the marker hugging the rail's left edge
-            Box(Modifier.align(Alignment.CenterStart).width(4.dp).height(marker)
-                .clip(RoundedCornerShape(topEnd = Radii.xs, bottomEnd = Radii.xs)).background(MaterialTheme.colorScheme.primary))
+            // the marker hugging the rail's left edge: a square-ended bar
+            Box(Modifier.align(Alignment.CenterStart).width(4.dp).height(marker).background(MaterialTheme.colorScheme.primary))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(Radii.lg)).background(fill)
-                    .then(if (dashed) Modifier.dashedOutline(extra.outlineHard) else Modifier)
+                Modifier.size(44.dp)
+                    .graphicsLayer { translationY = if (pressed) dev.visualpakku.desktop.theme.BlockMetrics.pressSink.toPx() else 0f }
+                    .then(
+                        if (dashed && !raised) Modifier.slot(corner = Radii.md)
+                        else Modifier.border(dev.visualpakku.desktop.theme.BlockMetrics.outline, if (raised) extra.outlineHard else Color.Transparent, shape)
+                            .clip(shape).background(fill)
+                            .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx()) }
+                    )
                     .hoverable(interaction).pointerHoverIcon(PointerIcon.Hand)
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center,
@@ -193,13 +223,3 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, dashed
         }
     }
 }
-
-/** A thin dashed outline (the "add" tile). */
-private fun Modifier.dashedOutline(color: Color): Modifier = this.then(Modifier.drawBehind {
-    val stroke = 1.2.dp.toPx()
-    drawRoundRect(color, topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
-        size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(Radii.lg.toPx()),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke,
-            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-})

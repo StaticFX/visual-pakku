@@ -178,8 +178,6 @@ object Radii {
     val lg = 3.dp
     /** Modals, menus and hero cards. */
     val xl = 4.dp
-    @Deprecated("Nothing is round in this look", ReplaceWith("sm"))
-    val pill = 2.dp
 }
 
 /** How blocks are built: the bevel's width, the hard outer edge, and how far a pressed block sinks. */

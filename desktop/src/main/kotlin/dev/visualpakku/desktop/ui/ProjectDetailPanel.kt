@@ -100,7 +100,7 @@ fun ProjectDetailPanel(
 @Composable
 private fun SectionTitle(title: String, count: Int) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted)
+        Text(title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
         Text("$count", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
     }
 }

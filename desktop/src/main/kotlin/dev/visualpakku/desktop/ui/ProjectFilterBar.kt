@@ -118,7 +118,7 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
 
 @Composable
 private fun MenuHeader(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted)
+    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
 }
 
 @Composable

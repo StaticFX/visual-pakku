@@ -179,8 +179,8 @@ private fun SectionHeader(section: Section, first: Boolean) {
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(section.title.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.muted)
-        Text("${section.projects.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
+        Text(section.title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
+        Text("${section.projects.size}", style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.subtle)
         section.hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
     }
 }

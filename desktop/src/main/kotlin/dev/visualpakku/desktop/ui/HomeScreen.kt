@@ -10,18 +10,18 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,8 +69,8 @@ fun HomeScreen(
             Text(tr("Your modpacks", "Deine Modpacks"), style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
             (state as? PackListState.Success)?.items?.size?.takeIf { it > 0 }?.let { n ->
                 Spacer(Modifier.width(Spacing.md))
-                Box(Modifier.clip(RoundedCornerShape(Radii.pill)).background(extra.card).padding(horizontal = 10.dp, vertical = 2.dp)) {
-                    Text("$n", style = MaterialTheme.typography.labelMedium, color = extra.muted)
+                Box(Modifier.slot(corner = Radii.sm).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text("$n", style = dev.visualpakku.desktop.theme.pixelCount(12.sp), color = extra.muted)
                 }
             }
             Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
@@ -106,7 +106,7 @@ fun HomeScreen(
                                 }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
-                                Text(tr("ALL PACKS", "ALLE PACKS"), style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(top = Spacing.md))
+                                Text(tr("ALL PACKS", "ALLE PACKS"), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted, modifier = Modifier.padding(top = Spacing.md))
                             }
                         }
                         items(items, key = { it.id.value }) { item ->
@@ -142,28 +142,12 @@ private fun facts(item: PackListItem.Loaded): String {
     return listOfNotNull(what, trn(s.projectCount, "1 project", "${s.projectCount} projects", "1 Projekt", "${s.projectCount} Projekte")).joinToString("  ·  ")
 }
 
-/**
- * The pack's picture as a soft wash of colour: the icon blown up and blurred behind the card's
- * top, fading into the card. Gives every pack its own tint without any artwork.
- */
-@Composable
-internal fun PackCover(path: java.nio.file.Path, name: String, modifier: Modifier, fade: Color, strength: Float = 0.55f, horizontal: Boolean = false) {
-    Box(modifier.clipToBounds()) {
-        Box(Modifier.matchParentSize().blur(36.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.requiredSize(360.dp).graphicsLayer { alpha = strength }) { PackAvatar(path, name, size = 360.dp, corner = 0.dp) }
-        }
-        Box(Modifier.matchParentSize().background(
-            if (horizontal) Brush.horizontalGradient(0f to fade.copy(alpha = 0.55f), 0.55f to fade.copy(alpha = 0.9f), 1f to fade)
-            else Brush.verticalGradient(0f to fade.copy(alpha = 0.15f), 1f to fade)))
-    }
-}
-
 /** The planned-changes count as a small gold badge; an empty slot when 0 so names end at the same place. */
 @Composable
 private fun CountSlot(pending: Int) {
     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
         if (pending > 0) WithTooltip(trn(pending, "1 planned change", "$pending planned changes", "1 geplante Änderung", "$pending geplante Änderungen")) {
-            Box(Modifier.defaultMinSize(20.dp, 20.dp).clip(RoundedCornerShape(Radii.pill)).background(AppTheme.extra.pending).padding(horizontal = 6.dp),
+            Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(RoundedCornerShape(Radii.sm)).background(AppTheme.extra.pending).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center) {
                 Text("$pending", style = dev.visualpakku.desktop.theme.pixelCount(), color = Color(0xFF1A1400))
             }
@@ -171,12 +155,12 @@ private fun CountSlot(pending: Int) {
     }
 }
 
-/** Where the pack plays, as a soft chip: launcher logo, launcher, instance. */
+/** Where the pack plays, as a small slot: launcher logo, launcher, instance. */
 @Composable
 private fun LinkChip(link: HomeLink?) {
     val extra = AppTheme.extra
     Row(
-        Modifier.height(26.dp).clip(RoundedCornerShape(Radii.pill)).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 10.dp),
+        Modifier.height(24.dp).slot().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (link == null) {
@@ -206,7 +190,7 @@ private fun CardFooter(link: HomeLink?, updates: Int) {
             Text(link.instanceName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (updates > 0) WithTooltip(trn(updates, "1 mod update available", "$updates mod updates available", "1 Mod-Update verfügbar", "$updates Mod-Updates verfügbar")) {
-            Row(Modifier.clip(RoundedCornerShape(Radii.pill)).background(extra.accentSoft).padding(horizontal = 8.dp, vertical = 3.dp),
+            Row(Modifier.clip(RoundedCornerShape(Radii.sm)).background(extra.accentSoft).padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 12.dp)
                 Text("$updates", style = dev.visualpakku.desktop.theme.pixelCount(), color = MaterialTheme.colorScheme.primary)
@@ -227,18 +211,19 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Radii.xl)
+    val continueFill = androidx.compose.ui.graphics.lerp(extra.card, MaterialTheme.colorScheme.primaryContainer, 0.6f)
     Box(
         Modifier.fillMaxWidth().height(156.dp)
             .sharedContainer(MorphKeys.packCard(s.id.value), shape, enabled = morph)
-            .cardSurface(interaction, shape)
+            // a grass-tinted block, like main's "Continue" panel
+            .cardSurface(interaction, shape, fill = continueFill, hoverFill = androidx.compose.ui.graphics.lerp(continueFill, Color.White, 0.04f))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        PackCover(s.id.path, s.name, Modifier.matchParentSize(), extra.card, strength = 0.7f, horizontal = true)
         Row(Modifier.fillMaxSize().padding(horizontal = Spacing.xl, vertical = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-            MorphPackAvatar(s.id, s.name, 92.dp, Radii.xl, morph)
+            MorphPackAvatar(s.id, s.name, 92.dp, Radii.lg, morph)
             Spacer(Modifier.width(Spacing.xl))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tr("Continue where you left off", "Weitermachen").uppercase(), style = MaterialTheme.typography.labelSmall,
+                Text(tr("Continue where you left off", "Weitermachen").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection,
                     color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -279,10 +264,9 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
             .cardSurface(interaction, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        PackCover(item.id.path, name(item), Modifier.fillMaxWidth().height(84.dp), extra.card, strength = 0.6f)
         Column(Modifier.fillMaxSize().padding(start = Spacing.lg, end = Spacing.md, top = Spacing.lg, bottom = Spacing.sm)) {
             Row(verticalAlignment = Alignment.Top) {
-                MorphPackAvatar(item.id, name(item), 56.dp, Radii.lg, morph)
+                MorphPackAvatar(item.id, name(item), 56.dp, Radii.sm, morph)
                 Spacer(Modifier.weight(1f))
                 CountSlot(pending)
             }
@@ -305,32 +289,25 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
     }
 }
 
-/** The last tile of the grid: an outlined slot that creates or imports a pack. */
+/** The last tile of the grid: an empty inventory slot, the size of a pack card, that creates or imports a pack. */
 @Composable
 private fun CreateTile(onCreate: () -> Unit) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Radii.lg)
+    val hovered by interaction.collectIsHoveredAsState()
+    val glow by androidx.compose.animation.animateColorAsState(
+        if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
     Column(
-        Modifier.height(PackCardHeight).fillMaxWidth()
-            .cardSurface(interaction, shape, fill = Color.Transparent, hoverFill = extra.card, lift = false)
-            .drawBehind {
-                val stroke = 1.5.dp.toPx()
-                drawRoundRect(extra.outlineHard, topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
-                    size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(Radii.lg.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke,
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
-            }
+        Modifier.height(PackCardHeight).fillMaxWidth().morphSource()
+            .slot(corner = Radii.lg, border = if (hovered) extra.slotEdgeFocused.copy(alpha = 0.5f) else null).background(glow)
+            .hoverable(interaction).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
             .clickable(interactionSource = interaction, indication = null, onClick = onCreate).padding(Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(extra.accentSoft), contentAlignment = Alignment.Center) {
-            AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 20.dp)
-        }
+        AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 24.dp)
         Spacer(Modifier.height(Spacing.md))
-        Text(tr("Create / Import", "Erstellen / Importieren"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(tr("Create / Import", "Erstellen / Importieren"), style = dev.visualpakku.desktop.theme.PixelLabel, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         Text(tr("New pack, modpack or launcher instance", "Neues Pack, Modpack oder Launcher-Instanz"),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 2,
@@ -342,7 +319,7 @@ private fun CreateTile(onCreate: () -> Unit) {
 private fun EmptyHome(onCreate: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(80.dp).clip(CircleShape).background(AppTheme.extra.accentSoft), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(80.dp).slot(corner = Radii.lg), contentAlignment = Alignment.Center) {
                 AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 36.dp)
             }
             Spacer(Modifier.height(4.dp))
