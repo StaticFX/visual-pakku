@@ -15,7 +15,7 @@ import java.nio.file.Path
 
 sealed interface ExportState {
     data object Idle : ExportState
-    data class Running(val format: ExportFormat) : ExportState
+    data class Running(val format: ExportFormat, val progress: dev.visualpakku.core.export.ExportProgress? = null) : ExportState
     data class Done(val format: ExportFormat, val result: ExportResult) : ExportState
     data class Failed(val format: ExportFormat, val message: String) : ExportState
 }
@@ -41,11 +41,18 @@ class ExportViewModel(
         scope.launch { settings.write(settings.read().copy(lastExportDir = dir.toString())) }
     }
 
+    /** For screenshots: show a state without running an export. */
+    internal fun preview(state: ExportState) { _state.value = state }
+
     fun export(format: ExportFormat) {
         if (_state.value is ExportState.Running) return
         _state.value = ExportState.Running(format)
         scope.launch {
-            val r = operations.track(tr("Exporting ${format.displayName}", "Exportiere ${format.displayName}")) { exporter.export(pack.id, format, _targetDir.value) }
+            val r = operations.track(tr("Exporting ${format.displayName}", "Exportiere ${format.displayName}")) {
+                exporter.export(pack.id, format, _targetDir.value) { p ->
+                    _state.value.let { cur -> if (cur is ExportState.Running) _state.value = cur.copy(progress = p) }
+                }
+            }
             _state.value = when (r) {
                 is Outcome.Ok -> ExportState.Done(format, r.value)
                 is Outcome.Failure -> ExportState.Failed(format, r.error.message)

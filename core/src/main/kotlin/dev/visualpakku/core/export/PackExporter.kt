@@ -53,6 +53,23 @@ enum class ExportFormat {
 
 data class ExportResult(val file: Path, val warnings: List<String>)
 
+/**
+ * Where an export stands, for a live progress bar. [total] is the number of files that have to be
+ * downloaded for this format (an estimate from the lock file; it grows if more turn up), [current]
+ * the file being fetched.
+ */
+data class ExportProgress(val phase: Phase, val done: Int = 0, val total: Int = 0, val current: String? = null) {
+    enum class Phase { READING, DOWNLOADING, PACKING, COPYING }
+
+    /** 0..1 across the whole export: reading a sliver, downloading most of it, then packing and copying. */
+    val fraction: Float get() = when (phase) {
+        Phase.READING -> 0.03f
+        Phase.DOWNLOADING -> 0.05f + 0.8f * (if (total > 0) done.toFloat() / total else 0f).coerceIn(0f, 1f)
+        Phase.PACKING -> 0.88f
+        Phase.COPYING -> 0.97f
+    }
+}
+
 /** Runs Pakku's export profiles and copies the result to the chosen folder. */
 class PackExporter {
 
@@ -62,7 +79,8 @@ class PackExporter {
         add(ExportFormat.SERVER_PACK)
     }
 
-    suspend fun export(pack: PackId, format: ExportFormat, targetDir: Path): Outcome<ExportResult> = try {
+    suspend fun export(pack: PackId, format: ExportFormat, targetDir: Path, onProgress: (ExportProgress) -> Unit = {}): Outcome<ExportResult> = try {
+        onProgress(ExportProgress(ExportProgress.Phase.READING))
         PakkuSession.withPack(pack.path) {
             val lock = LockFile.readToResult().getOrElse { return@withPack fail(it.rawMessage) }
             val config = ConfigFile.readToResult().getOrElse { return@withPack fail(it.rawMessage) }
@@ -74,6 +92,20 @@ class PackExporter {
                 ExportFormat.CURSEFORGE -> curseForgeProfile().takeIf { CurseForge in platforms }
                 ExportFormat.SERVER_PACK -> serverPackProfile()
             } ?: return@withPack fail(tr("${format.displayName} does not match this pack's platform.", "${format.displayName} passt nicht zur Plattform dieses Packs."))
+
+            // how many files this format has to download: the server pack takes every non-client mod's file,
+            // the platform formats only what isn't on that platform (it goes in as an override)
+            val projects = migratedLock.getAllProjects()
+            var total = when (format) {
+                ExportFormat.SERVER_PACK -> projects.count {
+                    teksturepako.pakku.api.overrides.OverrideType.fromProject(it) in setOf(
+                        teksturepako.pakku.api.overrides.OverrideType.OVERRIDE, teksturepako.pakku.api.overrides.OverrideType.SERVER_OVERRIDE)
+                }
+                ExportFormat.MODRINTH -> projects.count { it.getFilesForProvider(Modrinth).isEmpty() && it.redistributable }
+                ExportFormat.CURSEFORGE -> projects.count { it.getFilesForProvider(CurseForge).isEmpty() && it.redistributable }
+            }
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            onProgress(ExportProgress(if (total > 0) ExportProgress.Phase.DOWNLOADING else ExportProgress.Phase.PACKING, 0, total))
 
             val warnings = mutableListOf<String>()
             var fatal: String? = null
@@ -89,14 +121,22 @@ class PackExporter {
                 platforms = platforms,
                 // CurseForge's edge CDN needs a key since July 2026; the mirror doesn't.
                 deps = teksturepako.pakku.api.actions.export.ExportDeps(resolveContent = { file ->
+                    synchronized(done) { if (done.get() >= total) total = done.get() + 1 }
+                    onProgress(ExportProgress(ExportProgress.Phase.DOWNLOADING, done.get(), total, file.fileName))
                     teksturepako.pakku.api.actions.export.resolveExportContentFromRemote(
                         file.copy(url = file.url?.let(dev.visualpakku.core.curseforge.CurseForgeCdn::mirror)),
-                    )
+                    ).also {
+                        val n = done.incrementAndGet()
+                        // the last download in: what's left is packing the zip
+                        onProgress(if (n >= total) ExportProgress(ExportProgress.Phase.PACKING, n, total)
+                            else ExportProgress(ExportProgress.Phase.DOWNLOADING, n, total, file.fileName))
+                    }
                 }),
             ).joinAll()
 
             fatal?.let { return@withPack fail(it) }
             val file = produced ?: return@withPack fail(tr("The export did not produce a file.", "Export hat keine Datei erzeugt."))
+            onProgress(ExportProgress(ExportProgress.Phase.COPYING, done.get(), total, file.name))
             targetDir.createDirectories()
             val target = targetDir.resolve(file.name)
             file.copyTo(target, StandardCopyOption.REPLACE_EXISTING)

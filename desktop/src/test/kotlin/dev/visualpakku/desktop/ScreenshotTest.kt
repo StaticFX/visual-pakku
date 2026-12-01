@@ -268,6 +268,9 @@ class ScreenshotTest {
         val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             exportTab = { ExportPanel(exportVm, null) {} })
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
+        exportVm.preview(dev.visualpakku.desktop.state.ExportState.Running(dev.visualpakku.core.export.ExportFormat.SERVER_PACK,
+            dev.visualpakku.core.export.ExportProgress(dev.visualpakku.core.export.ExportProgress.Phase.DOWNLOADING, 12, 31, "sodium-fabric-0.8.14+mc1.21.1.jar")))
+        render("export-running.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.dispose()
     }
 
