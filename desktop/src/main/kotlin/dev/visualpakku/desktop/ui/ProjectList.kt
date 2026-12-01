@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import dev.visualpakku.core.model.Origin
 import dev.visualpakku.core.model.Platform
+import dev.visualpakku.core.curseforge.CurseForgeBrowse
 import dev.visualpakku.core.resync.ResyncFinding
 import dev.visualpakku.core.sync.ChangeKind
 import dev.visualpakku.desktop.i18n.I18n
@@ -297,7 +298,7 @@ private fun ProjectCard(
                     if (project.pinned && actions.onPin == null) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
                     // only what differs from the usual: a side other than both, a state in the launcher
                     SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
-                    if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove)
+                    if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove, project)
                     addedAt?.let {
                         Text(
                             if (it < 0) tr("new", "neu")
@@ -447,8 +448,9 @@ private fun ColumnHeader(instance: InstanceColumn?) {
 
 /** How this pack file looks in the linked instance: installed, not installed, other version, … */
 @Composable
-private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemove: Boolean) {
+private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemove: Boolean, project: ProjectEntry? = null) {
     val extra = AppTheme.extra
+    val openUrl = LocalOpenUrl.current
     Box(contentAlignment = Alignment.CenterStart) {
         if (instance.states == null) return@Box
         val (text, color, tip) = when (kind) {
@@ -459,6 +461,23 @@ private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemov
             ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
             ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
             else -> Triple("–", extra.subtle, null)
+        }
+        // a CurseForge file to download by hand: the button takes you to its download page; the
+        // instance update picks the file up from the Downloads folder
+        val download = project?.takeIf { kind == ChangeKind.MANUAL }?.let { p ->
+            val slug = p.slugs[Platform.CURSEFORGE] ?: return@let null
+            val fileId = p.fileIds[Platform.CURSEFORGE]
+            "https://www.curseforge.com/minecraft/${CurseForgeBrowse.classSlug(p.kind)}/$slug" + (fileId?.let { "/download/$it" } ?: "/files")
+        }
+        if (download != null) {
+            WithTooltip(tr("Its author doesn't allow downloads through other apps. Download it on CurseForge; updating the instance picks it up from your Downloads folder.",
+                "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf CurseForge herunter; beim Aktualisieren der Instanz wird sie aus deinem Download-Ordner übernommen.")) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(download) }, modifier = Modifier.height(26.dp), horizontalPadding = 8.dp) {
+                    PixelIcon(PixelIcons.CurseForge, 12.dp, color = extra.curseForge); Spacer(Modifier.width(6.dp))
+                    Text(tr("Download", "Herunterladen"), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            return@Box
         }
         val content = @Composable {
             // a tag that says it's about the launcher: "GDLauncher: not installed"
