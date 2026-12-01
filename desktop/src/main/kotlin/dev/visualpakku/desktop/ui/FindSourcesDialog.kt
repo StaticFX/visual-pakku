@@ -137,10 +137,12 @@ fun sourceQueries(project: ProjectEntry, meta: ModMetadata?): List<String> {
     return listOfNotNull(meta?.name, meta?.id?.replace('_', ' '), stem.ifBlank { null }).distinct()
 }
 
-/** Hits whose slug is what the mod file names itself come first. */
+/** Hits whose slug is what the mod file names itself come first, Modrinth ones before CurseForge-only ones. */
 fun rankSources(hits: List<SearchHit>, meta: ModMetadata?): List<SearchHit> {
     fun slugify(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
     val wanted = listOfNotNull(meta?.name?.let(::slugify), meta?.id?.let(::slugify), meta?.id?.lowercase()).toSet() +
         meta?.urls.orEmpty().mapNotNull { u -> Regex("""(?:modrinth\.com/[a-z]+|curseforge\.com/minecraft/[a-z-]+)/([a-z0-9_-]+)""").find(u)?.groupValues?.get(1) }
-    return hits.sortedByDescending { h -> h.slugs.values.any { it.lowercase() in wanted } }
+    // what the file names itself first, then Modrinth before CurseForge
+    return hits.sortedWith(compareByDescending<SearchHit> { h -> h.slugs.values.any { it.lowercase() in wanted } }
+        .thenByDescending { Platform.MODRINTH in it.slugs })
 }

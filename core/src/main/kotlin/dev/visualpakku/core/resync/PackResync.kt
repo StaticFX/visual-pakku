@@ -136,7 +136,11 @@ class PackResync(
                     project.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet())
             }
             // Not found there: maybe the CurseForge app installed it (exact file, matched by sha1).
-            val matchedLocal = onPlatforms.map { it.localId }.toSet()
+            // Modrinth first: a file the jar names as a Modrinth mod goes there before any CurseForge match
+            val modrinthOnly = platforms.filter { it.serialName == "modrinth" }
+            val onModrinth = if (modrinthOnly.isEmpty()) emptyList()
+                else byMetadata(lock, modrinthOnly, locals.filter { (e, _) -> e.id !in onPlatforms.map { it.localId }.toSet() }, curseForgeFallback = false)
+            val matchedLocal = (onPlatforms + onModrinth).map { (it as ResyncFinding.LocalFileOnPlatform).localId }.toSet()
             val appIndex = CurseForgeAppData.index(curseForgeInstanceDirs())
             val targetIsModrinthOnly = lock.getProjectProvider().get()?.serialName == "modrinth"
             val fromApp = bySha.mapNotNull { (sha, value) ->
@@ -152,10 +156,10 @@ class PackResync(
                 ResyncFinding.LocalFileOnPlatform(key, addon.name, localId, file.name, setOf(Platform.CURSEFORGE), switchesTarget = targetIsModrinthOnly,
                     blocked = !project.redistributable)
             }
-            // Still unknown: ask the jar what mod it is (mods.toml / fabric.mod.json) and look that up.
+            // Still unknown: ask the jar what mod it is (mods.toml / fabric.mod.json) and look that up on CurseForge.
             val matched = matchedLocal + fromApp.map { it.localId }
-            val byName = byMetadata(lock, platforms, locals.filter { (e, _) -> e.id !in matched })
-            return onPlatforms + fromApp + byName
+            val byName = byMetadata(lock, platforms.filter { it.serialName != "modrinth" }, locals.filter { (e, _) -> e.id !in matched })
+            return onPlatforms + onModrinth + fromApp + byName
         } finally {
             scratch.toFile().deleteRecursively()
         }
@@ -167,7 +171,7 @@ class PackResync(
      * name matches. Without a CurseForge key, CurseForge is checked through cfwidget, exact file only.
      */
     private suspend fun byMetadata(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>,
-                                   locals: List<Pair<ProjectEntry, Path>>): List<ResyncFinding> {
+                                   locals: List<Pair<ProjectEntry, Path>>, curseForgeFallback: Boolean = true): List<ResyncFinding> {
         val out = mutableListOf<ResyncFinding>()
         val packPlatforms = lock.getPlatforms().get().orEmpty()
         for ((entry, file) in locals.take(40)) {
@@ -188,7 +192,7 @@ class PackResync(
                 }
                 // CurseForge without a key: cfwidget knows its files; only this exact file counts
                 // (a Modrinth-only pack becomes Modrinth + CurseForge when it's linked, like the CurseForge app's files)
-                if (platforms.none { it.serialName == "curseforge" }) {
+                if (curseForgeFallback && platforms.none { it.serialName == "curseforge" }) {
                     val slug = CurseForgeLink.findSlug(file, null, ProjectKind.MOD)
                     if (slug != null) (CurseForgeLink.projectFor(slug, ProjectKind.MOD, file.name, Files.readAllBytes(file))
                         as? Outcome.Ok)?.value?.takeIf { lock.getProject(it) == null }?.let { return@run it }
@@ -219,12 +223,16 @@ class PackResync(
         return wanted.associate { pl -> pl.name.lowercase() to hits.mapNotNull { it.slugs[pl] } }
     }
 
-    /** The platform project is the mod the jar names: its name or slug is the jar's display name or mod id. */
+    /**
+     * The platform project is the mod the jar names: its name (or slug) is the jar's display name. A
+     * mod id alone isn't enough: short ids are shared ("nep" is Not Enough Patterns and also No
+     * Explosion Particles), so it only counts for jars without a display name and when it's long.
+     */
     private fun namesMatch(meta: ModMetadata, project: Project): Boolean {
         fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
-        val mine = listOfNotNull(meta.name, meta.id).map(::norm).filter { it.length >= 3 }.toSet()
         val theirs = (project.name.values + project.slug.values).map(::norm).toSet()
-        return mine.any { it in theirs }
+        meta.name?.let(::norm)?.takeIf { it.length >= 3 }?.let { return it in theirs }
+        return meta.id?.let(::norm)?.takeIf { it.length >= 6 }?.let { it in theirs } ?: false
     }
 
     /** Projects missing one of the pack's platforms: look them up there by slug, keep only matching names. */
