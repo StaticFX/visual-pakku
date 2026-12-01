@@ -154,24 +154,24 @@ private fun CountSlot(pending: Int) {
     }
 }
 
-/** Where the pack plays, as a small slot: launcher logo, launcher, instance. */
+/** Where a pack plays and what it runs on, as their logos (launcher, loader); the details in tooltips. */
 @Composable
-private fun LinkChip(link: HomeLink?) {
-    val extra = AppTheme.extra
-    Row(
-        Modifier.height(24.dp).slot().padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (link == null) {
-            AppIcon(Icons.Link2, extra.subtle, 13.dp)
-            Text(tr("Not linked to a launcher", "Mit keinem Launcher verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
-        } else {
-            LauncherLogo(link.launcher, 14.dp)
-            Text(link.launcher.displayName, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
-            Text("·", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-            Text(link.instanceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
+private fun PackLogos(link: HomeLink?, summary: dev.visualpakku.core.model.PackSummary?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 18.dp) } }
+        summary?.loaders?.firstOrNull()?.takeIf { PixelIcons.hasLoaderMark(it.name) }?.let { l ->
+            WithTooltip("${l.displayName} ${l.version}".trim()) { LoaderIcon(l.name, 18.dp) }
         }
+    }
+}
+
+/** "↑ 38 updates available": a quiet note, not a badge. */
+@Composable
+private fun UpdatesNote(updates: Int, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 13.dp)
+        Text(trn(updates, "1 update available", "$updates updates available", "1 Update verfügbar", "$updates Updates verfügbar"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
     }
 }
 
@@ -207,11 +207,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
                     Spacer(Modifier.width(8.dp)); CountSlot(pending)
                 }
                 Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LinkChip(link)
-                    if (updates > 0) Pill(trn(updates, "↑ 1 update", "↑ $updates updates", "↑ 1 Update", "↑ $updates Updates"), MaterialTheme.colorScheme.primary)
-                }
+                if (updates > 0) { Spacer(Modifier.height(6.dp)); UpdatesNote(updates) }
             }
             Spacer(Modifier.width(Spacing.lg))
             // the buttons take the room they need
@@ -225,6 +221,8 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
                 BlockButton(onClick = onClick) { IconLabel(Icons.ChevronRight, tr("Open pack", "Pack öffnen")) }
             }
         }
+        // the same corner as on the pack cards
+        Box(Modifier.align(Alignment.TopEnd).padding(top = Spacing.lg, end = Spacing.lg)) { PackLogos(link, s) }
     }
 }
 
@@ -246,10 +244,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
                 Spacer(Modifier.weight(1f))
                 // where it plays and what it runs on, as their logos; the planned count beside them
                 Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 18.dp) } }
-                    (item as? PackListItem.Loaded)?.summary?.loaders?.firstOrNull()?.takeIf { PixelIcons.hasLoaderMark(it.name) }?.let { l ->
-                        WithTooltip("${l.displayName} ${l.version}".trim()) { LoaderIcon(l.name, 18.dp) }
-                    }
+                    PackLogos(link, (item as? PackListItem.Loaded)?.summary)
                     if (pending > 0) CountSlot(pending)
                 }
             }
@@ -263,11 +258,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (updates > 0) Row(Modifier.padding(bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 13.dp)
-                Text(trn(updates, "1 update available", "$updates updates available", "1 Update verfügbar", "$updates Updates verfügbar"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-            }
+            if (updates > 0) UpdatesNote(updates, Modifier.padding(bottom = Spacing.sm))
         }
     }
 }
