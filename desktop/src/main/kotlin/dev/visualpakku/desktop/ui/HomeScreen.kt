@@ -175,29 +175,6 @@ private fun LinkChip(link: HomeLink?) {
     }
 }
 
-/** Footer of a card: where the pack plays (launcher logo + instance) and its update count. */
-@Composable
-private fun CardFooter(link: HomeLink?, updates: Int) {
-    val extra = AppTheme.extra
-    Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (link == null) {
-            AppIcon(Icons.Link2, extra.subtle, 14.dp)
-            Text(tr("Not linked", "Nicht verknüpft"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
-        } else {
-            LauncherLogo(link.launcher, 14.dp)
-            Text(link.launcher.displayName.substringBefore(' '), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, softWrap = false)
-            Text(link.instanceName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (updates > 0) WithTooltip(trn(updates, "1 mod update available", "$updates mod updates available", "1 Mod-Update verfügbar", "$updates Mod-Updates verfügbar")) {
-            Row(Modifier.clip(RoundedCornerShape(Radii.sm)).background(extra.accentSoft).padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 12.dp)
-                PixelCount("$updates", MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
 /** The pack's icon as the morph carries it: same element on the card and in the pack's header. */
 @Composable
 fun MorphPackAvatar(id: PackId, name: String, size: Dp, corner: Dp, morph: Boolean) {
@@ -267,7 +244,14 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
             Row(verticalAlignment = Alignment.Top) {
                 MorphPackAvatar(item.id, name(item), 56.dp, Radii.sm, morph)
                 Spacer(Modifier.weight(1f))
-                CountSlot(pending)
+                // where it plays and what it runs on, as their logos; the planned count beside them
+                Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 18.dp) } }
+                    (item as? PackListItem.Loaded)?.summary?.loaders?.firstOrNull()?.takeIf { PixelIcons.hasLoaderMark(it.name) }?.let { l ->
+                        WithTooltip("${l.displayName} ${l.version}".trim()) { LoaderIcon(l.name, 18.dp) }
+                    }
+                    if (pending > 0) CountSlot(pending)
+                }
             }
             Spacer(Modifier.height(Spacing.md))
             Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -279,11 +263,11 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
                 }
             }
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { CardFooter(link, updates) }
+            if (updates > 0) Row(Modifier.padding(bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 13.dp)
+                Text(trn(updates, "1 update available", "$updates updates available", "1 Update verfügbar", "$updates Updates verfügbar"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
-            Text(item.lastOpened?.let { tr("Opened ", "Geöffnet ") + ago(it) } ?: tr("Not opened yet", "Noch nicht geöffnet"),
-                style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1)
         }
     }
 }
