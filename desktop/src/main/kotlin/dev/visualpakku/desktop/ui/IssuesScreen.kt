@@ -28,6 +28,14 @@ import dev.visualpakku.core.model.ProjectMeta
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import dev.visualpakku.core.issues.IgnoredIssue
+import dev.visualpakku.core.curseforge.BlockedFile
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun severityColor(s: IssueSeverity): Color = when (s) {
@@ -48,9 +56,35 @@ fun IssuesScreen(
     ignored: List<IgnoredIssue> = emptyList(),
     onIgnore: (PackIssue) -> Unit = {},
     onRestore: (String) -> Unit = {},
+    /** Per "download by hand" issue (by key): the file it needs. */
+    manualFiles: Map<String, BlockedFile> = emptyMap(),
+    /** Looks for these files in the Downloads folder, keeps the ones whose checksum matches; returns those. */
+    collect: suspend (List<BlockedFile>) -> Set<BlockedFile> = { emptySet() },
+    /** Files were taken: the issues get worked out again (their warnings go). */
+    onCollected: () -> Unit = {},
 ) {
     val extra = AppTheme.extra
+    val openUrl = LocalOpenUrl.current
     var showIgnored by remember { mutableStateOf(false) }
+    // like Prism Launcher: while this is open, the Downloads folder is watched for the files to download by hand
+    // (files already there count too); a match shows a check for a moment, then its warning goes
+    var taken by remember { mutableStateOf(emptySet<String>()) }
+    // found ones leave manualFiles once their warning is gone, so the total is both together
+    val total = (manualFiles.keys + taken).size
+    LaunchedEffect(manualFiles.keys) {
+        while (true) {
+            val waiting = manualFiles.filterKeys { it !in taken }
+            if (waiting.isEmpty()) break
+            val found = collect(waiting.values.toList())
+            val keys = waiting.filterValues { it in found }.keys
+            if (keys.isNotEmpty()) {
+                taken = taken + keys
+                delay(1400)
+                onCollected()
+            }
+            delay(1000)
+        }
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         ScreenHeader(details.summary.name, onClose, tr("Problems", "Probleme"), actions = {
             issues?.let { list ->
@@ -67,6 +101,20 @@ fun IssuesScreen(
             }
         })
         Spacer(Modifier.height(16.dp))
+        if (total > 0) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(MaterialTheme.shapes.medium).background(extra.card)
+            .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val done = taken.size
+            if (done < total) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            else AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
+            Text(if (done < total) tr("Watching Downloads … $done of $total found", "Beobachte Downloads … $done von $total gefunden")
+                else tr("All $total found", "Alle $total gefunden"), Modifier.weight(1f), color = extra.muted)
+            val left = manualFiles.filterKeys { it !in taken }.values.toList()
+            val scope = rememberCoroutineScope()
+            if (left.size > 1) BlockButton(variant = BlockVariant.Secondary, onClick = {
+                // one after another, so the browser doesn't block them as pop-ups
+                scope.launch { left.forEach { f -> openUrl(f.pageUrl); delay(700) } }
+            }) { IconLabel(Icons.Download, tr("Download all", "Alle herunterladen")) }
+        }
         when {
             issues == null -> LoadingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))
             issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), icon = Icons.Check)
@@ -78,7 +126,7 @@ fun IssuesScreen(
                     }
                 }
                 items(issues, key = { it.key }) { issue ->
-                    IssueCard(issue, details, meta, onFix, onInspect, Modifier.animateItem(), onIgnore = { onIgnore(issue) })
+                    IssueCard(issue, details, meta, onFix, onInspect, Modifier.animateItem(), onIgnore = { onIgnore(issue) }, found = issue.key in taken)
                 }
                 if (ignored.isNotEmpty()) {
                     item(key = "ignored-header") {
@@ -113,9 +161,12 @@ private fun IssueCard(
     issue: PackIssue, details: PackDetails, meta: Map<String, ProjectMeta>,
     onFix: (IssueFix) -> Unit, onInspect: (String) -> Unit, modifier: Modifier,
     onIgnore: () -> Unit = {},
+    /** Its file to download by hand was just found in the Downloads folder. */
+    found: Boolean = false,
 ) {
     val extra = AppTheme.extra
     val color = severityColor(issue.severity)
+    if (found) { FoundCard(issue.entryIds.firstOrNull()?.let(details::projectById)?.name ?: issue.title, modifier); return }
     Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(color))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -150,6 +201,7 @@ private fun IssueCard(
                     is IssueFix.Remove -> Icons.Trash2 to tr("Remove", "Entfernen")
                     is IssueFix.AddDependency -> Icons.Plus to tr("Add", "Hinzufügen")
                     is IssueFix.AddLocalFile -> Icons.FilePlus to tr("Add file", "Datei hinzufügen")
+                    is IssueFix.Download -> Icons.Download to tr("Download", "Herunterladen")
                     is IssueFix.ViewProject -> Icons.Eye to tr("View", "Ansehen")
                     is IssueFix.Inspect -> Icons.ChevronRight to fix.label
                     is IssueFix.SetSide -> Icons.Monitor to fix.label
@@ -164,5 +216,21 @@ private fun IssueCard(
                     colors = ButtonDefaults.textButtonColors(contentColor = extra.muted)) { Text(tr("Ignore", "Ignorieren"), style = MaterialTheme.typography.labelMedium) }
             }
         }
+    }
+}
+
+/** The check a "download by hand" warning shows once its file was found: it pops in, then the warning goes. */
+@Composable
+private fun FoundCard(name: String, modifier: Modifier) {
+    val green = MaterialTheme.colorScheme.primary
+    val pop = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
+    Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(22.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, contentAlignment = Alignment.Center) {
+            AppIcon(Icons.CircleCheck, green, 20.dp)
+        }
+        Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tr("found in Downloads", "in Downloads gefunden"), color = green, style = MaterialTheme.typography.bodySmall)
     }
 }

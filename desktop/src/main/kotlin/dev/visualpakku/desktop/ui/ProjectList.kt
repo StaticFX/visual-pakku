@@ -464,11 +464,7 @@ private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemov
         }
         // a CurseForge file to download by hand: the button takes you to its download page; the
         // instance update picks the file up from the Downloads folder
-        val download = project?.takeIf { kind == ChangeKind.MANUAL }?.let { p ->
-            val slug = p.slugs[Platform.CURSEFORGE] ?: return@let null
-            val fileId = p.fileIds[Platform.CURSEFORGE]
-            "https://www.curseforge.com/minecraft/${CurseForgeBrowse.classSlug(p.kind)}/$slug" + (fileId?.let { "/download/$it" } ?: "/files")
-        }
+        val download = project?.takeIf { kind == ChangeKind.MANUAL }?.let { p -> dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.pageUrl }
         if (download != null) {
             WithTooltip(tr("Its author doesn't allow downloads through other apps. Download it on CurseForge; updating the instance picks it up from your Downloads folder.",
                 "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf CurseForge herunter; beim Aktualisieren der Instanz wird sie aus deinem Download-Ordner übernommen.")) {

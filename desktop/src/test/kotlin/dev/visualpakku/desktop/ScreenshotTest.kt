@@ -1067,6 +1067,17 @@ class ScreenshotTest {
         render("issues-ignored.png", details) {
             IssuesScreen(details, issues, emptyMap(), {}, {}, {}, ignored = ignored)
         }
+        // downloads by hand: a Download per warning, Download all, the Downloads folder watched; one found already
+        val manual = listOf(p[1], p[2]).map { e ->
+            dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.MANUAL_DOWNLOAD, dev.visualpakku.core.issues.IssueSeverity.WARNING,
+                "${e.name} must be downloaded by hand", "Its author doesn't allow downloads through other apps. Download it on curseforge.com; Visual Pakku takes it from your Downloads folder.",
+                listOf(e.id), listOf(dev.visualpakku.core.issues.IssueFix.Download(e.id, "https://example.invalid"), dev.visualpakku.core.issues.IssueFix.AddLocalFile()))
+        }
+        val files = manual.associate { it.key to dev.visualpakku.core.curseforge.BlockedFile(it.title, "x.jar", "https://example.invalid", null, 0) }
+        val first = files.values.first()
+        render("issues-manual.png", details) {
+            IssuesScreen(details, manual, emptyMap(), {}, {}, {}, manualFiles = files, collect = { setOf(first) })
+        }
     }
 
     @Test

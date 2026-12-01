@@ -68,7 +68,9 @@ internal object PakkuDesiredState {
                 isCurseForge && !project.redistributable -> {
                     val blocked = dev.visualpakku.core.curseforge.BlockedFile(
                         name, file.fileName,
-                        dev.visualpakku.core.curseforge.CurseForgeCdn.downloadPage(project.slug["curseforge"] ?: project.id["curseforge"].orEmpty(), file.id, project.type.serialName),
+                        // the direct download (starts right away in the browser), else the file's page
+                        project.id["curseforge"]?.let { dev.visualpakku.core.curseforge.CurseForgeCdn.directDownload(it, file.id) }
+                            ?: dev.visualpakku.core.curseforge.CurseForgeCdn.downloadPage(project.slug["curseforge"].orEmpty(), file.id, project.type.serialName),
                         sha1, file.size.toLong(),
                     )
                     manual?.cached(blocked)?.let { FileSource.Local(it) } ?: FileSource.Manual(name, blocked)

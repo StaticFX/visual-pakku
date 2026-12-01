@@ -71,6 +71,25 @@ class ManualDownloads(private val cacheDir: Path) {
     }
 
     companion object {
+        /**
+         * The file a "download by hand" project needs: its name and checksum to recognise it in the
+         * Downloads folder, and where to get it (the direct download when the ids are known, else
+         * its download page, else the project's files).
+         */
+        fun forProject(p: dev.visualpakku.core.model.ProjectEntry): BlockedFile? {
+            val fileName = p.fileName ?: return null
+            val projectId = p.platformIds[dev.visualpakku.core.model.Platform.CURSEFORGE]
+            val fileId = p.fileIds[dev.visualpakku.core.model.Platform.CURSEFORGE]
+            val slug = p.slugs[dev.visualpakku.core.model.Platform.CURSEFORGE]
+            val url = when {
+                projectId != null && fileId != null -> CurseForgeCdn.directDownload(projectId, fileId)
+                slug != null && fileId != null -> CurseForgeCdn.downloadPage(slug, fileId)
+                slug != null -> "https://www.curseforge.com/minecraft/${CurseForgeBrowse.classSlug(p.kind)}/$slug/files"
+                else -> return null
+            }
+            return BlockedFile(p.name, fileName, url, p.fileSha1, 0)
+        }
+
         /** "mod.jar", "mod (1).jar", "mod(2).jar" … all count as the same download. */
         fun sameName(candidate: String, expected: String): Boolean {
             if (candidate == expected) return true

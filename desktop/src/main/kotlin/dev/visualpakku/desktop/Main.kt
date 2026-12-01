@@ -102,6 +102,7 @@ import dev.visualpakku.core.importing.ModpackBrowser
 import dev.visualpakku.core.instances.GameInstance
 import dev.visualpakku.core.issues.IgnoredIssues
 import dev.visualpakku.core.issues.IssueFix
+import dev.visualpakku.core.issues.IssueKind
 import dev.visualpakku.core.issues.IssueSeverity
 import dev.visualpakku.core.issues.PackIssue
 import dev.visualpakku.core.issues.PackIssues
@@ -431,9 +432,17 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // ignored problems are kept in the pack (shared via git)
     var ignoredIssues by remember(selected, packState) { mutableStateOf(selected?.let { IgnoredIssues.read(it.path) }.orEmpty()) }
     // analysed in the background (it walks the whole pack), not during composition
-    val allIssues by produceState<List<PackIssue>?>(null, packState, deps) {
+    // bumped when a file downloaded by hand was taken from the Downloads folder: its warning goes away
+    var manualCollected by remember { mutableStateOf(0) }
+    val allIssues by produceState<List<PackIssue>?>(null, packState, deps, manualCollected) {
         val d = currentDetails; val g = deps
-        value = if (d != null && g != null) withContext(Dispatchers.Default) { PackIssues.analyze(d, g) } else null
+        value = if (d != null && g != null) withContext(Dispatchers.Default) {
+            // "download by hand" is done once its file is in the cache (the instance update and exports use it)
+            PackIssues.analyze(d, g).filterNot { i ->
+                i.kind == IssueKind.MANUAL_DOWNLOAD && i.entryIds.singleOrNull()?.let(d::projectById)
+                    ?.let { ManualDownloads.forProject(it) }?.let { container.manualDownloads.cached(it) } != null
+            }
+        } else null
     }
     val issues = remember(allIssues, ignoredIssues) { allIssues?.let { list -> val keys = ignoredIssues.map { it.key }.toSet(); list.filterNot { it.key in keys } } }
     val issueScope = rememberCoroutineScope()
@@ -789,6 +798,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             is IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
             is IssueFix.AddDependency -> pack.addDependency(fix.edge)
             is IssueFix.AddLocalFile -> actions.onAddLocalFile()
+            is IssueFix.Download -> openBrowser(fix.url)
             is IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
             is IssueFix.Inspect -> { closeScreens(); pack.select(fix.entryId) }
             is IssueFix.SetSide -> d.projectById(fix.entryId)?.let { pack.setSide(it, fix.side) }
@@ -997,6 +1007,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 // only those still occurring; the rest stay in the file but aren't worth showing
                                 ignored = ignoredIssues.filter { ig -> allIssues.orEmpty().any { it.key == ig.key } },
                                 onIgnore = ignoreIssue, onRestore = restoreIssue,
+                                // files to download by hand, per issue; the Downloads folder is watched for them while this is open
+                                manualFiles = issues.orEmpty().filter { it.kind == IssueKind.MANUAL_DOWNLOAD }.mapNotNull { i ->
+                                    i.entryIds.singleOrNull()?.let(d::projectById)?.let { ManualDownloads.forProject(it) }?.let { i.key to it }
+                                }.toMap(),
+                                collect = { files -> withContext(Dispatchers.IO) { container.manualDownloads.collect(files) } },
+                                onCollected = { manualCollected++ },
                             )
                         }
                         UpdatesKey -> currentDetails?.let { d ->

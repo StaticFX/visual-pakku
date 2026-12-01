@@ -25,6 +25,8 @@ sealed interface IssueFix {
     /** Show the project (e.g. a missing dependency) in the search, without adding it. */
     data class ViewProject(val edge: DependencyEdge, override val label: String) : IssueFix
     data class AddLocalFile(override val label: String = tr("Add file …", "Datei hinzufügen …")) : IssueFix
+    /** Opens the file's download on curseforge.com; the Downloads folder is watched for it. */
+    data class Download(val entryId: String, val url: String, override val label: String = tr("Download", "Herunterladen")) : IssueFix
     data class Inspect(val entryId: String, override val label: String = tr("Details", "Details")) : IssueFix
     data class SetSide(val entryId: String, val side: Side, override val label: String) : IssueFix
 }
@@ -204,8 +206,8 @@ object PackIssues {
         for (p in projects.filter { it.requiresManualDownload }) {
             issues += PackIssue(
                 IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, tr("${p.name} must be downloaded by hand", "${p.name} muss von Hand geladen werden"),
-                tr("Its author doesn't allow downloads through other apps. Download the file on curseforge.com and add it as a local file.", "Der Autor erlaubt keine Downloads über andere Apps. Lade die Datei auf curseforge.com und füge sie als lokale Datei hinzu."),
-                listOf(p.id), listOf(IssueFix.AddLocalFile()),
+                tr("Its author doesn't allow downloads through other apps. Download it on curseforge.com; Visual Pakku takes it from your Downloads folder.", "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf curseforge.com; Visual Pakku holt sie aus deinem Download-Ordner."),
+                listOf(p.id), listOfNotNull(dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.let { IssueFix.Download(p.id, it.pageUrl) }, IssueFix.AddLocalFile()),
             )
         }
         val unknownSide = mods.filter { it.side == null && !it.isLocal }

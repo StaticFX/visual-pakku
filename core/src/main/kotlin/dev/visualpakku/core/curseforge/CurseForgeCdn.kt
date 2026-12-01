@@ -34,6 +34,13 @@ object CurseForgeCdn {
         else -> "mc-mods"
     }
 
+    /**
+     * The browser download of one file, like Prism Launcher opens for blocked mods: curseforge.com
+     * answers with a redirect to the file, so the download starts right away.
+     */
+    fun directDownload(projectId: String, fileId: String): String =
+        "https://www.curseforge.com/api/v1/mods/$projectId/files/$fileId/download"
+
     /** The page where the user can download a specific file in the browser. */
     fun downloadPage(slug: String, fileId: String, projectType: String? = null): String =
         "https://www.curseforge.com/minecraft/${section(projectType)}/$slug/download/$fileId"
