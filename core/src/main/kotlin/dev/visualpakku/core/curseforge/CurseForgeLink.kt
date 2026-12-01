@@ -122,7 +122,8 @@ object CurseForgeLink {
             .joinToString("-")
         return buildList {
             meta?.urls?.forEach { u -> parse(u)?.takeIf { "curseforge.com" in u }?.slug?.let(::add) }
-            meta?.name?.let { add(slugify(it)) }
+            // "LinearBearing" is linear-bearing as often as linearbearing
+            meta?.name?.let { add(slugify(it)); add(slugify(it.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2"))) }
             meta?.id?.let { add(it.replace('_', '-').lowercase()) }
             if (stem.isNotEmpty()) { add(slugify(stem.replace(Regex("([a-z])([A-Z])"), "$1 $2"))); add(slugify(stem)) }
         }.filter { it.isNotBlank() }.distinct()

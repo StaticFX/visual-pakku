@@ -210,7 +210,7 @@ class PackResync(
         return out
     }
 
-    /** Per platform ("modrinth", "curseforge"): slugs of search hits whose name is exactly the jar's display name. */
+    /** Per platform ("modrinth", "curseforge"): slugs of search hits whose name or slug is exactly the jar's display name. */
     private suspend fun searchSlugs(meta: ModMetadata, lock: LockFile,
                                     platforms: List<teksturepako.pakku.api.platforms.Platform>): Map<String, List<String>> {
         val name = meta.name ?: return emptyMap()
@@ -219,7 +219,9 @@ class PackResync(
         val wanted = platforms.mapNotNull { PakkuMapper.platformOf(it.serialName) }.toSet().ifEmpty { return emptyMap() }
         val q = SearchQuery(name, ProjectKind.MOD, lock.getMcVersions().firstOrNull(),
             lock.getLoaders().firstOrNull(), limit = 5)
-        val hits = (s.search(q, wanted) as? Outcome.Ok)?.value?.hits.orEmpty().filter { norm(it.name) == norm(name) }
+        // the hit's name or its slug is the display name: "LinearBearing" finds "Create: Linear Bearing" (linear-bearing)
+        val hits = (s.search(q, wanted) as? Outcome.Ok)?.value?.hits.orEmpty()
+            .filter { h -> norm(h.name) == norm(name) || h.slugs.values.any { norm(it) == norm(name) } }
         return wanted.associate { pl -> pl.name.lowercase() to hits.mapNotNull { it.slugs[pl] } }
     }
 
