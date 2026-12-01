@@ -181,8 +181,8 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
         val cardW = minOf(maxCard, (c.maxWidth - gap) / 2)
         val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
         val h = maxOf(
-            subcompose("m1") { PackSide(details, s, a, pack, Modifier) }.first().measure(loose).height,
-            subcompose("m2") { InstanceSide(s, a, details, Modifier) }.first().measure(loose).height,
+            subcompose("m1") { CompositionLocalProvider(LocalMorphEnabled provides false) { PackSide(details, s, a, pack, Modifier) } }.first().measure(loose).height,
+            subcompose("m2") { CompositionLocalProvider(LocalMorphEnabled provides false) { InstanceSide(s, a, details, Modifier) } }.first().measure(loose).height,
         )
         val fixed = androidx.compose.ui.unit.Constraints.fixed(cardW, h)
         val left = subcompose("left") { PackSide(details, s, a, pack, Modifier.fillMaxSize()) }.first().measure(fixed)
@@ -214,27 +214,28 @@ private val CardPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 8.dp, 
  * footer, left-aligned, so both cards read the same way.
  */
 @Composable
-private fun Card(modifier: Modifier, footer: @Composable () -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
-        // when the other card is taller, the extra space goes above the footer
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f, fill = false).heightIn(min = 0.dp).fillMaxHeight())
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) { footer() }
+private fun Card(modifier: Modifier, footer: @Composable () -> Unit, backdrop: (@Composable BoxScope.() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)) {
+        backdrop?.invoke(this)
+        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
+            // when the other card is taller, the extra space goes above the footer
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f, fill = false).heightIn(min = 0.dp).fillMaxHeight())
+            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) { footer() }
+        }
     }
 }
 
 /** Picture, name and facts in one compact row. */
 @Composable
-private fun Identity(picture: @Composable () -> Unit, name: String, version: String?, facts: String, factsColor: Color = AppTheme.extra.muted) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Identity(picture: @Composable () -> Unit, name: String, version: String?, facts: String, factsColor: Color = AppTheme.extra.muted,
+                     nameModifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         picture()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).then(nameModifier))
                 version?.let { Text(it, color = AppTheme.extra.muted, style = MaterialTheme.typography.bodySmall) }
             }
             Text(facts, style = MaterialTheme.typography.bodySmall, color = factsColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -258,7 +259,7 @@ private fun StateRow(parts: List<Part>) {
             ) {
                 Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
                     if (p.ok) AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp)
-                    else Box(Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(if (p.tone == Tone.NORMAL) extra.pending else toneColor(p.tone)))
+                    else Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (p.tone == Tone.NORMAL) extra.pending else toneColor(p.tone)))
                 }
                 Text(p.text, style = MaterialTheme.typography.bodyMedium, color = if (p.ok) extra.muted else toneColor(p.tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -277,7 +278,11 @@ private fun StateRow(parts: List<Part>) {
 private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions, pack: PackCardActions, modifier: Modifier) {
     val sum = details.summary
     val items = packItems(s, a)
-    Card(modifier, footer = {
+    // the home page's card morphs into this one: its bounds, the icon and the name
+    val morph = LocalMorphEnabled.current
+    Card(modifier.sharedContainer(MorphKeys.packCard(sum.id.value), MaterialTheme.shapes.large, enabled = morph),
+        backdrop = { PackCover(sum.id.path, sum.name, Modifier.fillMaxWidth().height(96.dp), AppTheme.extra.card, strength = 0.45f) },
+        footer = {
         CardButtons {
             QuietButton(Icons.Upload, tr("Export file", "Exportieren"), pack.onExportFile)
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), pack.onOpenFolder)
@@ -287,11 +292,14 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
         Identity(
             picture = {
                 WithTooltip(tr("Change icon", "Icon ändern")) {
-                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(3.dp)).clickable(onClick = pack.onChangeIcon)) { PackAvatar(sum.id.path, sum.name, size = 40.dp, corner = 8.dp) }
+                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).clickable(onClick = pack.onChangeIcon)) {
+                        MorphPackAvatar(sum.id, sum.name, 48.dp, dev.visualpakku.desktop.theme.Radii.md, morph)
+                    }
                 }
             },
             name = sum.name, version = sum.version.takeIf { it.isNotBlank() }?.let { if (it.first().lowercaseChar() == 'v' && it.getOrNull(1)?.isDigit() == true) it else "v$it" },
             facts = (sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
+            nameModifier = Modifier.sharedPiece(MorphKeys.packName(sum.id.value), enabled = morph, text = true),
         )
         val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }
         // the card says what the pack is; what needs attention is in the banner below
@@ -583,15 +591,15 @@ fun AttentionBanner(details: PackDetails, s: PackFlowState, a: PackFlowActions, 
 
 @Composable
 private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
-    val fill = if (error) Color(0xFF3F1F1B) else Color(0xFF45301F)
-    val edge = if (error) Color(0xFF8A3A32) else Color(0xFF8A6A2E)
-    val ink = if (error) Color(0xFFF07A6E) else Color(0xFFF0B54A)
-    val quiet = if (error) Color(0xFFD9B3AC) else Color(0xFFCDB99A)
-    val shape = RoundedCornerShape(3.dp)
+    val ink = if (error) MaterialTheme.colorScheme.error else AppTheme.extra.warning
+    val fill = androidx.compose.ui.graphics.lerp(AppTheme.extra.card, ink, 0.12f)
+    val quiet = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurface, ink, 0.35f)
+    val shape = RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.lg)
     Column(
-        Modifier.fillMaxWidth().border(1.dp, edge, shape).clip(shape).background(fill)
-            .drawBehind { bevel(Color(0x0FFFFFFF), Color(0x59000000), false, 1.dp.toPx()) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(shape).background(fill)
+            // an accent edge on the leading side says how serious it is
+            .drawBehind { drawRect(ink, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+            .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val single = items.singleOrNull()
@@ -608,7 +616,7 @@ private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
         if (single == null) {
             var all by remember { mutableStateOf(false) }
             val shown = if (all || items.size <= 4) items else items.take(3)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(edge.copy(alpha = 0.4f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.2f)))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 shown.forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -23,6 +23,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.onPlaced
+import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.positionInParent
 import dev.visualpakku.core.model.AvailableUpdate
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectEntry
@@ -181,12 +187,14 @@ fun PackScreen(
     selection: PackSelection = PackSelection(),
     /** For previews/tests: start with this filter. */
     initialFilter: dev.visualpakku.core.listing.ProjectFilter? = null,
+    /** The pack's name while it loads, so its header can already stand where it will be. */
+    loadingName: String? = null,
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (state) {
             PackState.NoSelection -> Welcome(actions)
 
-            is PackState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            is PackState.Loading -> PackLoading(state.id, loadingName)
 
             is PackState.Error -> CenteredMessage(tr("Pack could not be loaded", "Pack konnte nicht geladen werden"), state.message, icon = Icons.TriangleAlert) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
@@ -319,13 +327,13 @@ private fun PackContentMain(
     }
     // everything above the list (cards, banner, tabs, toolbar) takes the height it needs and stays
     // put; the tab's content gets the rest, and only the list in it scrolls
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dev.visualpakku.desktop.theme.Spacing.pageH, vertical = dev.visualpakku.desktop.theme.Spacing.sm)) {
         val top: @Composable () -> Unit = { Column {
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
             onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
             onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
-        Spacer(Modifier.height(12.dp))
-        flow?.let { AttentionBanner(details, it, flowActions, Modifier.padding(bottom = 12.dp)) }
+        Spacer(Modifier.height(dev.visualpakku.desktop.theme.Spacing.lg))
+        flow?.let { AttentionBanner(details, it, flowActions, Modifier.padding(bottom = dev.visualpakku.desktop.theme.Spacing.md)) }
 
         if (tab.hidden) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -650,49 +658,108 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
 }
 
 /**
- * Tabs like the creative inventory's: small blocks on a baseline; the open one is lifted, raised
- * and joins the line, the others sit lower and darker.
+ * Underlined tabs: icon and label, the open one bright with an accent bar beneath it that slides
+ * over to the tab you pick.
  */
 @Composable
 private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackTab> = emptySet(), onSelect: (PackTab) -> Unit) {
     val extra = AppTheme.extra
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        // the baseline the tabs stand on
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // where each tab sits, for the indicator
+    val spots = remember { mutableStateMapOf<PackTab, Pair<Float, Float>>() }
+    val spot = spots[selected]
+    // the first placement snaps; after that the bar slides
+    val ax = remember { androidx.compose.animation.core.Animatable(0f) }
+    val aw = remember { androidx.compose.animation.core.Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(spot) {
+        val target = spot ?: return@LaunchedEffect
+        if (!placed) { ax.snapTo(target.first); aw.snapTo(target.second); placed = true }
+        else kotlinx.coroutines.coroutineScope {
+            launch { ax.animateTo(target.first, androidx.compose.animation.core.tween(Motion.LONG, easing = Motion.Emphasized)) }
+            launch { aw.animateTo(target.second, androidx.compose.animation.core.tween(Motion.LONG, easing = Motion.Emphasized)) }
+        }
+    }
+    val x = ax.value
+    val w = aw.value
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(extra.hairline))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             PackTab.entries.filter { !it.hidden }.forEach { tab ->
                 val active = tab == selected
-                val green = MaterialTheme.colorScheme.primary
-                val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
-                Row(
-                    Modifier.height(if (active) 38.dp else 34.dp).clip(shape)
-                        .background(if (active) extra.card else MaterialTheme.colorScheme.surface)
-                        .drawBehind {
-                            val w = (if (active) 2 else 1).dp.toPx()
-                            // top and left light, right dark; no bottom edge, so the open tab joins the line
-                            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width, w))
-                            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(w, size.height))
-                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
-                            if (!active) drawRect(Color.Black.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
-                            // the open tab wears a grass-green top edge
-                            if (active) drawRect(green, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                val ink by androidx.compose.animation.animateColorAsState(
+                    if (active || hovered) MaterialTheme.colorScheme.onSurface else extra.muted, androidx.compose.animation.core.tween(Motion.SHORT))
+                val hoverFill by androidx.compose.animation.animateColorAsState(
+                    if (hovered && !active) extra.card else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
+                Box(Modifier.height(46.dp).onPlaced { c -> spots[tab] = c.positionInParent().x to c.size.width.toFloat() },
+                    contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(hoverFill)
+                            .hoverable(interaction)
+                            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+                            .clickable(interactionSource = interaction, indication = null) { onSelect(tab) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(when (tab) {
+                            PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
+                            PackTab.CONFIGS -> Icons.Settings; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+                        }, if (active) MaterialTheme.colorScheme.primary else ink, 15.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tab.label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), color = ink)
+                        counts[tab]?.let {
+                            Spacer(Modifier.width(7.dp))
+                            Box(Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.pill)).background(extra.cardActive).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                Text("$it", style = dev.visualpakku.desktop.theme.pixelCount(), color = extra.muted)
+                            }
                         }
-                        .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
-                        .clickable { onSelect(tab) }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIcon(when (tab) {
-                        PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
-                        PackTab.CONFIGS -> Icons.Settings; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
-                    }, if (active) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tab.label, style = dev.visualpakku.desktop.theme.PixelLabel, color = if (active) MaterialTheme.colorScheme.onSurface else extra.muted)
-                    counts[tab]?.let { Spacer(Modifier.width(6.dp)); Text("$it", style = dev.visualpakku.desktop.theme.pixelCount(), color = extra.subtle) }
-                    if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }
+                        if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(CircleShape).background(extra.pending)) }
+                    }
                 }
             }
         }
+        if (placed) Box(
+            Modifier.align(Alignment.BottomStart)
+                .offset { androidx.compose.ui.unit.IntOffset((x + w * 0.12f).toInt(), 0) }
+                .width(with(density) { (w * 0.76f).toDp() }).height(3.dp)
+                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(MaterialTheme.colorScheme.primary),
+        )
+    }
+}
+
+/**
+ * The pack while it loads: its header card already stands where it will be (so the card from the
+ * home page has somewhere to morph to), the rest is a spinner.
+ */
+@Composable
+private fun PackLoading(id: dev.visualpakku.core.model.PackId, name: String?) {
+    val extra = AppTheme.extra
+    val title = name ?: id.path.fileName?.toString().orEmpty()
+    Column(Modifier.fillMaxSize().padding(horizontal = dev.visualpakku.desktop.theme.Spacing.pageH, vertical = dev.visualpakku.desktop.theme.Spacing.sm)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // the same width the header gives its pack card
+            val cardW = if (maxWidth < 940.dp) maxWidth else {
+                val gap = (maxWidth - 1080.dp).coerceIn(150.dp, 200.dp)
+                minOf(540.dp, (maxWidth - gap) / 2)
+            }
+            Box(Modifier.width(cardW).height(176.dp)
+                .sharedContainer(MorphKeys.packCard(id.value), MaterialTheme.shapes.large)
+                .clip(MaterialTheme.shapes.large).background(extra.card)) {
+                PackCover(id.path, title, Modifier.fillMaxWidth().height(96.dp), extra.card, strength = 0.45f)
+                Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp)) {
+                    Box(Modifier.height(24.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MorphPackAvatar(id, title, 48.dp, dev.visualpakku.desktop.theme.Radii.md, true)
+                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.sharedPiece(MorphKeys.packName(id.value), text = true))
+                    }
+                }
+            }
+        }
+        LoadingState(tr("Loading the pack …", "Lade das Pack …"))
     }
 }
 
@@ -702,7 +769,7 @@ private fun Welcome(actions: PackScreenActions) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(64.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                Modifier.size(64.dp).clip(CircleShape).background(AppTheme.extra.accentSoft),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
             Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)
@@ -722,8 +789,9 @@ private fun Welcome(actions: PackScreenActions) {
 
 @Composable
 private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.height(150.dp).hoverScale(1.03f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).clickable(onClick = onClick).padding(18.dp),
+        modifier.height(150.dp).cardSurface(interaction).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp)

@@ -175,7 +175,7 @@ fun ProjectList(
 @Composable
 private fun SectionHeader(section: Section, first: Boolean) {
     Row(
-        Modifier.padding(top = if (first) 0.dp else 14.dp, bottom = 2.dp, start = 4.dp),
+        Modifier.padding(top = if (first) 0.dp else 18.dp, bottom = 6.dp, start = 4.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -232,7 +232,7 @@ private fun ProjectCard(
     Box(modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().background(bg)
+            Modifier.fillMaxWidth().morphSource().clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(bg)
                 .hoverable(interaction)
                 // right click: the project's menu, where the pointer is
                 .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { e ->
@@ -247,7 +247,7 @@ private fun ProjectCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            ProjectIcon(meta?.iconUrl, project.name, size = 32.dp, corner = 8.dp)
+            ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = dev.visualpakku.desktop.theme.Radii.md)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -321,7 +321,8 @@ private fun ProjectCard(
                 else if (!busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), if (hovered) MaterialTheme.colorScheme.error else extra.subtle) { actions.onRemove(project) }
             }
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        // rows are told apart by spacing and hover, not lines
+        Spacer(Modifier.height(2.dp))
     }
     ProjectMenu(project, menu, menuX, actions) { menu = false }
     }
@@ -450,7 +451,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (removed) "−" else "+", color = if (removed) MaterialTheme.colorScheme.error else extra.warning, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(extra.card), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(extra.card), contentAlignment = Alignment.Center) {
                 AppIcon(Icons.Package, extra.subtle, 16.dp)
             }
             Spacer(Modifier.width(12.dp))

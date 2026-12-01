@@ -35,22 +35,20 @@ fun SearchResultCard(
     action: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
-    val bg by animateColorAsState(if (hovered) extra.cardHover else extra.card, tween(Motion.SHORT))
+    // the icon carries the card; a click opens the project's page, which grows out of the card
     Row(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.hoverScale(1.004f) else Modifier)
-            .clip(MaterialTheme.shapes.large).background(bg)
-            .hoverable(interaction)
+        modifier.fillMaxWidth()
+            .cardSurface(interaction, lift = onClick != null)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProjectIcon(hit.iconUrl, hit.name, 52.dp, 12.dp)
-        Spacer(Modifier.width(14.dp))
+        ProjectIcon(hit.iconUrl, hit.name, 60.dp, dev.visualpakku.desktop.theme.Radii.lg)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(hit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (hit.author.isNotBlank()) Text(tr("by ${hit.author}", "von ${hit.author}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
             }
             Text(hit.summary, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
