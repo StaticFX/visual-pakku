@@ -58,6 +58,10 @@ fun FindSourcesDialog(
         DialogTitle(tr("Find on external sources", "In externen Quellen suchen"), project.name)
         // what the mod file says it is: that's what's searched for
         identity?.let { Text(tr("The file says it's $it.", "Laut Datei ist das $it."), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
+        (found as? ResyncFinding.LocalFileOnPlatform)?.takeIf { it.blocked }?.let {
+            WarningText(tr("Its author doesn't allow downloads through other apps. Your copy is kept, so you won't have to download it again.",
+                "Der Autor erlaubt keine Downloads über andere Apps. Deine Kopie wird aufbewahrt, du musst sie nicht erneut laden."))
+        }
         found?.let { f ->
             Row(Modifier.fillMaxWidth().slot(focused = true).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)

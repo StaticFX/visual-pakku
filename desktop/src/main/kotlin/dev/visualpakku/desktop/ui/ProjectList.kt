@@ -576,7 +576,8 @@ private fun SourceSuggestion(f: dev.visualpakku.core.resync.ResyncFinding, linki
         Text(
             when (f) {
                 is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform ->
-                    if (f.byName) tr("Same mod on ${platform.displayName}: ${f.name}", "Derselbe Mod auf ${platform.displayName}: ${f.name}")
+                    if (f.blocked) tr("On ${platform.displayName}: ${f.name} (download by hand)", "Auf ${platform.displayName}: ${f.name} (manueller Download)")
+                    else if (f.byName) tr("Same mod on ${platform.displayName}: ${f.name}", "Derselbe Mod auf ${platform.displayName}: ${f.name}")
                     else tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
                 is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
             },

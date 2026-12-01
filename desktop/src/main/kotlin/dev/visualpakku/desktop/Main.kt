@@ -89,11 +89,11 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val catalog: VersionCatalog = HttpVersionCatalog()
     val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
     val installer: ProjectInstaller = PakkuProjectInstaller { _config.value.hasCurseForgeKey }
-    val resync = dev.visualpakku.core.resync.PackResync({ InstanceDiscovery().curseForgeInstanceDirs() }, search) { _config.value.hasCurseForgeKey }
+    val manualDownloads = dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
+    val resync = dev.visualpakku.core.resync.PackResync({ InstanceDiscovery().curseForgeInstanceDirs() }, search, manualDownloads) { _config.value.hasCurseForgeKey }
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
-    val manualDownloads = dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
     val launchers = dev.visualpakku.core.launchers.LauncherControl()
     val syncer = InstanceSyncer(manualDownloads, launchers)
     val exporter = PackExporter()

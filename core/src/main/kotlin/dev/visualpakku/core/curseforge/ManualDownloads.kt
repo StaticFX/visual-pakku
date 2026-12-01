@@ -50,6 +50,17 @@ class ManualDownloads(private val cacheDir: Path) {
         return found
     }
 
+    /**
+     * Keeps [file] (a blocked CurseForge mod the user already has) as if it had been downloaded by
+     * hand, so linking it to its CurseForge project doesn't mean downloading it again.
+     */
+    fun keep(file: Path) {
+        val f = BlockedFile("", file.name, "", Hashing.sha1(file), file.fileSize())
+        if (cached(f) != null) return
+        val target = cacheDir.resolve(key(f)).also { it.createDirectories() }.resolve(file.name)
+        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
+    }
+
     /** Cache folder per file: its sha1, or (without one) the file name, which already identifies a CurseForge file version. */
     private fun key(f: BlockedFile) = f.sha1?.lowercase() ?: ("name-" + f.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 

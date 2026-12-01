@@ -38,6 +38,8 @@ sealed interface ResyncFinding {
         val switchesTarget: Boolean = false,
         /** Not this exact file but the same mod, found by what the jar says it is; linking brings its newest fitting file. */
         val byName: Boolean = false,
+        /** Its author blocks downloads through other apps: linked, it's a download-by-hand file (the user's copy is kept for that). */
+        val blocked: Boolean = false,
     ) : ResyncFinding
 
     /** A project that is also on another platform of the pack (matched by slug, names checked). */
@@ -59,6 +61,8 @@ class PackResync(
     private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
     /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name ("More Propulsion" may live anywhere). */
     private val search: dev.visualpakku.core.ProjectSearch? = null,
+    /** Where a blocked CurseForge file the user already has is kept when it's linked. */
+    private val manualDownloads: dev.visualpakku.core.curseforge.ManualDownloads? = null,
     private val hasCurseForgeKey: () -> Boolean,
 ) {
     private val found = ConcurrentHashMap<String, Project>()
@@ -121,25 +125,19 @@ class PackResync(
             val matchedLocal = onPlatforms.map { it.localId }.toSet()
             val appIndex = dev.visualpakku.core.curseforge.CurseForgeAppData.index(curseForgeInstanceDirs())
             val targetIsModrinthOnly = lock.getProjectProvider().get()?.serialName == "modrinth"
-            var blockedKept = 0
             val fromApp = bySha.mapNotNull { (sha, value) ->
                 val (localId, file) = value
                 if (localId in matchedLocal) return@mapNotNull null
                 val addon = appIndex[sha.lowercase()] ?: return@mapNotNull null
                 val project = dev.visualpakku.core.curseforge.CurseForgeAppData.toProject(addon) ?: return@mapNotNull null
                 if (lock.getProject(project) != null) return@mapNotNull null
-                // The author blocks other apps: as a CurseForge project it would need a browser download and
-                // Pakku would leave it out of server packs. As a local file it keeps working everywhere.
-                if (!project.redistributable) { blockedKept++; return@mapNotNull null }
+                // The author blocks other apps: still worth knowing where it's from (updates, the page), but
+                // linked it's a download-by-hand file; the user's copy is kept so nothing has to be fetched.
                 val key = "resync:$localId"
                 found[key] = project
-                ResyncFinding.LocalFileOnPlatform(key, addon.name, localId, file.name, setOf(Platform.CURSEFORGE), switchesTarget = targetIsModrinthOnly)
+                ResyncFinding.LocalFileOnPlatform(key, addon.name, localId, file.name, setOf(Platform.CURSEFORGE), switchesTarget = targetIsModrinthOnly,
+                    blocked = !project.redistributable)
             }
-            if (blockedKept > 0) localNotes += trn(blockedKept,
-                "1 local file is a CurseForge mod whose author blocks other apps. It stays a local file so instance updates and server packs keep working.",
-                "$blockedKept local files are CurseForge mods whose authors block other apps. They stay local files so instance updates and server packs keep working.",
-                "1 lokale Datei ist ein CurseForge-Mod, dessen Autor andere Apps sperrt. Sie bleibt lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.",
-                "$blockedKept lokale Dateien sind CurseForge-Mods, deren Autoren andere Apps sperren. Sie bleiben lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.")
             // Still unknown: ask the jar what mod it is (mods.toml / fabric.mod.json) and look that up.
             val matched = matchedLocal + fromApp.map { it.localId }
             val byName = byMetadata(lock, platforms, locals.filter { (e, _) -> e.id !in matched })
@@ -369,7 +367,11 @@ class PackResync(
                     lock.add(project)
                     lock.linkProjectToDependents(project)
                 }
-                LocalFiles.pathOf(pack.path, localId)?.deleteIfExists()
+                LocalFiles.pathOf(pack.path, localId)?.let { local ->
+                    // a blocked CurseForge file: keep the user's copy, it's what a browser download would bring
+                    if (!project.redistributable && local.exists()) runCatching { manualDownloads?.keep(local) }
+                    local.deleteIfExists()
+                }
             }
             lock.write()?.let { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
             Outcome.Ok(tr("linked", "verknüpft"))
