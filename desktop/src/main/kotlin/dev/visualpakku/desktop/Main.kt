@@ -942,6 +942,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         else changes.add(id, dev.visualpakku.core.changes.Change.EditConfig(f.relPath, text, n, f.projectId))
                                     }
                                 },
+                                onSearchSources = { p ->
+                                    val d = currentDetails
+                                    val q = dev.visualpakku.core.model.SearchQuery(dev.visualpakku.desktop.ui.sourceQuery(p), p.kind, d?.summary?.mcVersions?.firstOrNull(),
+                                        d?.summary?.loaders?.firstOrNull()?.name?.takeIf { p.kind == dev.visualpakku.core.model.ProjectKind.MOD }, limit = 6)
+                                    (container.search.search(q, setOf(dev.visualpakku.core.model.Platform.MODRINTH, dev.visualpakku.core.model.Platform.CURSEFORGE))
+                                        as? dev.visualpakku.core.Outcome.Ok)?.value?.hits.orEmpty()
+                                },
                                 onLinkLookup = { p, platform, input ->
                                     val id = selected
                                     when (val r = id?.let { container.resync.lookup(it, p.id, platform, input) }) {

@@ -267,6 +267,16 @@ class ScreenshotTest {
         val exportVm = dev.visualpakku.desktop.state.ExportViewModel(details.summary, dev.visualpakku.core.export.PackExporter(), settings, Operations())
         val withExport = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             exportTab = { ExportPanel(exportVm, null) {} })
+        // "Find on external sources" for a local file: candidates by name, each with Link per missing platform
+        val local = details.projects.first { it.isLocal }
+        render("find-sources.png", details) {
+            FindSourcesDialog(local, details, found = null, onLinkFound = {},
+                search = { listOf(
+                    dev.visualpakku.core.model.SearchHit("a", "CF Exclusive Mod", "", "someone", null, 1200, mapOf(Platform.MODRINTH to "cf-exclusive", Platform.CURSEFORGE to "cf-exclusive"), null, emptyList()),
+                    dev.visualpakku.core.model.SearchHit("b", "Exclusive Mods Pack", "", "other", null, 80, mapOf(Platform.MODRINTH to "exclusive-pack"), null, emptyList()),
+                ) },
+                onLink = { _, _ -> null }, hasCurseForgeKey = false, onBrowseCurseForge = {}, onLinkByHand = {}, onClose = {})
+        }
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.preview(dev.visualpakku.desktop.state.ExportState.Running(dev.visualpakku.core.export.ExportFormat.SERVER_PACK,
             dev.visualpakku.core.export.ExportProgress(dev.visualpakku.core.export.ExportProgress.Phase.DOWNLOADING, 12, 31, "sodium-fabric-0.8.14+mc1.21.1.jar")))

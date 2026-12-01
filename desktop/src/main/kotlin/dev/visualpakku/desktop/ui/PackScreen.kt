@@ -89,6 +89,8 @@ class PackSelection(
     /** Links a project to a platform project the user names; returns why it didn't work. */
     val onLinkLookup: suspend (ProjectEntry, dev.visualpakku.core.model.Platform, String) -> String? = { _, _, _ -> null },
     val hasCurseForgeKey: Boolean = false,
+    /** Modrinth (and CurseForge, with a key) projects that might be this one, by name. */
+    val onSearchSources: suspend (ProjectEntry) -> List<dev.visualpakku.core.model.SearchHit> = { emptyList() },
     /** Mod ids per project from what's stored about their jars (for matching config files). */
     val configModIds: suspend () -> Map<String, Set<String>> = { emptyMap() },
     /** The linked instance's game folder, for configs only it has. */
@@ -223,6 +225,7 @@ private fun PackContent(
     var modrinthPage by remember { mutableStateOf<ProjectEntry?>(null) }
     var curseForgePage by remember { mutableStateOf<ProjectEntry?>(null) }
     var linking by remember { mutableStateOf<Pair<ProjectEntry, dev.visualpakku.core.model.Platform>?>(null) }
+    var findingSources by remember { mutableStateOf<ProjectEntry?>(null) }
     val rows = actions.project.let { p ->
         ProjectActions(
             onSideChange = p.onSideChange, onRemove = p.onRemove, onUpdate = p.onUpdate, onSelect = p.onSelect, onLinkSource = p.onLinkSource, onPin = p.onPin,
@@ -234,9 +237,11 @@ private fun PackContent(
                 }
             },
             onEdit = { e -> selection.onSelect(e.id) },
-            onFindOnModrinth = { e -> actions.onSearchFor(e.name) },
-            onFindOnCurseForge = { e -> actions.onFindOnCurseForge(e.name) },
-            onLinkTo = { e, platform -> linking = e to platform },
+            onLinkTo = { e ->
+                // the platform it doesn't have yet (Modrinth first)
+                linking = e to (if (dev.visualpakku.core.model.Platform.MODRINTH in e.slugs) dev.visualpakku.core.model.Platform.CURSEFORGE else dev.visualpakku.core.model.Platform.MODRINTH)
+            },
+            onFindSources = { e -> findingSources = e },
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -258,6 +263,19 @@ private fun PackContent(
     curseForgePage?.let { e ->
         val slug = e.slugs[dev.visualpakku.core.model.Platform.CURSEFORGE]!!
         CurseForgeOpenConfirm(e.name, "https://www.curseforge.com/minecraft/${dev.visualpakku.core.curseforge.CurseForgeBrowse.classSlug(e.kind)}/$slug") { curseForgePage = null }
+    }
+    findingSources?.let { e ->
+        FindSourcesDialog(e, details,
+            found = selection.sources?.findings?.firstOrNull { f ->
+                when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId == e.id; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId == e.id }
+            },
+            onLinkFound = { f -> selection.onLinkSources(listOf(f)) },
+            search = selection.onSearchSources,
+            onLink = { pl, slug -> selection.onLinkLookup(e, pl, slug) },
+            hasCurseForgeKey = selection.hasCurseForgeKey,
+            onBrowseCurseForge = { actions.onFindOnCurseForge(e.name) },
+            onLinkByHand = { findingSources = null; linking = e to (if (dev.visualpakku.core.model.Platform.MODRINTH in e.slugs) dev.visualpakku.core.model.Platform.CURSEFORGE else dev.visualpakku.core.model.Platform.MODRINTH) },
+            onClose = { findingSources = null })
     }
     linking?.let { (e, platform) ->
         LinkProjectDialog(e, platform, selection.hasCurseForgeKey,

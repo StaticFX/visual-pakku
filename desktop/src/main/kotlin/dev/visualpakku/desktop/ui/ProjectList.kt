@@ -52,9 +52,10 @@ class ProjectActions(
     val onOpenPage: ((ProjectEntry) -> Unit)? = null,
     /** Right click menu. */
     val onEdit: (ProjectEntry) -> Unit = {},
-    val onFindOnModrinth: (ProjectEntry) -> Unit = {},
-    val onFindOnCurseForge: (ProjectEntry) -> Unit = {},
-    val onLinkTo: (ProjectEntry, dev.visualpakku.core.model.Platform) -> Unit = { _, _ -> },
+    /** "Link to existing source…": the user names the Modrinth / CurseForge project. */
+    val onLinkTo: (ProjectEntry) -> Unit = {},
+    /** "Find on external sources": look the mod up on Modrinth and CurseForge. */
+    val onFindSources: (ProjectEntry) -> Unit = {},
     /** Pin (true) or unpin the version: pinned mods are skipped by updates. */
     val onPin: ((ProjectEntry, Boolean) -> Unit)? = null,
     /** Opens the Dependencies tab focused on this project; null hides the menu item. */
@@ -66,7 +67,7 @@ class ProjectActions(
     /** The same actions plus the ones the pack screen adds: the graph and the config editor. */
     fun extended(showInGraph: (ProjectEntry) -> Unit, editConfig: (ProjectEntry) -> Unit, hasConfig: (ProjectEntry) -> Boolean) =
         ProjectActions(onSideChange, onRemove, onUpdate, onSelect, onLinkSource, onOpenPage, onEdit,
-            onFindOnModrinth, onFindOnCurseForge, onLinkTo, onPin, showInGraph, editConfig, hasConfig)
+            onLinkTo, onFindSources, onPin, showInGraph, editConfig, hasConfig)
 }
 
 /**
@@ -326,7 +327,7 @@ private fun ProjectCard(
     }
 }
 
-/** Right click on a project: open its page, edit its settings, find or link it on a platform, remove it. */
+/** Right click on a project: open its page, edit it, pin its version, find or link its source, remove it. */
 @Composable
 private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compose.ui.unit.Dp, actions: ProjectActions, onDismiss: () -> Unit) {
     androidx.compose.material3.DropdownMenu(open, onDismiss, offset = androidx.compose.ui.unit.DpOffset(x, 0.dp)) {
@@ -338,14 +339,15 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compos
         item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
         actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
         actions.onEditConfig?.takeIf { actions.hasConfig(project) }?.let { edit -> item(Icons.Settings, tr("Edit config", "Config bearbeiten")) { edit(project) } }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms) {
-            item(Icons.Search, tr("Find on Modrinth", "Auf Modrinth suchen")) { actions.onFindOnModrinth(project) }
-            item(Icons.Link2, tr("Link to a Modrinth project…", "Mit Modrinth-Projekt verknüpfen…")) { actions.onLinkTo(project, dev.visualpakku.core.model.Platform.MODRINTH) }
+        actions.onPin?.takeIf { !project.isLocal }?.let { pin ->
+            if (project.pinned) item(Icons.PinOff, tr("Unpin this version", "Version freigeben")) { pin(project, false) }
+            else item(Icons.Pin, tr("Pin this version", "Diese Version festhalten")) { pin(project, true) }
         }
-        if (dev.visualpakku.core.model.Platform.CURSEFORGE !in platforms) {
-            item(Icons.Search, tr("Find on CurseForge", "Auf CurseForge suchen")) { actions.onFindOnCurseForge(project) }
-            item(Icons.Link2, tr("Link to a CurseForge project…", "Mit CurseForge-Projekt verknüpfen…")) { actions.onLinkTo(project, dev.visualpakku.core.model.Platform.CURSEFORGE) }
+        // sources: only while the project is missing one of the two platforms
+        if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms || dev.visualpakku.core.model.Platform.CURSEFORGE !in platforms) {
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            item(Icons.Search, tr("Find on external sources", "In externen Quellen suchen")) { actions.onFindSources(project) }
+            item(Icons.Link2, tr("Link to existing source…", "Mit bestehender Quelle verknüpfen…")) { actions.onLinkTo(project) }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         item(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }

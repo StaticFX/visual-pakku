@@ -127,8 +127,8 @@ private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = 
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare))
     if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 mod update", "${s.updates} mod updates", "1 Mod-Update", "${s.updates} Mod-Updates"), tr("Show updates", "Updates zeigen"), a.onOpenUpdates))
     if (s.errors == 0 && s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show warnings", "Warnungen zeigen"), a.onOpenProblems, Tone.WARN))
-    if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file has a source", "${s.linkable} local files have a source", "1 lokale Datei hat eine Quelle", "${s.linkable} lokale Dateien haben eine Quelle"),
-        tr("Link sources", "Quellen verknüpfen"), a.onLinkSources))
+    if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file found on Modrinth or CurseForge", "${s.linkable} local files found on Modrinth or CurseForge", "1 lokale Datei auf Modrinth oder CurseForge gefunden", "${s.linkable} lokale Dateien auf Modrinth oder CurseForge gefunden"),
+        tr("Link them", "Verknüpfen"), a.onLinkSources))
 }
 
 @Composable
@@ -618,9 +618,9 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare, error = false, fromLauncher = false))
     // mod updates aren't here: the list shows them at the top and the toolbar has their button
     if (s.linkable > 0) add(Attention(
-        tr("Local Files With A Source", "Lokale Dateien mit Quelle"),
-        trn(s.linkable, "1 local file is on Modrinth or CurseForge.", "${s.linkable} local files are on Modrinth or CurseForge.",
-            "1 lokale Datei gibt es auf Modrinth oder CurseForge.", "${s.linkable} lokale Dateien gibt es auf Modrinth oder CurseForge."),
+        tr("Found On Modrinth Or CurseForge", "Auf Modrinth oder CurseForge gefunden"),
+        trn(s.linkable, "1 local file is on Modrinth or CurseForge. Link it to get its updates.", "${s.linkable} local files are on Modrinth or CurseForge. Link them to get their updates.",
+            "1 lokale Datei gibt es auf Modrinth oder CurseForge. Verknüpfe sie, um ihre Updates zu bekommen.", "${s.linkable} lokale Dateien gibt es auf Modrinth oder CurseForge. Verknüpfe sie, um ihre Updates zu bekommen."),
         tr("Link", "Verknüpfen"), a.onLinkSources, error = false, fromLauncher = false))
 }
 
