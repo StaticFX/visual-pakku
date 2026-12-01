@@ -193,7 +193,10 @@ fun WithTooltip(text: String,
             }
         },
         delayMillis = 400,
-        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
+        // the rail's labels sit beside their tile, never under the pointer: a tooltip that lands on
+        // the cursor (at the window's bottom edge there's no room below it) takes the hover and the click
+        tooltipPlacement = if (label) TooltipPlacement.ComponentRect(Alignment.CenterEnd, Alignment.CenterEnd, DpOffset(6.dp, 0.dp))
+            else TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
     ) { content() }
 }
 
