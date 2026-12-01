@@ -11,7 +11,10 @@ interface InstanceFiles {
  * - Files Visual Pakku never wrote are never removed or overwritten silently
  *   (an identical unmanaged file is simply adopted).
  * - A managed file of a project that now has a different file name is an UPDATE, not REMOVE + NEW.
- * - Config files the user edited in the instance since the last sync become CONFLICTs (skipped by default).
+ * - Config files the user edited in the instance since the last sync become CONFLICTs (skipped by default),
+ *   but only when the pack has a new version of them. Games rewrite their configs all the time (a
+ *   timestamp comment, entries for newly installed mods, saved waypoints): while the pack's copy is
+ *   the one last written, the instance's own version is simply kept, nothing to decide.
  */
 object SyncDiff {
     fun compute(desired: List<DesiredFile>, manifest: SyncManifest, files: InstanceFiles): List<SyncChange> {
@@ -29,6 +32,8 @@ object SyncDiff {
                     val onDisk = files.sha1(d.relPath)
                     changes += when {
                         onDisk == d.sha1 -> change(ChangeKind.UNCHANGED)
+                        // the pack has nothing new for it: the instance keeps its own version
+                        managed != null && managed.sha1 == d.sha1 -> change(ChangeKind.UNCHANGED)
                         managed != null && onDisk == managed.sha1 -> change(ChangeKind.UPDATED, d.relPath)
                         else -> change(ChangeKind.CONFLICT, d.relPath)
                     }

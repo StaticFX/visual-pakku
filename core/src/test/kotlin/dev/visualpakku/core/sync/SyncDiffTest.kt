@@ -59,6 +59,17 @@ class SyncDiffTest {
     }
 
     @Test
+    fun `configs the game rewrote are kept while the pack has nothing new for them`() {
+        val changes = SyncDiff.compute(
+            listOf(cfg("config/iris.properties", "pack1")),
+            managed("config/iris.properties" to ("c" to "pack1")),
+            // the game wrote a new timestamp comment: differs from what was synced, but the pack didn't change
+            FakeFiles(mapOf("config/iris.properties" to "rewritten-by-the-game")),
+        )
+        assertEquals(mapOf("config/iris.properties" to ChangeKind.UNCHANGED), changes.associate { it.relPath to it.kind })
+    }
+
+    @Test
     fun `configs edited by the user become conflicts`() {
         val changes = SyncDiff.compute(
             listOf(cfg("config/edited.toml", "pack2"), cfg("config/untouched.toml", "pack2"), cfg("config/same.toml", "x")),
