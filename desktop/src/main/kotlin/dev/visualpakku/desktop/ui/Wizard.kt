@@ -101,9 +101,9 @@ internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    Modifier.size(22.dp).clip(RoundedCornerShape(1.dp))
+                    Modifier.size(22.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))
                         .background(if (i == current) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background)
-                        .border(1.dp, color, RoundedCornerShape(2.dp)),
+                        .border(1.dp, color, androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)),
                     contentAlignment = Alignment.Center,
                 ) {
                     // trimmed line height: the digit sits in the optical center of the box

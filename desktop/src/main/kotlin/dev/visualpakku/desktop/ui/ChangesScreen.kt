@@ -198,7 +198,7 @@ private fun LiveSteps(title: String, subtitle: String, steps: List<Step>) {
         val done = steps.count { it.state == StepState.DONE }
         LinearProgressIndicator(
             progress = { if (steps.isEmpty()) 0f else done.toFloat() / steps.size },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)),
         )
         StepList(steps)
     }

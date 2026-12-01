@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.desktop.i18n.tr
@@ -17,7 +18,7 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 /**
- * A toast in the app's block style, bottom left: a colored edge and pixel icon (green for done,
+ * A toast, bottom left: an elevated card with a coloured edge and icon (green for done,
  * red for errors), the message, and for errors "Show log" right there.
  */
 @Composable
@@ -27,9 +28,7 @@ fun AppToast(data: SnackbarData) {
     val accent = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(
         Modifier.widthIn(min = 280.dp, max = 480.dp).height(IntrinsicSize.Min)
-            .clip(MaterialTheme.shapes.medium).background(extra.card)
-            .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 2.dp.toPx()) }
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium),
+            .shadow(16.dp, MaterialTheme.shapes.large).clip(MaterialTheme.shapes.large).background(extra.elevated),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(accent))

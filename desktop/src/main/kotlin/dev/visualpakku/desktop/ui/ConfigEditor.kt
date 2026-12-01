@@ -206,7 +206,7 @@ private fun FileRow(name: String, selected: Boolean, unsaved: Boolean, faded: Bo
         Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (faded) extra.muted else if (selected) MaterialTheme.colorScheme.onSurface else extra.muted.copy(alpha = 0.95f),
             modifier = Modifier.weight(1f).padding(start = 41.dp, top = 5.dp, bottom = 5.dp, end = 8.dp))
-        if (unsaved) Box(Modifier.padding(end = 12.dp).size(7.dp).clip(RoundedCornerShape(1.dp)).background(extra.warning))
+        if (unsaved) Box(Modifier.padding(end = 12.dp).size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(extra.warning))
     }
 }
 

@@ -15,7 +15,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -31,6 +40,10 @@ import dev.visualpakku.desktop.theme.AppTheme
  * Modal: dimmed scrim plus a centered card, always over the whole window, wherever it's composed (a
  * tab, a card, a panel); it sits in a popup at the window's origin, as big as the window. Escape or
  * a click on the scrim dismisses it.
+ *
+ * It opens as a container transform: the card grows out of whatever was clicked to open it (a row,
+ * a card, a button, see [morphSource]) while its content fades in; without such an origin it
+ * settles in from a slight zoom. Dismissed by Escape or the scrim, it shrinks back the same way.
  */
 @Composable
 fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -42,32 +55,86 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
             ) = androidx.compose.ui.unit.IntOffset.Zero
         }
     }
-    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = onDismiss,
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val latestDismiss by rememberUpdatedState(onDismiss)
+    val dismiss: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                progress.animateTo(0f, androidx.compose.animation.core.tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))
+                latestDismiss()
+            }
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = dismiss,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-        ModalSurface(onDismiss, width, content)
+        ModalSurface(progress, dismiss, width, content)
     }
 }
 
 @Composable
-private fun ModalSurface(onDismiss: () -> Unit, width: Dp, content: @Composable ColumnScope.() -> Unit) {
+private fun ModalSurface(
+    progress: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    onDismiss: () -> Unit, width: Dp, content: @Composable ColumnScope.() -> Unit,
+) {
+    val extra = AppTheme.extra
+    // what was clicked to open this, in window coordinates (the popup sits at the window's origin)
+    val origin = remember { MorphOrigin.take() }
+    var target by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    LaunchedEffect(target != null) { if (target != null) progress.animateTo(1f, Motion.morphSpec()) }
+    val fill = extra.elevated
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fromCorner = with(density) { dev.visualpakku.desktop.theme.Radii.md.toPx() }
+    val toCorner = with(density) { dev.visualpakku.desktop.theme.Radii.xl.toPx() }
+    val shadowBlur = with(density) { 28.dp.toPx() }
+    val shadowDrop = with(density) { 10.dp.toPx() }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        Modifier.fillMaxSize()
+            .drawBehind { drawRect(extra.scrim, alpha = progress.value.coerceIn(0f, 1f)) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .onPreviewKeyEvent { if (it.key == Key.Escape) { onDismiss(); true } else false },
         contentAlignment = Alignment.Center,
     ) {
-        val visible = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-        androidx.compose.animation.AnimatedVisibility(visibleState = visible, enter = Motion.dialogEnter) {
-        // a raised panel with a hard edge, no soft shadow (block games have none)
-        Column(
+        Box(
             Modifier.width(width)
-                .drawBehind { drawRect(Color.Black.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(4.dp.toPx(), 4.dp.toPx()), size) }
-                .panel(MaterialTheme.colorScheme.surface, corner = 4.dp)
+                .onGloballyPositioned { target = it.boundsInWindow() }
+                .drawWithContent {
+                    val t = target ?: return@drawWithContent
+                    val p = progress.value
+                    // where the card starts: the clicked element, or itself a little smaller
+                    val o = origin ?: androidx.compose.ui.geometry.Rect(
+                        t.center.x - t.width * 0.47f, t.center.y - t.height * 0.47f, t.center.x + t.width * 0.47f, t.center.y + t.height * 0.47f)
+                    fun lerp(a: Float, b: Float) = a + (b - a) * p
+                    val l = lerp(o.left - t.left, 0f); val tp = lerp(o.top - t.top, 0f)
+                    val r = lerp(o.right - t.left, size.width); val b = lerp(o.bottom - t.top, size.height)
+                    val corner = lerp(fromCorner, toCorner)
+                    val alpha = if (origin == null) p.coerceIn(0f, 1f) else (p / 0.12f).coerceIn(0f, 1f)
+                    // a soft drop shadow under the card
+                    drawIntoCanvas { c ->
+                        val paint = org.jetbrains.skia.Paint().apply {
+                            color = org.jetbrains.skia.Color.makeARGB((110 * alpha).toInt(), 0, 0, 0)
+                            maskFilter = org.jetbrains.skia.MaskFilter.makeBlur(org.jetbrains.skia.FilterBlurMode.NORMAL, shadowBlur / 2)
+                        }
+                        c.nativeCanvas.drawRRect(org.jetbrains.skia.RRect.makeLTRB(l, tp + shadowDrop, r, b + shadowDrop, corner), paint)
+                    }
+                    val shape = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(l, tp, r, b, androidx.compose.ui.geometry.CornerRadius(corner)))
+                    }
+                    drawPath(shape, fill, alpha = alpha)
+                    clipPath(shape) { this@drawWithContent.drawContent() }
+                }
                 // swallow clicks so they don't reach the scrim
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
-        )
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    // the content arrives once the card is most of the way there
+                    .graphicsLayer { alpha = ((progress.value - 0.35f) / 0.5f).coerceIn(0f, 1f) }
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+            )
         }
     }
 }
@@ -135,20 +202,22 @@ fun <T> Segmented(
     color: @Composable (T) -> Color = { MaterialTheme.colorScheme.primary },
     compact: Boolean = false,
 ) {
-    // an inset track; the chosen option is a small raised block in it (no colour tint)
+    // a quiet track; the chosen option is a raised chip in it
+    val extra = AppTheme.extra
     Row(
-        Modifier.height(if (compact) 28.dp else ControlHeight).slot().padding(3.dp),
+        Modifier.height(if (compact) 28.dp else ControlHeight)
+            .clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(extra.slot).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { option ->
             val active = option == selected
             val on = enabled(option)
-            val extra = AppTheme.extra
+            val chip by androidx.compose.animation.animateColorAsState(if (active) extra.cardActive else Color.Transparent,
+                androidx.compose.animation.core.tween(Motion.SHORT))
             Box(
                 Modifier.fillMaxHeight()
-                    .then(if (active) Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A))
-                        .drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, 1.dp.toPx()) } else Modifier)
+                    .clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(chip)
                     .clickable(enabled = on && !active) { onSelect(option) }
                     .padding(horizontal = if (compact) 8.dp else 12.dp),
                 contentAlignment = Alignment.Center,
@@ -187,7 +256,8 @@ fun OperationsIndicator(running: List<Operations.Op>, modifier: Modifier = Modif
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         running.takeLast(4).forEach { op ->
             Row(
-                Modifier.panel(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.shadow(12.dp, RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.pill))
+                    .panel(AppTheme.extra.elevated, corner = dev.visualpakku.desktop.theme.Radii.pill).padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)

@@ -40,6 +40,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -52,35 +53,37 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import kotlin.math.absoluteValue
 
-/** Earthy hues (dirt, sand, moss, clay): no purple or blue tiles in the lists. */
-private val AvatarHues = floatArrayOf(12f, 28f, 40f, 55f, 85f, 110f, 140f, 165f)
+/** Muted hues across the wheel, so placeholder tiles tell packs and mods apart. */
+private val AvatarHues = floatArrayOf(4f, 22f, 38f, 150f, 168f, 190f, 210f, 232f, 262f, 330f)
 
-/** Placeholder icon: rounded tile with initials and a color derived from the name. */
+/** Placeholder icon: rounded tile with initials, coloured from the name. */
 @Composable
 fun InitialsAvatar(name: String, size: Dp = 40.dp, corner: Dp = 10.dp) {
     val hue = AvatarHues[name.hashCode().absoluteValue % AvatarHues.size]
-    val bg = Color.hsl(hue, 0.28f, 0.25f)
-    val fg = Color.hsl(hue, 0.40f, 0.80f)
+    val top = Color.hsl(hue, 0.32f, 0.30f)
+    val bottom = Color.hsl(hue, 0.36f, 0.21f)
+    val fg = Color.hsl(hue, 0.45f, 0.86f)
     val initials = name.split(' ', '-', '_').filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(minOf(corner, 4.dp))).background(bg),
+        Modifier.size(size).clip(RoundedCornerShape(minOf(corner, size / 4)))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom))),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, color = fg, fontFamily = dev.visualpakku.desktop.theme.Pixel, fontSize = (size.value * 0.36f).sp)
+        Text(initials, color = fg, fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = FontWeight.SemiBold,
+            fontSize = (size.value * 0.36f).sp, letterSpacing = (-0.02f * size.value).sp)
     }
 }
 
-/** A small tag like an item label: square, neutral unless it carries a real state color. */
+/** A small tag: a soft tint of its colour, neutral unless it carries a real state. */
 @Composable
 fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
-    val shape = RoundedCornerShape(2.dp)
+    val shape = RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)
     Box(
         modifier
             .clip(shape)
             .background(color.copy(alpha = if (filled) 0.20f else 0.12f))
-            .border(1.dp, color.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(text, color = color, style = MaterialTheme.typography.labelSmall)
     }
@@ -96,7 +99,7 @@ fun platformColor(platform: Platform): Color = when (platform) {
 @Composable
 fun PlatformBadge(platform: Platform) {
     Row(
-        Modifier.clip(RoundedCornerShape(2.dp)).background(platformColor(platform).copy(alpha = 0.10f))
+        Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(platformColor(platform).copy(alpha = 0.12f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -140,7 +143,7 @@ fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
     val color = originColor(origin)
     WithTooltip(originHelp(origin)) {
         Row(
-            Modifier.clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 2.dp),
+            Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(color.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -148,7 +151,7 @@ fun OriginBadge(origin: dev.visualpakku.core.model.Origin) {
                 dev.visualpakku.core.model.Origin.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = color)
                 dev.visualpakku.core.model.Origin.CURSEFORGE, dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> PixelIcon(PixelIcons.CurseForge, 12.dp, color = color)
                 dev.visualpakku.core.model.Origin.GITHUB -> PixelIcon(PixelIcons.GitHub, 12.dp, color = color)
-                else -> Box(Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(color))
+                else -> Box(Modifier.size(6.dp).clip(CircleShape).background(color))
             }
             Text(originLabel(origin), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
@@ -180,10 +183,11 @@ fun SideChip(side: Side?) {
 fun WithTooltip(text: String, content: @Composable () -> Unit) {
     TooltipArea(
         tooltip = {
-            // a dark slab with a hard edge, like the game's item tooltips (without the purple)
+            // an elevated chip with a soft shadow
+            val shape = RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)
             Box(
-                Modifier.border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(2.dp)).clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xF20F0F0F)).padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.padding(4.dp).shadow(10.dp, shape).clip(shape)
+                    .background(AppTheme.extra.cardActive).padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(text, Modifier.widthIn(max = 320.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
@@ -204,9 +208,9 @@ fun CenteredMessage(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) {
                 Box(
-                    Modifier.padding(bottom = 6.dp).size(56.dp).slot(),
+                    Modifier.padding(bottom = 6.dp).size(56.dp).clip(CircleShape).background(AppTheme.extra.accentSoft),
                     contentAlignment = Alignment.Center,
-                ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 26.dp) }
+                ) { AppIcon(icon, MaterialTheme.colorScheme.primary, 24.dp) }
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
@@ -240,9 +244,9 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         interactionSource = interaction,
         decorationBox = { inner ->
             Box(
-                // Same height as BlockButton, so fields and buttons line up in toolbars. An inset slot
-                // like Minecraft's chat box; white edge while typing.
-                Modifier.height(ControlHeight).slot(focused).padding(horizontal = 10.dp),
+                // Same height as BlockButton, so fields and buttons line up in toolbars; the edge
+                // turns accent while typing.
+                Modifier.height(ControlHeight).slot(focused).padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,47 +264,12 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
     )
 }
 
-/** Lucide icon in the current content color (or [tint]). */
+/** Lucide icon in the current content color (or [tint]), drawn as smooth vector strokes. */
 @Composable
 fun AppIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color = androidx.compose.material3.LocalContentColor.current, size: Dp = 16.dp) {
-    // every icon in the Minecraft look: the vector rasterized onto a 16x16 grid, drawn as square pixels
-    val mask = pixelMask(icon)
-    androidx.compose.foundation.Canvas(Modifier.size(size)) {
-        val n = PIXEL_GRID
-        val cell = this.size.width / n
-        for (y in 0 until n) for (x in 0 until n) if (mask[y * n + x]) {
-            val l = kotlin.math.round(x * cell); val t = kotlin.math.round(y * cell)
-            val r = kotlin.math.round((x + 1) * cell); val b = kotlin.math.round((y + 1) * cell)
-            drawRect(tint, androidx.compose.ui.geometry.Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t))
-        }
-    }
-}
-
-private const val PIXEL_GRID = 16
-private val pixelMasks = java.util.concurrent.ConcurrentHashMap<String, BooleanArray>()
-
-/** [icon] drawn at 4x supersampling, then each 4x4 block becomes one pixel when enough of it is covered. */
-@Composable
-private fun pixelMask(icon: androidx.compose.ui.graphics.vector.ImageVector): BooleanArray {
-    pixelMasks[icon.name]?.let { return it }
     val painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(icon)
-    return androidx.compose.runtime.remember(icon.name) {
-        val ss = 4
-        val big = PIXEL_GRID * ss
-        val bmp = androidx.compose.ui.graphics.ImageBitmap(big, big)
-        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-            androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
-            androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(big.toFloat(), big.toFloat()),
-        ) { with(painter) { draw(this@draw.size, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)) } }
-        val px = IntArray(big * big)
-        bmp.readPixels(px)
-        BooleanArray(PIXEL_GRID * PIXEL_GRID) { i ->
-            val cx = i % PIXEL_GRID; val cy = i / PIXEL_GRID
-            var cov = 0f
-            for (dy in 0 until ss) for (dx in 0 until ss) cov += ((px[(cy * ss + dy) * big + cx * ss + dx] ushr 24) and 0xFF) / 255f
-            cov / (ss * ss) >= 0.32f
-        }.also { pixelMasks[icon.name] = it }
-    }
+    val filter = remember(tint) { androidx.compose.ui.graphics.ColorFilter.tint(tint) }
+    androidx.compose.foundation.Image(painter, contentDescription = null, modifier = Modifier.size(size), colorFilter = filter)
 }
 
 /** Small square icon button with tooltip. */
@@ -313,17 +282,21 @@ fun IconAction(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val bg by androidx.compose.animation.animateColorAsState(
+        if (hovered && enabled) AppTheme.extra.cardActive else Color.Transparent, androidx.compose.animation.core.tween(Motion.SHORT))
     WithTooltip(tooltip) {
         Box(
-            modifier.size(32.dp).clip(RoundedCornerShape(3.dp))
-                .androidxClickable(enabled, onClick),
+            modifier.morphSource().size(32.dp).clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(bg)
+                .hoverable(interaction, enabled)
+                .then(if (enabled) Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand) else Modifier)
+                .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), 17.dp) }
     }
 }
 
-private fun Modifier.androidxClickable(enabled: Boolean, onClick: () -> Unit) =
-    this.then(Modifier.clickable(enabled = enabled, onClick = onClick))
 
 /** Warning line with icon. */
 @Composable
@@ -351,7 +324,7 @@ fun BackLink(label: String, onClick: () -> Unit) =
     TextLink(label, onClick, dev.visualpakku.desktop.theme.Icons.ArrowLeft, Modifier.padding(end = 12.dp))
 
 /**
- * A plain text link: green, no rounded highlight, underlined while pointed at, optional leading
+ * A plain text link: the accent colour, no rounded highlight, underlined while pointed at, optional leading
  * icon. No leading inset, so it lines up with the content around it. One style for every link.
  */
 @Composable

@@ -219,7 +219,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
             Box(contentAlignment = Alignment.Center) {
                 // soft light behind the block once it stands
                 Canvas(Modifier.size(360.dp).alpha(min(1f, build.value * 1.4f - 0.4f).coerceAtLeast(0f) * pulse)) {
-                    drawCircle(Brush.radialGradient(listOf(Color(0x557BC74D), Color.Transparent)), radius = size.minDimension / 2)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x553DD68C), Color.Transparent)), radius = size.minDimension / 2)
                 }
                 BlockBuild(build.value, 224.dp)
             }
@@ -299,9 +299,9 @@ private fun Workbench(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogoIcon(26.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
+            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
-            Text(tr("Set up", "Einrichten"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
+            Text(tr("Set up", "Einrichten"), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp, color = extra.muted)
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
@@ -342,7 +342,7 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
         // the current step's marker
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (current) green else Color.Transparent))
         Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(22.dp).border(1.dp, if (done || current) green else extra.subtle, RoundedCornerShape(2.dp))
+            Box(Modifier.size(22.dp).border(1.dp, if (done || current) green else extra.subtle, androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))
                 .background(if (done) green.copy(alpha = 0.2f) else Color.Transparent), contentAlignment = Alignment.Center) {
                 if (done) AppIcon(Icons.Check, green, 12.dp)
                 else Text("$n", color = if (current) green else extra.subtle, style = MaterialTheme.typography.labelSmall.copy(
@@ -456,7 +456,7 @@ private fun Instances(
                     val finished = progress.values.count { it is InstanceImport.Done || it is InstanceImport.Failed }
                     val frac by androidx.compose.animation.core.animateFloatAsState(finished / progress.size.toFloat(), tween(400))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
+                        Box(Modifier.weight(1f).height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
                             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                         }
                         Text(if (running) tr("$finished of ${progress.size}", "$finished von ${progress.size}")
@@ -539,7 +539,7 @@ private fun LauncherGroupHeader(
         Text(trn(members.size, "1 instance", "${members.size} instances", "1 Instanz", "${members.size} Instanzen"),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         if (launcherRunning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary))
             Text(tr("running", "läuft"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
@@ -564,7 +564,7 @@ private fun SearchConsent(onAllow: () -> Unit) {
                 }
             }
         }
-        Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = Pixel, fontSize = 22.sp)
+        Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 22.sp)
         Text(tr("Visual Pakku looks into the usual folders of these launchers and lists the instances it finds. It only reads: nothing is changed, nothing leaves your computer.",
             "Visual Pakku schaut in die üblichen Ordner dieser Launcher und listet die gefundenen Instanzen. Es wird nur gelesen: nichts wird geändert, nichts verlässt deinen Rechner."),
             color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
@@ -636,7 +636,7 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
     }
     val spin = rememberInfiniteTransition()
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart))
-    val disk = listOf(Color(0xFF7BC74D), Color(0xFF5FD8DA), Color(0xFFF2C53D), Color(0xFF4A872D))
+    val disk = listOf(Color(0xFF3DD68C), Color(0xFF5FD8DA), Color(0xFFF2C53D), Color(0xFF4A872D))
     val per = 1f / launchers.size
 
     Canvas(Modifier.fillMaxWidth().height(520.dp)) {
@@ -663,7 +663,7 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
         // the hole itself, with a bright rim
         if (core > 0.5f) {
             drawCircle(Color(0xFF05050A), core, c)
-            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * shut), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            drawCircle(Color(0xFF3DD68C).copy(alpha = 0.55f + 0.45f * shut), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
         }
         // the launchers: orbiting, then spiralling in one after another
         // stretched so the last one is fully in when the pull ends
@@ -691,8 +691,8 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
             val eased = 1f - (1f - b) * (1f - b)
             drawCircle(Color.White.copy(alpha = (1f - b * 3f).coerceAtLeast(0f) * 0.9f), 10.dp.toPx() + 30.dp.toPx() * b, c)
             val far = size.minDimension * 0.62f * eased   // fades out before it reaches any edge
-            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.7f * (1f - b)), far, c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx() * (1f - b) + 1f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x447BC74D), Color.Transparent), c, far.coerceAtLeast(1f)), far, c, alpha = 1f - b)
+            drawCircle(Color(0xFF3DD68C).copy(alpha = 0.7f * (1f - b)), far, c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx() * (1f - b) + 1f))
+            drawCircle(Brush.radialGradient(listOf(Color(0x443DD68C), Color.Transparent), c, far.coerceAtLeast(1f)), far, c, alpha = 1f - b)
         }
     }
 }
@@ -819,7 +819,7 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
         }
         service(PixelIcons.GitHub, left, githubConnected, ghBurst.value)
         service(PixelIcons.CurseForge, right, curseForgeConnected, cfBurst.value)
-        drawCircle(Brush.radialGradient(listOf(Color(0x447BC74D), Color.Transparent), center, logo), logo, center)
+        drawCircle(Brush.radialGradient(listOf(Color(0x443DD68C), Color.Transparent), center, logo), logo, center)
         drawAppLogo(Offset(center.x - logo / 2, center.y - logo / 2), logo)
     }
 }
@@ -843,7 +843,7 @@ private fun Arrival(
         Celebration(animate, Modifier.matchParentSize())
         Column(Modifier.widthIn(max = 620.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AppLogoIcon(88.dp)
-            Text(if (imported.isNotEmpty()) tr("Ready to play", "Bereit zum Spielen") else tr("You're all set", "Alles bereit"), fontFamily = Pixel, fontSize = 32.sp)
+            Text(if (imported.isNotEmpty()) tr("Ready to play", "Bereit zum Spielen") else tr("You're all set", "Alles bereit"), fontFamily = dev.visualpakku.desktop.theme.Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 32.sp)
             val accounts = listOfNotNull(githubLogin?.let { "GitHub @$it" }, curseForgeSource?.let { "CurseForge" })
             Text(listOfNotNull(
                 imported.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 pack ready", "${it.size} packs ready", "1 Pack bereit", "${it.size} Packs bereit") },
