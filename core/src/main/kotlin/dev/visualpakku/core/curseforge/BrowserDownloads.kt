@@ -159,7 +159,10 @@ object DownloadIdentifier {
 
     suspend fun identify(file: Path): DownloadedMod = withContext(Dispatchers.IO) {
         val kind = kindOf(file)
-        val origin = DownloadOrigin.curseForge(DownloadOrigin.urls(file))
+        val origin = DownloadOrigin.curseForge(DownloadOrigin.urls(file))?.let { o ->
+            // browsers usually record only the CDN address and "curseforge.com/" as the referrer: find the project
+            if (o.slug == null && o.fileId != null) o.copy(slug = CurseForgeLink.findSlug(file, o.fileId, kindOf(file))) else o
+        }
         val sha1 = MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(file)).joinToString("") { "%02x".format(it) }
         val mr = runCatching { HttpJson.getJson<MrVersion>("https://api.modrinth.com/v2/version_file/$sha1?algorithm=sha1") }.getOrNull()
         val project = mr?.let { v -> runCatching { HttpJson.getJson<MrProject>("https://api.modrinth.com/v2/project/${v.projectId}") }.getOrNull() }
