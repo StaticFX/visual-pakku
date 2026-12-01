@@ -58,6 +58,8 @@ class PackResync(
     /** Folders with CurseForge app instances; their metadata identifies local jars without an API key. */
     private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
     private val hasCurseForgeKey: () -> Boolean,
+    /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name ("More Propulsion" may live anywhere). */
+    private val search: dev.visualpakku.core.ProjectSearch? = null,
 ) {
     private val found = ConcurrentHashMap<String, Project>()
     private val localNotes = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -159,9 +161,11 @@ class PackResync(
         for ((entry, file) in locals.take(40)) {
             if (!file.name.endsWith(".jar")) continue
             val meta = dev.visualpakku.core.local.ModMetadata.read(file) ?: continue
-            val candidates = dev.visualpakku.core.curseforge.CurseForgeLink.slugCandidates(file).take(3)
+            val guesses = dev.visualpakku.core.curseforge.CurseForgeLink.slugCandidates(file).take(3)
+            // the slugs named by a search for the jar's display name, where a hit's name is exactly that name
+            val searched = searchSlugs(meta, lock, platforms)
             val found = run {
-                for (platform in platforms) for (slug in candidates) {
+                for (platform in platforms) for (slug in (searched[platform.serialName].orEmpty() + guesses).distinct()) {
                     val project = runCatching {
                         PakkuSession.withPack(Path.of(".")) {
                             platform.requestProjectWithFiles(lock.getMcVersions(), lock.getLoaders(), slug, projectType = teksturepako.pakku.api.projects.ProjectType.MOD).get()
@@ -188,6 +192,19 @@ class PackResync(
                 switchesTarget = onCurseForgeOnly && packPlatforms.none { it.serialName == "curseforge" }, byName = !exact)
         }
         return out
+    }
+
+    /** Per platform ("modrinth", "curseforge"): slugs of search hits whose name is exactly the jar's display name. */
+    private suspend fun searchSlugs(meta: dev.visualpakku.core.local.ModMetadata, lock: LockFile,
+                                    platforms: List<teksturepako.pakku.api.platforms.Platform>): Map<String, List<String>> {
+        val name = meta.name ?: return emptyMap()
+        val s = search ?: return emptyMap()
+        fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val wanted = platforms.mapNotNull { PakkuMapper.platformOf(it.serialName) }.toSet().ifEmpty { return emptyMap() }
+        val q = dev.visualpakku.core.model.SearchQuery(name, dev.visualpakku.core.model.ProjectKind.MOD, lock.getMcVersions().firstOrNull(),
+            lock.getLoaders().firstOrNull(), limit = 5)
+        val hits = (s.search(q, wanted) as? Outcome.Ok)?.value?.hits.orEmpty().filter { norm(it.name) == norm(name) }
+        return wanted.associate { pl -> pl.name.lowercase() to hits.mapNotNull { it.slugs[pl] } }
     }
 
     /** The platform project is the mod the jar names: its name or slug is the jar's display name or mod id. */
