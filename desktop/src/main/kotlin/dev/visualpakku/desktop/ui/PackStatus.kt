@@ -3,6 +3,7 @@ package dev.visualpakku.desktop.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,10 +157,14 @@ private fun extraText(n: Int, mods: Boolean) =
 
 /** The pack card's own visible actions. */
 class PackCardActions(
-    val onSettings: () -> Unit,
+    val onEditInfo: () -> Unit,
     val onChangeIcon: () -> Unit,
     val onExportFile: () -> Unit,
     val onOpenFolder: () -> Unit,
+    /** Null when the pack has no icon of its own. */
+    val onRemoveIcon: (() -> Unit)? = null,
+    val onRemoveFromList: () -> Unit = {},
+    val onDelete: () -> Unit = {},
 )
 
 /**
@@ -204,11 +209,48 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
 
 /** "■ GDLAUNCHER ……… ⚙": what the card is about, its settings as an icon top right. */
 @Composable
-private fun CardTop(text: String, lead: @Composable () -> Unit, settingsTip: String, onSettings: (() -> Unit)?) {
+private fun CardTop(text: String, lead: @Composable () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         lead()
         Text(text.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted, modifier = Modifier.weight(1f), maxLines = 1)
-        onSettings?.let { Box(Modifier.offset(x = 6.dp)) { IconAction(Icons.Settings, settingsTip, onClick = it) } }
+        trailing?.invoke()
+    }
+}
+
+/** A small icon button that fits the card's top line (the line's height, no overhang). */
+@Composable
+private fun CardTopButton(icon: androidx.compose.ui.graphics.vector.ImageVector, tooltip: String, active: Boolean = false, onClick: () -> Unit) {
+    val extra = AppTheme.extra
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    WithTooltip(tooltip) {
+        Box(
+            Modifier.size(24.dp).clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))
+                .background(if (hovered || active) extra.cardHover else Color.Transparent)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { AppIcon(icon, if (hovered || active) MaterialTheme.colorScheme.onSurface else extra.muted, 15.dp) }
+    }
+}
+
+/** The pack's own settings, as a menu on the card: name and version, icon, folder, and taking it off the list or deleting it. */
+@Composable
+private fun PackMenu(pack: PackCardActions) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CardTopButton(Icons.Settings, tr("Pack settings", "Pack-Einstellungen"), active = open) { open = true }
+        DropdownMenu(open, { open = false }) {
+            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+                DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
+            item(Icons.FileDiff, tr("Name and version…", "Name und Version…"), onClick = pack.onEditInfo)
+            item(Icons.Package, tr("Change icon…", "Icon ändern…"), onClick = pack.onChangeIcon)
+            pack.onRemoveIcon?.let { item(Icons.X, tr("Remove icon", "Icon entfernen"), onClick = it) }
+            item(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), onClick = pack.onOpenFolder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            item(Icons.Minus, tr("Remove from the list", "Aus der Liste entfernen"), onClick = pack.onRemoveFromList)
+            item(Icons.Trash2, tr("Delete pack…", "Pack löschen…"), MaterialTheme.colorScheme.error, onClick = pack.onDelete)
+        }
     }
 }
 
@@ -293,7 +335,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), pack.onOpenFolder)
         }
     }) {
-        CardTop("Visual Pakku", lead = { AppLogoIcon(14.dp) }, tr("Pack settings", "Pack-Einstellungen"), pack.onSettings)
+        CardTop("Visual Pakku", lead = { AppLogoIcon(14.dp) }) { PackMenu(pack) }
         Identity(
             picture = {
                 WithTooltip(tr("Change icon", "Icon ändern")) {
@@ -389,7 +431,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
         // not linked: an empty slot that says what goes here
         val outline = MaterialTheme.colorScheme.outline
         Column(modifier.drawBehindDashed(outline).padding(CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardTop(tr("Launcher", "Launcher"), lead = { AppIcon(Icons.Monitor, extra.muted, 14.dp) }, "", null)
+            CardTop(tr("Launcher", "Launcher"), lead = { AppIcon(Icons.Monitor, extra.muted, 14.dp) })
             Text(tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft"), style = MaterialTheme.typography.titleMedium)
             Text(tr("Link the instance you play this pack in to keep it up to date.",
                 "Verknüpfe die Instanz, in der du das Pack spielst, um sie aktuell zu halten."),
@@ -411,7 +453,7 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
         }
     }) {
         CardTop(launcher?.displayName ?: tr("Launcher", "Launcher"), lead = { launcher?.let { LauncherLogo(it, 14.dp) } },
-            tr("Instance settings", "Instanz-Einstellungen"), a.onInstanceSettings)
+            trailing = a.onInstanceSettings?.let { open -> { CardTopButton(Icons.Settings, tr("Instance settings", "Instanz-Einstellungen"), onClick = open) } })
         // identity and state on the left, Play beside them on the right
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

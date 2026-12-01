@@ -70,7 +70,7 @@ fun HomeScreen(
             (state as? PackListState.Success)?.items?.size?.takeIf { it > 0 }?.let { n ->
                 Spacer(Modifier.width(Spacing.md))
                 Box(Modifier.slot(corner = Radii.sm).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text("$n", style = dev.visualpakku.desktop.theme.pixelCount(12.sp), color = extra.muted)
+                    PixelCount("$n", extra.muted, 12.sp)
                 }
             }
             Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
@@ -148,7 +148,7 @@ private fun CountSlot(pending: Int) {
         if (pending > 0) WithTooltip(trn(pending, "1 planned change", "$pending planned changes", "1 geplante Änderung", "$pending geplante Änderungen")) {
             Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(RoundedCornerShape(Radii.sm)).background(AppTheme.extra.pending).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center) {
-                Text("$pending", style = dev.visualpakku.desktop.theme.pixelCount(), color = Color(0xFF1A1400))
+                PixelCount("$pending", Color(0xFF1A1400))
             }
         }
     }
@@ -192,7 +192,7 @@ private fun CardFooter(link: HomeLink?, updates: Int) {
             Row(Modifier.clip(RoundedCornerShape(Radii.sm)).background(extra.accentSoft).padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 12.dp)
-                Text("$updates", style = dev.visualpakku.desktop.theme.pixelCount(), color = MaterialTheme.colorScheme.primary)
+                PixelCount("$updates", MaterialTheme.colorScheme.primary)
             }
         }
     }

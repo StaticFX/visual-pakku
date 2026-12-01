@@ -809,9 +809,6 @@ class ScreenshotTest {
         render("loader-settings.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "LOADER", selection = PackSelection(loader = info))
         }
-        render("pack-settings.png", details) {
-            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "SETTINGS")
-        }
         render("loader-banner.png", details) {
             PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
                 selection = PackSelection(flow = dev.visualpakku.desktop.ui.PackFlowState(loaderUnmet = info.unmet, loader = info)))

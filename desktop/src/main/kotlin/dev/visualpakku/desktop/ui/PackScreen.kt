@@ -42,7 +42,7 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, CONFIGS, LOADER, GIT, EXPORT, SETTINGS, INSTANCE;
+    MODS, RESOURCES, GRAPH, CONFIGS, LOADER, GIT, EXPORT, INSTANCE;
 
     val label: String get() = when (this) {
         MODS -> tr("Mods", "Mods")
@@ -52,12 +52,11 @@ private enum class PackTab {
         LOADER -> tr("Loader", "Loader")
         GIT -> tr("History", "Verlauf")
         EXPORT -> tr("Export", "Export")
-        SETTINGS -> tr("Settings", "Einstellungen")
         INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
     }
 
     /** Pages opened from the header, not tabs. */
-    val hidden: Boolean get() = this == EXPORT || this == SETTINGS || this == INSTANCE
+    val hidden: Boolean get() = this == EXPORT || this == INSTANCE
 }
 
 /** Dependency data and selection for the pack screen. */
@@ -333,9 +332,21 @@ private fun PackContentMain(
     // put; the tab's content gets the rest, and only the list in it scrolls
     Column(Modifier.fillMaxSize().padding(horizontal = dev.visualpakku.desktop.theme.Spacing.pageH, vertical = dev.visualpakku.desktop.theme.Spacing.sm)) {
         val top: @Composable () -> Unit = { Column {
+        var editInfo by remember { mutableStateOf(false) }
+        var confirmDelete by remember { mutableStateOf(false) }
+        val hasIcon = remember(details.summary.id, PackIcons.version) { dev.visualpakku.core.library.PackIcon.of(details.summary.id.path) != null }
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
-            onSettings = { tab = PackTab.SETTINGS }, onChangeIcon = actions.onChangeIcon,
-            onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder))
+            onEditInfo = { editInfo = true }, onChangeIcon = actions.onChangeIcon,
+            onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder,
+            onRemoveIcon = actions.onRemoveIcon.takeIf { hasIcon },
+            onRemoveFromList = actions.onRemoveFromList, onDelete = { confirmDelete = true }))
+        if (editInfo) EditInfoDialog(details, onSave = { n, v, a -> actions.onSaveInfo(n, v, a); editInfo = false }) { editInfo = false }
+        if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
+            DialogTitle(tr("Delete this pack?", "Dieses Pack löschen?"),
+                tr("The pack folder is moved to the trash. Copies on GitHub and in launchers are not touched.",
+                    "Der Pack-Ordner wird in den Papierkorb verschoben. Kopien auf GitHub und in Launchern bleiben unberührt."))
+            DialogButtons(tr("Move to trash", "In den Papierkorb"), { confirmDelete = false; actions.onDeletePack() }, { confirmDelete = false }, destructive = true)
+        }
         Spacer(Modifier.height(dev.visualpakku.desktop.theme.Spacing.lg))
         flow?.let { AttentionBanner(details, it, flowActions, Modifier.padding(bottom = dev.visualpakku.desktop.theme.Spacing.md)) }
 
@@ -345,8 +356,7 @@ private fun PackContentMain(
                 Spacer(Modifier.width(8.dp))
                 Text(when (tab) {
                     PackTab.EXPORT -> tr("Export file", "Als Datei exportieren")
-                    PackTab.INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
-                    else -> tr("Pack settings", "Pack-Einstellungen")
+                    else -> tr("Instance settings", "Instanz-Einstellungen")
                 }, style = MaterialTheme.typography.titleLarge)
             }
         } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 }) { tab = it }
@@ -439,7 +449,6 @@ private fun PackContentMain(
             PackTab.GIT -> Column { actions.gitTab() }
             PackTab.EXPORT -> Column { actions.exportTab() }
             PackTab.LOADER -> Column { LoaderTab(details, selection) }
-            PackTab.SETTINGS -> Column { PackSettings(details, actions, selection) }
             PackTab.INSTANCE -> Column { actions.instanceTab() }
         }
         }
@@ -554,18 +563,16 @@ private fun SplitButton(
 
 
 
+/** The pack's name, version and author, edited in a small dialog from the pack card's menu. */
 @Composable
-private fun PackSettings(details: PackDetails, actions: PackScreenActions, selection: PackSelection = PackSelection()) {
+private fun EditInfoDialog(details: PackDetails, onSave: (String, String, String) -> Unit, onClose: () -> Unit) {
     val s = details.summary
     var name by remember(s) { mutableStateOf(s.name) }
     var version by remember(s) { mutableStateOf(s.version) }
     var author by remember(s) { mutableStateOf(s.author) }
     val changed = name != s.name || version != s.version || author != s.author
-
-    Column(
-        Modifier.centered(560.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Modal(onClose, width = 480.dp) {
+        DialogTitle(tr("Name and version", "Name und Version"))
         FieldLabel(tr("Name", "Name"))
         TextInput(name, { name = it })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -576,30 +583,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions, selec
                 FieldLabel(tr("Author", "Autor")); TextInput(author, { author = it })
             }
         }
-        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            BlockButton(onClick = { actions.onSaveInfo(name, version, author) }, enabled = changed && name.isNotBlank()) { Text(tr("Save", "Speichern")) }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
-
-        FieldLabel(tr("Icon", "Icon"))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PackAvatar(s.id.path, s.name, 48.dp, 12.dp)
-            Spacer(Modifier.weight(1f))
-            val hasIcon = remember(s.id, PackIcons.version) { dev.visualpakku.core.library.PackIcon.of(s.id.path) != null }
-            if (hasIcon) TextButton(onClick = actions.onRemoveIcon) { Text(tr("Remove", "Entfernen")) }
-            BlockButton(variant = BlockVariant.Secondary, onClick = actions.onChangeIcon) { IconLabel(Icons.FolderOpen, tr("Choose image …", "Bild wählen …")) }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
-
-        FieldLabel(tr("Folder", "Ordner"))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(s.id.value, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-            TextButton(onClick = actions.onRevealFolder) { IconLabel(Icons.FolderOpen, tr("Open", "Öffnen")) }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
-        PackRemoval(actions)
+        DialogButtons(tr("Save", "Speichern"), { onSave(name.trim(), version.trim(), author.trim()) }, onClose, enabled = changed && name.isNotBlank())
     }
 }
 
@@ -737,7 +721,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                         counts[tab]?.let {
                             Spacer(Modifier.width(7.dp))
                             Box(Modifier.clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(extra.slot).padding(horizontal = 5.dp, vertical = 3.dp)) {
-                                Text("$it", style = dev.visualpakku.desktop.theme.pixelCount(), color = extra.muted)
+                                PixelCount("$it", extra.muted)
                             }
                         }
                         if (tab in dots) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).background(extra.pending)) }
@@ -822,33 +806,6 @@ private fun WelcomeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 
-/** Bottom of the pack settings: take the pack off the list, or delete it. */
-@Composable
-private fun PackRemoval(actions: PackScreenActions) {
-    var confirmDelete by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(tr("Remove from the list", "Aus der Liste entfernen"), fontWeight = FontWeight.SemiBold)
-            Text(tr("The folder stays where it is; you can open it again any time.", "Der Ordner bleibt, wo er ist; du kannst ihn jederzeit wieder öffnen."),
-                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-        }
-        BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRemoveFromList) { Text(tr("Remove", "Entfernen")) }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Delete pack", "Pack löschen"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-        BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = true }) { IconLabel(Icons.Trash2, tr("Delete …", "Löschen …")) }
-    }
-    if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
-        Text(tr("Delete this pack?", "Dieses Pack löschen?"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("The pack folder is moved to the trash. Copies on GitHub and in launchers are not touched.",
-            "Der Pack-Ordner wird in den Papierkorb verschoben. Kopien auf GitHub und in Launchern bleiben unberührt."), color = AppTheme.extra.muted)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) }
-            Spacer(Modifier.width(8.dp))
-            BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = false; actions.onDeletePack() }) { IconLabel(Icons.Trash2, tr("Move to trash", "In den Papierkorb")) }
-        }
-    }
-}
 
 /** The facets as one select, for narrow windows: "All 302 ▾". */
 @Composable

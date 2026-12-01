@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
 import dev.visualpakku.core.model.Platform
 import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.theme.AppTheme
@@ -408,4 +409,16 @@ fun TextLink(
         Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1,
             textDecoration = if (hovered && enabled) androidx.compose.ui.text.style.TextDecoration.Underline else null)
     }
+}
+
+/**
+ * A number in the pixel font, optically centred: the font keeps a pixel of spacing on the right of
+ * every glyph (and "1" is drawn left of its cell), so centred boxes looked off. Nudged right by that,
+ * snapped to whole pixels so the glyphs stay crisp.
+ */
+@Composable
+fun PixelCount(text: String, color: Color, size: androidx.compose.ui.unit.TextUnit = 11.sp, modifier: Modifier = Modifier) {
+    val nudge = size.value * (if (text.endsWith("1")) 0.08f else 0.055f)
+    Text(text, modifier.layout { m, c -> val pl = m.measure(c); layout(pl.width, pl.height) { pl.place(kotlin.math.round(nudge * density).toInt(), 0) } },
+        style = dev.visualpakku.desktop.theme.pixelCount(size), color = color)
 }
