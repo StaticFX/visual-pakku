@@ -59,9 +59,9 @@ fun SourcesReviewDialog(
     Modal(onClose, width = 640.dp) {
         DialogTitle(tr("Better sources", "Bessere Quellen"))
         Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            findings.groupBy(::moveOf).entries.sortedWith(compareBy({ it.key.from.ordinal }, { it.key.to.ordinal })).forEachIndexed { gi, (move, group) ->
-                MoveHeader(move, group.size, Modifier.padding(top = if (gi == 0) 0.dp else 10.dp, bottom = 2.dp))
-                group.forEach { f ->
+            // same directions next to each other; each row says its own from → to
+            findings.sortedWith(compareBy({ moveOf(it).from.ordinal }, { moveOf(it).to.ordinal })).let { sorted ->
+                sorted.forEach { f ->
                     val on = f.key in picked
                     Row(
                         Modifier.fillMaxWidth().slot(focused = on).clickable { picked = if (on) picked - f.key else picked + f.key }
@@ -74,10 +74,7 @@ fun SourcesReviewDialog(
                                 is ResyncFinding.LocalFileOnPlatform -> f.name
                                 is ResyncFinding.AlsoOnPlatform -> f.foundName
                             }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            // a local file: which file goes
-                            (f as? ResyncFinding.LocalFileOnPlatform)?.let {
-                                Text(it.fileName, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            MoveLine(moveOf(f), (f as? ResyncFinding.LocalFileOnPlatform)?.fileName)
                         }
                         // the catch, if any, as a tag; the full sentence on hover
                         (f as? ResyncFinding.LocalFileOnPlatform)?.let { l ->
@@ -112,24 +109,32 @@ fun SourcesReviewDialog(
     }
 }
 
-/** "Local file → Modrinth  3" or "CurseForge → CurseForge + Modrinth  13": a group's direction, with its marks. */
+/**
+ * One row's move, small and on one line: "▣ examplemod-1.2.jar → Modrinth" for a local file,
+ * "CurseForge → CurseForge + Modrinth" for a project that gets the other platform too.
+ */
 @Composable
-private fun MoveHeader(move: SourceMove, count: Int, modifier: Modifier = Modifier) {
+private fun MoveLine(move: SourceMove, fileName: String?) {
     val extra = AppTheme.extra
-    @Composable fun source(kind: SourceKind) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        when (kind) {
-            SourceKind.LOCAL -> { AppIcon(Icons.FilePlus, extra.muted, 14.dp); Text(tr("Local file", "Lokale Datei"), style = MaterialTheme.typography.labelLarge, color = extra.muted) }
-            SourceKind.CURSEFORGE -> { PixelIcon(PixelIcons.CurseForge, 14.dp, color = platformColor(Platform.CURSEFORGE)); Text("CurseForge", style = MaterialTheme.typography.labelLarge, color = extra.muted) }
-            SourceKind.MODRINTH -> { PixelIcon(PixelIcons.Modrinth, 14.dp, color = platformColor(Platform.MODRINTH)); Text("Modrinth", style = MaterialTheme.typography.labelLarge, color = extra.muted) }
-        }
+    val style = MaterialTheme.typography.bodySmall
+    @Composable fun mark(kind: SourceKind) = when (kind) {
+        SourceKind.LOCAL -> AppIcon(Icons.FilePlus, extra.subtle, 12.dp)
+        SourceKind.CURSEFORGE -> PixelIcon(PixelIcons.CurseForge, 12.dp, color = platformColor(Platform.CURSEFORGE))
+        SourceKind.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = platformColor(Platform.MODRINTH))
+    }
+    fun label(kind: SourceKind) = when (kind) {
+        SourceKind.LOCAL -> tr("Local file", "Lokale Datei")
+        SourceKind.CURSEFORGE -> "CurseForge"
+        SourceKind.MODRINTH -> "Modrinth"
     }
     val to = if (move.to == Platform.MODRINTH) SourceKind.MODRINTH else SourceKind.CURSEFORGE
-    Row(modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        source(move.from)
-        AppIcon(Icons.ArrowRight, MaterialTheme.colorScheme.primary, 14.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        mark(move.from)
+        Text(fileName ?: label(move.from), style = style, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+        AppIcon(Icons.ArrowRight, MaterialTheme.colorScheme.primary, 12.dp)
         // a project already on one platform keeps it: the other one comes along
-        if (move.keeps) { source(move.from); Text("+", style = MaterialTheme.typography.labelLarge, color = extra.subtle) }
-        source(to)
-        Text("$count", style = MaterialTheme.typography.labelLarge, color = extra.subtle)
+        if (move.keeps) { mark(move.from); mark(to); Text("${label(move.from)} + ${label(to)}", style = style, color = extra.muted, maxLines = 1) }
+        else { mark(to); Text(label(to), style = style, color = extra.muted, maxLines = 1) }
     }
 }
