@@ -124,7 +124,7 @@ class PackViewModel(
     fun setLoaderVersion(to: String) {
         val l = _loader.value ?: return
         if (to == l.version) { unstage("loader"); return }
-        stage(Change.SetLoader(l.loader, l.version, to), tr("${l.displayName} $to added to your changes.", "${l.displayName} $to zu deinen Änderungen hinzugefügt."))
+        stage(Change.SetLoader(l.loader, l.version, to), tr("${l.displayName} $to added to the planned changes.", "${l.displayName} $to zu den geplanten Änderungen hinzugefügt."))
     }
     private val _compat = MutableStateFlow<CompatState>(CompatState.Idle)
     val compat: StateFlow<CompatState> = _compat.asStateFlow()
@@ -281,7 +281,7 @@ class PackViewModel(
     fun addDependency(edge: DependencyEdge) {
         val slug = edge.slug ?: edge.platformId
         val hit = SearchHit(edge.platformId, edge.name, "", "", edge.iconUrl, 0, mapOf(edge.platform to slug), null, emptyList())
-        stage(Change.Add(hit, ProjectKind.MOD, key = "add:${edge.platformId}"), tr("${edge.name} added to your changes.", "${edge.name} zu deinen Änderungen hinzugefügt."))
+        stage(Change.Add(hit, ProjectKind.MOD, key = "add:${edge.platformId}"), tr("${edge.name} added to the planned changes.", "${edge.name} zu den geplanten Änderungen hinzugefügt."))
     }
 
     fun confirmAddition() { _dialog.value = null }
@@ -356,8 +356,8 @@ class PackViewModel(
         if (ids.isEmpty()) return
         val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
         ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }
-        events.toast(trn(ids.size, "1 update added to your changes.", "${ids.size} updates added to your changes.",
-            "1 Update zu deinen Änderungen hinzugefügt.", "${ids.size} Updates zu deinen Änderungen hinzugefügt."))
+        events.toast(trn(ids.size, "1 update added to the planned changes.", "${ids.size} updates added to the planned changes.",
+            "1 Update zu den geplanten Änderungen hinzugefügt.", "${ids.size} Updates zu den geplanten Änderungen hinzugefügt."))
         bumpLoaderFor(ids)
     }
 
@@ -384,10 +384,10 @@ class PackViewModel(
     }
 
     fun addLocalFile(file: Path, kind: ProjectKind, side: Side) =
-        stage(Change.AddLocalFile(file, kind, side), tr("${file.fileName} added to your changes.", "${file.fileName} zu deinen Änderungen hinzugefügt."))
+        stage(Change.AddLocalFile(file, kind, side), tr("${file.fileName} added to the planned changes.", "${file.fileName} zu den geplanten Änderungen hinzugefügt."))
 
     fun updateInfo(name: String, version: String, author: String) =
-        stage(Change.EditInfo(name, version, author), tr("Pack info added to your changes.", "Pack-Infos zu deinen Änderungen hinzugefügt."))
+        stage(Change.EditInfo(name, version, author), tr("Pack info added to the planned changes.", "Pack-Infos zu den geplanten Änderungen hinzugefügt."))
 
     /** Reload after the cart was applied; the update list keeps what still applies. */
     fun reloadAfterApply() { load(showSpinner = false); onSummaryChanged() }

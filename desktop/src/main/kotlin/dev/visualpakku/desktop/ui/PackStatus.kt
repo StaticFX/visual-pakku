@@ -321,7 +321,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
 
 /**
  * The bridge between the cards: one big button that brings the pack's changes into the instance,
- * on a line joining both sides. Its label says how they stand ("Sync 7", "In sync"); not linked,
+ * on a line joining both sides. Its label says how they stand ("Update 7", "Up to date"); not linked,
  * it links an instance.
  */
 @Composable
@@ -352,7 +352,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val (tip, onClick) = when {
                 !linked -> tr("Link a launcher instance", "Launcher-Instanz verknüpfen") to a.onLinkInstance
-                behind -> tr("Bring the pack's changes into the instance", "Die Änderungen des Packs in die Instanz bringen") to a.onExport
+                behind -> tr("Update instance", "Instanz aktualisieren") to a.onExport
                 extraOnly -> tr("The instance has the pack's mods plus some of its own", "Die Instanz hat die Mods des Packs und noch eigene") to
                     (if (s.duplicatesInGame > 0) a.onFixDuplicates else a.onTakeIntoPack)
                 else -> tr("Compare the instance with the pack", "Instanz mit dem Pack vergleichen") to a.onCheckInstance
@@ -372,9 +372,9 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
                 when {
                     !linked -> tr("Link", "Verknüpfen")
                     needs == null -> tr("Comparing …", "Vergleiche …")
-                    behind -> tr("Sync $needs", "Sync $needs")
+                    behind -> tr("Update $needs", "Update $needs")
                     extraOnly -> tr("Review", "Ansehen")
-                    else -> tr("In sync", "Synchron")
+                    else -> tr("Up to date", "Aktuell")
                 },
                 style = dev.visualpakku.desktop.theme.PixelLabel, color = when { behind -> extra.pending; extraOnly -> extra.warning; else -> extra.muted },
             )
@@ -391,8 +391,8 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
         Column(modifier.drawBehindDashed(outline).padding(CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardTop(tr("Launcher", "Launcher"), lead = { AppIcon(Icons.Monitor, extra.muted, 14.dp) }, "", null)
             Text(tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft"), style = MaterialTheme.typography.titleMedium)
-            Text(tr("Link the instance you play this pack in. Visual Pakku then shows what it's missing and keeps it up to date.",
-                "Verknüpfe die Instanz, in der du das Pack spielst. Visual Pakku zeigt dann, was ihr fehlt, und hält sie aktuell."),
+            Text(tr("Link the instance you play this pack in to keep it up to date.",
+                "Verknüpfe die Instanz, in der du das Pack spielst, um sie aktuell zu halten."),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -482,7 +482,7 @@ private fun BehindWarning(s: PackFlowState, needs: Int, onSync: () -> Unit, onPl
             BlockButton(variant = BlockVariant.Secondary, onClick = onPlayAnyway) {
                 Text(if (s.launchesDirectly) tr("Play anyway", "Trotzdem spielen") else tr("Open $launcher anyway", "$launcher trotzdem öffnen"))
             }
-            BlockButton(onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Sync first", "Erst abgleichen")) }
+            BlockButton(onClick = onSync) { IconLabel(Icons.RefreshCw, tr("Update first", "Erst aktualisieren")) }
         }
     }
 }
@@ -585,7 +585,7 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
 /**
  * What needs attention, in GDLauncher's banner style: one banner for errors (red) above one for
  * everything else (amber). A single item fills the banner: pixel title, a quiet line, one green
- * button. Several get a summary title and a row each. "Needs N changes" isn't here: the Sync
+ * button. Several get a summary title and a row each. "Needs N changes" isn't here: the Update
  * button between the cards says that.
  */
 @Composable

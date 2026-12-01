@@ -51,7 +51,7 @@ object CurseForgeLink {
      * file id in the link, else by file name, else by size. Fails when none of its files is this one.
      */
     suspend fun projectFor(input: String, kind: ProjectKind, fileName: String, bytes: ByteArray): Outcome<Project> {
-        val target = parse(input) ?: return fail(tr("Paste a curseforge.com project link or its slug.", "Füge einen curseforge.com-Projektlink oder seinen Slug ein."))
+        val target = parse(input) ?: return fail(tr("Paste the link to the project on curseforge.com.", "Füge den Link zum Projekt auf curseforge.com ein."))
         val widget = runCatching {
             HttpJson.getJson<Widget>("https://api.cfwidget.com/minecraft/${CurseForgeBrowse.classSlug(kind)}/" + URLEncoder.encode(target.slug, Charsets.UTF_8))
         }.getOrElse { return fail(tr("Couldn't find \"${target.slug}\" on CurseForge (${it.message}).", "„${target.slug}“ wurde auf CurseForge nicht gefunden (${it.message}).")) }

@@ -98,7 +98,7 @@ class InstanceSyncer(
                     tr("The instance uses $inst, the pack $pk.", "Die Instanz nutzt $inst, das Pack $pk.")
                 })
             if (manifest.packId != null && manifest.packId != pack.id.value)
-                add(tr("This instance was last synced with a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt mit einem anderen Pack synchronisiert (${manifest.packId})."))
+                add(tr("This instance was last updated from a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt aus einem anderen Pack aktualisiert (${manifest.packId})."))
             if (unmanaged.isNotEmpty())
                 add(trn(unmanaged.size,
                     "1 file in the instance isn't part of the pack. It won't be touched.",

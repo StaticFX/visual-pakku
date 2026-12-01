@@ -51,8 +51,8 @@ class ChangesetRunner(
 
     suspend fun stage(pack: PackId, changes: List<Change>, onStep: suspend (List<Step>) -> Unit = {}): Outcome<StagedChangeset> = try {
         val steps = changes.map { Step(describe(it), StepState.PENDING) }.toMutableList()
-        steps.add(0, Step(tr("Copy pack to a sandbox", "Pack in eine Sandbox kopieren"), StepState.PENDING))
-        steps.add(Step(tr("Compute diff", "Diff berechnen"), StepState.PENDING))
+        steps.add(0, Step(tr("Copy the pack", "Pack kopieren"), StepState.PENDING))
+        steps.add(Step(tr("Compare the result", "Ergebnis vergleichen"), StepState.PENDING))
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
 
         set(0, StepState.RUNNING)
@@ -101,7 +101,7 @@ class ChangesetRunner(
                     else { Files.createDirectories(target.parent); Files.writeString(target, change.text); Outcome.Ok(Unit) }
                 }
                 is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
-                    ?: Outcome.Failure(CoreError.Stale(tr("Resync isn't available.", "Resync ist nicht verfügbar.")))
+                    ?: Outcome.Failure(CoreError.Stale(tr("Linking sources isn't available.", "Quellen verknüpfen ist nicht verfügbar.")))
             }
             when (result) {
                 is Outcome.Ok -> set(i, StepState.DONE, result.value as? String)
@@ -138,10 +138,10 @@ class ChangesetRunner(
         val s = staged.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(tr("This review is outdated. Please review again.", "Diese Prüfung ist veraltet. Bitte erneut prüfen.")))
         val root = s.pack.path
         val steps = mutableListOf(
-            Step(tr("Check the pack was not changed meanwhile", "Prüfen, ob das Pack zwischendurch geändert wurde"), StepState.RUNNING),
-            Step(tr("Write pakku.json and pakku-lock.json", "pakku.json und pakku-lock.json schreiben"), StepState.PENDING),
+            Step(tr("Check that the pack wasn't changed meanwhile", "Prüfen, ob das Pack zwischendurch geändert wurde"), StepState.RUNNING),
+            Step(tr("Write the mod list and pack info", "Mod-Liste und Pack-Infos schreiben"), StepState.PENDING),
             Step(tr("Write local files and configs", "Lokale Dateien und Configs schreiben"), StepState.PENDING),
-            Step(tr("Clean up sandbox", "Sandbox aufräumen"), StepState.PENDING),
+            Step(tr("Clean up the copy", "Kopie aufräumen"), StepState.PENDING),
         )
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
         onStep(steps.toList())
@@ -186,15 +186,19 @@ class ChangesetRunner(
     }
 
     private fun describe(c: Change) = when (c) {
-        is Change.Add -> tr("Add ${c.hit.name} (resolve dependencies)", "${c.hit.name} hinzufügen (Abhängigkeiten auflösen)")
+        is Change.Add -> tr("Add ${c.hit.name} and its dependencies", "${c.hit.name} mit Abhängigkeiten hinzufügen")
         is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen") + if (c.ids.size > 1) trn(c.ids.size - 1, " and 1 unused dependency", " and ${c.ids.size - 1} unused dependencies", " und 1 ungenutzte Abhängigkeit", " und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else ""
         is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
-        is Change.SetSide -> tr("Set ${c.name} to ${c.side.name.lowercase()}", "${c.name} auf ${c.side.name.lowercase()} setzen")
+        is Change.SetSide -> when (c.side) {
+            dev.visualpakku.core.model.Side.CLIENT -> tr("Set ${c.name} to client only", "${c.name} nur auf den Client")
+            dev.visualpakku.core.model.Side.SERVER -> tr("Set ${c.name} to server only", "${c.name} nur auf den Server")
+            dev.visualpakku.core.model.Side.BOTH -> tr("Set ${c.name} to client and server", "${c.name} auf Client und Server")
+        }
         is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
         is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
         is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { l -> tr("$l ${c.from} → ${c.to}", "$l ${c.from} → ${c.to}") }
-        is Change.Settings -> tr("Change the Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name} ändern")
+        is Change.Settings -> tr("Change the settings of ${c.name}", "Einstellungen von ${c.name} ändern")
         is Change.Resync -> c.label
         is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")
     }

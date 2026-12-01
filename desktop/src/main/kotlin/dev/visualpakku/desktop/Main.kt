@@ -310,8 +310,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f),
                     projectId = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }))
             }
-            container.events.toast(trn(list.size, "1 link added to your changes.", "${list.size} links added to your changes.",
-                "1 Verknüpfung zu deinen Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu deinen Änderungen hinzugefügt."))
+            container.events.toast(trn(list.size, "1 link added to the planned changes.", "${list.size} links added to the planned changes.",
+                "1 Verknüpfung zu den geplanten Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu den geplanten Änderungen hinzugefügt."))
         }
     }
 
@@ -546,7 +546,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             if (changes.has(id, key)) changes.remove(id, key)
             else {
                 changes.add(id, Change.Add(hit, kind, key = key))
-                container.events.toast(tr("${hit.name} added to your changes.", "${hit.name} zu deinen Änderungen hinzugefügt."))
+                container.events.toast(tr("${hit.name} added to the planned changes.", "${hit.name} zu den geplanten Änderungen hinzugefügt."))
             }
         }
     }
@@ -608,7 +608,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         gitHub = GitHubAdd(gitHubReleases::lookup) { hit, kind ->
             selected?.let { id ->
                 changes.add(id, Change.Add(hit, kind, key = "add:${hit.key}"))
-                container.events.toast(tr("${hit.name} added to your changes.", "${hit.name} zu deinen Änderungen hinzugefügt."))
+                container.events.toast(tr("${hit.name} added to the planned changes.", "${hit.name} zu den geplanten Änderungen hinzugefügt."))
             }
         },
         onFindOnCurseForge = { q ->
@@ -688,7 +688,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             when (val r = container.operations.track(label) { run(s, id.path) }) {
                 is dev.visualpakku.core.Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
                 is dev.visualpakku.core.Outcome.Failure -> container.events.error(r.error.message +
-                    if (r.error is dev.visualpakku.core.CoreError.Git) tr(" Open the Git tab for options.", " Optionen im Git-Tab.") else "")
+                    if (r.error is dev.visualpakku.core.CoreError.Git) tr(" The History tab has options.", " Optionen im Verlauf-Tab.") else "")
             }
             gitRefresh++
         }
@@ -696,19 +696,19 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val playTodo = buildList {
         packGitStatus?.let { g ->
             if (g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Download,
-                trn(g.behind, "1 new commit on GitHub", "${g.behind} new commits on GitHub", "1 neuer Commit auf GitHub", "${g.behind} neue Commits auf GitHub"),
-                "Pull", onClick = { gitAction("Pull") { s, dir -> container.packGit.pull(dir, s.token, s.identity) } }))
+                trn(g.behind, "1 new version on GitHub", "${g.behind} new versions on GitHub", "1 neue Version auf GitHub", "${g.behind} neue Versionen auf GitHub"),
+                tr("Get them", "Holen"), onClick = { gitAction(tr("Getting the new versions", "Hole die neuen Versionen")) { s, dir -> container.packGit.pull(dir, s.token, s.identity) } }))
             if (g.changes.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.GitCommitHorizontal,
-                trn(g.changes.size, "1 file not committed", "${g.changes.size} files not committed", "1 Datei nicht committet", "${g.changes.size} Dateien nicht committet"),
-                tr("Commit", "Committen"), tab = "GIT"))
+                trn(g.changes.size, "1 unsaved change", "${g.changes.size} unsaved changes", "1 ungesicherte Änderung", "${g.changes.size} ungesicherte Änderungen"),
+                tr("Save version", "Version sichern"), tab = "GIT"))
             if (g.ahead > 0 && g.behind == 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Upload,
-                trn(g.ahead, "1 commit not pushed", "${g.ahead} commits not pushed", "1 Commit nicht gepusht", "${g.ahead} Commits nicht gepusht"),
-                "Push", onClick = { gitAction("Push") { s, dir -> container.packGit.push(dir, s.token) } }))
+                trn(g.ahead, "1 version not uploaded", "${g.ahead} versions not uploaded", "1 Version nicht hochgeladen", "${g.ahead} Versionen nicht hochgeladen"),
+                tr("Upload", "Hochladen"), onClick = { gitAction(tr("Uploading", "Lade hoch")) { s, dir -> container.packGit.push(dir, s.token) } }))
             if (g.ahead > 0 && g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.TriangleAlert,
-                tr("Your commits and GitHub's have diverged", "Deine Commits und GitHub sind auseinandergelaufen"), tr("Resolve", "Lösen"), tab = "GIT"))
+                tr("Your versions and the ones online don't fit together", "Deine Versionen und die online passen nicht zusammen"), tr("Review", "Prüfen"), tab = "GIT"))
         }
         if (packChanges.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.ShoppingBasket,
-            trn(packChanges.size, "1 change not applied", "${packChanges.size} changes not applied", "1 Änderung nicht angewendet", "${packChanges.size} Änderungen nicht angewendet"),
+            trn(packChanges.size, "1 planned change", "${packChanges.size} planned changes", "1 geplante Änderung", "${packChanges.size} geplante Änderungen"),
             tr("Review", "Prüfen"), onClick = { closeScreens(); changesOpen = true }))
         launcherLink?.let { link ->
             if (link.untracked.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.FilePlus,
@@ -723,9 +723,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     tr("Review", "Prüfen"), onClick = openSync))
             }
             if (n > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
-                trn(n, "${link.instanceName} (${link.launcher.displayName}) is 1 file behind", "${link.instanceName} (${link.launcher.displayName}) is $n files behind",
-                    "${link.instanceName} (${link.launcher.displayName}) ist 1 Datei hinterher", "${link.instanceName} (${link.launcher.displayName}) ist $n Dateien hinterher"),
-                tr("Export", "Exportieren"), onClick = openSync))
+                trn(n, "${link.instanceName} needs 1 change from the pack", "${link.instanceName} needs $n changes from the pack",
+                    "${link.instanceName} braucht 1 Änderung aus dem Pack", "${link.instanceName} braucht $n Änderungen aus dem Pack"),
+                tr("Update instance", "Instanz aktualisieren"), onClick = openSync))
         }
     }
 
@@ -833,7 +833,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     scope.launch {
                                         container.settings.write(container.settings.read().let { st -> st.copy(syncTargets = st.syncTargets + (d.summary.id.value to inst.root.toString())) })
                                         linkVersion++
-                                        container.events.toast(tr("${inst.name} is now this pack's game instance.", "${inst.name} ist jetzt die Spielinstanz dieses Packs."))
+                                        container.events.toast(tr("${inst.name} is now linked to this pack.", "${inst.name} ist jetzt mit diesem Pack verknüpft."))
                                     }
                                 }
                             })
@@ -936,8 +936,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         is dev.visualpakku.core.Outcome.Ok -> {
                                             val f = r.value
                                             changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f), projectId = p.id))
-                                            container.events.toast(tr("${p.name}: link to ${platform.displayName} added to your changes.",
-                                                "${p.name}: Verknüpfung mit ${platform.displayName} zu deinen Änderungen hinzugefügt."))
+                                            container.events.toast(tr("${p.name}: link to ${platform.displayName} added to the planned changes.",
+                                                "${p.name}: Verknüpfung mit ${platform.displayName} zu den geplanten Änderungen hinzugefügt."))
                                             null
                                         }
                                         is dev.visualpakku.core.Outcome.Failure -> r.error.message
@@ -1114,19 +1114,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     },
                     dataDir = config.dataDir,
                     caches = listOf(
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"),
-                            tr("Names, descriptions and pictures from Modrinth and CurseForge.", "Namen, Beschreibungen und Bilder von Modrinth und CurseForge."), config.dataDir.resolve("cache")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod files for update checks", "Mod-Dateien für Update-Prüfungen"),
-                            tr("Downloaded jars, read to see which mods need which.", "Geladene Jars, gelesen um zu sehen, welche Mods welche brauchen."), config.dataDir.resolve("jar-cache")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"),
-                            tr("What the last mod update check found, per pack.", "Was die letzte Suche nach Mod-Updates gefunden hat, pro Pack."), config.dataDir.resolve("mod-updates")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("File checksums", "Datei-Prüfsummen"),
-                            tr("So unchanged mods aren't read again each time a pack opens.", "Damit unveränderte Mods nicht bei jedem Öffnen eines Packs neu gelesen werden."),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"), null, config.dataDir.resolve("cache")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Downloaded mod files", "Heruntergeladene Mod-Dateien"), null, config.dataDir.resolve("jar-cache")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"), null, config.dataDir.resolve("mod-updates")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Scanned mod files", "Gelesene Mod-Dateien"),
+                            tr("Without it, every mod is read again the next time a pack opens.", "Ohne ihn wird beim nächsten Öffnen eines Packs jeder Mod neu gelesen."),
                             config.dataDir.resolve("hash-cache"), onClear = { container.hashCache.clear() }),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod details from jars", "Mod-Angaben aus den Jars"),
-                            tr("What each mod file says it needs, read once per file.", "Was jede Mod-Datei an Abhängigkeiten angibt, einmal pro Datei gelesen."), config.dataDir.resolve("mod-info")),
+                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod dependencies", "Mod-Abhängigkeiten"), null, config.dataDir.resolve("mod-info")),
                         dev.visualpakku.desktop.ui.CacheDir(tr("CurseForge downloads", "CurseForge-Downloads"),
-                            tr("Files you downloaded by hand for CurseForge mods.", "Dateien, die du für CurseForge-Mods von Hand geladen hast."), config.dataDir.resolve("browser-downloads")),
+                            tr("Files you downloaded by hand in the browser.", "Dateien, die du von Hand im Browser geladen hast."), config.dataDir.resolve("browser-downloads")),
                     ),
                     onReveal = reveal,
                     logsDir = AppLog.dir, onOpenLog = ::openLog,

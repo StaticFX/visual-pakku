@@ -37,8 +37,8 @@ enum class ExportFormat {
     val description: String
         get() = when (this) {
             MODRINTH -> tr(
-                "For the Modrinth App, Prism and other launchers. Contains download links and client/server per file.",
-                "Für die Modrinth App, Prism und andere Launcher. Enthält Download-Links und pro Datei client/server.",
+                "For the Modrinth App, Prism and other launchers.",
+                "Für die Modrinth App, Prism und andere Launcher.",
             )
             CURSEFORGE -> tr(
                 "For the CurseForge app. Only for packs that target CurseForge.",

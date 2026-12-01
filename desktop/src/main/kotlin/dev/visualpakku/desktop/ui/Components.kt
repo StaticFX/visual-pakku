@@ -122,7 +122,7 @@ fun originLabel(origin: dev.visualpakku.core.model.Origin): String = when (origi
     dev.visualpakku.core.model.Origin.GITHUB -> "GitHub"
     dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge · browser", "CurseForge · Browser")
     dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("Local file", "Lokale Datei")
-    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Pack config", "Pack-Config")
+    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Config", "Config")
 }
 
 private fun originHelp(origin: dev.visualpakku.core.model.Origin): String = when (origin) {
@@ -130,8 +130,8 @@ private fun originHelp(origin: dev.visualpakku.core.model.Origin): String = when
     dev.visualpakku.core.model.Origin.CURSEFORGE -> tr("Downloaded from CurseForge", "Wird von CurseForge geladen")
     dev.visualpakku.core.model.Origin.GITHUB -> tr("Downloaded from a GitHub release", "Wird aus einem GitHub-Release geladen")
     dev.visualpakku.core.model.Origin.BROWSER_DOWNLOAD -> tr("CurseForge file whose author blocks other apps: downloaded by you in the browser", "CurseForge-Datei, deren Autor andere Apps sperrt: von dir im Browser geladen")
-    dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("A file stored in the pack itself (no platform)", "Eine Datei, die im Pack selbst liegt (keine Plattform)")
-    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Config or other file the pack ships", "Config oder andere Datei, die das Pack mitbringt")
+    dev.visualpakku.core.model.Origin.LOCAL_FILE -> tr("A file stored in the pack itself", "Eine Datei, die im Pack selbst liegt")
+    dev.visualpakku.core.model.Origin.PACK_CONFIG -> tr("Config or other file that comes with the pack", "Config oder andere Datei, die mit dem Pack kommt")
 }
 
 /** Where a file comes from (Modrinth, CurseForge, local, …). Same look everywhere mods are listed. */
@@ -169,7 +169,7 @@ fun SideChip(side: Side?) {
         Side.CLIENT -> Pill("Client", extra.sideClient, filled = true)
         Side.SERVER -> Pill("Server", extra.sideServer, filled = true)
         Side.BOTH -> Pill(tr("Client + server", "Client + Server"), extra.sideBoth)
-        null -> WithTooltip(tr("The platform declares no side. Pakku treats that as \"both\", so the mod ends up in the server pack.", "Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.")) {
+        null -> WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.", "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
             Pill(tr("Side unknown", "Seite unbekannt"), extra.warning)
         }
     }

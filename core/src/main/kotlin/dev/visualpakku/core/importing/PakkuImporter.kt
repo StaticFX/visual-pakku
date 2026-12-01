@@ -105,7 +105,7 @@ class PakkuImporter(
         val unknown = candidates.filter { Hashing.sha1(it) !in knownHashes }
         val disabled = instance.gameDir.resolve("mods").takeIf { it.isDirectory() }
             ?.listDirectoryEntries()?.count { it.name.endsWith(".disabled") } ?: 0
-        if (disabled > 0) warnings += tr("$disabled disabled mods (.disabled) are not imported.", "$disabled deaktivierte Mods (.disabled) werden nicht übernommen.")
+        if (disabled > 0) warnings += tr("$disabled turned-off mods are not imported.", "$disabled ausgeschaltete Mods werden nicht übernommen.")
 
         val folders = FOLDER_CANDIDATES.mapNotNull { name ->
             val d = instance.gameDir.resolve(name)
@@ -176,7 +176,7 @@ class PakkuImporter(
     // -- IMPORT --
 
     suspend fun import(request: ImportRequest): Outcome<PackId> {
-        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please analyze again.", "Vorschau ist veraltet. Bitte erneut analysieren.")))
+        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please try again.", "Vorschau ist veraltet. Bitte erneut versuchen.")))
         val dir = request.parentDir.resolve(request.folderName).toAbsolutePath().normalize()
         if (dir.exists() && dir.listDirectoryEntries().isNotEmpty()) {
             return Outcome.Failure(CoreError.Io(tr("The folder \"$dir\" is not empty.", "Der Ordner \"$dir\" ist nicht leer.")))

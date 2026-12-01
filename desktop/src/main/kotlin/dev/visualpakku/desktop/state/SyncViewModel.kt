@@ -162,7 +162,7 @@ class SyncViewModel(
         val review = _step.value as? SyncStep.Review ?: return
         _step.value = SyncStep.Applying(review.instance, 0, 0)
         scope.launch {
-            val r = operations.track(tr("Syncing ${review.instance.name}", "Synchronisiere ${review.instance.name}")) {
+            val r = operations.track(tr("Updating ${review.instance.name}", "Aktualisiere ${review.instance.name}")) {
                 syncer.apply(review.plan.token, review.overwrite) { done, total ->
                     _step.value = SyncStep.Applying(review.instance, done, total)
                 }

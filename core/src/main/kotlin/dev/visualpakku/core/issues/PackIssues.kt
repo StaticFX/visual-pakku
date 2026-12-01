@@ -82,7 +82,7 @@ object PackIssues {
         val mods = projects.filter { it.kind == ProjectKind.MOD }
         for ((i, a) in mods.withIndex()) for (b in mods.drop(i + 1)) {
             when {
-                a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, tr("Same file (identical checksum).", "Gleiche Datei (identische Prüfsumme)."), IssueSeverity.ERROR)
+                a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, tr("Identical files.", "Identische Dateien."), IssueSeverity.ERROR)
                 a.fileName != null && a.fileName == b.fileName -> duplicate(a, b, tr("Same file name \"${a.fileName}\".", "Gleicher Dateiname „${a.fileName}“."), IssueSeverity.ERROR)
                 !a.isLocal && !b.isLocal && normalize(a.name) == normalize(b.name) -> duplicate(a, b, tr("Two projects with the same name.", "Zwei Projekte mit demselben Namen."), IssueSeverity.WARNING)
                 a.isLocal && b.isLocal && a.localFile?.modIds.orEmpty().map(::normalize).any { it in b.localFile?.modIds.orEmpty().map(::normalize) } -> {
@@ -152,7 +152,11 @@ object PackIssues {
             for ((key, dependents) in missing) {
                 val dep = details.projectById(key.first) ?: continue
                 val where = if (key.second) tr("server", "Server") else tr("client", "Client")
-                val ds = effective(dep).name.lowercase()
+                val ds = when (effective(dep)) {
+                    dev.visualpakku.core.model.Side.SERVER -> tr("server", "Server")
+                    dev.visualpakku.core.model.Side.CLIENT -> tr("client", "Client")
+                    dev.visualpakku.core.model.Side.BOTH -> tr("client and server", "Client und Server")
+                }
                 val names = dependents.take(3).joinToString(", ") { it.name } +
                     if (dependents.size > 3) tr(" and ${dependents.size - 3} more", " und ${dependents.size - 3} weitere") else ""
                 issues += PackIssue(
@@ -166,7 +170,7 @@ object PackIssues {
                         "$names brauchen ${dep.name} auf dem $where, es ist aber nur auf $ds gestellt. Der $where startet evtl. nicht."),
                     listOf(dep.id) + dependents.map { it.id },
                     buildList {
-                        add(IssueFix.SetSide(dep.id, both, tr("Set ${dep.name} to both", "${dep.name} auf Beide stellen")))
+                        add(IssueFix.SetSide(dep.id, both, tr("Put ${dep.name} on client and server", "${dep.name} auf Client und Server stellen")))
                         dependents.singleOrNull()?.let { from ->
                             add(IssueFix.SetSide(from.id, effective(dep), tr("Set ${from.name} to $ds", "${from.name} auf $ds stellen")))
                         }
@@ -197,8 +201,8 @@ object PackIssues {
         // -- downloads / sides --
         for (p in projects.filter { it.requiresManualDownload }) {
             issues += PackIssue(
-                IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, tr("${p.name} must be downloaded manually", "${p.name} muss manuell geladen werden"),
-                tr("CurseForge forbids third-party downloads. Download the file on curseforge.com and add it as a local file.", "CurseForge verbietet Downloads durch Drittanbieter. Lade die Datei auf curseforge.com und füge sie als lokale Datei hinzu."),
+                IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, tr("${p.name} must be downloaded by hand", "${p.name} muss von Hand geladen werden"),
+                tr("Its author doesn't allow downloads through other apps. Download the file on curseforge.com and add it as a local file.", "Der Autor erlaubt keine Downloads über andere Apps. Lade die Datei auf curseforge.com und füge sie als lokale Datei hinzu."),
                 listOf(p.id), listOf(IssueFix.AddLocalFile()),
             )
         }

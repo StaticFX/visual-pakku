@@ -52,11 +52,11 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
     val view = a.view
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("IN PAKKU", "IN PAKKU"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.weight(1f))
+            Text(tr("SETTINGS", "EINSTELLUNGEN"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.weight(1f))
             if (a.planned != null || a.plannedSide != null) Pill(tr("planned", "geplant"), extra.pending, filled = true)
         }
         if (view == null) {
-            Text(if (project.isLocal) tr("A local file: it has no Pakku settings. Its side is the folder it's in.", "Eine lokale Datei: Sie hat keine Pakku-Einstellungen. Ihre Seite ist der Ordner, in dem sie liegt.")
+            Text(if (project.isLocal) tr("For local files, only the side can be set.", "Bei lokalen Dateien lässt sich nur die Seite einstellen.")
                 else tr("Loading …", "Lade …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             if (project.isLocal) SideRow(a.plannedSide ?: project.side ?: Side.BOTH, a.onSide)
             return@Column
@@ -65,7 +65,7 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
         val side = a.plannedSide ?: view.settings.side ?: project.side ?: Side.BOTH
         run {
             SideRow(side, a.onSide)
-            Toggle(tr("Keep this version", "Diese Version behalten"), tr("Updates skip it", "Updates überspringen ihn"), s.pinned) { a.onSettings(s.copy(pinned = it)) }
+            Toggle(tr("Pin this version", "Diese Version festhalten"), tr("Updates skip it", "Updates überspringen sie"), s.pinned) { a.onSettings(s.copy(pinned = it)) }
             Toggle(tr("Include in exports", "In Exporte aufnehmen"), tr(".mrpack, CurseForge zip and server pack", ".mrpack, CurseForge-Zip und Server-Pack"), s.export != false) {
                 a.onSettings(s.copy(export = if (it) null else false))
             }
@@ -74,7 +74,7 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
                 a.onSettings(s.copy(redistributable = if (it) null else false))
             }
             TextSetting(tr("Subfolder", "Unterordner"), tr("e.g. optional", "z. B. optional"), s.subpath.orEmpty(), project.id) { a.onSettings(s.copy(subpath = it.ifBlank { null })) }
-            TextSetting(tr("Aliases", "Aliasse"), tr("other names, comma-separated", "andere Namen, mit Komma getrennt"), s.aliases.joinToString(", "), project.id) { text ->
+            TextSetting(tr("Other names", "Andere Namen"), tr("comma-separated", "mit Komma getrennt"), s.aliases.joinToString(", "), project.id) { text ->
                 a.onSettings(s.copy(aliases = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()))
             }
         }

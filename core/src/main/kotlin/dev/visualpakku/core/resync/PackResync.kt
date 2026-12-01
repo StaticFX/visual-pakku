@@ -131,10 +131,10 @@ class PackResync(
                 ResyncFinding.LocalFileOnPlatform(key, addon.name, localId, file.name, setOf(Platform.CURSEFORGE), switchesTarget = targetIsModrinthOnly)
             }
             if (blockedKept > 0) localNotes += trn(blockedKept,
-                "1 local file is a CurseForge mod whose author blocks other apps. It stays a local file so sync and server packs keep working.",
-                "$blockedKept local files are CurseForge mods whose authors block other apps. They stay local files so sync and server packs keep working.",
-                "1 lokale Datei ist ein CurseForge-Mod, dessen Autor andere Apps sperrt. Sie bleibt lokal, damit Sync und Server-Pack weiter funktionieren.",
-                "$blockedKept lokale Dateien sind CurseForge-Mods, deren Autoren andere Apps sperren. Sie bleiben lokal, damit Sync und Server-Pack weiter funktionieren.")
+                "1 local file is a CurseForge mod whose author blocks other apps. It stays a local file so instance updates and server packs keep working.",
+                "$blockedKept local files are CurseForge mods whose authors block other apps. They stay local files so instance updates and server packs keep working.",
+                "1 lokale Datei ist ein CurseForge-Mod, dessen Autor andere Apps sperrt. Sie bleibt lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.",
+                "$blockedKept lokale Dateien sind CurseForge-Mods, deren Autoren andere Apps sperren. Sie bleiben lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.")
             return onPlatforms + fromApp
         } finally {
             scratch.toFile().deleteRecursively()
@@ -180,7 +180,7 @@ class PackResync(
      * planned like the automatic ones. CurseForge needs the API key.
      */
     suspend fun lookup(pack: PackId, projectId: String, platform: Platform, input: String): Outcome<ResyncFinding> = try {
-        val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(tr("Paste a project page link, slug or id.", "Füge einen Link zur Projektseite, einen Slug oder eine ID ein.")))
+        val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(tr("Paste a link to the project page, or its ID.", "Füge einen Link zur Projektseite oder ihre ID ein.")))
         val pakkuPlatform = when (platform) {
             Platform.MODRINTH -> teksturepako.pakku.api.platforms.Modrinth
             Platform.CURSEFORGE -> if (hasCurseForgeKey()) teksturepako.pakku.api.platforms.CurseForge
@@ -274,7 +274,7 @@ class PackResync(
 
     /** Applies one finding to [pack] (normally the changeset sandbox). */
     suspend fun apply(pack: PackId, key: String): Outcome<String> = try {
-        val project = found[key] ?: return Outcome.Failure(CoreError.Stale(tr("Run the resync again.", "Bitte den Resync erneut starten.")))
+        val project = found[key] ?: return Outcome.Failure(CoreError.Stale(tr("Please link the sources again.", "Bitte die Quellen erneut verknüpfen.")))
         PakkuSession.withPack(pack.path) {
             val lock = LockFile.readToResult().getOrElse { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
             if (key.endsWith(":modrinth") || key.endsWith(":curseforge")) {
