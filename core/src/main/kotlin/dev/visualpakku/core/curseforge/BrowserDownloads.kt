@@ -88,8 +88,8 @@ object DownloadOrigin {
     }
 
     /**
-     * "…curseforge.com/minecraft/mc-mods/jei/download/5846880" (referrer) and
-     * "…forgecdn.net/files/5846/880/jei.jar" (file) both identify a CurseForge download.
+     * "…curseforge.com/minecraft/mc-mods/example-mod/download/5846880" (referrer) and
+     * "…forgecdn.net/files/5846/880/example-mod.jar" (file) both identify a CurseForge download.
      */
     fun curseForge(urls: List<String>): CurseForgeOrigin? {
         var slug: String? = null; var fileId: Long? = null; var page: String? = null

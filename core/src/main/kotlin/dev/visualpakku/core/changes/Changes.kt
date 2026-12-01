@@ -43,7 +43,7 @@ sealed interface Change {
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("info")
     data class EditInfo(val name: String, val version: String, val author: String, override val key: String = "info") : Change
     /**
-     * A config file of the pack ([relPath], e.g. "config/jei-client.toml") with its new [text].
+     * A config file of the pack ([relPath], e.g. "config/example-client.toml") with its new [text].
      * [options] is how many options differ, for the list; [projectId] the mod it belongs to.
      */
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("config")

@@ -13,18 +13,18 @@ class CurseForgeSlugTest {
     }
 
     @Test fun `display name, mod id and file name, a curseforge link first`() {
-        val neo = jar("cbc_machines_of_war-0.2.0.jar", "META-INF/neoforge.mods.toml", """
+        val neo = jar("example_addon_of_war-0.2.0.jar", "META-INF/neoforge.mods.toml", """
             #displayURL="https://change.me.example.invalid/" #optional
             [[mods]]
-            modId="cbc_machines_of_war" #mandatory
-            displayName="CBC: Machines of War" #mandatory
-            [[dependencies.cbc_machines_of_war]]
+            modId="example_addon_of_war" #mandatory
+            displayName="Example Addon of War" #mandatory
+            [[dependencies.example_addon_of_war]]
                 modId="neoforge"
         """.trimIndent())
-        assertEquals(listOf("cbc-machines-of-war"), CurseForgeLink.slugCandidates(neo))
+        assertEquals(listOf("example-addon-of-war"), CurseForgeLink.slugCandidates(neo))
 
-        val dismantle = jar("createDismantle-1.0.0.jar", "META-INF/neoforge.mods.toml", "modId = \"dismantle\"\ndisplayName = \"Create: Dismantle\"\n")
-        assertEquals(listOf("create-dismantle", "dismantle", "createdismantle"), CurseForgeLink.slugCandidates(dismantle))
+        val tool = jar("exampleTool-1.0.0.jar", "META-INF/neoforge.mods.toml", "modId = \"tool\"\ndisplayName = \"Example: Tool\"\n")
+        assertEquals(listOf("example-tool", "tool", "exampletool"), CurseForgeLink.slugCandidates(tool))
 
         val fabric = jar("sodium-fabric-0.6.jar", "fabric.mod.json",
             """{"id":"sodium","name":"Sodium","contact":{"homepage":"https://www.curseforge.com/minecraft/mc-mods/sodium-cf"}}""")

@@ -11,7 +11,7 @@ import kotlin.io.path.name
 data class InstanceDuplicate(
     /** The mod id the files share (or the file name stem when they don't declare one). */
     val modId: String,
-    /** Paths relative to the game dir, e.g. "mods/sodium-0.6.9.jar". */
+    /** Paths relative to the game dir, e.g. "mods/example-mod-0.6.9.jar". */
     val files: List<String>,
 )
 

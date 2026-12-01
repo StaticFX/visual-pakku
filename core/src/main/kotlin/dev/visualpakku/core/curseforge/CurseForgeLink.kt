@@ -37,7 +37,7 @@ object CurseForgeLink {
     /** What the user pasted: the project's slug and, for a file page link, the file id. */
     data class Target(val slug: String, val fileId: Long?)
 
-    /** "https://www.curseforge.com/minecraft/mc-mods/jei/files/123" -> (jei, 123); a bare slug stays. */
+    /** "https://www.curseforge.com/minecraft/mc-mods/example-mod/files/123" -> (example-mod, 123); a bare slug stays. */
     fun parse(input: String): Target? {
         val t = input.trim().trimEnd('/')
         if (t.isEmpty()) return null
@@ -117,19 +117,19 @@ object CurseForgeLink {
     internal fun slugCandidates(file: Path): List<String> {
         val meta = ModMetadata.read(file)
         val stem = file.fileName.toString().substringBeforeLast('.')
-            // "createDismantle-1.0.0", "jei-1.21.1-neoforge-19.2" -> the part before the first version-ish piece
+            // "exampleMod-1.0.0", "example-mod-1.21.1-neoforge-2.0" -> the part before the first version-ish piece
             .split('-', '_', '+').takeWhile { part -> part.isNotEmpty() && !part.first().isDigit() && part.lowercase() !in setOf("mc", "fabric", "forge", "neoforge", "quilt") }
             .joinToString("-")
         return buildList {
             meta?.urls?.forEach { u -> parse(u)?.takeIf { "curseforge.com" in u }?.slug?.let(::add) }
-            // "LinearBearing" is linear-bearing as often as linearbearing
+            // "ExampleMod" is example-mod as often as examplemod
             meta?.name?.let { add(slugify(it)); add(slugify(it.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2"))) }
             meta?.id?.let { add(it.replace('_', '-').lowercase()) }
             if (stem.isNotEmpty()) { add(slugify(stem.replace(Regex("([a-z])([A-Z])"), "$1 $2"))); add(slugify(stem)) }
         }.filter { it.isNotBlank() }.distinct()
     }
 
-    /** "CBC: Machines of War" -> "cbc-machines-of-war", like CurseForge makes slugs. */
+    /** "Example: The Mod" -> "example-the-mod", like CurseForge makes slugs. */
     internal fun slugify(name: String): String =
         name.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), "-").trim('-')
 

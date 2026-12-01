@@ -159,7 +159,7 @@ object ConfigDoc {
                     default = m.groupValues[4].trim()
                     l.replace(m.value, "").trim().takeIf { it.isNotEmpty() }?.let(text::add)
                 }
-                // separators like Create's "#." carry no words: not part of the description
+                // separators like "#." carry no words: not part of the description
                 l.any { it.isLetterOrDigit() } -> text += l
             }
         }

@@ -119,7 +119,7 @@ object InstanceCheck {
 
     /**
      * A file in the same folder that looks like another version of [relPath]: same name up to the
-     * first version number ("sodium-neoforge-0.6.13.jar" vs "sodium-neoforge-0.6.9.jar").
+     * first version number ("example-neoforge-0.6.13.jar" vs "example-neoforge-0.6.9.jar").
      */
     fun otherVersionOf(relPath: String, candidates: Collection<String>): String? {
         val folder = relPath.substringBeforeLast('/')
@@ -128,7 +128,7 @@ object InstanceCheck {
         return candidates.filter { it.substringBeforeLast('/') == folder }.firstOrNull { stem(it.substringAfterLast('/')) == stem }
     }
 
-    /** "Sodium-NeoForge-0.6.13+mc1.21.1.jar" -> "sodiumneoforge" (letters before the first version-ish digit). */
+    /** "Example-NeoForge-0.6.13+mc1.21.1.jar" -> "exampleneoforge" (letters before the first version-ish digit). */
     internal fun stem(fileName: String): String {
         val base = fileName.removeSuffix(".disabled").substringBeforeLast('.')
         val cut = Regex("""[-_ +]v?\d""").find(base)?.range?.first ?: base.length

@@ -33,7 +33,7 @@ data class CompatIssue(
     val causedBy: Set<String>,
     /** Updating this project as well makes the problem go away. */
     val fixedByAlsoUpdating: String? = null,
-    /** [modId] isn't [providerName] itself but bundled inside its jar (or provided by it): Veil inside Sable. */
+    /** [modId] isn't [providerName] itself but bundled inside its jar (or provided by it): a library shipped inside a mod. */
     val insideProvider: Boolean = false,
 ) {
     enum class Kind { WRONG_VERSION, MISSING, INCOMPATIBLE }
@@ -89,8 +89,8 @@ class CompatReport(
     }
 
     /**
-     * Per update that breaks something on its own: the other updates it needs to fit (Create needs
-     * the new Aeronautics), or null when no set of available updates makes it fit: a real conflict.
+     * Per update that breaks something on its own: the other updates it needs to fit (an addon
+     * needs the new version of the mod it extends), or null when no set of available updates makes it fit: a real conflict.
      */
     val companions: Map<String, Set<String>?> by lazy {
         perUpdate.keys.associateWith { u ->

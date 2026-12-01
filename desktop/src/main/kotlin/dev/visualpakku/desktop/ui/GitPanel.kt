@@ -43,7 +43,7 @@ import dev.visualpakku.desktop.state.NewPackViewModel
 @Composable
 fun GitPanel(
     vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (ProjectChange) -> Unit = {},
-    /** The linked launcher instance ("GDLauncher: Willy Brandtmeister"), null if none: offered for an update after a reset. */
+    /** The linked launcher instance ("GDLauncher: My Instance"), null if none: offered for an update after a reset. */
     linkedInstance: String? = null, onSyncLauncher: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()

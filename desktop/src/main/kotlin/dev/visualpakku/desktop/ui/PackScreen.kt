@@ -170,7 +170,7 @@ data class PlayTodo(
     val onClick: (() -> Unit)? = null,
 )
 
-/** "Linked to Prism: Willy Brandtmeister · 3 changes not exported". [pending] null while comparing. */
+/** "Linked to Prism: My Instance · 3 changes not exported". [pending] null while comparing. */
 data class LauncherLink(
     val launcher: LauncherKind, val instanceName: String, val pending: Int?,
     /** Mods, resource packs and shaders in the instance that aren't part of the pack (not disabled ones). */

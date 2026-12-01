@@ -279,8 +279,8 @@ class ScreenshotTest {
         }
         render("sources-review.png", details) {
             SourcesReviewDialog(listOf(
-                dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("a", "Create: Linear Bearing", "l1", "linearbearing-1.2.6.jar", setOf(Platform.CURSEFORGE)),
-                dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("b", "Create: FPS Enhanced (2x FPS)", "l2", "cogsdelight-2.0-neoforge-1.21.1.jar", setOf(Platform.CURSEFORGE), blocked = true),
+                dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("a", "Example Bearings", "l1", "examplebearings-1.2.6.jar", setOf(Platform.CURSEFORGE)),
+                dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("b", "Example Performance Mod", "l2", "exampleperf-2.0-neoforge-1.21.1.jar", setOf(Platform.CURSEFORGE), blocked = true),
                 dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform("c", "Sodium", "l3", "sodium-old.jar", setOf(Platform.MODRINTH), byName = true),
                 dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform("d", "Iris Shaders", "p1", Platform.CURSEFORGE, "Iris Shaders"),
             ), onLink = {}, onClose = {})

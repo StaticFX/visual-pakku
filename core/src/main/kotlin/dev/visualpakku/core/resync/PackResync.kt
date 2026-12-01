@@ -73,7 +73,7 @@ data class ResyncResult(val findings: List<ResyncFinding>, val notes: List<Strin
 class PackResync(
     /** Folders with CurseForge app instances; their metadata identifies local jars without an API key. */
     private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
-    /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name ("More Propulsion" may live anywhere). */
+    /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name. */
     private val search: ProjectSearch? = null,
     /** Where a blocked CurseForge file the user already has is kept when it's linked. */
     private val manualDownloads: ManualDownloads? = null,
@@ -219,7 +219,7 @@ class PackResync(
         val wanted = platforms.mapNotNull { PakkuMapper.platformOf(it.serialName) }.toSet().ifEmpty { return emptyMap() }
         val q = SearchQuery(name, ProjectKind.MOD, lock.getMcVersions().firstOrNull(),
             lock.getLoaders().firstOrNull(), limit = 5)
-        // the hit's name or its slug is the display name: "LinearBearing" finds "Create: Linear Bearing" (linear-bearing)
+        // the hit's name or its slug is the display name: "ExampleMod" finds "Addon: Example Mod" (example-mod)
         val hits = (s.search(q, wanted) as? Outcome.Ok)?.value?.hits.orEmpty()
             .filter { h -> norm(h.name) == norm(name) || h.slugs.values.any { norm(it) == norm(name) } }
         return wanted.associate { pl -> pl.name.lowercase() to hits.mapNotNull { it.slugs[pl] } }
@@ -227,8 +227,7 @@ class PackResync(
 
     /**
      * The platform project is the mod the jar names: its name (or slug) is the jar's display name. A
-     * mod id alone isn't enough: short ids are shared ("nep" is Not Enough Patterns and also No
-     * Explosion Particles), so it only counts for jars without a display name and when it's long.
+     * mod id alone isn't enough: short ids are shared by unrelated mods, so it only counts for jars without a display name and when it's long.
      */
     private fun namesMatch(meta: ModMetadata, project: Project): Boolean {
         fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
@@ -354,7 +353,7 @@ class PackResync(
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
-    /** "https://modrinth.com/mod/sodium", "https://www.curseforge.com/minecraft/mc-mods/jei/files" -> the slug; else the input itself. */
+    /** "https://modrinth.com/mod/example-mod", "https://www.curseforge.com/minecraft/mc-mods/example-mod/files" -> the slug; else the input itself. */
     private fun parseInput(input: String): String? {
         val t = input.trim().trimEnd('/')
         if (t.isEmpty()) return null

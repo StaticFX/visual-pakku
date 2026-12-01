@@ -396,7 +396,7 @@ class GitViewModel(
 
     /** After a rejected upload: the new versions from online first, then the local ones go up. */
     companion object {
-        /** "Add Sodium, Update Iris, Edit sodium-options.json" (at most four parts, then "and N more"). */
+        /** "Add Mod A, Update Mod B, Edit mod-a-options.json" (at most four parts, then "and N more"). */
         fun messageFor(c: CommitChanges): String? {
             fun side(s: String?) = when (s?.uppercase()) { "CLIENT" -> "client only"; "SERVER" -> "server only"; else -> "client and server" }
             val parts = c.projects.map { p ->
@@ -432,7 +432,7 @@ class GitViewModel(
     val save: StateFlow<SaveState> = _save.asStateFlow()
     fun resetSave() { _save.value = SaveState.Idle }
 
-    /** A message for the unsaved changes, written from what they do ("Add Sodium, Update Iris"); null if there's nothing to say. */
+    /** A message for the unsaved changes, written from what they do ("Add Mod A, Update Mod B"); null if there's nothing to say. */
     suspend fun suggestedMessage(): String? =
         (git.unsavedChanges(pack.id.path) as? Outcome.Ok)?.value?.let(::messageFor)
 

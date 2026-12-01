@@ -595,7 +595,7 @@ fun kindLabel(kind: ProjectKind): String = when (kind) {
     ProjectKind.MODPACK -> tr("Modpack", "Modpack")
 }
 
-/** "↳ Found on CurseForge: AE2 MEGA Things  [Link]" under a card. */
+/** "↳ Found on CurseForge: Example Mod  [Link]" under a card. */
 @Composable
 private fun SourceSuggestion(f: ResyncFinding, linking: Boolean, onLink: () -> Unit) {
     val extra = AppTheme.extra

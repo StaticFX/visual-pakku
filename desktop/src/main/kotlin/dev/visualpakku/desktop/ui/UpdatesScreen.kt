@@ -75,7 +75,7 @@ fun UpdatesScreen(
     val safe = remember(report, selected) { report?.safeSubset(selected) ?: selected }
     val checking = compat is CompatState.Checking && !skipCheck
     val names = byId.mapValues { it.value.name }
-    // Updates that only fit together with others (Create + Aeronautics) are a notice and get selected
+    // Updates that only fit together with others (a mod and its addon) are a notice and get selected
     // together; updates no available update can make fit are conflicts: their own list, left out.
     val companions = report?.companions.orEmpty()
     val needs: Map<String, Set<String>> = companions.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()

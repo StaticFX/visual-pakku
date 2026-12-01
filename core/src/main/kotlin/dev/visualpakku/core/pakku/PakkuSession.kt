@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * - **One pack at a time**: operations are serialized by a mutex because `workingPath` is global.
  * - **One thread**: Pakku code assumes a single-threaded event loop. E.g. the Modrinth/CurseForge
  *   export rules append to a plain MutableList from concurrent coroutines; on a multi-threaded
- *   dispatcher entries get lost (observed: Fabric API missing from an .mrpack, or an empty .mrpack).
+ *   dispatcher entries get lost (observed: a library missing from an .mrpack, or an empty .mrpack).
  *   So Pakku code runs on a dedicated thread. Blocking file/network work Pakku explicitly moves to
  *   Dispatchers.IO still runs there.
  */

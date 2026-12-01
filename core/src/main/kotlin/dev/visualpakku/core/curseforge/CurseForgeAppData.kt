@@ -49,7 +49,7 @@ object CurseForgeAppData {
         }
     }
 
-    /** "https://www.curseforge.com/minecraft/mc-mods/ae2-mega-things" -> "ae2-mega-things". */
+    /** "https://www.curseforge.com/minecraft/mc-mods/example-mod" -> "example-mod". */
     fun slugOf(addon: Addon): String? = addon.webSiteURL?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
 
     /** The same Pakku project a CurseForge API lookup would produce, built from the app's data. */

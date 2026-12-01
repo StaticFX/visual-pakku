@@ -121,7 +121,7 @@ fun FindSourcesDialog(
     }
 }
 
-/** What the search found, and what the mod file said it is ("CBC: Machines of War (cbc_machines_of_war)"), if it said anything. */
+/** What the search found, and what the mod file said it is ("Example Mod (example_mod)"), if it said anything. */
 data class SourceSearch(val hits: List<SearchHit>, val identity: String? = null)
 
 /**

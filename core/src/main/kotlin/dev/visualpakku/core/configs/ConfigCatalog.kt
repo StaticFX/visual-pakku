@@ -15,7 +15,7 @@ data class ConfigFile(val relPath: String, val path: Path, val format: ConfigFor
 
 /**
  * The pack's config files (config/ and defaultconfigs/), each matched to a mod by its name: the
- * file ("ae2-common.toml", "jei/jei-client.ini") against the mod's slugs, name and jar name, with
+ * file ("example-common.toml", "example/example-client.ini") against the mod's slugs, name and jar name, with
  * suffixes like -client / -common / -server stripped. The longest match wins.
  */
 object ConfigCatalog {
@@ -50,13 +50,13 @@ object ConfigCatalog {
     private fun keysOf(p: ProjectEntry): Set<String> = buildSet {
         p.slugs.values.forEach { add(norm(it)) }
         add(norm(p.name))
-        // "ae2-forge-19.0.5.jar" → "ae2", "create-1.21.1-6.0.6.jar" → "create"
+        // "example-forge-19.0.5.jar" → "example", "other-1.21.1-6.0.6.jar" → "other"
         p.fileName?.substringBefore(".jar")?.split('-', '_')?.firstOrNull()?.let { add(norm(it)) }
     }.filter { it.length >= 2 }.toSet()
 
-    /** [path] inside config/ ("ae2-common.toml", "jei/x.ini") → the project whose key it starts with. */
+    /** [path] inside config/ ("example-common.toml", "example/x.ini") → the project whose key it starts with. */
     internal fun matchProject(path: String, keys: List<Pair<String, String>>): String? {
-        // the folder ("jei/…") first, then the file's own name ("obscuria/aquamirae-client.toml")
+        // the folder ("example/…") first, then the file's own name ("author/example-client.toml")
         val names = listOfNotNull(path.substringBefore('/').takeIf { '/' in path }, path.substringAfterLast('/').substringBeforeLast('.'))
         for (name in names) {
             val n = norm(name.replace(Regex("[-_.]?(client|common|server|startup|general|config|settings)(-\\d+)?$", RegexOption.IGNORE_CASE), ""))

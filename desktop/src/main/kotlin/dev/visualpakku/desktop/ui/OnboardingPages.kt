@@ -551,8 +551,8 @@ private class TourNode(val id: String, val name: String, val at: Offset, val fro
 
 /**
  * The mods as a graph. Phase 0: a magnifying glass goes from mod to mod, reading each jar, and the
- * "needs" arrows grow in. 1: the Aeronautics update turns the arrow from High Skies red. 2: the
- * High Skies update arrives, both turn amber, the arrow green. 3: Sodium's update clashes with Veil
+ * "needs" arrows grow in. 1: the library update turns the arrow from its addon red. 2: the
+ * addon's update arrives, both turn amber, the arrow green. 3: another update clashes with a library
  * inside Sable: red, crossed out. The glass stays on whatever the phase is about.
  */
 @Composable
@@ -574,9 +574,9 @@ private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
     // phase 0: the glass visits the mods in list order
     val read = span(t, 0.02f, 0.22f) * nodes.size
     fun readAt(id: String) = (read - nodes.indexOfFirst { it.id == id }).coerceIn(0f, 1f)
-    val p1 = span(t, 0.25f, 0.30f)   // Aeronautics updates
-    val p2 = span(t, 0.50f, 0.55f)   // High Skies comes along
-    val p3 = span(t, 0.75f, 0.80f)   // Sodium update clashes
+    val p1 = span(t, 0.25f, 0.30f)   // the library updates
+    val p2 = span(t, 0.50f, 0.55f)   // its addon comes along
+    val p3 = span(t, 0.75f, 0.80f)   // another update clashes
 
     BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()

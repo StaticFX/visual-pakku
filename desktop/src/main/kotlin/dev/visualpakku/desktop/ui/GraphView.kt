@@ -69,7 +69,7 @@ private const val MAX_SHOWN_DEPENDENTS = 12
 /**
  * Dependency graph with two modes, because the full graph of a real pack is unreadable:
  * - Focus: one project, its dependencies (3 levels) and its dependents.
- * - Overview: compact nodes; libraries with many dependents (Fabric API, …) are listed as chips
+ * - Overview: compact nodes; libraries with many dependents are listed as chips
  *   instead of drawing dozens of edges into them.
  */
 @Composable

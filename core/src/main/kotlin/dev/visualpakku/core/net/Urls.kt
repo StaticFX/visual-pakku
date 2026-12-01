@@ -8,7 +8,7 @@ object Urls {
 
     /**
      * A URI for a download URL as platforms store it. Lockfiles contain raw file names in URLs
-     * ("…/AE2 Molecular Assembler Plus-1.2.1.jar", "…-[NEOFORGE].jar"), which java.net.URI rejects.
+     * ("…/Example Mod Plus-1.2.1.jar", "…-[NEOFORGE].jar"), which java.net.URI rejects.
      * Characters that aren't allowed in a URI are percent-encoded (UTF-8); existing escapes stay.
      */
     fun toUri(url: String): URI = URI(encodeIllegal(url))

@@ -24,7 +24,7 @@ private fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.set
 /**
  * Share a pack's GitHub repository: copy the link (or a ready-made message), open it, and invite
  * people by GitHub username (needed for private repos). The friend imports it via
- * Create / Import → Clone from GitHub → paste link.
+ * Create / Import → Download from GitHub → paste link.
  */
 @Composable
 fun ShareDialog(

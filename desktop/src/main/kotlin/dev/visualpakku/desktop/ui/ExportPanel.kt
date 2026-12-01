@@ -81,7 +81,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
     }
 }
 
-/** The export's progress: a bar that eases along, and a line saying what's happening ("Downloading sodium.jar (12 of 40)"). */
+/** The export's progress: a bar that eases along, and a line saying what's happening ("Downloading example-mod.jar (12 of 40)"). */
 @Composable
 private fun ExportProgressBar(p: ExportProgress?) {
     val extra = AppTheme.extra
