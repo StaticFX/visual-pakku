@@ -65,7 +65,7 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
     private var disk: Disk? = null
     private val projectsFetchedThisRun = mutableSetOf<String>()
 
-    override suspend fun metadata(entries: List<ProjectEntry>): Map<String, ProjectMeta> = mutex.withLock {
+    override suspend fun metadata(entries: List<ProjectEntry>): Map<String, ProjectMeta> = withContext(Dispatchers.Default) { mutex.withLock {
         val d = load()
         fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })
         fetchProjects(entries.mapNotNull { it.platformIds[Platform.MODRINTH] })
@@ -76,16 +76,16 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
                 versionNumber = e.fileIds[Platform.MODRINTH]?.let { now.versions[it] },
             )
         }.also { if (now != d) save() }
-    }
+    } }
 
-    override suspend fun projectIcons(modrinthIds: List<String>): Map<String, String?> = mutex.withLock {
+    override suspend fun projectIcons(modrinthIds: List<String>): Map<String, String?> = withContext(Dispatchers.Default) { mutex.withLock {
         load()
         fetchProjects(modrinthIds)
         save()
         modrinthIds.associateWith { disk!!.projects[it]?.icon }
-    }
+    } }
 
-    override suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph = mutex.withLock {
+    override suspend fun dependencies(entries: List<ProjectEntry>): DependencyGraph = withContext(Dispatchers.Default) { mutex.withLock {
         load()
         fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })
         val mrDepIds = entries.mapNotNull { it.fileIds[Platform.MODRINTH] }
@@ -128,7 +128,7 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
             }
             e.id to edges.distinctBy { it.platformId to it.type }
         })
-    }
+    } }
 
     override suspend fun versions(ids: List<String>): Map<String, dev.visualpakku.core.model.VersionInfo> = mutex.withLock {
         val missing = ids.distinct().filter { it !in changelogs }

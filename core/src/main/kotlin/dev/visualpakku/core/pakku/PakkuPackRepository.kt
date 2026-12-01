@@ -35,8 +35,10 @@ class PakkuPackRepository : PackRepository {
     override suspend fun loadSummary(id: PackId): Outcome<PackSummary> =
         read(id).map { (lock, config) -> PakkuMapper.summary(id, lock, config) }
 
-    override suspend fun loadDetails(id: PackId): Outcome<PackDetails> =
+    // mapping 300 projects isn't free: off the caller's (often the UI) thread like the reading
+    override suspend fun loadDetails(id: PackId): Outcome<PackDetails> = withContext(Dispatchers.Default) {
         read(id).map { (lock, config) -> PakkuMapper.details(id, lock, config) }
+    }
 
     private suspend fun read(id: PackId): Outcome<Pair<LockFile, ConfigFile?>> = withContext(Dispatchers.IO) {
         val dir = id.path

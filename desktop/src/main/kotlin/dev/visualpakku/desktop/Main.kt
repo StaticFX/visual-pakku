@@ -253,6 +253,7 @@ fun main(args: Array<String>) {
     if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") System.setProperty("apple.awt.UIElement", "true")
     AppDirs.migrateLegacy()
     AppLog.install(AppDirs.dataDir())
+    UiStallWatchdog.start()
     val container = try {
         AppContainer().also { if ("--smoke-test" in args) smokeTest() }
     } catch (e: Throwable) {

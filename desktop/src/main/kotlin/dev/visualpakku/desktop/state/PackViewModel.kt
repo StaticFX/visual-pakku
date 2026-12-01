@@ -148,8 +148,11 @@ class PackViewModel(
         if (updates.isEmpty()) { _compat.value = CompatState.Idle; return }
         _compat.value = CompatState.Checking(0, 0)
         compatJob = scope.launch {
+            // progress comes once per jar (hundreds in a big pack) and every value redraws the screen: a few per second is plenty
+            var lastShown = 0L
             val r = pc.report(id.path, runCatching { gameDirFor(id) }.getOrNull(), updates, manualDownloads) { done, total ->
-                _compat.value = CompatState.Checking(done, total)
+                val now = System.currentTimeMillis()
+                if (done == total || now - lastShown >= 200) { lastShown = now; _compat.value = CompatState.Checking(done, total) }
             }
             if (id != currentId) return@launch
             // the jars were all read now: what the mods require of the loader is complete
