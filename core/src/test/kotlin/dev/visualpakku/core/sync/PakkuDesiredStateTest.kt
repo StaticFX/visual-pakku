@@ -42,7 +42,7 @@ class PakkuDesiredStateTest {
         val blocked = files.values.single { (it.source as? FileSource.Manual)?.blocked != null }
         val info = (blocked.source as FileSource.Manual).blocked!!
         assertEquals("blocked-mod-1.0.jar", info.fileName)
-        assertEquals("https://www.curseforge.com/minecraft/mc-mods/blocked-mod/download/9001", info.pageUrl)
+        assertEquals("https://www.curseforge.com/api/v1/mods/111/files/9001/download", info.pageUrl)
         // blocked on CurseForge but on Modrinth: the Modrinth file is used
         val dual = files.values.single { it.relPath.endsWith("dual-1.2.jar") }
         assertTrue((dual.source as FileSource.Remote).url.startsWith("https://cdn.modrinth.com/"))
