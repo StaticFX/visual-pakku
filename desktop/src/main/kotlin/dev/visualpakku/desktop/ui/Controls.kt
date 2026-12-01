@@ -259,7 +259,8 @@ fun sideColor(side: Side): Color = when (side) {
 fun sideLabel(side: Side): String = when (side) {
     Side.CLIENT -> "Client"
     Side.SERVER -> "Server"
-    Side.BOTH -> tr("Both", "Beide")
+    // the same words as the side pill: "Both" alone doesn't say both of what
+    Side.BOTH -> tr("Client + server", "Client + Server")
 }
 
 /** Floating list of running operations, bottom-right. */
