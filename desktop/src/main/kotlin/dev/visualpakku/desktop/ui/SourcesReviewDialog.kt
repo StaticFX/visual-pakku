@@ -61,7 +61,7 @@ fun SourcesReviewDialog(
                         }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(when (f) {
                             is ResyncFinding.LocalFileOnPlatform -> f.fileName
-                            is ResyncFinding.AlsoOnPlatform -> f.name
+                            is ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
                         }, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // the catch, if any, as a tag; the full sentence on hover

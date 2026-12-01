@@ -88,6 +88,8 @@ data class PackFlowState(
     val updates: Int? = null,
     /** Local files that can be linked to a platform project. */
     val linkable: Int = 0,
+    /** Of [linkable]: how many are local files (the rest are projects that are also on the other platform). */
+    val linkableLocal: Int = 0,
     /** The instance's own Minecraft version and loader, as the launcher has them. */
     val instanceMc: String? = null,
     val instanceLoader: String? = null,
@@ -150,8 +152,24 @@ private fun packItems(s: PackFlowState, a: PackFlowActions): List<StatusItem> = 
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare))
     if ((s.updates ?: 0) > 0) add(StatusItem(trn(s.updates!!, "1 mod update", "${s.updates} mod updates", "1 Mod-Update", "${s.updates} Mod-Updates"), tr("Show updates", "Updates zeigen"), a.onOpenUpdates))
     if (s.errors == 0 && s.warnings > 0) add(StatusItem(trn(s.warnings, "1 warning", "${s.warnings} warnings", "1 Warnung", "${s.warnings} Warnungen"), tr("Show warnings", "Warnungen zeigen"), a.onOpenProblems, Tone.WARN))
-    if (s.linkable > 0) add(StatusItem(trn(s.linkable, "1 local file found on Modrinth or CurseForge", "${s.linkable} local files found on Modrinth or CurseForge", "1 lokale Datei auf Modrinth oder CurseForge gefunden", "${s.linkable} lokale Dateien auf Modrinth oder CurseForge gefunden"),
-        tr("Review", "Ansehen"), a.onLinkSources))
+    if (s.linkable > 0) add(StatusItem(sourcesText(s), tr("Review", "Ansehen"), a.onLinkSources))
+}
+
+/**
+ * What the background check found, by kind: local files that are on a platform, and mods that are
+ * also on the other platform ("2 local files and 13 mods have a source on Modrinth or CurseForge").
+ */
+private fun sourcesText(s: PackFlowState): String {
+    val local = s.linkableLocal
+    val also = s.linkable - local
+    return when {
+        also == 0 -> trn(local, "1 local file is on Modrinth or CurseForge", "$local local files are on Modrinth or CurseForge",
+            "1 lokale Datei gibt es auf Modrinth oder CurseForge", "$local lokale Dateien gibt es auf Modrinth oder CurseForge")
+        local == 0 -> trn(also, "1 mod is also on the other platform", "$also mods are also on the other platform",
+            "1 Mod gibt es auch auf der anderen Plattform", "$also Mods gibt es auch auf der anderen Plattform")
+        else -> tr("$local local ${if (local == 1) "file" else "files"} and $also ${if (also == 1) "mod" else "mods"} have another source",
+            "$local lokale ${if (local == 1) "Datei" else "Dateien"} und $also ${if (also == 1) "Mod" else "Mods"} haben eine weitere Quelle")
+    }
 }
 
 @Composable
@@ -641,9 +659,8 @@ private fun attention(s: PackFlowState, a: PackFlowActions, details: PackDetails
         tr("Sync", "Abgleichen"), if (s.incoming > 0) a.onGetNew else a.onShare, error = false, fromLauncher = false))
     // mod updates aren't here: the list shows them at the top and the toolbar has their button
     if (s.linkable > 0) add(Attention(
-        tr("Found On Modrinth Or CurseForge", "Auf Modrinth oder CurseForge gefunden"),
-        trn(s.linkable, "1 local file is on Modrinth or CurseForge.", "${s.linkable} local files are on Modrinth or CurseForge.",
-            "1 lokale Datei gibt es auf Modrinth oder CurseForge.", "${s.linkable} lokale Dateien gibt es auf Modrinth oder CurseForge."),
+        tr("Sources Found", "Quellen gefunden"),
+        sourcesText(s) + ".",
         tr("Review", "Ansehen"), a.onLinkSources, error = false, fromLauncher = false))
 }
 

@@ -1038,6 +1038,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                         val id = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }
                                         id !in pending.linking
                                     },
+                                    linkableLocal = packSources?.findings.orEmpty().count { f -> f is ResyncFinding.LocalFileOnPlatform && f.localId !in pending.linking },
                                 ),
                                 hasCurseForgeKey = config.hasCurseForgeKey,
                                 sourcePage = { f -> container.resync.pageUrl(f) },
