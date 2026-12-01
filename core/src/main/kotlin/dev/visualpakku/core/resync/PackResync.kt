@@ -57,9 +57,9 @@ data class ResyncResult(val findings: List<ResyncFinding>, val notes: List<Strin
 class PackResync(
     /** Folders with CurseForge app instances; their metadata identifies local jars without an API key. */
     private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
-    private val hasCurseForgeKey: () -> Boolean,
     /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name ("More Propulsion" may live anywhere). */
     private val search: dev.visualpakku.core.ProjectSearch? = null,
+    private val hasCurseForgeKey: () -> Boolean,
 ) {
     private val found = ConcurrentHashMap<String, Project>()
     private val localNotes = java.util.Collections.synchronizedList(mutableListOf<String>())
