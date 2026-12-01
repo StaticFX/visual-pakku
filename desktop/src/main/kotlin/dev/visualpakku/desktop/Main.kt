@@ -387,7 +387,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         launcherLink = LauncherLink(inst.launcher, inst.name, plan.pendingCount,
             untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") },
             states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath },
-            duplicates = withContext(Dispatchers.IO) { dev.visualpakku.core.sync.InstanceDuplicates.find(inst.gameDir) })
+            duplicates = withContext(Dispatchers.IO) { dev.visualpakku.core.sync.InstanceDuplicates.find(inst.gameDir) },
+            loader = plan.loader)
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
     var updatesOpen by remember { mutableStateOf(false) }
@@ -456,7 +457,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
 
     // back home, the pack's card is the "Continue" hero (it was just opened): the morph returns there
-    val goHome: () -> Unit = { closeScreens(); dev.visualpakku.desktop.ui.PackMorph.fromHero = true; packList.select(null) }
+    val goHome: () -> Unit = { closeScreens(); settingsOpen = false; dev.visualpakku.desktop.ui.PackMorph.fromHero = true; packList.select(null) }
     val openPack: (dev.visualpakku.core.model.PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
     val openFolder: () -> Unit = {
         FolderPicker.pick(tr("Open Pakku pack folder", "Pakku-Pack-Ordner öffnen"), window)?.let(packList::openFolder)
@@ -714,7 +715,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 trn(link.untracked.size, "1 file in ${link.instanceName} isn't in the pack", "${link.untracked.size} files in ${link.instanceName} aren't in the pack",
                     "1 Datei in ${link.instanceName} ist nicht im Pack", "${link.untracked.size} Dateien in ${link.instanceName} sind nicht im Pack"),
                 tr("Review", "Prüfen"), onClick = { openInstanceCheck(linkedInstance) }))
-            val n = link.pending ?: 0
+            val n = (link.pending ?: 0) - (if (link.loader != null) 1 else 0)
+            link.loader?.let { l ->
+                add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
+                    tr("${link.instanceName} runs ${l.displayName} ${l.from ?: "?"}, the pack has ${l.to}",
+                        "${link.instanceName} nutzt ${l.displayName} ${l.from ?: "?"}, das Pack hat ${l.to}"),
+                    tr("Review", "Prüfen"), onClick = openSync))
+            }
             if (n > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
                 trn(n, "${link.instanceName} (${link.launcher.displayName}) is 1 file behind", "${link.instanceName} (${link.launcher.displayName}) is $n files behind",
                     "${link.instanceName} (${link.launcher.displayName}) ist 1 Datei hinterher", "${link.instanceName} (${link.launcher.displayName}) ist $n Dateien hinterher"),
@@ -724,7 +731,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     VisualPakkuTheme {
       CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser,
-        dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers) {
+        dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers,
+        dev.visualpakku.desktop.ui.LocalGoHome provides goHome) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
           Row(Modifier.fillMaxSize()) {
             NavRail(listState, selected, onHome = goHome, onOpen = openPack, onCreate = openImport, onSettings = { settingsOpen = true })
@@ -885,6 +893,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
                                     instanceMc = linkedInstance?.mcVersion, instanceIcon = linkedInstance?.iconPath,
                                     duplicatesInGame = launcherLink?.duplicates?.size ?: 0,
+                                    loaderChange = launcherLink?.loader,
                                     // mods the loader version is too old for (none once a fitting version is planned)
                                     loaderUnmet = loaderInfo?.let { li ->
                                         val planned = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.SetLoader>().firstOrNull()?.to
@@ -993,6 +1002,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             // -- first-run guide, over the whole window --
             androidx.compose.animation.AnimatedVisibility(onboardingOpen, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400))) {
                 onboardingVm?.let { vm ->
+                  // the guide covers the window: its logo stays a picture, not a way out
+                  CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalGoHome provides null) {
                     OnboardingScreen(
                         vm,
                         githubLogin = githubSession?.login,
@@ -1015,6 +1026,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         onOpenPack = { id -> openPack(id) },
                         window = window,
                     )
+                  }
                 }
             }
 

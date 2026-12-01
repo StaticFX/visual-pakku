@@ -45,23 +45,18 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BackLink(vm.pack.name, onClose)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Add mods", "Hinzufügen"), style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.weight(1f))
-                vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.padding(start = 4.dp)) { PlatformBadge(it) } }
+            ScreenHeader(vm.pack.name, onClose, tr("Add mods", "Hinzufügen"), actions = {
+                vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.alignByBaseline()) { PlatformBadge(it) } }
                 onBrowseCurseForge?.let { browse ->
-                    Spacer(Modifier.width(12.dp))
-                    WithTooltip(tr("Search on curseforge.com in your browser, preset for this pack. Downloads land in your changes.",
+                    Box(Modifier.alignByBaseline()) { WithTooltip(tr("Search on curseforge.com in your browser, preset for this pack. Downloads land in your changes.",
                         "Auf curseforge.com im Browser suchen, passend zum Pack voreingestellt. Downloads landen in deinen Änderungen.")) {
                         BlockButton(variant = BlockVariant.Secondary, onClick = browse) {
                             PixelIcon(PixelIcons.CurseForge, 14.dp, color = AppTheme.extra.curseForge); Spacer(Modifier.width(8.dp))
                             Text(tr("CurseForge in browser", "CurseForge im Browser"))
                         }
-                    }
+                    } }
                 }
-            }
+            })
             if (vm.missingCurseForgeKey) {
                 WarningText(
                     tr("This pack uses CurseForge, but no API key is set up. Only Modrinth is searched.", "Dieses Pack nutzt CurseForge, aber es ist kein API-Key eingerichtet. Es wird nur Modrinth durchsucht."),

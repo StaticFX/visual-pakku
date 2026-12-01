@@ -359,6 +359,31 @@ fun BackLink(label: String, onClick: () -> Unit) =
     TextLink(label, onClick, dev.visualpakku.desktop.theme.Icons.ArrowLeft, Modifier.padding(end = 12.dp))
 
 /**
+ * The top line of a full-area screen: "← pack  Title  [context] ……… [actions]". One fixed height,
+ * and every piece with text sits on the same baseline: the pixel title, the Inter link, chips and
+ * buttons. Centering alone doesn't do it, the pixel font's glyphs sit lower in their box than Inter's.
+ * Put `Modifier.alignByBaseline()` on what [context] and [actions] add (chips and buttons included:
+ * they pass their label's baseline up); pieces without text (icons, dots) stay centred.
+ */
+@Composable
+fun ScreenHeader(
+    backLabel: String, onBack: () -> Unit, title: String,
+    context: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TextLink(backLabel, onBack, dev.visualpakku.desktop.theme.Icons.ArrowLeft, Modifier.alignByBaseline())
+        // a carved groove between the way back and where you are
+        Box(Modifier.padding(horizontal = 4.dp).width(2.dp).height(20.dp).background(AppTheme.extra.bevelDark))
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, modifier = Modifier.alignByBaseline())
+        context()
+        Spacer(Modifier.weight(1f))
+        actions()
+    }
+}
+
+/**
  * A plain text link: green, no rounded highlight, underlined while pointed at, optional leading
  * icon. No leading inset, so it lines up with the content around it. One style for every link.
  */

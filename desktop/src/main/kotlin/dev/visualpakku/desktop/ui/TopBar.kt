@@ -152,8 +152,8 @@ fun NavRail(
             .padding(vertical = Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radii.sm)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onHome),
-            contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
+        // the logo leads home by itself (LocalGoHome)
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
         Spacer(Modifier.height(Spacing.md))
         RailItem(tr("Library", "Bibliothek"), active = selected == null, onClick = onHome) { tint ->
             AppIcon(Icons.House, tint, 20.dp)
@@ -172,7 +172,8 @@ fun NavRail(
             val open = (packs as? PackListState.Success)?.items?.filterIsInstance<PackListItem.Loaded>()?.firstOrNull { it.id == selected }?.summary
             if (open != null && list.none { it.id == open.id }) listOf(open) + list.dropLast(1) else list
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        // takes all the room between the top and settings, so settings stays at the very bottom
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             shown.forEach { s ->
                 RailItem(s.name, active = s.id == selected, onClick = { onOpen(s.id) }) { _ ->
@@ -183,7 +184,7 @@ fun NavRail(
                 AppIcon(Icons.Plus, tint, 18.dp)
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(Spacing.sm))
         RailItem(tr("Settings", "Einstellungen"), active = false, onClick = onSettings) { tint -> AppIcon(Icons.Settings, tint, 19.dp) }
     }
 }

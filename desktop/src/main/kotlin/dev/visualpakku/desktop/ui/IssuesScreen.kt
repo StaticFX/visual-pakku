@@ -51,15 +51,11 @@ fun IssuesScreen(
     val extra = AppTheme.extra
     var showIgnored by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink(details.summary.name, onClose)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Problems", "Probleme"), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.weight(1f))
+        ScreenHeader(details.summary.name, onClose, tr("Problems", "Probleme"), actions = {
             issues?.let { list ->
                 IssueSeverity.entries.forEach { sev ->
                     val n = list.count { it.severity == sev }
-                    if (n > 0) Box(Modifier.padding(start = 6.dp)) {
+                    if (n > 0) Box(Modifier.alignByBaseline()) {
                         Pill(when (sev) {
                             IssueSeverity.ERROR -> trn(n, "1 error", "$n errors", "1 Fehler", "$n Fehler")
                             IssueSeverity.WARNING -> trn(n, "1 warning", "$n warnings", "1 Warnung", "$n Warnungen")
@@ -68,7 +64,7 @@ fun IssuesScreen(
                     }
                 }
             }
-        }
+        })
         Spacer(Modifier.height(16.dp))
         when {
             issues == null -> LoadingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))

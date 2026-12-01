@@ -35,11 +35,7 @@ import java.nio.file.Path
 fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal: (Path) -> Unit, onOpenUrl: (String) -> Unit = {}) {
     val step by vm.step.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BackLink(vm.pack.name, onClose)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Update instance", "Instanz aktualisieren"), style = MaterialTheme.typography.headlineSmall)
-        }
+        ScreenHeader(vm.pack.name, onClose, tr("Update instance", "Instanz aktualisieren"))
         Spacer(Modifier.height(16.dp))
 
         when (val s = step) {

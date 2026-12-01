@@ -1,6 +1,9 @@
 package dev.visualpakku.desktop.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -41,10 +44,20 @@ object AppLogo {
     )
 }
 
-/** The logo at [size], snapped to whole pixels so it stays crisp. */
+/**
+ * Where a click on the logo goes: the library. Wherever the logo shows, it leads home; null (the
+ * first-run guide, before there is a home) leaves it a plain picture.
+ */
+val LocalGoHome = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The logo at [size], snapped to whole pixels so it stays crisp. Clicking it goes home ([LocalGoHome]). */
 @Composable
 fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size)) {
+    val goHome = LocalGoHome.current
+    val clickable = if (goHome != null) Modifier
+        .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+        .clickable(onClickLabel = tr("Library", "Bibliothek"), onClick = goHome) else Modifier
+    Canvas(modifier.then(clickable).size(size)) {
         val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / 16f))
         val off = kotlin.math.floor((this.size.width - px * 16) / 2)
         AppLogo.rows.forEachIndexed { y, row ->

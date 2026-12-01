@@ -70,6 +70,8 @@ data class PackFlowState(
     val instanceIcon: java.nio.file.Path? = null,
     /** Mods that are in the instance's mods folder more than once. */
     val duplicatesInGame: Int = 0,
+    /** The instance's loader version differs from the pack's; it's one of [notInGame]. */
+    val loaderChange: dev.visualpakku.core.sync.LoaderSync? = null,
     /** The launcher can start this instance itself (Prism); else Play only opens the launcher. */
     val launchesDirectly: Boolean = true,
     /** Mods the pack's loader version doesn't fit (from their jars). */
@@ -139,6 +141,10 @@ private fun toneColor(t: Tone) = when (t) {
 
 private fun needsText(n: Int) = trn(n, "Needs 1 change from the pack", "Needs $n changes from the pack",
     "Braucht 1 Änderung aus dem Pack", "Braucht $n Änderungen aus dem Pack")
+
+private fun loaderText(l: dev.visualpakku.core.sync.LoaderSync) =
+    if (l.downgrade) tr("Runs ${l.displayName} ${l.from}, newer than the pack's ${l.to}", "Nutzt ${l.displayName} ${l.from}, neuer als ${l.to} im Pack")
+    else tr("Needs ${l.displayName} ${l.to} from the pack (has ${l.from ?: "?"})", "Braucht ${l.displayName} ${l.to} aus dem Pack (hat ${l.from ?: "?"})")
 
 private fun extraText(n: Int, mods: Boolean) =
     if (mods) trn(n, "Has 1 mod that isn't in the pack", "Has $n mods that aren't in the pack",
@@ -423,6 +429,8 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                     needs == null -> Part(tr("Comparing with the pack …", "Vergleiche mit dem Pack …"))
                     s.duplicatesInGame > 0 -> Part(trn(s.duplicatesInGame, "1 mod installed twice", "${s.duplicatesInGame} mods installed twice",
                         "1 Mod doppelt installiert", "${s.duplicatesInGame} Mods doppelt installiert"), Tone.ERROR)
+                    // only the loader version differs: say which, a file comparison won't show it
+                    needs == 1 && s.loaderChange != null -> Part(loaderText(s.loaderChange), Tone.WARN)
                     needs > 0 -> Part(needsText(needs))
                     s.onlyInGame > 0 -> Part(trn(s.onlyInGame, "Matches the pack, plus 1 extra mod", "Matches the pack, plus ${s.onlyInGame} extra mods",
                         "Entspricht dem Pack, plus 1 zusätzlicher Mod", "Entspricht dem Pack, plus ${s.onlyInGame} zusätzliche Mods"), Tone.WARN)
@@ -432,9 +440,11 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
             a.onPlay?.let { play ->
                 // the instance is behind the pack: say so before playing an old state
                 var warn by remember { mutableStateOf(false) }
-                if (warn) BehindWarning(s, needs ?: 0, onSync = { warn = false; a.onExport() }, onPlayAnyway = { warn = false; play() }, onCancel = { warn = false })
-                BlockButton(onClick = { if ((needs ?: 0) > 0) warn = true else play() }, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
-                    variant = if ((needs ?: 0) > 0) BlockVariant.Secondary else BlockVariant.Primary) {
+                // a newer loader in the instance isn't "behind": nothing is missing to play
+                val behind = (needs ?: 0) - (if (s.loaderChange?.downgrade == true) 1 else 0)
+                if (warn) BehindWarning(s, behind, onSync = { warn = false; a.onExport() }, onPlayAnyway = { warn = false; play() }, onCancel = { warn = false })
+                BlockButton(onClick = { if (behind > 0) warn = true else play() }, modifier = Modifier.height(52.dp).widthIn(min = 132.dp), horizontalPadding = 20.dp,
+                    variant = if (behind > 0) BlockVariant.Secondary else BlockVariant.Primary) {
                     if (s.launchesDirectly) {
                         AppIcon(Icons.Play, size = 18.dp)
                         Spacer(Modifier.width(10.dp))

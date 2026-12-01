@@ -133,6 +133,8 @@ data class LauncherLink(
     val removed: List<String> = emptyList(),
     /** Mods that are in the instance's mods folder more than once. */
     val duplicates: List<dev.visualpakku.core.sync.InstanceDuplicate> = emptyList(),
+    /** The instance runs another loader version than the pack's; counted in [pending]. */
+    val loader: dev.visualpakku.core.sync.LoaderSync? = null,
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */

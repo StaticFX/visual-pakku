@@ -73,22 +73,30 @@ fun InstanceCheckScreen(
     val step by vm.step.collectAsState()
     @Suppress("UNUSED_VARIABLE") val linkVersion by vm.linkVersion.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BackLink(vm.pack.name, onClose)
-            Text(tr("Instance check", "Instanz prüfen"), style = MaterialTheme.typography.headlineSmall)
-            (step as? CheckStep.Done)?.instance?.let { inst ->
-                Spacer(Modifier.width(6.dp))
-                Text(inst.name, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LauncherChip(inst.launcher)
-            }
-            Spacer(Modifier.weight(1f))
-            if (step is CheckStep.Done) {
-                val inst = (step as CheckStep.Done).instance
-                if (vm.isLinked(inst)) Text(tr("linked to this pack", "mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
-                BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
-            }
-        }
+        val done = step as? CheckStep.Done
+        ScreenHeader(vm.pack.name, onClose, tr("Instance check", "Instanz prüfen"),
+            context = {
+                done?.instance?.let { inst ->
+                    // the instance often has the pack's name: then the launcher chip says enough
+                    if (!inst.name.equals(vm.pack.name, ignoreCase = true))
+                        Text(inst.name, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alignByBaseline().weight(1f, fill = false))
+                    Box(Modifier.alignByBaseline()) { LauncherChip(inst.launcher) }
+                }
+            },
+            actions = {
+                done?.instance?.let { inst ->
+                    if (vm.isLinked(inst)) Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(Icons.Link2, extra.muted, 14.dp); Spacer(Modifier.width(6.dp))
+                        Text(tr("Linked to this pack", "Mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    }
+                    else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }, modifier = Modifier.alignByBaseline()) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
+                    Box(Modifier.alignByBaseline()) {
+                        BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
+                    }
+                }
+            },
+        )
         Spacer(Modifier.height(16.dp))
         when (val s = step) {
             is CheckStep.Choose -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -121,7 +129,7 @@ private fun Workspace(
     )
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Summary(instance, report, onReveal)
+            Summary(instance, report, onReveal, vm.pack.loaders.firstOrNull())
             // the same mod twice in the mods folder: name both files, so it's clear which to remove
             report.duplicates.forEach { d ->
                 WarningText(tr("Installed twice: ${d.files.joinToString(" and ") { it.substringAfterLast('/') }} (both contain \"${d.modId}\"). Remove one, or the game usually won't start.",
@@ -147,7 +155,7 @@ private fun Workspace(
 }
 
 @Composable
-private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (java.nio.file.Path) -> Unit) {
+private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (java.nio.file.Path) -> Unit, packLoader: dev.visualpakku.core.model.Loader? = null) {
     val extra = AppTheme.extra
     val bad = r.problems.size
     Row(
@@ -163,6 +171,19 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (j
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
+            // files aren't everything: the pack's status also counts the loader version
+            packLoader?.takeIf { l ->
+                l.version.isNotBlank() && instance.loader.equals(l.name, ignoreCase = true) && instance.loaderVersion != l.version
+            }?.let { l ->
+                val newer = instance.loaderVersion != null && dev.visualpakku.core.compat.VersionRanges.compare(instance.loaderVersion!!, l.version) > 0
+                Text(
+                    if (newer) tr("Loader: ${l.displayName} ${instance.loaderVersion} here, newer than the pack's ${l.version}",
+                        "Loader: hier ${l.displayName} ${instance.loaderVersion}, neuer als ${l.version} im Pack")
+                    else tr("Loader: ${l.displayName} ${instance.loaderVersion ?: "?"} here, the pack has ${l.version}",
+                        "Loader: hier ${l.displayName} ${instance.loaderVersion ?: "?"}, das Pack hat ${l.version}"),
+                    style = MaterialTheme.typography.bodySmall, color = extra.warning,
+                )
+            }
             Text(instance.gameDir.toString(), style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconAction(Icons.FolderOpen, tr("Open the mods folder", "Mods-Ordner öffnen")) {
