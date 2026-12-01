@@ -157,10 +157,10 @@ private fun CountSlot(pending: Int) {
 /** Where a pack plays and what it runs on, as their logos (launcher, loader); the details in tooltips. */
 @Composable
 private fun PackLogos(link: HomeLink?, summary: dev.visualpakku.core.model.PackSummary?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 18.dp) } }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 32.dp) } }
         summary?.loaders?.firstOrNull()?.takeIf { PixelIcons.hasLoaderMark(it.name) }?.let { l ->
-            WithTooltip("${l.displayName} ${l.version}".trim()) { LoaderIcon(l.name, 18.dp) }
+            WithTooltip("${l.displayName} ${l.version}".trim()) { LoaderIcon(l.name, 32.dp) }
         }
     }
 }
@@ -243,7 +243,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
                 MorphPackAvatar(item.id, name(item), 56.dp, Radii.sm, morph)
                 Spacer(Modifier.weight(1f))
                 // where it plays and what it runs on, as their logos; the planned count beside them
-                Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PackLogos(link, (item as? PackListItem.Loaded)?.summary)
                     if (pending > 0) CountSlot(pending)
                 }
