@@ -171,6 +171,10 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
                     onClick = { vm.createAndConnect(name.trim(), private) },
                 ) { IconLabel(Icons.Plus, tr("Put online", "Online stellen")) }
             }
+            // the whole history goes up: files in older versions too
+            if (!private) Text(tr("Mods whose own information doesn't allow sharing aren't uploaded to public repositories, also from older versions. You're asked what to do with them.",
+                "Mods, die laut eigenen Angaben kein Teilen erlauben, werden nicht in öffentliche Repositories hochgeladen, auch nicht aus älteren Versionen. Du wirst gefragt, was mit ihnen passieren soll."),
+                style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         // not GitHub: any Git server by its address, with a token or SSH
         var otherOpen by remember { mutableStateOf(false) }

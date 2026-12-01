@@ -29,6 +29,8 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.share.Sharing
+import dev.visualpakku.core.share.UploadGuard
 import java.net.URI
 import java.time.LocalDate
 
@@ -38,7 +40,13 @@ import java.time.LocalDate
  * installed git ([cli]) for the network steps (fetch, push, ls-remote, clone), so the user's own
  * keys and ssh-agent are used; everything else is always JGit.
  */
-class PackGit(private val cli: () -> GitCli? = { null }) {
+class PackGit(
+    private val cli: () -> GitCli? = { null },
+    /** Asked before every upload: files that state they can't be shared don't go to public repositories. */
+    private val uploadGuard: UploadGuard? = null,
+    /** CurseForge's "author opted out of other apps" per file SHA-1, where known. */
+    private val optedOut: (String) -> Boolean? = { null },
+) {
     data class Identity(val name: String, val email: String)
 
     private val mutex = Mutex()
@@ -186,7 +194,28 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             .firstOrNull { it.name == "refs/heads/$branch" }?.objectId?.name
     }
 
-    private fun pushBranch(git: Git, remote: String, url: String, branch: String, token: String?) {
+    /**
+     * Before anything goes to [remote] ([url]): the jars / zips it would put online, checked by the
+     * [uploadGuard]. Stops the upload (an exception) unless it may go on; "keep on this computer"
+     * takes the files out of the commits first.
+     */
+    private suspend fun checkUpload(git: Git, remote: String, url: String?) {
+        val guard = uploadGuard ?: return
+        val files = UploadFiles.toPush(git, remote, optedOut)
+        if (files.none { it.sharing is Sharing.NotShareable }) return
+        when (val a = guard.review(workDir(git), url ?: remote, files)) {
+            null -> return
+            UploadGuard.Answer.KeepLocal -> {
+                val paths = files.filter { it.sharing is Sharing.NotShareable }.map { it.path }.toSet()
+                UploadFiles.keepLocal(git, remote, paths, if (paths.size == 1) "Keep ${paths.first().substringAfterLast('/')} on this computer only"
+                    else "Keep ${paths.size} files on this computer only")
+            }
+            else -> throw IllegalStateException(UploadGuard.stopMessage(a))
+        }
+    }
+
+    private suspend fun pushBranch(git: Git, remote: String, url: String, branch: String, token: String?) {
+        checkUpload(git, remote, url)
         val c = cliFor(url)
         if (c != null) { c.run(workDir(git), "push", remote, branch); return }
         val rejected = git.push().setRemote(remote).add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
@@ -603,8 +632,9 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
 
     private class GitProblemException(val problem: GitProblem, message: String) : Exception(message)
 
-    private fun pushAndTrack(git: Git, token: String?, overwrite: Boolean = false) {
+    private suspend fun pushAndTrack(git: Git, token: String?, overwrite: Boolean = false) {
         val branch = git.repository.branch
+        checkUpload(git, "origin", git.repository.config.getString("remote", "origin", "url"))
         val c = cliFor(git.repository.config.getString("remote", "origin", "url"))
         if (c != null) {
             try { c.run(workDir(git), *(if (overwrite) arrayOf("push", "--force-with-lease", "origin", branch) else arrayOf("push", "origin", branch))) } catch (e: GitCli.Failure) {

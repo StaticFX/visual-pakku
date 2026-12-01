@@ -285,6 +285,19 @@ class ScreenshotTest {
                 dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform("d", "Iris Shaders", "p1", Platform.CURSEFORGE, "Iris Shaders"),
             ), pageOf = { "https://modrinth.com" }, onLink = {}, onClose = {})
         }
+        // an upload with files whose own information doesn't allow sharing: public (blocked), private (confirm)
+        val notShareable = listOf(
+            dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/examplemod-1.0.jar", "a", dev.visualpakku.core.share.Sharing.NotShareable("All Rights Reserved")),
+            dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/exampleassets-2.3.jar", "b", dev.visualpakku.core.share.Sharing.NotShareable(null)),
+            dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/examplebridge-0.4.jar", "c", dev.visualpakku.core.share.Sharing.NotShareable("MIT (code), All Rights Reserved (assets)")),
+        )
+        listOf(dev.visualpakku.core.share.UploadDecision.BLOCK to dev.visualpakku.core.share.Visibility.PUBLIC,
+            dev.visualpakku.core.share.UploadDecision.ASK to dev.visualpakku.core.share.Visibility.PRIVATE).forEach { (decision, vis) ->
+            render("upload-${decision.name.lowercase()}.png", details) {
+                UploadCheckDialog(dev.visualpakku.core.share.UploadGuard.Request(java.nio.file.Path.of("/tmp/pack"), "https://github.com/example/demo-pack.git",
+                    dev.visualpakku.core.share.RepoVisibility(vis), decision, notShareable)) {}
+            }
+        }
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }
         exportVm.preview(dev.visualpakku.desktop.state.ExportState.Running(dev.visualpakku.core.export.ExportFormat.SERVER_PACK,
             dev.visualpakku.core.export.ExportProgress(dev.visualpakku.core.export.ExportProgress.Phase.DOWNLOADING, 12, 31, "sodium-fabric-0.8.14+mc1.21.1.jar")))

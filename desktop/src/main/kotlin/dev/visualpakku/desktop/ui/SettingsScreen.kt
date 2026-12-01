@@ -513,5 +513,12 @@ private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> U
             TextLink(tr("License", "Lizenz"), { onOpenUrl("$repo/blob/main/LICENSE") }, Icons.ExternalLink)
             TextLink(tr("Third-party notices", "Drittanbieter-Hinweise"), { onOpenUrl("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, Icons.ExternalLink)
         }
+        // what an upload checks, and that it's the user's call
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("You're responsible for the mods you upload. The license check is an aid, not a guarantee.",
+                "Du bist für die Mods verantwortlich, die du hochlädst. Die Lizenzprüfung ist eine Hilfe, keine Garantie."),
+                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f, fill = false))
+            TextLink(tr("Mod licenses and sharing", "Mod-Lizenzen und Teilen"), { onOpenUrl("$repo#mod-licenses-and-sharing") }, Icons.ExternalLink)
+        }
     }
 }

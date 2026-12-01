@@ -54,6 +54,10 @@ import dev.visualpakku.desktop.state.PackViewModel
 import dev.visualpakku.desktop.state.PackChecks
 import dev.visualpakku.core.checks.PackCheckCache
 import dev.visualpakku.core.checks.PackFingerprint
+import dev.visualpakku.core.share.RepoVisibility
+import dev.visualpakku.core.share.ShareAcknowledgements
+import dev.visualpakku.core.share.UploadGuard
+import dev.visualpakku.core.share.Visibility
 import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.desktop.state.ChangesViewModel
 import dev.visualpakku.core.changes.Change
@@ -99,6 +103,7 @@ import dev.visualpakku.core.config.InstanceOptions
 import dev.visualpakku.core.curseforge.ManualDownloads
 import dev.visualpakku.core.git.GitCli
 import dev.visualpakku.core.git.GitHubClient
+import dev.visualpakku.core.curseforge.CurseForgeAppData
 import dev.visualpakku.core.git.GitHubRepo
 import dev.visualpakku.core.git.GitStatus
 import dev.visualpakku.core.git.PackGit
@@ -221,7 +226,35 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val changeStore = ChangeStore(initial.dataDir.resolve("changes.json"))
     /** The installed git, looked for once (it runs a process); null if there's none. Used for SSH remotes. */
     val gitCli: GitCli? by lazy { GitCli.detect() }
-    val packGit = PackGit(cli = { gitCli })
+    /** The signed-in GitHub token (set once the account is there), to ask whether a repository is private. */
+    var githubToken: () -> String? = { null }
+    /** Files that state they can't be shared don't go to public repositories; private ones need the user's confirmation. */
+    val uploadGuard = UploadGuard(::visibilityOf, ShareAcknowledgements(initial.dataDir.resolve("share-confirmations.jsonl")))
+    val packGit = PackGit(cli = { gitCli }, uploadGuard = uploadGuard, optedOut = ::optedOutOnCurseForge)
+
+    /** Asked on every upload, never remembered: a repository can turn public any time. */
+    private suspend fun visibilityOf(url: String): RepoVisibility {
+        val host = GitHubAccount.hostOf(url)
+        val full = GitHubClient.fullNameOf(url)
+        if (host != "github.com" || full == null) return RepoVisibility(Visibility.UNKNOWN,
+            tr("Visual Pakku can't tell whether repositories on ${host ?: "this server"} are public, so it treats this one as public.",
+                "Visual Pakku kann nicht erkennen, ob Repositories auf ${host ?: "diesem Server"} öffentlich sind, und behandelt dieses wie ein öffentliches."))
+        return when (val r = github.isPrivate(githubToken(), full)) {
+            is Outcome.Ok -> RepoVisibility(if (r.value) Visibility.PRIVATE else Visibility.PUBLIC)
+            is Outcome.Failure -> RepoVisibility(Visibility.UNKNOWN,
+                tr("GitHub didn't say whether $full is public (${r.error.message}), so it's treated as public.",
+                    "GitHub hat nicht beantwortet, ob $full öffentlich ist (${r.error.message}), deshalb wird es wie ein öffentliches behandelt."))
+        }
+    }
+
+    /** CurseForge app data per file SHA-1, read at most once a minute. */
+    @Volatile private var curseForgeIndex: Pair<Long, Map<String, CurseForgeAppData.Addon>>? = null
+    private fun optedOutOnCurseForge(sha1: String): Boolean? {
+        val now = System.currentTimeMillis()
+        val idx = curseForgeIndex?.takeIf { now - it.first < 60_000 }?.second
+            ?: CurseForgeAppData.index(discovery.curseForgeInstanceDirs()).also { curseForgeIndex = now to it }
+        return idx[sha1.lowercase()]?.allowModDistribution?.not()
+    }
     val github = GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
     /** The last mod update check per pack. */
@@ -390,6 +423,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
 
     val account = remember { GitHubAccount(container.settings, container.github, container.events, container.secrets) }
+    container.githubToken = { account.session.value?.token }
     // GitHub releases (Add mods → GitHub) are read with the signed-in token, for its higher rate limit
     val gitHubSession by account.session.collectAsState()
     LaunchedEffect(gitHubSession?.token) { PakkuBootstrap.gitHubToken(gitHubSession?.token) }
@@ -480,8 +514,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     // the library starts checking every pack once the window is up, the last opened first
     LaunchedEffect(Unit) { container.checks.startAll(container.library.entries().map { it.id }) }
-    val linkSources: (List<ResyncFinding>) -> Unit = { list ->
-        selected?.let { id ->
+    val linkSourcesIn: (PackId, List<ResyncFinding>) -> Unit = { id, list ->
+        run {
             list.forEach { f ->
                 changes.add(id, Change.Resync(f.key, resyncLabel(f),
                     projectId = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }))
@@ -489,6 +523,21 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             container.events.toast(trn(list.size, "1 link added to the planned changes.", "${list.size} links added to the planned changes.",
                 "1 Verknüpfung zu den geplanten Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu den geplanten Änderungen hinzugefügt."))
         }
+    }
+    val linkSources: (List<ResyncFinding>) -> Unit = { list -> selected?.let { linkSourcesIn(it, list) } }
+    // an upload stopped on files that don't allow sharing, "Link to a source": what was found for them
+    var uploadLinkReview by remember { mutableStateOf<Pair<PackId, List<ResyncFinding>>?>(null) }
+    val uploadLinkRequest by container.uploadGuard.linkRequest.collectAsState()
+    LaunchedEffect(uploadLinkRequest) {
+        val (dir, paths) = uploadLinkRequest ?: return@LaunchedEffect
+        container.uploadGuard.linkHandled()
+        val id = PackId.of(dir)
+        val ids = paths.map { LocalFiles.ID_PREFIX + it }.toSet()
+        val found = container.checks.sourcesFor(id).await()?.findings.orEmpty()
+            .filter { it is ResyncFinding.LocalFileOnPlatform && it.localId in ids }
+        if (found.isEmpty()) container.events.toast(tr("No source found for these files yet. Right-click one in the list and pick \"Find on external sources\".",
+            "Für diese Dateien wurde noch keine Quelle gefunden. Klicke eine in der Liste rechts an und wähle \"In externen Quellen suchen\"."))
+        else uploadLinkReview = id to found
     }
 
     // Issues are recomputed whenever pack data or the dependency graph changes.
@@ -1370,6 +1419,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             }
 
             // The setup wizard shows the login choices inline.
+            uploadLinkReview?.let { (id, list) ->
+                SourcesReviewDialog(list, pageOf = { f -> container.resync.pageUrl(f) },
+                    onLink = { picked -> linkSourcesIn(id, picked); uploadLinkReview = null }) { uploadLinkReview = null }
+            }
+            container.uploadGuard.pending.collectAsState().value?.let { r -> UploadCheckDialog(r, container.uploadGuard::answer) }
             if (!(onboardingOpen && loginState is LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
                 onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))

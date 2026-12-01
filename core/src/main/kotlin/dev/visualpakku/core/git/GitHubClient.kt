@@ -48,6 +48,8 @@ class GitHubClient(private val clientId: () -> String?) {
         @SerialName("clone_url") val cloneUrl: String,
         @SerialName("html_url") val htmlUrl: String,
         val private: Boolean = false,
+        /** "public", "private" or "internal" (an organisation's members only). */
+        val visibility: String? = null,
         val description: String? = null,
         val permissions: Permissions? = null,
     ) {
@@ -107,6 +109,15 @@ class GitHubClient(private val clientId: () -> String?) {
     }
 
     /** One repository ("owner/name"), e.g. to see whether it is private before sharing. */
+    /**
+     * Whether [fullName] is private (true) or public (false), asked anew every time. Without a
+     * [token] only a public repository answers; a private one looks like it doesn't exist (a failure).
+     */
+    suspend fun isPrivate(token: String?, fullName: String): Outcome<Boolean> = net {
+        val r = json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token))
+        Outcome.Ok(r.private || r.visibility == "private" || r.visibility == "internal")
+    }
+
     suspend fun repo(token: String, fullName: String): Outcome<GitHubRepo> = net {
         Outcome.Ok(json.decodeFromString<RepoResponse>(api("GET", "/repos/$fullName", token)).toModel())
     }
@@ -130,9 +141,9 @@ class GitHubClient(private val clientId: () -> String?) {
         return send(req)
     }
 
-    private suspend fun api(method: String, path: String, token: String, body: String? = null): String {
+    private suspend fun api(method: String, path: String, token: String?, body: String? = null): String {
         val req = HttpRequest.newBuilder(URI.create("https://api.github.com$path")).timeout(Duration.ofSeconds(20))
-            .header("Accept", "application/vnd.github+json").header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json").apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
             .header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", PakkuBootstrap.USER_AGENT)
             .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
             .apply { if (body != null) header("Content-Type", "application/json") }

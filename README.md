@@ -225,6 +225,24 @@ Tokens are stored in your system's password store (macOS keychain; Windows: encr
 Secret Service), never in the settings file. Local git runs through JGit, so `git` only needs to be installed
 for SSH.
 
+## Mod licenses and sharing
+
+Visual Pakku doesn't host or distribute mod files. When you upload a pack, it goes to your own repository,
+under your own account. You are responsible for having the rights to everything you upload.
+
+Before each upload, Visual Pakku reads the license each local jar declares (`mods.toml`,
+`neoforge.mods.toml`, `fabric.mod.json`) and, where known, CurseForge's "allow distribution" setting:
+
+- **Public repositories** (and servers where it can't tell): mods whose own information doesn't allow
+  sharing aren't uploaded. You can link them to Modrinth or CurseForge instead, or keep them on your computer only.
+- **Private repositories**: you confirm once per repository and set of files that you have the right to share them.
+
+This check is a best-effort aid based on the mods' own metadata. It can be wrong, and it isn't legal advice.
+Visual Pakku comes without warranty and with limited liability, see articles 7 and 8 of the [EUPL-1.2](LICENSE).
+
+Files whose author blocks other apps on CurseForge are never downloaded by Visual Pakku: it opens the
+download page in your browser.
+
 ## Troubleshooting
 
 Visual Pakku writes a log file. Open it under **Settings → Misc → Open log**, or go to:
