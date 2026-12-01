@@ -852,6 +852,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onSync = { changes.close(); openSync() },
                                 onClose = { changes.close(); changesOpen = false },
                                 onGetNewThenUpload = changes::getNewThenUpload,
+                                instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher,
                                 issueDelta = pendingIssues,
                                 onFix = { fix -> applyFix(d, fix) },
                                 updateNotices = run {

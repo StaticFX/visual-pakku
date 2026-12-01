@@ -1,6 +1,13 @@
 package dev.visualpakku.desktop.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -60,6 +67,8 @@ fun ChangesScreen(
     onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
     /** Planned updates that don't fit the mods around them, one sentence each. */
     updateNotices: List<String> = emptyList(),
+    /** The pack's linked instance, for the "update the instance" step. */
+    instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
 ) {
     val extra = AppTheme.extra
     val stage = when (review) {
@@ -90,7 +99,7 @@ fun ChangesScreen(
                     }
                     WizardFooter(onBackToCart) {}
                 }
-                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload)
+                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload, instanceName, launcher)
             }
         }
     }
@@ -396,15 +405,24 @@ private fun Done(
     r: ReviewState.Done, canPush: Boolean,
     onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit, onSync: () -> Unit, onClose: () -> Unit,
     onGetNewThenUpload: () -> Unit = {},
+    instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
+    // the badge pops, then the lines and cards rise in one after another
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)) }
+    fun Modifier.rise(from: Float) = graphicsLayer {
+        val t = ((appear.value - from) / 0.35f).coerceIn(0f, 1f).let { Motion.EmphasizedDecelerate.transform(it) }
+        alpha = t; translationY = (1f - t) * 14.dp.toPx()
+    }
+    val commitPending = r.git?.isRepo == true && !r.committed
     Column(Modifier.fillMaxSize()) {
-    Column(Modifier.weight(1f).centered(720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.weight(1f).centered(720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 34.dp)
-            Spacer(Modifier.width(14.dp))
-            Column {
+            SuccessBadge(appear.value)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.rise(0.12f)) {
                 Text(tr("Changes applied", "Änderungen angewendet"), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(
@@ -418,16 +436,11 @@ private fun Done(
                 )
             }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(tr("NEXT", "ALS NÄCHSTES"), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.subtle, modifier = Modifier.rise(0.22f))
 
-        Column(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(Icons.GitCommitHorizontal, MaterialTheme.colorScheme.primary, 18.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Save as a version", "Als Version sichern"), style = MaterialTheme.typography.titleLarge)
-            }
+        // 1: keep it as a version (when the pack has git)
+        NextCard(Icons.GitCommitHorizontal, tr("Save as a version", "Als Version sichern"), done = r.committed && !r.uploadRejected, modifier = Modifier.rise(0.3f)) {
             val git = r.git
             when {
                 git == null -> Text(tr("This pack has no versions yet. Put it online in the History tab to keep its history.",
@@ -473,15 +486,85 @@ private fun Done(
             }
         }
 
-    }
-    // the actions at the bottom right, like every step before
-    WizardFooter(onBack = null) {
-        BlockButton(variant = BlockVariant.Secondary, onClick = onSync) { IconLabel(Icons.Download, tr("Update instance", "Instanz aktualisieren")) }
-        // only one primary action at a time: committing comes first if the pack has git
-        val commitPending = r.git?.isRepo == true && !r.committed
-        BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onClose) {
-            IconLabel(Icons.Check, tr("Done", "Fertig"))
+        // 2: get it into the game: the instance doesn't change by itself
+        NextCard(Icons.Download, tr("Update the instance", "Instanz aktualisieren"), done = false, modifier = Modifier.rise(0.42f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                launcher?.let { LauncherLogo(it, 28.dp) }
+                Text(
+                    if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
+                        "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
+                    else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
+                    color = extra.muted, modifier = Modifier.weight(1f),
+                )
+                // the main action once saving is out of the way
+                BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onSync) {
+                    IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
+                }
+            }
         }
     }
+    WizardFooter(onBack = null) {
+        BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, tr("Done", "Fertig")) }
+    }
+    }
+}
+
+/** A next step after applying: a block with its icon, title and body; a green check once it's done. */
+@Composable
+private fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, done: Boolean, modifier: Modifier = Modifier, body: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().panel().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.animation.Crossfade(done, animationSpec = androidx.compose.animation.core.tween(Motion.MEDIUM)) { ok ->
+                AppIcon(if (ok) Icons.CircleCheck else icon, MaterialTheme.colorScheme.primary, 18.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge)
+        }
+        body()
+    }
+}
+
+/**
+ * The check that pops in when changes are applied: a grass-green block bounces in, the check
+ * draws itself, and little pixel squares burst outward and fade, like experience orbs. [t] runs 0→1.
+ */
+@Composable
+private fun SuccessBadge(t: Float) {
+    val green = MaterialTheme.colorScheme.primary
+    val gold = AppTheme.extra.pending
+    val pop = remember { androidx.compose.animation.core.Animatable(0.3f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f)) }
+    val burst = ((t - 0.05f) / 0.6f).coerceIn(0f, 1f)
+    val check = ((t - 0.15f) / 0.25f).coerceIn(0f, 1f)
+    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(120.dp)) {
+            if (burst in 0.001f..0.999f) {
+                val eased = Motion.EmphasizedDecelerate.transform(burst)
+                val px = 4.dp.toPx()
+                for (i in 0 until 12) {
+                    val a = Math.toRadians(i * 30.0 + 15.0 * (i % 2))
+                    val dist = (22.dp.toPx() + eased * (30.dp.toPx() + (i % 3) * 8.dp.toPx()))
+                    val c = center + androidx.compose.ui.geometry.Offset((kotlin.math.cos(a) * dist).toFloat(), (kotlin.math.sin(a) * dist).toFloat())
+                    // snapped to whole pixels: they stay crisp squares
+                    val x = kotlin.math.floor(c.x / px) * px; val y = kotlin.math.floor(c.y / px) * px
+                    drawRect((if (i % 3 == 0) gold else green).copy(alpha = 1f - burst), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(px, px))
+                }
+            }
+        }
+        Box(
+            Modifier.size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = (pop.value * 2f).coerceAtMost(1f) }
+                .panel(green.copy(alpha = 0.18f), corner = dev.visualpakku.desktop.theme.Radii.sm),
+            contentAlignment = Alignment.Center,
+        ) {
+            // the check draws itself: short stroke down, long stroke up, in square pixel steps
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                val px = size.width / 12f
+                val cells = listOf(2 to 6, 3 to 7, 4 to 8, 5 to 9, 6 to 8, 7 to 7, 8 to 6, 9 to 5, 10 to 4, 11 to 3)
+                val shown = (cells.size * check).toInt()
+                cells.take(shown).forEach { (x, y) ->
+                    drawRect(green, androidx.compose.ui.geometry.Offset((x - 1) * px, (y - 1) * px), androidx.compose.ui.geometry.Size(px * 1.5f, px * 1.5f))
+                }
+            }
+        }
     }
 }

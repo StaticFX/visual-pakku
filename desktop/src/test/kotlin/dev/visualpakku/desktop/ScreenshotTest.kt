@@ -965,7 +965,13 @@ class ScreenshotTest {
             val git = dev.visualpakku.core.git.GitStatus(true, "main", "https://github.com/devin/willy.git")
             render("done.png", details) {
                 ChangesScreen(details, emptyList(), dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI, Sodium: side both, Remove Mod Menu"),
-                    true, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                    true, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    instanceName = "Willy Brandtmeister", launcher = dev.visualpakku.core.instances.LauncherKind.values().first())
+            }
+            renderFrames("done-anim", listOf(0L, 80L, 160L, 280L, 450L, 700L, 1200L)) {
+                ChangesScreen(details, emptyList(), dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI"),
+                    true, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    instanceName = "Willy Brandtmeister", launcher = dev.visualpakku.core.instances.LauncherKind.values().first())
             }
             runner.discard(staged.token)
         }
