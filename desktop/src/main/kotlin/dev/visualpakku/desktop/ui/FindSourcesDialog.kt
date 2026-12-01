@@ -62,7 +62,9 @@ fun FindSourcesDialog(
             Row(Modifier.fillMaxWidth().slot(focused = true).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
                 Text(when (f) {
-                    is ResyncFinding.LocalFileOnPlatform -> tr("This exact file is on ${f.platforms.joinToString(" and ") { it.displayName }}.",
+                    is ResyncFinding.LocalFileOnPlatform -> if (f.byName)
+                        tr("The same mod is on ${f.platforms.joinToString(" and ") { it.displayName }}: ${f.name}.", "Derselbe Mod ist auf ${f.platforms.joinToString(" und ") { it.displayName }}: ${f.name}.")
+                        else tr("This exact file is on ${f.platforms.joinToString(" and ") { it.displayName }}.",
                         "Genau diese Datei gibt es auf ${f.platforms.joinToString(" und ") { it.displayName }}.")
                     is ResyncFinding.AlsoOnPlatform -> tr("Also on ${f.platform.displayName} as ${f.foundName}.", "Auch auf ${f.platform.displayName} als ${f.foundName}.")
                 }, Modifier.weight(1f))

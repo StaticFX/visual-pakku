@@ -575,7 +575,9 @@ private fun SourceSuggestion(f: dev.visualpakku.core.resync.ResyncFinding, linki
         PixelIcon(PixelIcons.of(platform), 12.dp, color = color)
         Text(
             when (f) {
-                is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
+                is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform ->
+                    if (f.byName) tr("Same mod on ${platform.displayName}: ${f.name}", "Derselbe Mod auf ${platform.displayName}: ${f.name}")
+                    else tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
                 is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
             },
             style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,

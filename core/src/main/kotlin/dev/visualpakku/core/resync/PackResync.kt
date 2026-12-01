@@ -36,6 +36,8 @@ sealed interface ResyncFinding {
         val localId: String, val fileName: String, val platforms: Set<Platform>,
         /** Linking it changes the pack's target from Modrinth to Modrinth + CurseForge. */
         val switchesTarget: Boolean = false,
+        /** Not this exact file but the same mod, found by what the jar says it is; linking brings its newest fitting file. */
+        val byName: Boolean = false,
     ) : ResyncFinding
 
     /** A project that is also on another platform of the pack (matched by slug, names checked). */
@@ -67,7 +69,8 @@ class PackResync(
             lock to (lock.getPlatforms().get() ?: emptyList())
         } ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, tr("pakku-lock.json can't be read.", "pakku-lock.json ist nicht lesbar.")))
         val usable = platforms.filter { it.serialName != "curseforge" || hasCurseForgeKey() }
-        if (usable.size < platforms.size) notes += tr("CurseForge is skipped: it needs an API key (Settings).", "CurseForge wird übersprungen: Dafür braucht es einen API-Key (Einstellungen).")
+        if (usable.size < platforms.size) notes += tr("Without a CurseForge API key (Settings), only local files are checked against CurseForge.",
+            "Ohne CurseForge-API-Key (Einstellungen) werden nur lokale Dateien mit CurseForge abgeglichen.")
 
         val findings = mutableListOf<ResyncFinding>()
         localNotes.clear()
@@ -135,10 +138,64 @@ class PackResync(
                 "$blockedKept local files are CurseForge mods whose authors block other apps. They stay local files so instance updates and server packs keep working.",
                 "1 lokale Datei ist ein CurseForge-Mod, dessen Autor andere Apps sperrt. Sie bleibt lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.",
                 "$blockedKept lokale Dateien sind CurseForge-Mods, deren Autoren andere Apps sperren. Sie bleiben lokal, damit Instanz-Updates und Server-Pack weiter funktionieren.")
-            return onPlatforms + fromApp
+            // Still unknown: ask the jar what mod it is (mods.toml / fabric.mod.json) and look that up.
+            val matched = matchedLocal + fromApp.map { it.localId }
+            val byName = byMetadata(lock, platforms, locals.filter { (e, _) -> e.id !in matched })
+            return onPlatforms + fromApp + byName
         } finally {
             scratch.toFile().deleteRecursively()
         }
+    }
+
+    /**
+     * Local jars whose checksum no platform knows: the jar's own metadata names the mod (display name,
+     * mod id, a Modrinth/CurseForge link); a project counts only when its slug is one of those and its
+     * name matches. Without a CurseForge key, CurseForge is checked through cfwidget, exact file only.
+     */
+    private suspend fun byMetadata(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>,
+                                   locals: List<Pair<dev.visualpakku.core.model.ProjectEntry, Path>>): List<ResyncFinding> {
+        val out = mutableListOf<ResyncFinding>()
+        val packPlatforms = lock.getPlatforms().get().orEmpty()
+        for ((entry, file) in locals.take(40)) {
+            if (!file.name.endsWith(".jar")) continue
+            val meta = dev.visualpakku.core.local.ModMetadata.read(file) ?: continue
+            val candidates = dev.visualpakku.core.curseforge.CurseForgeLink.slugCandidates(file).take(3)
+            val found = run {
+                for (platform in platforms) for (slug in candidates) {
+                    val project = runCatching {
+                        PakkuSession.withPack(Path.of(".")) {
+                            platform.requestProjectWithFiles(lock.getMcVersions(), lock.getLoaders(), slug, projectType = teksturepako.pakku.api.projects.ProjectType.MOD).get()
+                        }
+                    }.getOrNull() ?: continue
+                    if (project.files.isEmpty() || !namesMatch(meta, project) || lock.getProject(project) != null) continue
+                    return@run project
+                }
+                // CurseForge without a key: cfwidget knows its files; only this exact file counts
+                // (a Modrinth-only pack becomes Modrinth + CurseForge when it's linked, like the CurseForge app's files)
+                if (platforms.none { it.serialName == "curseforge" }) {
+                    val slug = dev.visualpakku.core.curseforge.CurseForgeLink.findSlug(file, null, dev.visualpakku.core.model.ProjectKind.MOD)
+                    if (slug != null) (dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(slug, dev.visualpakku.core.model.ProjectKind.MOD, file.name, Files.readAllBytes(file))
+                        as? Outcome.Ok)?.value?.takeIf { lock.getProject(it) == null }?.let { return@run it }
+                }
+                null
+            } ?: continue
+            val key = "resync:${entry.id}"
+            this.found[key] = found
+            val exact = found.files.any { it.fileName == file.name }
+            val onCurseForgeOnly = found.slug.keys.all { it == "curseforge" }
+            out += ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(found), entry.id, file.name,
+                found.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet(),
+                switchesTarget = onCurseForgeOnly && packPlatforms.none { it.serialName == "curseforge" }, byName = !exact)
+        }
+        return out
+    }
+
+    /** The platform project is the mod the jar names: its name or slug is the jar's display name or mod id. */
+    private fun namesMatch(meta: dev.visualpakku.core.local.ModMetadata, project: Project): Boolean {
+        fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val mine = listOfNotNull(meta.name, meta.id).map(::norm).filter { it.length >= 3 }.toSet()
+        val theirs = (project.name.values + project.slug.values).map(::norm).toSet()
+        return mine.any { it in theirs }
     }
 
     /** Projects missing one of the pack's platforms: look them up there by slug, keep only matching names. */
