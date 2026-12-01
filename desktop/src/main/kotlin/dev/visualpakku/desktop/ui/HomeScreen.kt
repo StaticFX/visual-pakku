@@ -222,7 +222,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
             }
         }
         // the same corner as on the pack cards
-        Box(Modifier.align(Alignment.TopEnd).padding(top = Spacing.lg, end = Spacing.lg)) { PackLogos(link, s) }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = Spacing.lg, end = Spacing.xl)) { PackLogos(link, s) }
     }
 }
 

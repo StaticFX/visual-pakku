@@ -21,6 +21,15 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 /** Grid of characters: '.' empty, 'K' outline (not drawn), anything else is the shape. */
 class PixelArt(val rows: List<String>) {
     init { require(rows.all { it.length == rows.first().length }) { "ragged pixel grid" } }
+
+    /** The cells that are drawn (inclusive), for centring the mark itself rather than its grid. */
+    val bounds: Bounds by lazy {
+        val cells = rows.flatMapIndexed { y, r -> r.mapIndexedNotNull { x, c -> if (c != '.' && c != 'K') x to y else null } }
+        if (cells.isEmpty()) Bounds(0, 0, rows.first().length - 1, rows.size - 1)
+        else Bounds(cells.minOf { it.first }, cells.minOf { it.second }, cells.maxOf { it.first }, cells.maxOf { it.second })
+    }
+
+    data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 }
 
 /** Draws [art] in a single [color]; outline pixels ('K') are left out, so only the shape remains. */
@@ -33,10 +42,13 @@ fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier, color: Col
     Canvas(modifier.size(size)) {
         val w = art.rows.first().length
         val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / w))
-        val offset = kotlin.math.floor((this.size.width - px * w) / 2)
+        // centre what's drawn, not the grid: marks that sit high or left in their grid line up with the others
+        val b = art.bounds
+        val ox = kotlin.math.floor((this.size.width - px * (b.right - b.left + 1)) / 2) - b.left * px
+        val oy = kotlin.math.floor((this.size.height - px * (b.bottom - b.top + 1)) / 2) - b.top * px
         art.rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
-                if (c != '.' && c != 'K') drawRect(color, Offset(offset + x * px, offset + y * px), Size(px, px))
+                if (c != '.' && c != 'K') drawRect(color, Offset(ox + x * px, oy + y * px), Size(px, px))
             }
         }
     }
