@@ -492,6 +492,11 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
     }
 
     /** The newest [max] commits of all branches (local and GitHub), with graph and pack changes. */
+    /** What isn't saved as a version yet, in pack terms (added, updated, removed projects; other files). */
+    suspend fun unsavedChanges(dir: Path): Outcome<CommitChanges> = run(dir) {
+        Git.open(dir.toFile()).use { Outcome.Ok(PackHistory.unsaved(it)) }
+    }
+
     suspend fun history(dir: Path, max: Int = 150): Outcome<List<HistoryEntry>> = run(dir) {
         if (!dir.resolve(".git").exists()) return@run Outcome.Ok(emptyList())
         Git.open(dir.toFile()).use { Outcome.Ok(PackHistory.read(it, max)) }

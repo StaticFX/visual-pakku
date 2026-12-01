@@ -27,6 +27,22 @@ class PackGitTest {
     }
 
     @Test
+    fun `unsaved changes in pack terms`() = runTest {
+        val pack = Fixtures.copyOf("demo")
+        git.initAndPush(pack, bareRemote(), "unused-token", me).orFail()
+        val lock = kotlinx.serialization.json.Json.parseToJsonElement(pack.resolve("pakku-lock.json").readText()).jsonObject
+        val projects = lock["projects"] as kotlinx.serialization.json.JsonArray
+        val dropped = (projects.first().jsonObject["name"] as kotlinx.serialization.json.JsonObject).values.first().toString().trim('"')
+        val trimmed = kotlinx.serialization.json.JsonObject(lock + ("projects" to kotlinx.serialization.json.JsonArray(projects.drop(1))))
+        pack.resolve("pakku-lock.json").writeText(trimmed.toString())
+        Files.createDirectories(pack.resolve("config")); pack.resolve("config/sodium-options.json").writeText("{}")
+
+        val c = git.unsavedChanges(pack).orFail()
+        assertEquals(listOf(dev.visualpakku.core.changes.ProjectChangeKind.REMOVED to dropped), c.projects.map { it.kind to it.name })
+        assertEquals(listOf("config/sodium-options.json"), c.otherFiles)
+    }
+
+    @Test
     fun `not a repo`() = runTest {
         assertEquals(false, git.status(Fixtures.copyOf("demo")).orFail().isRepo)
     }

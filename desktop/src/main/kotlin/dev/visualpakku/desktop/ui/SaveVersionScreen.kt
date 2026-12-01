@@ -36,6 +36,8 @@ fun SaveVersionScreen(
     val save by vm.save.collectAsState()
     DisposableEffect(vm) { vm.resetSave(); onDispose { vm.resetSave() } }
     var message by remember { mutableStateOf("") }
+    // prefilled from what the changes do; typing first wins
+    LaunchedEffect(vm) { vm.suggestedMessage()?.let { m -> if (message.isEmpty()) message = m } }
     var instanceStep by remember { mutableStateOf(false) }
     // saved: let the bar top up and the check pop, then move on
     LaunchedEffect(save) { if (save is SaveState.Saved) { kotlinx.coroutines.delay(1600); instanceStep = true } }

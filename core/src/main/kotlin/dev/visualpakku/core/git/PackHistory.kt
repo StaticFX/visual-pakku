@@ -153,11 +153,42 @@ internal object PackHistory {
         return CommitChanges(out.sortedWith(compareBy({ it.kind.ordinal }, { it.name.lowercase() })), files.filter { it != LOCK })
     }
 
+    /** What isn't saved yet, in pack terms: the working tree against the last saved version. */
+    fun unsaved(git: Git): CommitChanges {
+        val repo = git.repository
+        val st = git.status().call()
+        val files = (st.added + st.changed + st.modified + st.removed + st.missing + st.untracked).distinct().sorted()
+        val head = repo.resolve(Constants.HEAD)?.let { id -> RevWalk(repo).use { it.parseCommit(id) } }
+        val lockFile = repo.workTree.resolve(LOCK)
+        if (LOCK !in files) return CommitChanges(otherFiles = files)
+        val before = head?.let { lockOf(repo, it) }.orEmpty()
+        val after = if (lockFile.isFile) parseLock(lockFile.readText()) else emptyMap()
+        return CommitChanges(diff(before, after), files.filter { it != LOCK })
+    }
+
+    private fun diff(before: Map<String, LockEntry>, after: Map<String, LockEntry>): List<ProjectChange> {
+        val out = mutableListOf<ProjectChange>()
+        for ((key, p) in after) {
+            val o = before[key]
+            when {
+                o == null -> out += ProjectChange(ProjectChangeKind.ADDED, p.name, after = p.file, entryId = key, slug = p.slug)
+                o.file != p.file -> out += ProjectChange(ProjectChangeKind.UPDATED, p.name, o.file, p.file, entryId = key, slug = p.slug)
+                o.side != p.side -> out += ProjectChange(ProjectChangeKind.SIDE_CHANGED, p.name, o.side, p.side, entryId = key, slug = p.slug)
+            }
+        }
+        for ((key, o) in before) if (key !in after) out += ProjectChange(ProjectChangeKind.REMOVED, o.name, before = o.file, entryId = key, slug = o.slug)
+        return out.sortedWith(compareBy({ it.kind.ordinal }, { it.name.lowercase() }))
+    }
+
     private data class LockEntry(val name: String, val file: String?, val side: String?, val slug: String?)
 
     /** pakku-lock.json at a commit, by Pakku id (stable within a pack's history), else slug. */
     private fun lockOf(repo: Repository, c: RevCommit): Map<String, LockEntry> {
         val text = TreeWalk.forPath(repo, LOCK, c.tree)?.use { tw -> String(repo.open(tw.getObjectId(0)).bytes) } ?: return emptyMap()
+        return parseLock(text)
+    }
+
+    private fun parseLock(text: String): Map<String, LockEntry> {
         val projects = runCatching { Json.parseToJsonElement(text).jsonObject["projects"] as? JsonArray }.getOrNull() ?: return emptyMap()
         return projects.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null

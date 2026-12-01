@@ -501,6 +501,8 @@ private fun MirrorList(vm: GitViewModel, mirrors: List<GitViewModel.RemoteRow>, 
 private fun Unsaved(vm: GitViewModel, status: GitStatus, session: GitHubSession?, busy: Boolean, working: String?, modifier: Modifier) {
     val extra = AppTheme.extra
     var message by remember { mutableStateOf("") }
+    // prefilled from what the changes do; typing first wins
+    LaunchedEffect(status.changes) { vm.suggestedMessage()?.let { m -> if (message.isEmpty()) message = m } }
     if (status.isClean) {
         Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
             CenteredMessage(tr("All saved", "Alles gesichert"), icon = Icons.CircleCheck)

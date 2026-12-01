@@ -381,6 +381,31 @@ class GitViewModel(
     }
 
     /** After a rejected upload: the new versions from online first, then the local ones go up. */
+    companion object {
+        /** "Add Sodium, Update Iris, Edit sodium-options.json" (at most four parts, then "and N more"). */
+        fun messageFor(c: dev.visualpakku.core.git.CommitChanges): String? {
+            fun side(s: String?) = when (s?.uppercase()) { "CLIENT" -> "client only"; "SERVER" -> "server only"; else -> "client and server" }
+            val parts = c.projects.map { p ->
+                when (p.kind) {
+                    dev.visualpakku.core.changes.ProjectChangeKind.ADDED -> "Add ${p.name}"
+                    dev.visualpakku.core.changes.ProjectChangeKind.REMOVED -> "Remove ${p.name}"
+                    dev.visualpakku.core.changes.ProjectChangeKind.UPDATED -> "Update ${p.name}"
+                    dev.visualpakku.core.changes.ProjectChangeKind.SIDE_CHANGED -> "${p.name}: ${side(p.after)}"
+                    dev.visualpakku.core.changes.ProjectChangeKind.PINNED -> "Pin ${p.name}"
+                    dev.visualpakku.core.changes.ProjectChangeKind.UNPINNED -> "Unpin ${p.name}"
+                }
+            } + c.otherFiles.map { f ->
+                when {
+                    f == "pakku.json" -> "Update pack info"
+                    f.startsWith(".visualpakku/icon") -> "Change the icon"
+                    else -> "Edit ${f.substringAfterLast('/')}"
+                }
+            }.distinct()
+            if (parts.isEmpty()) return null
+            return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"
+        }
+    }
+
     /** Where the save-version wizard stands. */
     sealed interface SaveState {
         data object Idle : SaveState
@@ -392,6 +417,10 @@ class GitViewModel(
     private val _save = MutableStateFlow<SaveState>(SaveState.Idle)
     val save: StateFlow<SaveState> = _save.asStateFlow()
     fun resetSave() { _save.value = SaveState.Idle }
+
+    /** A message for the unsaved changes, written from what they do ("Add Sodium, Update Iris"); null if there's nothing to say. */
+    suspend fun suggestedMessage(): String? =
+        (git.unsavedChanges(pack.id.path) as? Outcome.Ok)?.value?.let(::messageFor)
 
     /** Saves the pack as a version (and uploads it), reporting each stage in [save] for the wizard. */
     fun saveVersion(message: String, andPush: Boolean) {
