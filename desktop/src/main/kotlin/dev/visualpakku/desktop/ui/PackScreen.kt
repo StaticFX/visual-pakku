@@ -324,6 +324,7 @@ private fun PackContentMain(
 
     // the two sides of the link (see PackStatus.kt); the pack-tab actions are resolved here
     val flow = selection.flow
+    var reviewSources by remember { mutableStateOf(false) }
     val flowActions = selection.flowActions.let { a ->
         PackFlowActions(
             onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
@@ -338,12 +339,8 @@ private fun PackContentMain(
             onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
             // saving and putting online happen in the History tab
             onSave = actions.onSaveVersion ?: { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
-            onLinkSources = {
-                selection.onLinkSources(selection.sources?.findings.orEmpty().filter { f ->
-                    val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
-                    id !in selection.pending.linking
-                })
-            },
+            // first a look at what was found, then linking what's ticked
+            onLinkSources = { reviewSources = true },
         )
     }
     // everything above the list (cards, banner, tabs, toolbar) takes the height it needs and stays
@@ -351,6 +348,13 @@ private fun PackContentMain(
     Column(Modifier.fillMaxSize().padding(horizontal = dev.visualpakku.desktop.theme.Spacing.pageH, vertical = dev.visualpakku.desktop.theme.Spacing.sm)) {
         val top: @Composable () -> Unit = { Column {
         var editInfo by remember { mutableStateOf(false) }
+        if (reviewSources) {
+            val open = selection.sources?.findings.orEmpty().filter { f ->
+                val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
+                id !in selection.pending.linking
+            }
+            SourcesReviewDialog(open, onLink = { picked -> selection.onLinkSources(picked); reviewSources = false }) { reviewSources = false }
+        }
         var confirmDelete by remember { mutableStateOf(false) }
         val hasIcon = remember(details.summary.id, PackIcons.version) { dev.visualpakku.core.library.PackIcon.of(details.summary.id.path) != null }
         LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
