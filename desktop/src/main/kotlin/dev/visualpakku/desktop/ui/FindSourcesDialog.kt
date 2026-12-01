@@ -31,7 +31,7 @@ fun FindSourcesDialog(
     /** The background check's match for exactly this file, if any. */
     found: ResyncFinding?,
     onLinkFound: (ResyncFinding) -> Unit,
-    search: suspend (ProjectEntry) -> List<SearchHit>,
+    search: suspend (ProjectEntry) -> SourceSearch,
     /** Plans the link; returns why it didn't work, or null. */
     onLink: suspend (Platform, String) -> String?,
     hasCurseForgeKey: Boolean,
@@ -42,17 +42,22 @@ fun FindSourcesDialog(
     val extra = AppTheme.extra
     val scope = rememberCoroutineScope()
     var hits by remember(project.id) { mutableStateOf<List<SearchHit>?>(null) }
+    var identity by remember(project.id) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var linking by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(project.id) {
         // other projects of the pack are no candidates: linking would make a duplicate
         val taken = details.projects.filter { it.id != project.id }.flatMap { it.slugs.values }.map { it.lowercase() }.toSet()
-        hits = search(project).filter { h -> h.slugs.values.none { it.lowercase() in taken } }
+        val r = search(project)
+        identity = r.identity
+        hits = r.hits.filter { h -> h.slugs.values.none { it.lowercase() in taken } }
     }
     val missing = listOf(Platform.MODRINTH, Platform.CURSEFORGE).filter { it !in project.slugs }
 
     Modal(onClose, width = 600.dp) {
         DialogTitle(tr("Find on external sources", "In externen Quellen suchen"), project.name)
+        // what the mod file says it is: that's what's searched for
+        identity?.let { Text(tr("The file says it's $it.", "Laut Datei ist das $it."), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
         found?.let { f ->
             Row(Modifier.fillMaxWidth().slot(focused = true).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
@@ -109,11 +114,26 @@ fun FindSourcesDialog(
     }
 }
 
-/** What to search for: a local file's name without its extension and version ("createDismantle-1.0.0.jar" -> "create Dismantle"). */
-fun sourceQuery(project: ProjectEntry): String {
-    if (!project.isLocal) return project.name
+/** What the search found, and what the mod file said it is ("CBC: Machines of War (cbc_machines_of_war)"), if it said anything. */
+data class SourceSearch(val hits: List<SearchHit>, val identity: String? = null)
+
+/**
+ * The names to search a project by: for a local file what its mods.toml / fabric.mod.json says
+ * (display name, then mod id), else the file name without extension and version; for a platform
+ * project its name.
+ */
+fun sourceQueries(project: ProjectEntry, meta: dev.visualpakku.core.local.ModMetadata?): List<String> {
+    if (!project.isLocal) return listOf(project.name)
     val stem = project.name.substringBeforeLast('.').split('-', '_', '+', ' ')
         .takeWhile { part -> part.isNotEmpty() && !part.first().isDigit() && part.lowercase() !in setOf("mc", "fabric", "forge", "neoforge", "quilt") }
-        .joinToString(" ")
-    return stem.replace(Regex("([a-z])([A-Z])"), "$1 $2").ifBlank { project.name }
+        .joinToString(" ").replace(Regex("([a-z])([A-Z])"), "$1 $2")
+    return listOfNotNull(meta?.name, meta?.id?.replace('_', ' '), stem.ifBlank { null }).distinct()
+}
+
+/** Hits whose slug is what the mod file names itself come first. */
+fun rankSources(hits: List<SearchHit>, meta: dev.visualpakku.core.local.ModMetadata?): List<SearchHit> {
+    fun slugify(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    val wanted = listOfNotNull(meta?.name?.let(::slugify), meta?.id?.let(::slugify), meta?.id?.lowercase()).toSet() +
+        meta?.urls.orEmpty().mapNotNull { u -> Regex("""(?:modrinth\.com/[a-z]+|curseforge\.com/minecraft/[a-z-]+)/([a-z0-9_-]+)""").find(u)?.groupValues?.get(1) }
+    return hits.sortedByDescending { h -> h.slugs.values.any { it.lowercase() in wanted } }
 }

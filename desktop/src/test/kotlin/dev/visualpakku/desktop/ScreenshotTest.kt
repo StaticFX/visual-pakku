@@ -271,10 +271,10 @@ class ScreenshotTest {
         val local = details.projects.first { it.isLocal }
         render("find-sources.png", details) {
             FindSourcesDialog(local, details, found = null, onLinkFound = {},
-                search = { listOf(
+                search = { SourceSearch(listOf(
                     dev.visualpakku.core.model.SearchHit("a", "CF Exclusive Mod", "", "someone", null, 1200, mapOf(Platform.MODRINTH to "cf-exclusive", Platform.CURSEFORGE to "cf-exclusive"), null, emptyList()),
                     dev.visualpakku.core.model.SearchHit("b", "Exclusive Mods Pack", "", "other", null, 80, mapOf(Platform.MODRINTH to "exclusive-pack"), null, emptyList()),
-                ) },
+                ), identity = "CF Exclusive (cf_exclusive)") },
                 onLink = { _, _ -> null }, hasCurseForgeKey = false, onBrowseCurseForge = {}, onLinkByHand = {}, onClose = {})
         }
         render("export.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), withExport, initialTab = "EXPORT") }

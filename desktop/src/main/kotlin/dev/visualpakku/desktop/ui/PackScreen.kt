@@ -90,7 +90,7 @@ class PackSelection(
     val onLinkLookup: suspend (ProjectEntry, dev.visualpakku.core.model.Platform, String) -> String? = { _, _, _ -> null },
     val hasCurseForgeKey: Boolean = false,
     /** Modrinth (and CurseForge, with a key) projects that might be this one, by name. */
-    val onSearchSources: suspend (ProjectEntry) -> List<dev.visualpakku.core.model.SearchHit> = { emptyList() },
+    val onSearchSources: suspend (ProjectEntry) -> SourceSearch = { SourceSearch(emptyList()) },
     /** Mod ids per project from what's stored about their jars (for matching config files). */
     val configModIds: suspend () -> Map<String, Set<String>> = { emptyMap() },
     /** The linked instance's game folder, for configs only it has. */

@@ -944,10 +944,17 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 },
                                 onSearchSources = { p ->
                                     val d = currentDetails
-                                    val q = dev.visualpakku.core.model.SearchQuery(dev.visualpakku.desktop.ui.sourceQuery(p), p.kind, d?.summary?.mcVersions?.firstOrNull(),
-                                        d?.summary?.loaders?.firstOrNull()?.name?.takeIf { p.kind == dev.visualpakku.core.model.ProjectKind.MOD }, limit = 6)
-                                    (container.search.search(q, setOf(dev.visualpakku.core.model.Platform.MODRINTH, dev.visualpakku.core.model.Platform.CURSEFORGE))
-                                        as? dev.visualpakku.core.Outcome.Ok)?.value?.hits.orEmpty()
+                                    // a local file: ask the jar what mod it is (mods.toml / fabric.mod.json)
+                                    val meta = if (p.isLocal) d?.summary?.id?.path?.let { dir -> dev.visualpakku.core.local.LocalFiles.pathOf(dir, p.id) }
+                                        ?.let { f -> withContext(Dispatchers.IO) { dev.visualpakku.core.local.ModMetadata.read(f) } } else null
+                                    val hits = dev.visualpakku.desktop.ui.sourceQueries(p, meta).take(2).flatMap { text ->
+                                        val q = dev.visualpakku.core.model.SearchQuery(text, p.kind, d?.summary?.mcVersions?.firstOrNull(),
+                                            d?.summary?.loaders?.firstOrNull()?.name?.takeIf { p.kind == dev.visualpakku.core.model.ProjectKind.MOD }, limit = 6)
+                                        (container.search.search(q, setOf(dev.visualpakku.core.model.Platform.MODRINTH, dev.visualpakku.core.model.Platform.CURSEFORGE))
+                                            as? dev.visualpakku.core.Outcome.Ok)?.value?.hits.orEmpty()
+                                    }.distinctBy { it.key }
+                                    dev.visualpakku.desktop.ui.SourceSearch(dev.visualpakku.desktop.ui.rankSources(hits, meta).take(8),
+                                        meta?.let { m -> listOfNotNull(m.name, m.id?.let { "($it)" }).joinToString(" ").ifBlank { null } })
                                 },
                                 onLinkLookup = { p, platform, input ->
                                     val id = selected

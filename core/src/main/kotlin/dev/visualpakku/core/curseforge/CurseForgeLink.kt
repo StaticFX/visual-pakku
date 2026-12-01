@@ -112,7 +112,7 @@ object CurseForgeLink {
 
     /** Slugs this file's project might have, most likely first. */
     internal fun slugCandidates(file: java.nio.file.Path): List<String> {
-        val meta = runCatching { JarMeta.read(file) }.getOrNull()
+        val meta = dev.visualpakku.core.local.ModMetadata.read(file)
         val stem = file.fileName.toString().substringBeforeLast('.')
             // "createDismantle-1.0.0", "jei-1.21.1-neoforge-19.2" -> the part before the first version-ish piece
             .split('-', '_', '+').takeWhile { part -> part.isNotEmpty() && !part.first().isDigit() && part.lowercase() !in setOf("mc", "fabric", "forge", "neoforge", "quilt") }
@@ -128,30 +128,6 @@ object CurseForgeLink {
     /** "CBC: Machines of War" -> "cbc-machines-of-war", like CurseForge makes slugs. */
     internal fun slugify(name: String): String =
         name.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), "-").trim('-')
-
-    /** What a mod jar says about itself: its id, display name and links. */
-    private data class JarMeta(val id: String?, val name: String?, val urls: List<String>) {
-        companion object {
-            fun read(file: java.nio.file.Path): JarMeta? = java.util.zip.ZipFile(file.toFile()).use { zip ->
-                fun text(entry: String) = zip.getEntry(entry)?.let { e -> zip.getInputStream(e).use { it.readBytes().decodeToString() } }
-                (text("META-INF/neoforge.mods.toml") ?: text("META-INF/mods.toml"))?.let { toml ->
-                    // the first [[mods]] entry; commented lines (#displayURL=…) don't count
-                    fun value(key: String) = Regex("""(?m)^\s*$key\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1)
-                    return@use JarMeta(value("modId"), value("displayName"), listOfNotNull(value("displayURL"), value("issueTrackerURL")))
-                }
-                (text("fabric.mod.json") ?: text("quilt.mod.json"))?.let { json ->
-                    val o = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return@use null
-                    fun str(el: kotlinx.serialization.json.JsonElement?) = (el as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-                    val contact = o["contact"] as? kotlinx.serialization.json.JsonObject
-                    val quilt = (o["quilt_loader"] as? kotlinx.serialization.json.JsonObject)
-                    val quiltMeta = quilt?.get("metadata") as? kotlinx.serialization.json.JsonObject
-                    return@use JarMeta(str(o["id"]) ?: str(quilt?.get("id")), str(o["name"]) ?: str(quiltMeta?.get("name")),
-                        contact?.values?.mapNotNull { str(it) }.orEmpty())
-                }
-                null
-            }
-        }
-    }
 
     private fun fail(message: String) = Outcome.Failure(CoreError.Network(message))
 }
