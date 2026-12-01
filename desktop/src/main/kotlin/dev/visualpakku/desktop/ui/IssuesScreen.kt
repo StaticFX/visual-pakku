@@ -27,6 +27,7 @@ import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectMeta
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.core.issues.IgnoredIssue
 
 @Composable
 fun severityColor(s: IssueSeverity): Color = when (s) {
@@ -44,7 +45,7 @@ fun IssuesScreen(
     onFix: (IssueFix) -> Unit,
     onInspect: (String) -> Unit,
     onClose: () -> Unit,
-    ignored: List<dev.visualpakku.core.issues.IgnoredIssue> = emptyList(),
+    ignored: List<IgnoredIssue> = emptyList(),
     onIgnore: (PackIssue) -> Unit = {},
     onRestore: (String) -> Unit = {},
 ) {
@@ -135,7 +136,7 @@ private fun IssueCard(
                             Spacer(Modifier.width(6.dp))
                             ProjectIcon(meta[p.id]?.iconUrl, p.name, 18.dp, 4.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(p.name + (if (p.isLocal) tr(" (local)", " (lokal)") else ""), style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                            Text(p.name + (if (p.isLocal) tr(" (local)", " (lokal)") else ""), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             IconAction(Icons.ChevronRight, tr("Details", "Details")) { onInspect(p.id) }
                         }
                     }

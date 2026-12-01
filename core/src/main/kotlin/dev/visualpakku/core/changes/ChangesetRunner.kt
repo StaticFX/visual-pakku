@@ -25,6 +25,10 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.io.path.walk
+import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.model.Side
+import dev.visualpakku.core.resync.PackResync
 
 /**
  * Dry-runs a changeset on a copy of the pack (the exact same Pakku operations as a real run),
@@ -34,7 +38,7 @@ class ChangesetRunner(
     private val repository: PackRepository,
     private val editor: PackEditor,
     private val installer: ProjectInstaller,
-    private val resync: dev.visualpakku.core.resync.PackResync? = null,
+    private val resync: PackResync? = null,
 ) {
     /** [configs]: config files (pack-relative) the changeset edits; they're tracked like the pakku files. */
     private class Staged(val pack: PackId, val dir: Path, val baseline: Map<String, String?>, val configs: Set<String>)
@@ -129,7 +133,7 @@ class ChangesetRunner(
         Outcome.Ok(StagedChangeset(token, ChangesetDiff(projects, info, files), warnings.distinct(), steps.toList()))
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 
@@ -176,7 +180,7 @@ class ChangesetRunner(
             s.dir.toFile().deleteRecursively()
             set(3, StepState.DONE)
             Outcome.Ok(Unit)
-        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+        } catch (e: Throwable) { CoreLog.caught(e)
             Outcome.Failure(CoreError.Io(e.message ?: e.toString()))
         }
     }
@@ -190,14 +194,14 @@ class ChangesetRunner(
         is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen") + if (c.ids.size > 1) trn(c.ids.size - 1, " and 1 unused dependency", " and ${c.ids.size - 1} unused dependencies", " und 1 ungenutzte Abhängigkeit", " und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else ""
         is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
         is Change.SetSide -> when (c.side) {
-            dev.visualpakku.core.model.Side.CLIENT -> tr("Set ${c.name} to client only", "${c.name} nur auf den Client")
-            dev.visualpakku.core.model.Side.SERVER -> tr("Set ${c.name} to server only", "${c.name} nur auf den Server")
-            dev.visualpakku.core.model.Side.BOTH -> tr("Set ${c.name} to client and server", "${c.name} auf Client und Server")
+            Side.CLIENT -> tr("Set ${c.name} to client only", "${c.name} nur auf den Client")
+            Side.SERVER -> tr("Set ${c.name} to server only", "${c.name} nur auf den Server")
+            Side.BOTH -> tr("Set ${c.name} to client and server", "${c.name} auf Client und Server")
         }
         is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
         is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
         is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
-        is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { l -> tr("$l ${c.from} → ${c.to}", "$l ${c.from} → ${c.to}") }
+        is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { l -> tr("$l ${c.from} → ${c.to}", "$l ${c.from} → ${c.to}") }
         is Change.Settings -> tr("Change the settings of ${c.name}", "Einstellungen von ${c.name} ändern")
         is Change.Resync -> c.label
         is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")

@@ -30,6 +30,11 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.visualpakku.core.curseforge.BlockedFile
+import dev.visualpakku.core.launchers.LauncherState
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.core.sync.LoaderSync
 
 @Composable
 fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal: (Path) -> Unit, onOpenUrl: (String) -> Unit = {}) {
@@ -42,7 +47,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         WizardActionBar(actionSlot)
         Spacer(Modifier.height(16.dp))
 
-        androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides actionSlot) { when (val s = step) {
+        CompositionLocalProvider(LocalWizardActions provides actionSlot) { when (val s = step) {
             SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
             is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
@@ -73,7 +78,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         r.backupDir?.let { dir -> BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(dir) }) { Text(tr("Open backup", "Backup öffnen")) } }
                         BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.instance.gameDir) }) { Text(tr("Open instance", "Instanz öffnen")) }
-                        LocalLaunchers.current?.takeIf { s.instance.launcher != dev.visualpakku.core.instances.LauncherKind.FOLDER }?.let { control ->
+                        LocalLaunchers.current?.takeIf { s.instance.launcher != LauncherKind.FOLDER }?.let { control ->
                             // Prism starts the instance itself; the others open the app (no way to start an instance from outside).
                             val canPlay = control.info(s.instance.launcher).canLaunchInstance
                             BlockButton(variant = BlockVariant.Secondary, onClick = { control.launch(s.instance) }) {
@@ -187,7 +192,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
         // live: disappears as soon as the launcher is closed
         plan.closeFirst?.let { kind ->
             val state = rememberLauncherState(kind)
-            if (state == null || state == dev.visualpakku.core.launchers.LauncherState.RUNNING)
+            if (state == null || state == LauncherState.RUNNING)
                 WarningText(tr("${kind.displayName} is open. Close it first: the app manages its own files and only notices new files on its next start.",
                     "${kind.displayName} ist geöffnet. Bitte vorher schließen: Die App verwaltet ihre Dateien selbst und erkennt neue Dateien erst beim nächsten Start."),
                     modifier = Modifier.padding(top = 6.dp))
@@ -234,7 +239,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
 
 /** The loader version the instance gets, or how to set it in launchers we can't write to. */
 @Composable
-private fun LoaderRow(l: dev.visualpakku.core.sync.LoaderSync, instance: GameInstance) {
+private fun LoaderRow(l: LoaderSync, instance: GameInstance) {
     val extra = AppTheme.extra
     Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -277,7 +282,7 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        change.desired?.origin?.takeIf { it == dev.visualpakku.core.model.Origin.LOCAL_FILE }?.let {
+        change.desired?.origin?.takeIf { it == Origin.LOCAL_FILE }?.let {
             Text(tr("local file", "lokale Datei"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 8.dp))
         }
         if (change.kind == ChangeKind.CONFLICT) {
@@ -304,7 +309,7 @@ private fun Applying(s: SyncStep.Applying) {
 
 /** Prism-style: files the author only allows to download on curseforge.com. */
 @Composable
-private fun BlockedDownloads(files: List<dev.visualpakku.core.curseforge.BlockedFile>, onOpenUrl: (String) -> Unit) {
+private fun BlockedDownloads(files: List<BlockedFile>, onOpenUrl: (String) -> Unit) {
     val extra = AppTheme.extra
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)

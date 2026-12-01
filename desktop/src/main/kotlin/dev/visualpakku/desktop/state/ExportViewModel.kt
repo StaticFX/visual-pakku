@@ -12,10 +12,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.nio.file.Path
+import dev.visualpakku.core.export.ExportProgress
 
 sealed interface ExportState {
     data object Idle : ExportState
-    data class Running(val format: ExportFormat, val progress: dev.visualpakku.core.export.ExportProgress? = null) : ExportState
+    data class Running(val format: ExportFormat, val progress: ExportProgress? = null) : ExportState
     data class Done(val format: ExportFormat, val result: ExportResult) : ExportState
     data class Failed(val format: ExportFormat, val message: String) : ExportState
 }

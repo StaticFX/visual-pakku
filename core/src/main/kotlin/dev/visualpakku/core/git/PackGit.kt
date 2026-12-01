@@ -28,6 +28,9 @@ import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import dev.visualpakku.core.CoreLog
+import java.net.URI
+import java.time.LocalDate
 
 /**
  * Git for pack folders via JGit (already a Pakku dependency, so no system git is needed). HTTPS
@@ -120,7 +123,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             val config = git.repository.config
             if (config.getSubsections("remote").any { config.getString("remote", it, "url") == url })
                 return@use Outcome.Failure(CoreError.Pakku(tr("The pack already uses this address.", "Das Pack nutzt diese Adresse schon.")))
-            val host = Regex("^[\\w.-]+@([\\w.-]+):").find(url)?.groupValues?.get(1) ?: runCatching { java.net.URI(url).host }.getOrNull() ?: "mirror"
+            val host = Regex("^[\\w.-]+@([\\w.-]+):").find(url)?.groupValues?.get(1) ?: runCatching { URI(url).host }.getOrNull() ?: "mirror"
             val base = host.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "mirror" }
             val taken = config.getSubsections("remote")
             val name = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in taken && it != "origin" }
@@ -257,10 +260,10 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
     private fun lockIds(repo: org.eclipse.jgit.lib.Repository, commit: org.eclipse.jgit.revwalk.RevCommit): Set<String>? {
         val walk = org.eclipse.jgit.treewalk.TreeWalk.forPath(repo, LOCK_FILE, commit.tree) ?: return null
         val text = repo.open(walk.getObjectId(0)).bytes.decodeToString()
-        val root = kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return null
-        val projects = root["projects"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val root = Json.parseToJsonElement(text) as? JsonObject ?: return null
+        val projects = root["projects"] as? JsonArray ?: return null
         return projects.mapNotNull { p ->
-            ((p as? kotlinx.serialization.json.JsonObject)?.get("pakku_id") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            ((p as? JsonObject)?.get("pakku_id") as? JsonPrimitive)?.content
         }.toSet()
     }
 
@@ -473,7 +476,7 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
                 val onAnotherRemoteBranch = git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call()
                     .any { r -> w.isMergedInto(w.parseCommit(head), w.parseCommit(r.objectId)) }
                 if (unpushed && !onAnotherRemoteBranch) {
-                    val name = uniqueBranch(git, "backup-" + java.time.LocalDate.now())
+                    val name = uniqueBranch(git, "backup-" + LocalDate.now())
                     git.branchCreate().setName(name).setStartPoint(head.name).call()
                     name
                 } else null
@@ -676,12 +679,12 @@ class PackGit(private val cli: () -> GitCli? = { null }) {
             } catch (e: GitProblemException) {
                 Outcome.Failure(CoreError.Git(e.problem, e.message!!))
             } catch (e: GitCli.Failure) {
-                dev.visualpakku.core.CoreLog.caught(e)
+                CoreLog.caught(e)
                 Outcome.Failure(CoreError.Network(e.message!!))
             } catch (e: TransportException) {
-                dev.visualpakku.core.CoreLog.caught(e)
+                CoreLog.caught(e)
                 Outcome.Failure(CoreError.Network(if ("not authorized" in (e.message ?: "")) tr("GitHub denied access. Please sign in again.", "GitHub verweigert den Zugriff. Bitte neu anmelden.") else e.message ?: tr("Connection error", "Verbindungsfehler")))
-            } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+            } catch (e: Throwable) { CoreLog.caught(e)
                 Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
             }
         }

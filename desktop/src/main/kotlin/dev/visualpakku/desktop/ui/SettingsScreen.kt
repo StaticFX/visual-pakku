@@ -46,6 +46,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.text.style.TextAlign
+import dev.visualpakku.core.update.Updater
 
 /** The settings' tabs, in rail order. */
 enum class SettingsTab { GENERAL, ACCOUNTS, STORAGE, MISC }
@@ -374,7 +380,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
         caches.forEachIndexed { i, c ->
             CardDivider()
             val size = sizes[c.dir]
-            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val interaction = remember { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
             LaunchedEffect(hovered) { if (hovered) focusCache = i else if (focusCache == i) focusCache = null }
             Row(Modifier.fillMaxWidth().hoverable(interaction), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -387,7 +393,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
                     c.body?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted) }
                 }
                 Text(size?.let(::sizeLabel) ?: "…", style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                    modifier = Modifier.widthIn(min = 64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    modifier = Modifier.widthIn(min = 64.dp), textAlign = TextAlign.End)
                 TextLink(tr("Clear", "Leeren"), {
                     clearing = c.dir
                     scope.launch {
@@ -440,9 +446,9 @@ private fun CacheBar(sizes: List<Long>, focus: Int?, onFocus: (Int?) -> Unit) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             shown.forEach { (i, v) ->
                 val target = if (shown.any { it.index == i } && small.any { it.index == i }) sliver else rest * (v / bigTotal.toFloat())
-                val w by androidx.compose.animation.core.animateDpAsState(target, androidx.compose.animation.core.tween(Motion.LONG, easing = Motion.Emphasized))
-                val dim by androidx.compose.animation.core.animateFloatAsState(if (focus == null || focus == i) 1f else 0.35f, androidx.compose.animation.core.tween(Motion.SHORT))
-                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val w by animateDpAsState(target, tween(Motion.LONG, easing = Motion.Emphasized))
+                val dim by animateFloatAsState(if (focus == null || focus == i) 1f else 0.35f, tween(Motion.SHORT))
+                val interaction = remember { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 LaunchedEffect(hovered) { if (hovered) onFocus(i) else if (focus == i) onFocus(null) }
                 WithTooltip("${sizeLabel(v)} · ${"%.0f".format(v * 100.0 / total)} %") {
@@ -502,7 +508,7 @@ private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> U
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             TextLink(tr("Source code", "Quellcode"), { onOpenUrl(repo) }, Icons.ExternalLink)
-            TextLink(tr("Release notes", "Versionshinweise"), { onOpenUrl(dev.visualpakku.core.update.Updater.RELEASES_URL) }, Icons.ExternalLink)
+            TextLink(tr("Release notes", "Versionshinweise"), { onOpenUrl(Updater.RELEASES_URL) }, Icons.ExternalLink)
             TextLink(tr("License", "Lizenz"), { onOpenUrl("$repo/blob/main/LICENSE") }, Icons.ExternalLink)
             TextLink(tr("Third-party notices", "Drittanbieter-Hinweise"), { onOpenUrl("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, Icons.ExternalLink)
         }

@@ -20,6 +20,8 @@ import dev.visualpakku.desktop.state.GitViewModel
 import dev.visualpakku.desktop.state.GitViewModel.SaveState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.core.instances.LauncherKind
+import kotlinx.coroutines.delay
 
 /**
  * Saving the pack's unsaved changes as a version, as a wizard: say what changed, watch it save
@@ -28,7 +30,7 @@ import dev.visualpakku.desktop.theme.Icons
 @Composable
 fun SaveVersionScreen(
     vm: GitViewModel, packName: String, canUpload: Boolean,
-    instanceName: String?, launcher: dev.visualpakku.core.instances.LauncherKind?, instanceNeeds: Int?,
+    instanceName: String?, launcher: LauncherKind?, instanceNeeds: Int?,
     onSync: () -> Unit, onOpenHistory: () -> Unit, onClose: () -> Unit,
 ) {
     val extra = AppTheme.extra
@@ -40,7 +42,7 @@ fun SaveVersionScreen(
     LaunchedEffect(vm) { vm.suggestedMessage()?.let { m -> if (message.isEmpty()) message = m } }
     var instanceStep by remember { mutableStateOf(false) }
     // saved: let the bar top up and the check pop, then move on
-    LaunchedEffect(save) { if (save is SaveState.Saved) { kotlinx.coroutines.delay(1600); instanceStep = true } }
+    LaunchedEffect(save) { if (save is SaveState.Saved) { delay(1600); instanceStep = true } }
     val status = (git as? GitState.Ready)?.status
     val step = when {
         instanceStep -> 2

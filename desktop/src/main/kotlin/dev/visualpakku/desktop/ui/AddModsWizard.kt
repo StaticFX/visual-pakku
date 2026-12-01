@@ -21,11 +21,24 @@ import kotlinx.coroutines.launch
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.text.style.TextOverflow
+import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.SearchHit
+import dev.visualpakku.core.search.GitHubAsset
+import dev.visualpakku.core.search.GitHubProject
+import dev.visualpakku.core.search.GitHubRelease
+import dev.visualpakku.core.search.GitHubReleases
 
 /** "Add from GitHub": reads a repository's releases; the chosen file goes into the change list. */
 class GitHubAdd(
-    val lookup: suspend (String) -> dev.visualpakku.core.Outcome<Pair<dev.visualpakku.core.search.GitHubProject, String?>>,
-    val onAdd: (dev.visualpakku.core.model.SearchHit, dev.visualpakku.core.model.ProjectKind) -> Unit,
+    val lookup: suspend (String) -> Outcome<Pair<GitHubProject, String?>>,
+    val onAdd: (SearchHit, ProjectKind) -> Unit,
 )
 
 private enum class AddPage { SOURCES, CURSEFORGE, GITHUB }
@@ -46,7 +59,7 @@ fun AddModsWizard(
 ) {
     var page by remember { mutableStateOf(when { gitHubInput != null -> AddPage.GITHUB; startOnCurseForge -> AddPage.CURSEFORGE; else -> AddPage.SOURCES }) }
     Modal(onClose, width = if (page == AddPage.GITHUB) 640.dp else 680.dp) {
-        androidx.compose.animation.AnimatedContent(page, transitionSpec = { with(Motion) { fadeThrough(if (targetState != AddPage.SOURCES) 1 else -1) } }) { current ->
+        AnimatedContent(page, transitionSpec = { with(Motion) { fadeThrough(if (targetState != AddPage.SOURCES) 1 else -1) } }) { current ->
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (current) {
                     AddPage.SOURCES -> {
@@ -104,27 +117,27 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
     var input by remember { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var project by remember { mutableStateOf<dev.visualpakku.core.search.GitHubProject?>(null) }
-    var release by remember { mutableStateOf<dev.visualpakku.core.search.GitHubRelease?>(null) }
-    var file by remember { mutableStateOf<dev.visualpakku.core.search.GitHubAsset?>(null) }
-    var kind by remember { mutableStateOf(dev.visualpakku.core.model.ProjectKind.MOD) }
-    fun choose(r: dev.visualpakku.core.search.GitHubRelease) {
+    var project by remember { mutableStateOf<GitHubProject?>(null) }
+    var release by remember { mutableStateOf<GitHubRelease?>(null) }
+    var file by remember { mutableStateOf<GitHubAsset?>(null) }
+    var kind by remember { mutableStateOf(ProjectKind.MOD) }
+    fun choose(r: GitHubRelease) {
         release = r
-        file = dev.visualpakku.core.search.GitHubReleases.suggest(r, mcVersion, loader)
-        kind = if (file?.name?.endsWith(".zip", ignoreCase = true) == true) dev.visualpakku.core.model.ProjectKind.RESOURCE_PACK else dev.visualpakku.core.model.ProjectKind.MOD
+        file = GitHubReleases.suggest(r, mcVersion, loader)
+        kind = if (file?.name?.endsWith(".zip", ignoreCase = true) == true) ProjectKind.RESOURCE_PACK else ProjectKind.MOD
     }
     fun look() {
         if (input.isBlank() || busy) return
         busy = true; error = null
         scope.launch {
             when (val r = gitHub.lookup(input)) {
-                is dev.visualpakku.core.Outcome.Ok -> {
+                is Outcome.Ok -> {
                     val (p, tag) = r.value
                     project = p
                     if (p.releases.isEmpty()) { error = tr("${p.fullName} has no releases with a .jar or .zip file.", "${p.fullName} hat keine Releases mit einer .jar- oder .zip-Datei."); release = null; file = null }
                     else choose(p.releases.firstOrNull { it.tag == tag } ?: p.releases.firstOrNull { !it.preRelease } ?: p.releases.first())
                 }
-                is dev.visualpakku.core.Outcome.Failure -> { project = null; release = null; file = null; error = r.error.message }
+                is Outcome.Failure -> { project = null; release = null; file = null; error = r.error.message }
             }
             busy = false
         }
@@ -139,10 +152,10 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
         "Füge den Link zur GitHub-Seite des Mods ein, oder zu einem seiner Releases."), color = extra.muted)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f).onPreviewKeyEvent { e ->
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter) { look(); true } else false
+            if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { look(); true } else false
         }) { TextInput(input, { input = it; error = null }, placeholder = "https://github.com/owner/mod", enabled = !busy) }
         BlockButton(variant = BlockVariant.Secondary, onClick = ::look, enabled = input.isNotBlank() && !busy) {
-            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
             else Text(tr("Look up", "Nachsehen"))
         }
     }
@@ -157,9 +170,9 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ProjectIcon(p.avatarUrl, p.name, 40.dp, 6.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(p.description.ifBlank { p.fullName }, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        overflow = TextOverflow.Ellipsis)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,13 +182,13 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FieldLabel(tr("File", "Datei"))
-                val suggested = dev.visualpakku.core.search.GitHubReleases.suggest(r, mcVersion, loader)
+                val suggested = GitHubReleases.suggest(r, mcVersion, loader)
                 Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                     r.files.forEach { a ->
                         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { file = a }.padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             RadioButton(a == file, onClick = { file = a })
-                            Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (a == file) FontWeight.SemiBold else FontWeight.Normal)
                             if (a == suggested && r.files.size > 1) Pill(tr("fits this pack", "passt zum Pack"), MaterialTheme.colorScheme.primary)
                             Text(sizeText(a.size), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
@@ -185,8 +198,8 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FieldLabel(tr("Add as", "Hinzufügen als"))
-                Segmented(listOf(dev.visualpakku.core.model.ProjectKind.MOD, dev.visualpakku.core.model.ProjectKind.RESOURCE_PACK, dev.visualpakku.core.model.ProjectKind.SHADER), kind,
-                    { k -> when (k) { dev.visualpakku.core.model.ProjectKind.MOD -> tr("Mod", "Mod"); dev.visualpakku.core.model.ProjectKind.SHADER -> "Shader"; else -> tr("Resource pack", "Resource Pack") } },
+                Segmented(listOf(ProjectKind.MOD, ProjectKind.RESOURCE_PACK, ProjectKind.SHADER), kind,
+                    { k -> when (k) { ProjectKind.MOD -> tr("Mod", "Mod"); ProjectKind.SHADER -> "Shader"; else -> tr("Resource pack", "Resource Pack") } },
                     { kind = it }, compact = true)
             }
         }
@@ -199,7 +212,7 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
         Spacer(Modifier.weight(1f))
         val f = file
         BlockButton(enabled = p != null && r != null && f != null, onClick = {
-            if (p != null && r != null && f != null) { gitHub.onAdd(dev.visualpakku.core.search.GitHubReleases.hitFor(p, r, f), kind); onDone() }
+            if (p != null && r != null && f != null) { gitHub.onAdd(GitHubReleases.hitFor(p, r, f), kind); onDone() }
         }) { IconLabel(Icons.Plus, tr("Add to planned changes", "Zu den geplanten Änderungen")) }
     }
 }
@@ -211,7 +224,7 @@ private fun sizeText(bytes: Long): String = when {
 }
 
 @Composable
-private fun RowScope.Source(icon: PixelArt, color: androidx.compose.ui.graphics.Color, title: String, body: String, onClick: () -> Unit) {
+private fun RowScope.Source(icon: PixelArt, color: Color, title: String, body: String, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f).fillMaxHeight().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
             .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).clickable(onClick = onClick).padding(16.dp),

@@ -8,6 +8,8 @@ import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.model.ProjectEntry
 import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.DependencyType
+import dev.visualpakku.core.model.Side
 
 enum class IssueSeverity { ERROR, WARNING, INFO }
 
@@ -24,7 +26,7 @@ sealed interface IssueFix {
     data class ViewProject(val edge: DependencyEdge, override val label: String) : IssueFix
     data class AddLocalFile(override val label: String = tr("Add file …", "Datei hinzufügen …")) : IssueFix
     data class Inspect(val entryId: String, override val label: String = tr("Details", "Details")) : IssueFix
-    data class SetSide(val entryId: String, val side: dev.visualpakku.core.model.Side, override val label: String) : IssueFix
+    data class SetSide(val entryId: String, val side: Side, override val label: String) : IssueFix
 }
 
 data class PackIssue(
@@ -131,13 +133,13 @@ object PackIssues {
 
         // -- side mismatches: a dependency must exist wherever its dependents run (one issue per dependency and side) --
         graph?.let { g ->
-            val both = dev.visualpakku.core.model.Side.BOTH
+            val both = Side.BOTH
             fun effective(p: ProjectEntry) = p.side ?: both
-            fun onServer(s: dev.visualpakku.core.model.Side) = s != dev.visualpakku.core.model.Side.CLIENT
-            fun onClient(s: dev.visualpakku.core.model.Side) = s != dev.visualpakku.core.model.Side.SERVER
+            fun onServer(s: Side) = s != Side.CLIENT
+            fun onClient(s: Side) = s != Side.SERVER
             val missing = linkedMapOf<Pair<String, Boolean>, MutableList<ProjectEntry>>() // (depId, onServer?) -> dependents
             for (from in mods) for (edge in g.of(from.id)) {
-                if (edge.type != dev.visualpakku.core.model.DependencyType.REQUIRED) continue
+                if (edge.type != DependencyType.REQUIRED) continue
                 val dep = edge.installedEntryId?.let(details::projectById) ?: continue
                 if (dep.kind != ProjectKind.MOD || dep.id == from.id) continue
                 val fs = effective(from); val ds = effective(dep)
@@ -153,9 +155,9 @@ object PackIssues {
                 val dep = details.projectById(key.first) ?: continue
                 val where = if (key.second) tr("server", "Server") else tr("client", "Client")
                 val ds = when (effective(dep)) {
-                    dev.visualpakku.core.model.Side.SERVER -> tr("server", "Server")
-                    dev.visualpakku.core.model.Side.CLIENT -> tr("client", "Client")
-                    dev.visualpakku.core.model.Side.BOTH -> tr("client and server", "Client und Server")
+                    Side.SERVER -> tr("server", "Server")
+                    Side.CLIENT -> tr("client", "Client")
+                    Side.BOTH -> tr("client and server", "Client und Server")
                 }
                 val names = dependents.take(3).joinToString(", ") { it.name } +
                     if (dependents.size > 3) tr(" and ${dependents.size - 3} more", " und ${dependents.size - 3} weitere") else ""

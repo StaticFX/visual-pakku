@@ -13,6 +13,9 @@ import teksturepako.pakku.api.projects.ProjectSide
 import teksturepako.pakku.api.projects.ProjectType
 import java.net.URLEncoder
 import java.security.MessageDigest
+import dev.visualpakku.core.local.ModMetadata
+import java.nio.file.Path
+import kotlinx.datetime.Instant
 
 /**
  * Makes a CurseForge project entry for a file the user already has, without a CurseForge API key:
@@ -75,7 +78,7 @@ object CurseForgeLink {
             releaseType = file.type, url = "https://edge.forgecdn.net/files/${file.id / 1000}/${file.id % 1000}/${file.name}",
             id = file.id.toString(), parentId = widget.id.toString(),
             hashes = mutableMapOf("sha1" to sha1), size = bytes.size,
-            datePublished = file.uploadedAt?.let { runCatching { kotlinx.datetime.Instant.parse(it) }.getOrNull() } ?: kotlinx.datetime.Instant.DISTANT_PAST,
+            datePublished = file.uploadedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.DISTANT_PAST,
         )
         return Outcome.Ok(Project(
             type = when (kind) {
@@ -99,7 +102,7 @@ object CurseForgeLink {
      * in its metadata, its display name, its mod id, its file name) and confirmed with cfwidget:
      * a guess only counts when that project has exactly this file ([fileId], else [fileName]).
      */
-    suspend fun findSlug(file: java.nio.file.Path, fileId: Long?, kind: ProjectKind): String? {
+    suspend fun findSlug(file: Path, fileId: Long?, kind: ProjectKind): String? {
         val fileName = file.fileName.toString()
         for (slug in slugCandidates(file).take(6)) {
             val widget = runCatching {
@@ -111,8 +114,8 @@ object CurseForgeLink {
     }
 
     /** Slugs this file's project might have, most likely first. */
-    internal fun slugCandidates(file: java.nio.file.Path): List<String> {
-        val meta = dev.visualpakku.core.local.ModMetadata.read(file)
+    internal fun slugCandidates(file: Path): List<String> {
+        val meta = ModMetadata.read(file)
         val stem = file.fileName.toString().substringBeforeLast('.')
             // "createDismantle-1.0.0", "jei-1.21.1-neoforge-19.2" -> the part before the first version-ish piece
             .split('-', '_', '+').takeWhile { part -> part.isNotEmpty() && !part.first().isDigit() && part.lowercase() !in setOf("mc", "fabric", "forge", "neoforge", "quilt") }

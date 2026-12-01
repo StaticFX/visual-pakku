@@ -36,6 +36,30 @@ import androidx.compose.ui.unit.dp
 import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.state.Operations
 import dev.visualpakku.desktop.theme.AppTheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import dev.visualpakku.desktop.theme.BlockMetrics
+import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.desktop.theme.Radii
 
 /**
  * Modal: dimmed scrim plus a centered card, always over the whole window, wherever it's composed (a
@@ -49,14 +73,14 @@ import dev.visualpakku.desktop.theme.AppTheme
 @Composable
 fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
     val atWindowOrigin = remember {
-        object : androidx.compose.ui.window.PopupPositionProvider {
+        object : PopupPositionProvider {
             override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
-            ) = androidx.compose.ui.unit.IntOffset.Zero
+                anchorBounds: IntRect, windowSize: IntSize,
+                layoutDirection: LayoutDirection, popupContentSize: IntSize,
+            ) = IntOffset.Zero
         }
     }
-    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismiss)
@@ -64,35 +88,35 @@ fun Modal(onDismiss: () -> Unit, width: Dp = 520.dp, content: @Composable Column
         if (!closing) {
             closing = true
             scope.launch {
-                progress.animateTo(0f, androidx.compose.animation.core.tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))
+                progress.animateTo(0f, tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))
                 latestDismiss()
             }
         }
     }
-    androidx.compose.ui.window.Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = dismiss,
-        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+    Popup(popupPositionProvider = atWindowOrigin, onDismissRequest = dismiss,
+        properties = PopupProperties(focusable = true)) {
         ModalSurface(progress, dismiss, width, content)
     }
 }
 
 @Composable
 private fun ModalSurface(
-    progress: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    progress: Animatable<Float, AnimationVector1D>,
     onDismiss: () -> Unit, width: Dp, content: @Composable ColumnScope.() -> Unit,
 ) {
     val extra = AppTheme.extra
     // what was clicked to open this, in window coordinates (the popup sits at the window's origin)
     val origin = remember { MorphOrigin.take() }
-    var target by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var target by remember { mutableStateOf<Rect?>(null) }
     LaunchedEffect(target != null) { if (target != null) progress.animateTo(1f, Motion.morphSpec()) }
     val fill = MaterialTheme.colorScheme.surface
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     // a block, from the clicked element's near-square corner to a modal's: never rounder than that
-    val fromCorner = with(density) { dev.visualpakku.desktop.theme.Radii.md.toPx() }
-    val toCorner = with(density) { dev.visualpakku.desktop.theme.Radii.xl.toPx() }
-    val shadowDrop = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.dropShadow.toPx() }
-    val edgeW = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx() }
-    val bevelW = with(density) { dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx() }
+    val fromCorner = with(density) { Radii.md.toPx() }
+    val toCorner = with(density) { Radii.xl.toPx() }
+    val shadowDrop = with(density) { BlockMetrics.dropShadow.toPx() }
+    val edgeW = with(density) { BlockMetrics.outline.toPx() }
+    val bevelW = with(density) { BlockMetrics.bevel.toPx() }
     Box(
         Modifier.fillMaxSize()
             .drawBehind { drawRect(extra.scrim, alpha = progress.value.coerceIn(0f, 1f)) }
@@ -107,36 +131,36 @@ private fun ModalSurface(
                     val t = target ?: return@drawWithContent
                     val p = progress.value
                     // where the card starts: the clicked element, or itself a little smaller
-                    val o = origin ?: androidx.compose.ui.geometry.Rect(
+                    val o = origin ?: Rect(
                         t.center.x - t.width * 0.47f, t.center.y - t.height * 0.47f, t.center.x + t.width * 0.47f, t.center.y + t.height * 0.47f)
                     fun lerp(a: Float, b: Float) = a + (b - a) * p
                     val l = lerp(o.left - t.left, 0f); val tp = lerp(o.top - t.top, 0f)
                     val r = lerp(o.right - t.left, size.width); val b = lerp(o.bottom - t.top, size.height)
-                    val corner = androidx.compose.ui.geometry.CornerRadius(lerp(fromCorner, toCorner))
+                    val corner = CornerRadius(lerp(fromCorner, toCorner))
                     val alpha = if (origin == null) p.coerceIn(0f, 1f) else (p / 0.12f).coerceIn(0f, 1f)
                     val w = r - l; val h = b - tp
                     // a hard drop shadow, offset down and right (block games have no soft shadows)
-                    drawRoundRect(extra.dropShadow, androidx.compose.ui.geometry.Offset(l + shadowDrop, tp + shadowDrop),
-                        androidx.compose.ui.geometry.Size(w, h), corner, alpha = alpha)
-                    val shape = androidx.compose.ui.graphics.Path().apply {
-                        addRoundRect(androidx.compose.ui.geometry.RoundRect(l, tp, r, b, corner))
+                    drawRoundRect(extra.dropShadow, Offset(l + shadowDrop, tp + shadowDrop),
+                        Size(w, h), corner, alpha = alpha)
+                    val shape = Path().apply {
+                        addRoundRect(RoundRect(l, tp, r, b, corner))
                     }
                     drawPath(shape, fill, alpha = alpha)
                     clipPath(shape) {
                         // the raised panel's bevel: light top/left, dark bottom/right
                         translate(l, tp) {
-                            drawRect(extra.bevelLight, size = androidx.compose.ui.geometry.Size(w, bevelW), alpha = alpha)
-                            drawRect(extra.bevelLight, size = androidx.compose.ui.geometry.Size(bevelW, h), alpha = alpha)
-                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(0f, h - bevelW), androidx.compose.ui.geometry.Size(w, bevelW), alpha = alpha)
-                            drawRect(extra.bevelDark, androidx.compose.ui.geometry.Offset(w - bevelW, 0f), androidx.compose.ui.geometry.Size(bevelW, h), alpha = alpha)
+                            drawRect(extra.bevelLight, size = Size(w, bevelW), alpha = alpha)
+                            drawRect(extra.bevelLight, size = Size(bevelW, h), alpha = alpha)
+                            drawRect(extra.bevelDark, Offset(0f, h - bevelW), Size(w, bevelW), alpha = alpha)
+                            drawRect(extra.bevelDark, Offset(w - bevelW, 0f), Size(bevelW, h), alpha = alpha)
                         }
                         // the content rides with the card's top-left corner, so its header leads
                         translate(l, tp) { this@drawWithContent.drawContent() }
                     }
                     // the hard 1dp outer edge
-                    drawRoundRect(extra.outlineHard, androidx.compose.ui.geometry.Offset(l + edgeW / 2, tp + edgeW / 2),
-                        androidx.compose.ui.geometry.Size(w - edgeW, h - edgeW), corner, alpha = alpha,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(edgeW))
+                    drawRoundRect(extra.outlineHard, Offset(l + edgeW / 2, tp + edgeW / 2),
+                        Size(w - edgeW, h - edgeW), corner, alpha = alpha,
+                        style = Stroke(edgeW))
                 }
                 // swallow clicks so they don't reach the scrim
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -168,8 +192,8 @@ fun TextInput(
 ) {
     SearchField(
         value, onValueChange, placeholder, modifier.fillMaxWidth(), enabled = enabled,
-        visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
-        else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (secret) PasswordVisualTransformation()
+        else VisualTransformation.None,
     )
 }
 
@@ -194,7 +218,7 @@ fun <T> Select(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selected == null || !enabled) AppTheme.extra.subtle else MaterialTheme.colorScheme.onSurface,
             )
-            AppIcon(dev.visualpakku.desktop.theme.Icons.ChevronDown, AppTheme.extra.muted, 16.dp)
+            AppIcon(Icons.ChevronDown, AppTheme.extra.muted, 16.dp)
         }
         DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
             items.forEach { item ->
@@ -225,12 +249,12 @@ fun <T> Segmented(
         options.forEach { option ->
             val active = option == selected
             val on = enabled(option)
-            val chip by androidx.compose.animation.animateColorAsState(if (active) extra.cardActive else Color.Transparent,
-                androidx.compose.animation.core.tween(Motion.SHORT))
+            val chip by animateColorAsState(if (active) extra.cardActive else Color.Transparent,
+                tween(Motion.SHORT))
             Box(
                 Modifier.fillMaxHeight()
-                    .clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(chip)
-                    .then(if (active) Modifier.drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, dev.visualpakku.desktop.theme.BlockMetrics.bevelSmall.toPx()) } else Modifier)
+                    .clip(RoundedCornerShape(Radii.sm)).background(chip)
+                    .then(if (active) Modifier.drawBehind { bevel(extra.bevelLight, extra.bevelDark, false, BlockMetrics.bevelSmall.toPx()) } else Modifier)
                     .clickable(enabled = on && !active) { onSelect(option) }
                     .padding(horizontal = if (compact) 8.dp else 12.dp),
                 contentAlignment = Alignment.Center,

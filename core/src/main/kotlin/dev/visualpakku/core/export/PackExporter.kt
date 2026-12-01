@@ -23,6 +23,13 @@ import java.nio.file.StandardCopyOption
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.name
+import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.curseforge.CurseForgeCdn
+import dev.visualpakku.core.model.PackTarget
+import java.util.concurrent.atomic.AtomicInteger
+import teksturepako.pakku.api.actions.export.ExportDeps
+import teksturepako.pakku.api.actions.export.resolveExportContentFromRemote
+import teksturepako.pakku.api.overrides.OverrideType
 
 enum class ExportFormat {
     MODRINTH, CURSEFORGE, SERVER_PACK;
@@ -73,9 +80,9 @@ data class ExportProgress(val phase: Phase, val done: Int = 0, val total: Int = 
 /** Runs Pakku's export profiles and copies the result to the chosen folder. */
 class PackExporter {
 
-    fun availableFormats(target: dev.visualpakku.core.model.PackTarget?): Set<ExportFormat> = buildSet {
-        if (target != dev.visualpakku.core.model.PackTarget.CURSEFORGE) add(ExportFormat.MODRINTH)
-        if (target != dev.visualpakku.core.model.PackTarget.MODRINTH) add(ExportFormat.CURSEFORGE)
+    fun availableFormats(target: PackTarget?): Set<ExportFormat> = buildSet {
+        if (target != PackTarget.CURSEFORGE) add(ExportFormat.MODRINTH)
+        if (target != PackTarget.MODRINTH) add(ExportFormat.CURSEFORGE)
         add(ExportFormat.SERVER_PACK)
     }
 
@@ -98,13 +105,13 @@ class PackExporter {
             val projects = migratedLock.getAllProjects()
             var total = when (format) {
                 ExportFormat.SERVER_PACK -> projects.count {
-                    teksturepako.pakku.api.overrides.OverrideType.fromProject(it) in setOf(
-                        teksturepako.pakku.api.overrides.OverrideType.OVERRIDE, teksturepako.pakku.api.overrides.OverrideType.SERVER_OVERRIDE)
+                    OverrideType.fromProject(it) in setOf(
+                        OverrideType.OVERRIDE, OverrideType.SERVER_OVERRIDE)
                 }
                 ExportFormat.MODRINTH -> projects.count { it.getFilesForProvider(Modrinth).isEmpty() && it.redistributable }
                 ExportFormat.CURSEFORGE -> projects.count { it.getFilesForProvider(CurseForge).isEmpty() && it.redistributable }
             }
-            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val done = AtomicInteger(0)
             onProgress(ExportProgress(if (total > 0) ExportProgress.Phase.DOWNLOADING else ExportProgress.Phase.PACKING, 0, total))
 
             val warnings = mutableListOf<String>()
@@ -120,11 +127,11 @@ class PackExporter {
                 configFile = migratedConfig,
                 platforms = platforms,
                 // CurseForge's edge CDN needs a key since July 2026; the mirror doesn't.
-                deps = teksturepako.pakku.api.actions.export.ExportDeps(resolveContent = { file ->
+                deps = ExportDeps(resolveContent = { file ->
                     synchronized(done) { if (done.get() >= total) total = done.get() + 1 }
                     onProgress(ExportProgress(ExportProgress.Phase.DOWNLOADING, done.get(), total, file.fileName))
-                    teksturepako.pakku.api.actions.export.resolveExportContentFromRemote(
-                        file.copy(url = file.url?.let(dev.visualpakku.core.curseforge.CurseForgeCdn::mirror)),
+                    resolveExportContentFromRemote(
+                        file.copy(url = file.url?.let(CurseForgeCdn::mirror)),
                     ).also {
                         val n = done.incrementAndGet()
                         // the last download in: what's left is packing the zip
@@ -144,7 +151,7 @@ class PackExporter {
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 

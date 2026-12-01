@@ -20,6 +20,7 @@ import dev.visualpakku.core.model.Origin
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.desktop.theme.PixelSection
 
 fun stateLabel(s: ProjectState): String = when (s) {
     ProjectState.UPDATE_AVAILABLE -> tr("Update available", "Update verfügbar")
@@ -118,7 +119,7 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
 
 @Composable
 private fun MenuHeader(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
+    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp), style = PixelSection, color = AppTheme.extra.muted)
 }
 
 @Composable

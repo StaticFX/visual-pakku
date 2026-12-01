@@ -37,9 +37,14 @@ import dev.visualpakku.desktop.theme.Radii
 import dev.visualpakku.desktop.theme.Spacing
 import java.time.Duration
 import java.time.Instant
+import androidx.compose.ui.graphics.lerp
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.model.PackSummary
+import dev.visualpakku.desktop.theme.PixelSection
+import java.nio.file.Path
 
 /** The launcher instance a pack is linked to, as the home page shows it. */
-data class HomeLink(val launcher: dev.visualpakku.core.instances.LauncherKind, val instanceName: String, val icon: java.nio.file.Path?,
+data class HomeLink(val launcher: LauncherKind, val instanceName: String, val icon: Path?,
     /** The launcher starts the instance itself; else "Play" would only open it. */
     val launchesDirectly: Boolean = true)
 
@@ -106,7 +111,7 @@ fun HomeScreen(
                                 }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
-                                Text(tr("ALL PACKS", "ALLE PACKS"), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted, modifier = Modifier.padding(top = Spacing.md))
+                                Text(tr("ALL PACKS", "ALLE PACKS"), style = PixelSection, color = extra.muted, modifier = Modifier.padding(top = Spacing.md))
                             }
                         }
                         items(items, key = { it.id.value }) { item ->
@@ -156,7 +161,7 @@ private fun CountSlot(pending: Int) {
 
 /** Where a pack plays and what it runs on, as their logos (launcher, loader); the details in tooltips. */
 @Composable
-private fun PackLogos(link: HomeLink?, summary: dev.visualpakku.core.model.PackSummary?) {
+private fun PackLogos(link: HomeLink?, summary: PackSummary?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         link?.let { l -> WithTooltip("${l.launcher.displayName} · ${l.instanceName}") { LauncherLogo(l.launcher, 32.dp) } }
         summary?.loaders?.firstOrNull()?.takeIf { PixelIcons.hasLoaderMark(it.name) }?.let { l ->
@@ -187,19 +192,19 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Radii.xl)
-    val continueFill = androidx.compose.ui.graphics.lerp(extra.card, MaterialTheme.colorScheme.primaryContainer, 0.6f)
+    val continueFill = lerp(extra.card, MaterialTheme.colorScheme.primaryContainer, 0.6f)
     Box(
         Modifier.fillMaxWidth().height(156.dp)
             .sharedContainer(MorphKeys.packCard(s.id.value), shape, enabled = morph)
             // a grass-tinted block, like main's "Continue" panel
-            .cardSurface(interaction, shape, fill = continueFill, hoverFill = androidx.compose.ui.graphics.lerp(continueFill, Color.White, 0.04f))
+            .cardSurface(interaction, shape, fill = continueFill, hoverFill = lerp(continueFill, Color.White, 0.04f))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = Spacing.xl, vertical = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
             MorphPackAvatar(s.id, s.name, 92.dp, Radii.lg, morph)
             Spacer(Modifier.width(Spacing.xl))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tr("Continue where you left off", "Weitermachen").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection,
+                Text(tr("Continue where you left off", "Weitermachen").uppercase(), style = PixelSection,
                     color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

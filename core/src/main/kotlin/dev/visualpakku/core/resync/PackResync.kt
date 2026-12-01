@@ -23,6 +23,20 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.name
+import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.ProjectSearch
+import dev.visualpakku.core.changes.Change
+import dev.visualpakku.core.curseforge.CurseForgeAppData
+import dev.visualpakku.core.curseforge.CurseForgeLink
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.local.ModMetadata
+import dev.visualpakku.core.model.ProjectEntry
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.SearchQuery
+import java.util.Collections
+import teksturepako.pakku.api.platforms.CurseForge
+import teksturepako.pakku.api.platforms.Modrinth
+import teksturepako.pakku.api.projects.ProjectType
 
 /** Something a resync found: a better source for a file or project of the pack. */
 sealed interface ResyncFinding {
@@ -60,13 +74,13 @@ class PackResync(
     /** Folders with CurseForge app instances; their metadata identifies local jars without an API key. */
     private val curseForgeInstanceDirs: () -> List<Path> = { emptyList() },
     /** Name search on Modrinth / CurseForge, for jars whose project slug isn't their name ("More Propulsion" may live anywhere). */
-    private val search: dev.visualpakku.core.ProjectSearch? = null,
+    private val search: ProjectSearch? = null,
     /** Where a blocked CurseForge file the user already has is kept when it's linked. */
-    private val manualDownloads: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    private val manualDownloads: ManualDownloads? = null,
     private val hasCurseForgeKey: () -> Boolean,
 ) {
     private val found = ConcurrentHashMap<String, Project>()
-    private val localNotes = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val localNotes = Collections.synchronizedList(mutableListOf<String>())
 
     suspend fun analyze(pack: PackId): Outcome<ResyncResult> = try {
         val notes = mutableListOf<String>()
@@ -86,7 +100,7 @@ class PackResync(
         Outcome.Ok(ResyncResult(findings, notes))
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
@@ -123,13 +137,13 @@ class PackResync(
             }
             // Not found there: maybe the CurseForge app installed it (exact file, matched by sha1).
             val matchedLocal = onPlatforms.map { it.localId }.toSet()
-            val appIndex = dev.visualpakku.core.curseforge.CurseForgeAppData.index(curseForgeInstanceDirs())
+            val appIndex = CurseForgeAppData.index(curseForgeInstanceDirs())
             val targetIsModrinthOnly = lock.getProjectProvider().get()?.serialName == "modrinth"
             val fromApp = bySha.mapNotNull { (sha, value) ->
                 val (localId, file) = value
                 if (localId in matchedLocal) return@mapNotNull null
                 val addon = appIndex[sha.lowercase()] ?: return@mapNotNull null
-                val project = dev.visualpakku.core.curseforge.CurseForgeAppData.toProject(addon) ?: return@mapNotNull null
+                val project = CurseForgeAppData.toProject(addon) ?: return@mapNotNull null
                 if (lock.getProject(project) != null) return@mapNotNull null
                 // The author blocks other apps: still worth knowing where it's from (updates, the page), but
                 // linked it's a download-by-hand file; the user's copy is kept so nothing has to be fetched.
@@ -153,20 +167,20 @@ class PackResync(
      * name matches. Without a CurseForge key, CurseForge is checked through cfwidget, exact file only.
      */
     private suspend fun byMetadata(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>,
-                                   locals: List<Pair<dev.visualpakku.core.model.ProjectEntry, Path>>): List<ResyncFinding> {
+                                   locals: List<Pair<ProjectEntry, Path>>): List<ResyncFinding> {
         val out = mutableListOf<ResyncFinding>()
         val packPlatforms = lock.getPlatforms().get().orEmpty()
         for ((entry, file) in locals.take(40)) {
             if (!file.name.endsWith(".jar")) continue
-            val meta = dev.visualpakku.core.local.ModMetadata.read(file) ?: continue
-            val guesses = dev.visualpakku.core.curseforge.CurseForgeLink.slugCandidates(file).take(3)
+            val meta = ModMetadata.read(file) ?: continue
+            val guesses = CurseForgeLink.slugCandidates(file).take(3)
             // the slugs named by a search for the jar's display name, where a hit's name is exactly that name
             val searched = searchSlugs(meta, lock, platforms)
             val found = run {
                 for (platform in platforms) for (slug in (searched[platform.serialName].orEmpty() + guesses).distinct()) {
                     val project = runCatching {
                         PakkuSession.withPack(Path.of(".")) {
-                            platform.requestProjectWithFiles(lock.getMcVersions(), lock.getLoaders(), slug, projectType = teksturepako.pakku.api.projects.ProjectType.MOD).get()
+                            platform.requestProjectWithFiles(lock.getMcVersions(), lock.getLoaders(), slug, projectType = ProjectType.MOD).get()
                         }
                     }.getOrNull() ?: continue
                     if (project.files.isEmpty() || !namesMatch(meta, project) || lock.getProject(project) != null) continue
@@ -175,8 +189,8 @@ class PackResync(
                 // CurseForge without a key: cfwidget knows its files; only this exact file counts
                 // (a Modrinth-only pack becomes Modrinth + CurseForge when it's linked, like the CurseForge app's files)
                 if (platforms.none { it.serialName == "curseforge" }) {
-                    val slug = dev.visualpakku.core.curseforge.CurseForgeLink.findSlug(file, null, dev.visualpakku.core.model.ProjectKind.MOD)
-                    if (slug != null) (dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(slug, dev.visualpakku.core.model.ProjectKind.MOD, file.name, Files.readAllBytes(file))
+                    val slug = CurseForgeLink.findSlug(file, null, ProjectKind.MOD)
+                    if (slug != null) (CurseForgeLink.projectFor(slug, ProjectKind.MOD, file.name, Files.readAllBytes(file))
                         as? Outcome.Ok)?.value?.takeIf { lock.getProject(it) == null }?.let { return@run it }
                 }
                 null
@@ -193,20 +207,20 @@ class PackResync(
     }
 
     /** Per platform ("modrinth", "curseforge"): slugs of search hits whose name is exactly the jar's display name. */
-    private suspend fun searchSlugs(meta: dev.visualpakku.core.local.ModMetadata, lock: LockFile,
+    private suspend fun searchSlugs(meta: ModMetadata, lock: LockFile,
                                     platforms: List<teksturepako.pakku.api.platforms.Platform>): Map<String, List<String>> {
         val name = meta.name ?: return emptyMap()
         val s = search ?: return emptyMap()
         fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9]"), "")
         val wanted = platforms.mapNotNull { PakkuMapper.platformOf(it.serialName) }.toSet().ifEmpty { return emptyMap() }
-        val q = dev.visualpakku.core.model.SearchQuery(name, dev.visualpakku.core.model.ProjectKind.MOD, lock.getMcVersions().firstOrNull(),
+        val q = SearchQuery(name, ProjectKind.MOD, lock.getMcVersions().firstOrNull(),
             lock.getLoaders().firstOrNull(), limit = 5)
         val hits = (s.search(q, wanted) as? Outcome.Ok)?.value?.hits.orEmpty().filter { norm(it.name) == norm(name) }
         return wanted.associate { pl -> pl.name.lowercase() to hits.mapNotNull { it.slugs[pl] } }
     }
 
     /** The platform project is the mod the jar names: its name or slug is the jar's display name or mod id. */
-    private fun namesMatch(meta: dev.visualpakku.core.local.ModMetadata, project: Project): Boolean {
+    private fun namesMatch(meta: ModMetadata, project: Project): Boolean {
         fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
         val mine = listOfNotNull(meta.name, meta.id).map(::norm).filter { it.length >= 3 }.toSet()
         val theirs = (project.name.values + project.slug.values).map(::norm).toSet()
@@ -216,7 +230,7 @@ class PackResync(
     /** Projects missing one of the pack's platforms: look them up there by slug, keep only matching names. */
     private suspend fun otherPlatforms(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>): List<ResyncFinding> {
         if (platforms.size < 2 && lock.getAllProjects().none { !it.redistributable }) return emptyList()
-        val targets = (platforms + listOfNotNull(teksturepako.pakku.api.platforms.Modrinth.takeIf { m -> lock.getAllProjects().any { !it.redistributable } && m !in platforms }))
+        val targets = (platforms + listOfNotNull(Modrinth.takeIf { m -> lock.getAllProjects().any { !it.redistributable } && m !in platforms }))
         val out = mutableListOf<ResyncFinding>()
         for (project in lock.getAllProjects()) {
             for (platform in targets) {
@@ -254,8 +268,8 @@ class PackResync(
     suspend fun lookup(pack: PackId, projectId: String, platform: Platform, input: String): Outcome<ResyncFinding> = try {
         val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(tr("Paste a link to the project page, or its ID.", "Füge einen Link zur Projektseite oder ihre ID ein.")))
         val pakkuPlatform = when (platform) {
-            Platform.MODRINTH -> teksturepako.pakku.api.platforms.Modrinth
-            Platform.CURSEFORGE -> if (hasCurseForgeKey()) teksturepako.pakku.api.platforms.CurseForge
+            Platform.MODRINTH -> Modrinth
+            Platform.CURSEFORGE -> if (hasCurseForgeKey()) CurseForge
                 else return lookupCurseForgeWithoutKey(pack, projectId, input)
             Platform.GITHUB -> return Outcome.Failure(CoreError.Network(tr("GitHub projects can't be linked here.", "GitHub-Projekte lassen sich hier nicht verknüpfen.")))
         }
@@ -285,20 +299,20 @@ class PackResync(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
     /**
      * CurseForge without an API key: a local file becomes a CurseForge project via its page (see
-     * [dev.visualpakku.core.curseforge.CurseForgeLink]); the file proves which version it is.
+     * [CurseForgeLink]); the file proves which version it is.
      */
     private suspend fun lookupCurseForgeWithoutKey(pack: PackId, projectId: String, input: String): Outcome<ResyncFinding> {
         val local = LocalFiles.scan(pack.path).firstOrNull { it.id == projectId }
             ?: return Outcome.Failure(CoreError.Network(tr("Without a CurseForge API key only local files can be linked to CurseForge.",
                 "Ohne CurseForge-API-Key lassen sich nur lokale Dateien mit CurseForge verknüpfen.")))
         val path = LocalFiles.pathOf(pack.path, projectId) ?: return Outcome.Failure(CoreError.ProjectNotFound(projectId))
-        val project = when (val r = dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(input, local.kind, path.name, Files.readAllBytes(path))) {
+        val project = when (val r = CurseForgeLink.projectFor(input, local.kind, path.name, Files.readAllBytes(path))) {
             is Outcome.Ok -> r.value
             is Outcome.Failure -> return r
         }
@@ -311,12 +325,12 @@ class PackResync(
 
     /**
      * A file downloaded from curseforge.com (its page and file id recorded by the browser) as a
-     * proper CurseForge project, without an API key. Returns the key to plan as a [dev.visualpakku.core.changes.Change.Resync];
+     * proper CurseForge project, without an API key. Returns the key to plan as a [Change.Resync];
      * applying it adds the project (or joins one the pack has from another platform).
      */
-    suspend fun prepareCurseForgeDownload(file: Path, slug: String, fileId: Long?, kind: dev.visualpakku.core.model.ProjectKind): Outcome<String> = try {
+    suspend fun prepareCurseForgeDownload(file: Path, slug: String, fileId: Long?, kind: ProjectKind): Outcome<String> = try {
         val link = "https://www.curseforge.com/minecraft/${dev.visualpakku.core.curseforge.CurseForgeBrowse.classSlug(kind)}/$slug" + (fileId?.let { "/files/$it" } ?: "")
-        when (val r = dev.visualpakku.core.curseforge.CurseForgeLink.projectFor(link, kind, file.name, Files.readAllBytes(file))) {
+        when (val r = CurseForgeLink.projectFor(link, kind, file.name, Files.readAllBytes(file))) {
             is Outcome.Ok -> {
                 val key = "resync:cf-download:$slug:${fileId ?: file.name}"
                 found[key] = r.value
@@ -326,7 +340,7 @@ class PackResync(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 
@@ -378,7 +392,7 @@ class PackResync(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 }

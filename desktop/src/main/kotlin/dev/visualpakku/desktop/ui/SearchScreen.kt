@@ -30,6 +30,7 @@ import dev.visualpakku.desktop.i18n.trn
 import androidx.compose.foundation.clickable
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.core.model.Platform
 
 @Composable
 fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -> Boolean = { false }, onBrowseCurseForge: (() -> Unit)? = null) {
@@ -115,7 +116,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
         }
 
         page?.let { hit ->
-            val slug = hit.slugs[dev.visualpakku.core.model.Platform.MODRINTH]
+            val slug = hit.slugs[Platform.MODRINTH]
             if (slug != null) ModrinthPageModal(slug, hit.name, action = {
                 HitAction(hit, hit.slugs.values.any { it.lowercase() in installed }, vm.isAvailable(hit),
                     adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit)) { vm.requestAdd(hit) }
@@ -143,7 +144,7 @@ private fun ResultList(
             val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
             Box(Modifier.animateItem()) {
                 HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit),
-                    onOpen = if (dev.visualpakku.core.model.Platform.MODRINTH in hit.slugs) ({ onOpen(hit) }) else null) {
+                    onOpen = if (Platform.MODRINTH in hit.slugs) ({ onOpen(hit) }) else null) {
                     vm.requestAdd(hit)
                 }
             }

@@ -30,6 +30,16 @@ import dev.visualpakku.desktop.state.CheckStep
 import dev.visualpakku.desktop.state.InstanceCheckViewModel
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import dev.visualpakku.core.compat.VersionRanges
+import dev.visualpakku.core.model.Loader
+import java.awt.Frame
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.math.sin
 
 /** One row of the git-like list. */
 private data class Row(
@@ -64,8 +74,8 @@ private fun rows(r: InstanceCheckReport): Map<Group, List<Row>> = buildMap {
  */
 @Composable
 fun InstanceCheckScreen(
-    vm: InstanceCheckViewModel, window: java.awt.Frame?,
-    onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit, onReview: () -> Unit, onClose: () -> Unit,
+    vm: InstanceCheckViewModel, window: Frame?,
+    onFix: (GameInstance) -> Unit, onReveal: (Path) -> Unit, onReview: () -> Unit, onClose: () -> Unit,
     /** Make this instance the pack's game instance (what export and the pack's status refer to). */
     onLink: (GameInstance) -> Unit = {},
 ) {
@@ -115,7 +125,7 @@ fun InstanceCheckScreen(
 @Composable
 private fun Workspace(
     vm: InstanceCheckViewModel, instance: GameInstance, report: InstanceCheckReport,
-    onFix: (GameInstance) -> Unit, onReveal: (java.nio.file.Path) -> Unit, onReview: () -> Unit,
+    onFix: (GameInstance) -> Unit, onReveal: (Path) -> Unit, onReview: () -> Unit,
 ) {
     val extra = AppTheme.extra
     val selected by vm.selected.collectAsState()
@@ -155,7 +165,7 @@ private fun Workspace(
 }
 
 @Composable
-private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (java.nio.file.Path) -> Unit, packLoader: dev.visualpakku.core.model.Loader? = null) {
+private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (Path) -> Unit, packLoader: Loader? = null) {
     val extra = AppTheme.extra
     val bad = r.problems.size
     Row(
@@ -175,7 +185,7 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (j
             packLoader?.takeIf { l ->
                 l.version.isNotBlank() && instance.loader.equals(l.name, ignoreCase = true) && instance.loaderVersion != l.version
             }?.let { l ->
-                val newer = instance.loaderVersion != null && dev.visualpakku.core.compat.VersionRanges.compare(instance.loaderVersion!!, l.version) > 0
+                val newer = instance.loaderVersion != null && VersionRanges.compare(instance.loaderVersion!!, l.version) > 0
                 Text(
                     if (newer) tr("Loader: ${l.displayName} ${instance.loaderVersion} here, newer than the pack's ${l.version}",
                         "Loader: hier ${l.displayName} ${instance.loaderVersion}, neuer als ${l.version} im Pack")
@@ -187,7 +197,7 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (j
             Text(instance.gameDir.toString(), style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconAction(Icons.FolderOpen, tr("Open the mods folder", "Mods-Ordner öffnen")) {
-            onReveal(instance.gameDir.resolve("mods").takeIf { java.nio.file.Files.isDirectory(it) } ?: instance.gameDir)
+            onReveal(instance.gameDir.resolve("mods").takeIf { Files.isDirectory(it) } ?: instance.gameDir)
         }
     }
 }
@@ -349,9 +359,9 @@ private fun SidePanel(
  */
 @Composable
 private fun CheckingAnimation(instance: GameInstance, text: String) {
-    val t = androidx.compose.animation.core.rememberInfiniteTransition()
-    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing)))
+    val t = rememberInfiniteTransition()
+    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(
+        tween(2400, easing = LinearEasing)))
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
@@ -361,8 +371,8 @@ private fun CheckingAnimation(instance: GameInstance, text: String) {
                         ?: AppIcon(Icons.FolderOpen, AppTheme.extra.muted, 64.dp)
                 }
                 // the magnifier: a figure of eight over the logo (snapped to 2dp, so it moves in pixel steps)
-                val x = (kotlin.math.sin(phase) * 34f / 2f).toInt() * 2
-                val y = (kotlin.math.sin(phase * 2) * 16f / 2f).toInt() * 2
+                val x = (sin(phase) * 34f / 2f).toInt() * 2
+                val y = (sin(phase * 2) * 16f / 2f).toInt() * 2
                 Box(Modifier.offset(x = x.dp + 18.dp, y = y.dp + 12.dp).size(80.dp), contentAlignment = Alignment.Center) {
                     // the lens shows the logo a bit lighter, like it's magnified; a hard pixel shadow under the glass
                     Box(Modifier.size(40.dp).offset(x = (-8).dp, y = (-8).dp).background(Color.White.copy(alpha = 0.12f)))

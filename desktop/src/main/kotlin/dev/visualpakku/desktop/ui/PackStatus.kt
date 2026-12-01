@@ -32,6 +32,29 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
+import dev.visualpakku.core.compat.LoaderNeed
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.sync.LoaderSync
+import dev.visualpakku.desktop.state.LoaderInfo
+import dev.visualpakku.desktop.theme.BlockMetrics
+import dev.visualpakku.desktop.theme.PixelLabel
+import dev.visualpakku.desktop.theme.PixelSection
+import dev.visualpakku.desktop.theme.Radii
+import java.nio.file.Path
 
 /**
  * Where a pack stands, as two sides of one link:
@@ -45,7 +68,7 @@ import dev.visualpakku.desktop.theme.Icons
  */
 data class PackFlowState(
     val instanceName: String? = null,
-    val launcher: dev.visualpakku.core.instances.LauncherKind? = null,
+    val launcher: LauncherKind? = null,
     val onlyInGame: Int = 0,
     /** Whether everything in [onlyInGame] is a mod (else: also resource packs or shaders). */
     val onlyInGameAreMods: Boolean = true,
@@ -68,16 +91,16 @@ data class PackFlowState(
     /** The instance's own Minecraft version and loader, as the launcher has them. */
     val instanceMc: String? = null,
     val instanceLoader: String? = null,
-    val instanceIcon: java.nio.file.Path? = null,
+    val instanceIcon: Path? = null,
     /** Mods that are in the instance's mods folder more than once. */
     val duplicatesInGame: Int = 0,
     /** The instance's loader version differs from the pack's; it's one of [notInGame]. */
-    val loaderChange: dev.visualpakku.core.sync.LoaderSync? = null,
+    val loaderChange: LoaderSync? = null,
     /** The launcher can start this instance itself (Prism); else Play only opens the launcher. */
     val launchesDirectly: Boolean = true,
     /** Mods the pack's loader version doesn't fit (from their jars). */
-    val loaderUnmet: List<dev.visualpakku.core.compat.LoaderNeed> = emptyList(),
-    val loader: dev.visualpakku.desktop.state.LoaderInfo? = null,
+    val loaderUnmet: List<LoaderNeed> = emptyList(),
+    val loader: LoaderInfo? = null,
 )
 
 class PackFlowActions(
@@ -143,7 +166,7 @@ private fun toneColor(t: Tone) = when (t) {
 private fun needsText(n: Int) = trn(n, "Needs 1 change from the pack", "Needs $n changes from the pack",
     "Braucht 1 Änderung aus dem Pack", "Braucht $n Änderungen aus dem Pack")
 
-private fun loaderText(l: dev.visualpakku.core.sync.LoaderSync) =
+private fun loaderText(l: LoaderSync) =
     if (l.downgrade) tr("Runs ${l.displayName} ${l.from}, newer than the pack's ${l.to}", "Nutzt ${l.displayName} ${l.from}, neuer als ${l.to} im Pack")
     else tr("Needs ${l.displayName} ${l.to} from the pack (has ${l.from ?: "?"})", "Braucht ${l.displayName} ${l.to} aus dem Pack (hat ${l.from ?: "?"})")
 
@@ -176,12 +199,12 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
     // the two cards keep a readable width instead of stretching across wide windows
     // two cards of at most 560dp with a gap of 120–220dp for the cable, the group centered;
     // equal heights without intrinsics, so buttons can wrap onto a second line
-    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
+    SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
         // too narrow for two cards side by side: stack them, the sync button between them
         if (c.maxWidth < 940.dp.roundToPx()) {
-            val full = androidx.compose.ui.unit.Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)
+            val full = Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)
             val top = subcompose("top") { PackSide(details, s, a, pack, Modifier) }.first().measure(full)
-            val mid = subcompose("mid") { LinkConnector(s, a, vertical = true) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, 108.dp.roundToPx()))
+            val mid = subcompose("mid") { LinkConnector(s, a, vertical = true) }.first().measure(Constraints.fixed(c.maxWidth, 108.dp.roundToPx()))
             val bottom = subcompose("bottom") { InstanceSide(s, a, details, Modifier) }.first().measure(full)
             return@SubcomposeLayout layout(c.maxWidth, top.height + mid.height + bottom.height) {
                 top.place(0, 0); mid.place(0, top.height); bottom.place(0, top.height + mid.height)
@@ -190,17 +213,17 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
         val maxCard = 540.dp.roundToPx()
         val gap = (c.maxWidth - maxCard * 2).coerceIn(150.dp.roundToPx(), 200.dp.roundToPx())
         val cardW = minOf(maxCard, (c.maxWidth - gap) / 2)
-        val loose = androidx.compose.ui.unit.Constraints(minWidth = cardW, maxWidth = cardW)
+        val loose = Constraints(minWidth = cardW, maxWidth = cardW)
         val h = maxOf(
             subcompose("m1") { CompositionLocalProvider(LocalMorphEnabled provides false) { PackSide(details, s, a, pack, Modifier) } }.first().measure(loose).height,
             subcompose("m2") { CompositionLocalProvider(LocalMorphEnabled provides false) { InstanceSide(s, a, details, Modifier) } }.first().measure(loose).height,
         )
-        val fixed = androidx.compose.ui.unit.Constraints.fixed(cardW, h)
+        val fixed = Constraints.fixed(cardW, h)
         val left = subcompose("left") { PackSide(details, s, a, pack, Modifier.fillMaxSize()) }.first().measure(fixed)
         val right = subcompose("right") { InstanceSide(s, a, details, Modifier.fillMaxSize()) }.first().measure(fixed)
         // the cards sit at the left and right edge; the bridge fills the space between them
         val between = c.maxWidth - cardW * 2
-        val link = subcompose("link") { LinkConnector(s, a) }.first().measure(androidx.compose.ui.unit.Constraints.fixed(between, h))
+        val link = subcompose("link") { LinkConnector(s, a) }.first().measure(Constraints.fixed(between, h))
         layout(c.maxWidth, h) {
             left.place(0, 0); link.place(cardW, 0); right.place(c.maxWidth - cardW, 0)
         }
@@ -212,20 +235,20 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
 private fun CardTop(text: String, lead: @Composable () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         lead()
-        Text(text.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(text.uppercase(), style = PixelSection, color = AppTheme.extra.muted, modifier = Modifier.weight(1f), maxLines = 1)
         trailing?.invoke()
     }
 }
 
 /** A small icon button that fits the card's top line (the line's height, no overhang). */
 @Composable
-private fun CardTopButton(icon: androidx.compose.ui.graphics.vector.ImageVector, tooltip: String, active: Boolean = false, onClick: () -> Unit) {
+private fun CardTopButton(icon: ImageVector, tooltip: String, active: Boolean = false, onClick: () -> Unit) {
     val extra = AppTheme.extra
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     WithTooltip(tooltip) {
         Box(
-            Modifier.size(24.dp).clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))
+            Modifier.size(24.dp).clip(RoundedCornerShape(Radii.sm))
                 .background(if (hovered || active) extra.cardHover else Color.Transparent)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick),
@@ -241,7 +264,7 @@ private fun PackMenu(pack: PackCardActions) {
     Box {
         CardTopButton(Icons.Settings, tr("Pack settings", "Pack-Einstellungen"), active = open) { open = true }
         DropdownMenu(open, { open = false }) {
-            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+            @Composable fun item(icon: ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
                 DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
             item(Icons.FileDiff, tr("Name and version…", "Name und Version…"), onClick = pack.onEditInfo)
             item(Icons.Package, tr("Change icon…", "Icon ändern…"), onClick = pack.onChangeIcon)
@@ -267,7 +290,7 @@ private fun Card(modifier: Modifier, footer: @Composable () -> Unit, body: @Comp
         Column(Modifier.fillMaxWidth().fillMaxHeight()) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
             // when the other card is taller, the extra space goes above the footer
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f, fill = false).heightIn(min = 0.dp).fillMaxHeight())
+            Spacer(Modifier.weight(1f, fill = false).heightIn(min = 0.dp).fillMaxHeight())
             HorizontalDivider(Modifier.padding(horizontal = 2.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
             Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) { footer() }
         }
@@ -339,8 +362,8 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
         Identity(
             picture = {
                 WithTooltip(tr("Change icon", "Icon ändern")) {
-                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).clickable(onClick = pack.onChangeIcon)) {
-                        MorphPackAvatar(sum.id, sum.name, 48.dp, dev.visualpakku.desktop.theme.Radii.sm, morph)
+                    Box(Modifier.hoverScale(1.05f).clip(RoundedCornerShape(Radii.sm)).clickable(onClick = pack.onChangeIcon)) {
+                        MorphPackAvatar(sum.id, sum.name, 48.dp, Radii.sm, morph)
                     }
                 }
             },
@@ -348,7 +371,7 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
             facts = (sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString("  ·  "),
             nameModifier = Modifier.sharedPiece(MorphKeys.packName(sum.id.value), enabled = morph, text = true),
         )
-        val mods = details.projects.count { it.kind == dev.visualpakku.core.model.ProjectKind.MOD }
+        val mods = details.projects.count { it.kind == ProjectKind.MOD }
         // the card says what the pack is; what needs attention is in the banner below
         StateRow(listOf(Part(
             trn(mods, "1 mod", "$mods mods", "1 Mod", "$mods Mods") +
@@ -377,18 +400,18 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
     val lineColor = when { !linked -> extra.subtle; behind -> extra.pending; extraOnly -> extra.warning; else -> MaterialTheme.colorScheme.primary }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // the line joining both cards, behind the button
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
             val h = 2.dp.toPx()
             val dash = 6.dp.toPx()
             if (vertical) {
                 // stacked cards: the line runs down from one card to the other, beside the button
                 val x = size.width / 2
-                if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(x - h / 2, 0f), androidx.compose.ui.geometry.Size(h, size.height))
-                else { var y = 0f; while (y < size.height) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x - h / 2, y), androidx.compose.ui.geometry.Size(h, dash)); y += dash * 2 } }
+                if (linked) drawRect(lineColor.copy(alpha = 0.55f), Offset(x - h / 2, 0f), Size(h, size.height))
+                else { var y = 0f; while (y < size.height) { drawRect(lineColor.copy(alpha = 0.6f), Offset(x - h / 2, y), Size(h, dash)); y += dash * 2 } }
             } else {
                 val y = size.height / 2 - 12.dp.toPx()
-                if (linked) drawRect(lineColor.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(size.width, h))
-                else { var x = 0f; while (x < size.width) { drawRect(lineColor.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(x, y - h / 2), androidx.compose.ui.geometry.Size(dash, h)); x += dash * 2 } }
+                if (linked) drawRect(lineColor.copy(alpha = 0.55f), Offset(0f, y - h / 2), Size(size.width, h))
+                else { var x = 0f; while (x < size.width) { drawRect(lineColor.copy(alpha = 0.6f), Offset(x, y - h / 2), Size(dash, h)); x += dash * 2 } }
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -405,7 +428,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         AppIcon(
                             when { !linked -> Icons.Link2; needs == null || behind -> Icons.RefreshCw; extraOnly -> Icons.TriangleAlert; else -> Icons.Check },
-                            when { extraOnly -> extra.warning; !behind && linked && needs != null -> MaterialTheme.colorScheme.primary; else -> androidx.compose.material3.LocalContentColor.current }, 26.dp,
+                            when { extraOnly -> extra.warning; !behind && linked && needs != null -> MaterialTheme.colorScheme.primary; else -> LocalContentColor.current }, 26.dp,
                         )
                     }
                 }
@@ -418,7 +441,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
                     extraOnly -> tr("Review", "Ansehen")
                     else -> tr("Up to date", "Aktuell")
                 },
-                style = dev.visualpakku.desktop.theme.PixelLabel, color = when { behind -> extra.pending; extraOnly -> extra.warning; else -> extra.muted },
+                style = PixelLabel, color = when { behind -> extra.pending; extraOnly -> extra.warning; else -> extra.muted },
             )
         }
     }
@@ -490,13 +513,13 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
                     if (s.launchesDirectly) {
                         AppIcon(Icons.Play, size = 18.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(tr("Play", "Spielen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 17.sp))
+                        Text(tr("Play", "Spielen"), style = PixelLabel.copy(fontSize = 17.sp))
                     } else {
                         // this launcher can't start an instance from outside: say what really happens
                         val name = s.launcher?.displayName?.substringBefore(' ') ?: "Launcher"
                         AppIcon(Icons.ExternalLink, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("Open $name", "$name öffnen"), style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 15.sp))
+                        Text(tr("Open $name", "$name öffnen"), style = PixelLabel.copy(fontSize = 15.sp))
                     }
                 }
             }
@@ -530,24 +553,24 @@ private fun BehindWarning(s: PackFlowState, needs: Int, onSync: () -> Unit, onPl
 }
 
 /** A card's buttons; they wrap onto a second line in narrow windows. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardButtons(alignEnd: Boolean = false, content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+    FlowRow(Modifier.fillMaxWidth(),
         horizontalArrangement = if (alignEnd) Arrangement.spacedBy(6.dp, Alignment.End) else Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 /** A written-out secondary action: a block button with its border, like the others. */
 @Composable
-private fun QuietButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun QuietButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     BlockButton(variant = BlockVariant.Secondary, onClick = onClick) { IconLabel(icon, label) }
 }
 
 /** A dashed rounded outline: the empty slot for an instance. */
 private fun Modifier.drawBehindDashed(color: Color) = this.drawBehind {
     val r = 12.dp.toPx()
-    drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+    drawRoundRect(color, cornerRadius = CornerRadius(r, r),
         style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))))
 }
 
@@ -644,15 +667,15 @@ fun AttentionBanner(details: PackDetails, s: PackFlowState, a: PackFlowActions, 
 private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
     // a block of the ore's colour: redstone for errors, amber for warnings, with its own bevel
     val ore = if (error) MaterialTheme.colorScheme.error else AppTheme.extra.warning
-    val fill = androidx.compose.ui.graphics.lerp(AppTheme.extra.card, ore, 0.16f)
-    val edge = androidx.compose.ui.graphics.lerp(AppTheme.extra.card, ore, 0.55f)
-    val ink = androidx.compose.ui.graphics.lerp(ore, Color.White, 0.1f)
-    val quiet = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurface, ore, 0.3f)
+    val fill = lerp(AppTheme.extra.card, ore, 0.16f)
+    val edge = lerp(AppTheme.extra.card, ore, 0.55f)
+    val ink = lerp(ore, Color.White, 0.1f)
+    val quiet = lerp(MaterialTheme.colorScheme.onSurface, ore, 0.3f)
     val bevelLight = AppTheme.extra.bevelLight; val bevelDark = AppTheme.extra.bevelDark
-    val shape = RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.lg)
+    val shape = RoundedCornerShape(Radii.lg)
     Column(
-        Modifier.fillMaxWidth().border(dev.visualpakku.desktop.theme.BlockMetrics.outline, edge, shape).clip(shape).background(fill)
-            .drawBehind { bevel(bevelLight, bevelDark, false, dev.visualpakku.desktop.theme.BlockMetrics.bevelSmall.toPx()) }
+        Modifier.fillMaxWidth().border(BlockMetrics.outline, edge, shape).clip(shape).background(fill)
+            .drawBehind { bevel(bevelLight, bevelDark, false, BlockMetrics.bevelSmall.toPx()) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -662,7 +685,7 @@ private fun Banner(items: List<Attention>, error: Boolean, s: PackFlowState) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(single?.title ?: if (error) trn(items.size, "1 Problem Needs Attention", "${items.size} Problems Need Attention", "1 Problem braucht Aufmerksamkeit", "${items.size} Probleme brauchen Aufmerksamkeit")
                     else trn(items.size, "1 Thing To Look At", "${items.size} Things To Look At", "1 Sache zum Ansehen", "${items.size} Sachen zum Ansehen"),
-                    style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 15.sp), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = PixelLabel.copy(fontSize = 15.sp), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 single?.let { Text(it.detail, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             single?.action?.let { BlockButton(onClick = single.onClick) { Text(it) } }

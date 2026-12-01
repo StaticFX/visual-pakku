@@ -46,6 +46,13 @@ import kotlin.io.path.name
 import kotlin.io.path.outputStream
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.compat.VersionRanges
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.launchers.InstanceLoader
+import dev.visualpakku.core.launchers.LauncherControl
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.net.Urls
 
 /**
  * Syncs a pack into a launcher instance in two steps: [plan] computes the diff (nothing is written),
@@ -54,9 +61,9 @@ import kotlin.io.path.writeText
  */
 class InstanceSyncer(
     /** Copies of CurseForge files the user downloaded in the browser (blocked for third parties). */
-    val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    val manual: ManualDownloads? = null,
     /** Launchers on this computer (running?) and whether Minecraft runs from an instance. */
-    private val launchers: dev.visualpakku.core.launchers.LauncherControl? = null,
+    private val launchers: LauncherControl? = null,
 ) {
     private class Pending(val pack: PackSummary, val instance: GameInstance, val desired: List<DesiredFile>, val plan: SyncPlan)
 
@@ -93,7 +100,7 @@ class InstanceSyncer(
                 add(tr("The instance uses Minecraft ${instance.mcVersion}, the pack $packMc.", "Die Instanz nutzt Minecraft ${instance.mcVersion}, das Pack $packMc."))
             val packLoader = pack.loaders.firstOrNull()?.name
             if (instance.loader != null && packLoader != null && instance.loader != packLoader)
-                add(dev.visualpakku.core.model.Loader(instance.loader, "").displayName.let { inst ->
+                add(Loader(instance.loader, "").displayName.let { inst ->
                     val pk = pack.loaders.first().displayName
                     tr("The instance uses $inst, the pack $pk.", "Die Instanz nutzt $inst, das Pack $pk.")
                 })
@@ -117,8 +124,8 @@ class InstanceSyncer(
         val loader = packLoader?.takeIf { l ->
             l.version.isNotBlank() && instance.loader.equals(l.name, ignoreCase = true) && instance.loaderVersion != l.version
         }?.let { l ->
-            LoaderSync(l.name, instance.loaderVersion, l.version, dev.visualpakku.core.launchers.InstanceLoader.canSet(instance),
-                downgrade = instance.loaderVersion != null && dev.visualpakku.core.compat.VersionRanges.compare(instance.loaderVersion, l.version) > 0)
+            LoaderSync(l.name, instance.loaderVersion, l.version, InstanceLoader.canSet(instance),
+                downgrade = instance.loaderVersion != null && VersionRanges.compare(instance.loaderVersion, l.version) > 0)
         }
         val plan = SyncPlan(token, instance.name, changes, unmanaged, warnings, blocked, closeFirst, loader)
         pending[token] = Pending(pack, instance, desired, plan)
@@ -191,7 +198,7 @@ class InstanceSyncer(
                             true
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+                        } catch (e: Throwable) { CoreLog.caught(e)
                             synchronized(errors) { errors += "${d.label}: ${e.message ?: e}" }
                             target.resolveSibling(target.name + ".visualpakku-part").deleteIfExists()
                             false
@@ -204,7 +211,7 @@ class InstanceSyncer(
         writeManifest(gameDir, SyncManifest(p.pack.id.value, manifest))
         // the launcher installs the loader version on its next start
         p.plan.loader?.takeIf { it.canSet }?.let { l ->
-            (dev.visualpakku.core.launchers.InstanceLoader.set(p.instance, l.loader, l.to) as? Outcome.Failure)?.let { errors += it.error.message }
+            (InstanceLoader.set(p.instance, l.loader, l.to) as? Outcome.Failure)?.let { errors += it.error.message }
         }
         Outcome.Ok(SyncResult(written, removed, skipped, backupDir.takeIf { backedUp }, errors))
     }
@@ -213,7 +220,7 @@ class InstanceSyncer(
 
     /** Streams [source] into [target], verifying the hash. Returns the file's sha1. */
     private suspend fun download(source: FileSource.Remote, target: Path, onBytes: suspend (Long) -> Unit): String {
-        val request = HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(source.url)).timeout(Duration.ofMinutes(5))
+        val request = HttpRequest.newBuilder(Urls.toUri(source.url)).timeout(Duration.ofMinutes(5))
             .header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
         if (response.statusCode() !in 200..299) throw IllegalStateException("HTTP ${response.statusCode()}")

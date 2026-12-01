@@ -17,6 +17,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+import dev.visualpakku.core.curseforge.BlockedFile
+import dev.visualpakku.core.export.ExportFormat
+import dev.visualpakku.core.export.PackExporter
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.launchers.LauncherControl
+import dev.visualpakku.core.launchers.NewInstances
+import dev.visualpakku.core.sync.FileSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 sealed interface SyncStep {
     data object Discovering : SyncStep
@@ -27,7 +36,7 @@ sealed interface SyncStep {
     data class Done(val instance: GameInstance, val result: SyncResult) : SyncStep
     data class Failed(val message: String, val instance: GameInstance?) : SyncStep
     /** Exported as a file and handed to a launcher that imports it as a new profile itself. */
-    data class HandedOver(val launcher: dev.visualpakku.core.instances.LauncherKind, val file: Path, val opened: Boolean) : SyncStep
+    data class HandedOver(val launcher: LauncherKind, val file: Path, val opened: Boolean) : SyncStep
     data class Creating(val label: String) : SyncStep
 }
 
@@ -37,8 +46,8 @@ class SyncViewModel(
     private val syncer: InstanceSyncer,
     private val settings: SettingsStore,
     private val operations: Operations,
-    private val exporter: dev.visualpakku.core.export.PackExporter? = null,
-    val launchers: dev.visualpakku.core.launchers.LauncherControl? = null,
+    private val exporter: PackExporter? = null,
+    val launchers: LauncherControl? = null,
     private val exportsDir: Path? = null,
     /** Show the launcher picker even if the pack is linked to an instance. */
     private val startWithPicker: Boolean = false,
@@ -55,7 +64,7 @@ class SyncViewModel(
         discardPlan()
         _step.value = SyncStep.Creating(tr("Creating a Prism instance …", "Lege eine Prism-Instanz an …"))
         scope.launch {
-            when (val r = withContext(Dispatchers.IO) { dev.visualpakku.core.launchers.NewInstances.prism(discovery, pack) }) {
+            when (val r = withContext(Dispatchers.IO) { NewInstances.prism(discovery, pack) }) {
                 is Outcome.Ok -> { instances = instances + r.value; select(r.value) }
                 is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
             }
@@ -63,18 +72,18 @@ class SyncViewModel(
     }
 
     /** Launchers that create profiles themselves: export the matching file and open it with the app. */
-    fun newProfileIn(kind: dev.visualpakku.core.instances.LauncherKind) {
+    fun newProfileIn(kind: LauncherKind) {
         val ex = exporter ?: return
         val dir = exportsDir ?: return
         discardPlan()
-        val format = if (kind == dev.visualpakku.core.instances.LauncherKind.CURSEFORGE) dev.visualpakku.core.export.ExportFormat.CURSEFORGE else dev.visualpakku.core.export.ExportFormat.MODRINTH
+        val format = if (kind == LauncherKind.CURSEFORGE) ExportFormat.CURSEFORGE else ExportFormat.MODRINTH
         _step.value = SyncStep.Creating(tr("Exporting ${format.displayName} for ${kind.displayName} …", "Exportiere ${format.displayName} für ${kind.displayName} …"))
         scope.launch {
             when (val r = operations.track(tr("Exporting for ${kind.displayName}", "Exportiere für ${kind.displayName}")) { ex.export(pack.id, format, dir) }) {
                 is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
                 is Outcome.Ok -> {
                     // CurseForge has no "open this file" import; the user imports the zip in the app.
-                    val opened = kind != dev.visualpakku.core.instances.LauncherKind.CURSEFORGE &&
+                    val opened = kind != LauncherKind.CURSEFORGE &&
                         launchers?.openFile(kind, r.value.file) is Outcome.Ok
                     if (!opened) launchers?.open(kind)
                     _step.value = SyncStep.HandedOver(kind, r.value.file, opened)
@@ -127,11 +136,11 @@ class SyncViewModel(
 
     // -- files the author only allows to download in the browser (Prism-style) --
 
-    private var watchJob: kotlinx.coroutines.Job? = null
+    private var watchJob: Job? = null
 
     /** Blocked CurseForge files of the current comparison that still have to be downloaded by hand. */
-    fun blockedFiles(plan: dev.visualpakku.core.sync.SyncPlan): List<dev.visualpakku.core.curseforge.BlockedFile> =
-        plan.changes.mapNotNull { (it.desired?.source as? dev.visualpakku.core.sync.FileSource.Manual)?.blocked }
+    fun blockedFiles(plan: SyncPlan): List<BlockedFile> =
+        plan.changes.mapNotNull { (it.desired?.source as? FileSource.Manual)?.blocked }
 
     /** Watches the Downloads folder; once files show up they are verified, kept, and the comparison refreshes. */
     private fun watchDownloads(instance: GameInstance, review: SyncStep.Review) {
@@ -141,7 +150,7 @@ class SyncViewModel(
         if (wanted.isEmpty()) return
         watchJob = scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(2000)
+                delay(2000)
                 val current = _step.value as? SyncStep.Review ?: return@launch
                 if (current.plan.token != review.plan.token) return@launch
                 val found = withContext(Dispatchers.IO) { manual.collect(wanted) }

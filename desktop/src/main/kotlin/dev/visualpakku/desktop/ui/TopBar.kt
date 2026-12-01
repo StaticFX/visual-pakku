@@ -39,6 +39,17 @@ import dev.visualpakku.desktop.theme.Dimens
 import dev.visualpakku.desktop.theme.Icons
 import dev.visualpakku.desktop.theme.Radii
 import dev.visualpakku.desktop.theme.Spacing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.visualpakku.desktop.theme.BlockMetrics
+import dev.visualpakku.desktop.theme.PixelLabel
+import dev.visualpakku.desktop.theme.pixelCount
 
 /**
  * The header above every screen: where you are (Library › pack, in the pixel face), then the
@@ -65,16 +76,16 @@ fun TopBar(
         Modifier.fillMaxWidth().height(Dimens.headerHeight).background(MaterialTheme.colorScheme.surface)
             .drawBehind {
                 // a hard edge under the strip, like a block's dark side
-                val w = dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx()
-                drawRect(extra.hairline, androidx.compose.ui.geometry.Offset(0f, size.height - w), androidx.compose.ui.geometry.Size(size.width, w))
+                val w = BlockMetrics.outline.toPx()
+                drawRect(extra.hairline, Offset(0f, size.height - w), Size(size.width, w))
             }
             .padding(start = Spacing.xl - 6.dp, end = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Crumb(tr("Library", "Bibliothek"), current = packName == null, icon = Icons.House, onClick = onHome)
-        androidx.compose.animation.AnimatedVisibility(packName != null,
-            enter = androidx.compose.animation.fadeIn(tween(Motion.MEDIUM)) + androidx.compose.animation.expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized)),
-            exit = androidx.compose.animation.fadeOut(tween(Motion.SHORT)) + androidx.compose.animation.shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))) {
+        AnimatedVisibility(packName != null,
+            enter = fadeIn(tween(Motion.MEDIUM)) + expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized)),
+            exit = fadeOut(tween(Motion.SHORT)) + shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(Icons.ChevronRight, extra.subtle, 14.dp)
                 Crumb(packName.orEmpty(), current = true, onClick = onPack, modifier = Modifier.widthIn(max = 420.dp))
@@ -82,9 +93,9 @@ fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         // only while something is planned
-        androidx.compose.animation.AnimatedVisibility(packName != null && showChanges && changesCount > 0,
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(expandFrom = Alignment.End),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.End)) {
+        AnimatedVisibility(packName != null && showChanges && changesCount > 0,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChangesButton(changesCount, onChanges)
                 Spacer(Modifier.width(10.dp))
@@ -99,7 +110,7 @@ fun TopBar(
 /** One step of the breadcrumb: quiet while it's a way back, bright where you are. */
 @Composable
 private fun Crumb(label: String, current: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
-                  icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+                  icon: ImageVector? = null) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -110,7 +121,7 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit, modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { AppIcon(it, color, 15.dp); Spacer(Modifier.width(8.dp)) }
-        Text(label, style = dev.visualpakku.desktop.theme.PixelLabel.copy(fontSize = 14.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = PixelLabel.copy(fontSize = 14.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -120,7 +131,7 @@ private fun AccountChip(login: String) {
     val extra = AppTheme.extra
     Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(24.dp).panel(extra.accentSoft, corner = Radii.sm), contentAlignment = Alignment.Center) {
-            Text(login.take(1).uppercase(), style = dev.visualpakku.desktop.theme.pixelCount(12.sp), color = MaterialTheme.colorScheme.primary)
+            Text(login.take(1).uppercase(), style = pixelCount(12.sp), color = MaterialTheme.colorScheme.primary)
         }
         Text("@$login", style = MaterialTheme.typography.bodySmall, color = extra.muted)
     }
@@ -145,8 +156,8 @@ fun NavRail(
         modifier.width(Dimens.railWidth).fillMaxHeight().background(extra.sidebar)
             .drawBehind {
                 // the rail's right side: a dark line, like a bevelled block's shaded edge
-                val w = dev.visualpakku.desktop.theme.BlockMetrics.outline.toPx()
-                drawRect(extra.hairline, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                val w = BlockMetrics.outline.toPx()
+                drawRect(extra.hairline, Offset(size.width - w, 0f), Size(w, size.height))
             }
             .padding(vertical = Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -160,8 +171,8 @@ fun NavRail(
         Spacer(Modifier.height(Spacing.sm))
         Box(Modifier.width(28.dp).height(2.dp).drawBehind {
             // a carved groove: dark line over a light one
-            drawRect(extra.bevelDark, size = androidx.compose.ui.geometry.Size(size.width, size.height / 2))
-            drawRect(extra.bevelLight, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Size(size.width, size.height / 2))
+            drawRect(extra.bevelDark, size = Size(size.width, size.height / 2))
+            drawRect(extra.bevelLight, Offset(0f, size.height / 2), Size(size.width, size.height / 2))
         })
         Spacer(Modifier.height(Spacing.sm))
         val recent = (packs as? PackListState.Success)?.items.orEmpty().filterIsInstance<PackListItem.Loaded>()
@@ -206,10 +217,10 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, conten
             Box(Modifier.align(Alignment.CenterStart).width(4.dp).height(marker).background(MaterialTheme.colorScheme.primary))
             Box(
                 Modifier.size(44.dp)
-                    .graphicsLayer { translationY = if (pressed) dev.visualpakku.desktop.theme.BlockMetrics.pressSink.toPx() else 0f }
-                    .border(dev.visualpakku.desktop.theme.BlockMetrics.outline, if (raised) extra.outlineHard else Color.Transparent, shape)
+                    .graphicsLayer { translationY = if (pressed) BlockMetrics.pressSink.toPx() else 0f }
+                    .border(BlockMetrics.outline, if (raised) extra.outlineHard else Color.Transparent, shape)
                     .clip(shape).background(fill)
-                    .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, dev.visualpakku.desktop.theme.BlockMetrics.bevel.toPx()) }
+                    .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, BlockMetrics.bevel.toPx()) }
                     .hoverable(interaction).pointerHoverIcon(PointerIcon.Hand)
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center,

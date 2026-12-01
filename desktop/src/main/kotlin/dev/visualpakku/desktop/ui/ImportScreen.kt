@@ -29,6 +29,14 @@ import dev.visualpakku.desktop.state.ImportViewModel
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import java.awt.Frame
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.visualpakku.core.curseforge.BlockedFile
+import dev.visualpakku.core.git.GitHubRepo
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.core.model.Platform
+import dev.visualpakku.desktop.theme.PixelSection
 
 @Composable
 fun ImportScreen(vm: ImportViewModel, window: Frame?, onClose: () -> Unit, onOpenPakkuFolder: () -> Unit, onNewPack: () -> Unit = {}) {
@@ -103,13 +111,13 @@ private fun SourceChoice(vm: ImportViewModel, window: Frame?, onOpenPakkuFolder:
 @Composable
 private fun SourceGroup(title: String, content: @Composable RowScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
+        Text(title.uppercase(), style = PixelSection, color = AppTheme.extra.muted)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
 @Composable
-private fun RowScope.SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RowScope.SourceCard(icon: ImageVector, title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f).fillMaxHeight().then(if (enabled) Modifier.hoverScale(1.02f) else Modifier)
             .clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
@@ -143,7 +151,7 @@ private fun TargetChoice(vm: ImportViewModel) {
 private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Frame?) {
     val metadata = LocalMetadata.current
     val icons by produceState(emptyMap<String, String?>(), s.preview.token) {
-        val ids = s.preview.recognized.mapNotNull { it.platformIds[dev.visualpakku.core.model.Platform.MODRINTH] }
+        val ids = s.preview.recognized.mapNotNull { it.platformIds[Platform.MODRINTH] }
         if (metadata != null && ids.isNotEmpty()) value = metadata.projectIcons(ids)
     }
     val p = s.preview
@@ -209,13 +217,13 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ProjectIcon(r.platformIds[dev.visualpakku.core.model.Platform.MODRINTH]?.let { icons[it] }, r.name, 30.dp, 7.dp)
+                        ProjectIcon(r.platformIds[Platform.MODRINTH]?.let { icons[it] }, r.name, 30.dp, 7.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(r.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Box(Modifier.padding(start = 4.dp)) { OriginBadges(r.platforms.sortedBy { it.ordinal }.map(dev.visualpakku.core.model.Origin::of)) }
+                        Box(Modifier.padding(start = 4.dp)) { OriginBadges(r.platforms.sortedBy { it.ordinal }.map(Origin::of)) }
                         Spacer(Modifier.width(6.dp))
                         // fixed slot: badges to the left line up whatever the side label says
                         Box(Modifier.width(112.dp), contentAlignment = Alignment.CenterEnd) { SideChip(r.side) }
@@ -231,7 +239,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(f.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        OriginBadge(dev.visualpakku.core.model.Origin.LOCAL_FILE)
+                        OriginBadge(Origin.LOCAL_FILE)
                     }
                 }
             }
@@ -241,7 +249,7 @@ private fun PreviewStep(vm: ImportViewModel, s: ImportStep.Preview, window: Fram
 
 
 @Composable
-private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git.GitHubRepo>?) {
+private fun RepoChoice(vm: ImportViewModel, repos: List<GitHubRepo>?) {
     val extra = AppTheme.extra
     var link by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf<String?>(null) }
@@ -290,7 +298,7 @@ private fun RepoChoice(vm: ImportViewModel, repos: List<dev.visualpakku.core.git
 @Composable
 private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
     val extra = AppTheme.extra
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.centered(900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -351,7 +359,7 @@ private fun ModpackVersions(vm: ImportViewModel, s: ImportStep.ChooseModpackVers
                         Box(Modifier.width(60.dp)) { if (v.releaseType != "release") Pill(v.releaseType, extra.warning, filled = true) }
                         Box(Modifier.width(110.dp)) { PlatformBadge(v.platform) }
                         Box(Modifier.width(120.dp)) { v.gameVersions.lastOrNull()?.let { Pill(tr("Minecraft $it", "Minecraft $it"), MaterialTheme.colorScheme.onSurface) } }
-                        Box(Modifier.width(90.dp)) { v.loaders.firstOrNull()?.let { Pill(dev.visualpakku.core.model.Loader(it, "").displayName, MaterialTheme.colorScheme.primary) } }
+                        Box(Modifier.width(90.dp)) { v.loaders.firstOrNull()?.let { Pill(Loader(it, "").displayName, MaterialTheme.colorScheme.primary) } }
                         Text(v.published.take(10), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.width(76.dp))
                         BlockButton(variant = BlockVariant.Secondary, onClick = { vm.pickModpackVersion(s.pack, v) }) { IconLabel(Icons.Download, tr("Import", "Importieren")) }
                     }
@@ -373,7 +381,7 @@ private fun compactCount(n: Long): String = when {
  */
 @Composable
 internal fun CurseForgeOnly(
-    files: List<dev.visualpakku.core.curseforge.BlockedFile>, automatic: Boolean, collected: Set<String>,
+    files: List<BlockedFile>, automatic: Boolean, collected: Set<String>,
     onAutomatic: (Boolean) -> Unit, onOpenUrl: (String) -> Unit,
 ) {
     val extra = AppTheme.extra

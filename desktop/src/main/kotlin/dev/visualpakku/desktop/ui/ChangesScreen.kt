@@ -43,6 +43,33 @@ import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.state.ReviewState
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.issues.IssueDelta
+import dev.visualpakku.core.issues.IssueFix
+import dev.visualpakku.core.issues.IssueSeverity
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.desktop.theme.PixelSection
+import dev.visualpakku.desktop.theme.Radii
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 /**
  * The checkout: 1) what's in the cart, 2) the exact diff from a dry run, 3) live progress while
@@ -65,12 +92,12 @@ fun ChangesScreen(
     onClose: () -> Unit,
     /** After a rejected upload: get the new versions, then upload. */
     onGetNewThenUpload: () -> Unit = {},
-    issueDelta: dev.visualpakku.core.issues.IssueDelta? = null,
-    onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
+    issueDelta: IssueDelta? = null,
+    onFix: (IssueFix) -> Unit = {},
     /** Planned updates that don't fit the mods around them, one sentence each. */
     updateNotices: List<String> = emptyList(),
     /** The pack's linked instance, for the "update the instance" step. */
-    instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
+    instanceName: String? = null, launcher: LauncherKind? = null,
 ) {
     val extra = AppTheme.extra
     // after applying: first save it as a version, then update the instance (no versions: straight there)
@@ -79,7 +106,7 @@ fun ChangesScreen(
     LaunchedEffect(done?.git?.isRepo, done != null) { if (done != null && done.git?.isRepo != true) instanceStep = true }
     // saved: let the bar top up and the check pop, then move on
     LaunchedEffect(done?.committed == true && !done.uploadRejected) {
-        if (done?.committed == true && !done.uploadRejected) { kotlinx.coroutines.delay(1600); instanceStep = true }
+        if (done?.committed == true && !done.uploadRejected) { delay(1600); instanceStep = true }
     }
     val stage = when (review) {
         ReviewState.Closed -> 0
@@ -116,7 +143,7 @@ fun ChangesScreen(
 
 @Composable
 private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () -> Unit, onReview: () -> Unit,
-                 issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, onFix: (dev.visualpakku.core.issues.IssueFix) -> Unit = {},
+                 issueDelta: IssueDelta? = null, onFix: (IssueFix) -> Unit = {},
                  details: PackDetails? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
@@ -132,7 +159,7 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (updateNotices.isNotEmpty()) Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("Notices", "Hinweise").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
+            Text(tr("Notices", "Hinweise").uppercase(), style = PixelSection, color = extra.muted)
             updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
         }
         IssueDeltaList(issueDelta, onFix)
@@ -158,10 +185,10 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
 }
 
 /** Where the project of a change comes from. */
-private fun changeOrigins(c: Change, details: PackDetails): List<dev.visualpakku.core.model.Origin> = when (c) {
-    is Change.Add -> c.hit.slugs.keys.sortedBy { it.ordinal }.map(dev.visualpakku.core.model.Origin::of)
-    is Change.AddLocalFile -> listOf(dev.visualpakku.core.model.Origin.LOCAL_FILE)
-    else -> c.projectId?.let(details::projectById)?.let(dev.visualpakku.core.model.Origin::of).orEmpty()
+private fun changeOrigins(c: Change, details: PackDetails): List<Origin> = when (c) {
+    is Change.Add -> c.hit.slugs.keys.sortedBy { it.ordinal }.map(Origin::of)
+    is Change.AddLocalFile -> listOf(Origin.LOCAL_FILE)
+    else -> c.projectId?.let(details::projectById)?.let(Origin::of).orEmpty()
 }
 
 @Composable
@@ -186,7 +213,7 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
     is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
     is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
-    is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { tr("$it ${c.to}", "$it ${c.to}") }
+    is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { tr("$it ${c.to}", "$it ${c.to}") }
     is Change.Resync -> c.label
     is Change.Settings -> tr("Settings of ${c.name}", "Einstellungen von ${c.name}")
     is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
@@ -212,7 +239,7 @@ private fun LiveSteps(title: String, subtitle: String?, steps: List<Step>) {
         val done = steps.count { it.state == StepState.DONE }
         LinearProgressIndicator(
             progress = { if (steps.isEmpty()) 0f else done.toFloat() / steps.size },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)),
         )
         StepList(steps)
     }
@@ -246,12 +273,12 @@ private fun isKeyNoise(w: String) = w.contains("requires the CurseForge API key"
 
 @Composable
 private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Unit, onApply: () -> Unit,
-                   issueDelta: dev.visualpakku.core.issues.IssueDelta? = null, updateNotices: List<String> = emptyList()) {
+                   issueDelta: IssueDelta? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
     var selectedFile by remember(diff) { mutableStateOf(diff.files.firstOrNull { it.path == "pakku-lock.json" } ?: diff.files.firstOrNull()) }
     var showFiles by remember(diff) { mutableStateOf(false) }
     var sideBySide by remember { mutableStateOf(true) }
-    val problems = issueDelta?.introduced.orEmpty().filter { it.severity != dev.visualpakku.core.issues.IssueSeverity.INFO }
+    val problems = issueDelta?.introduced.orEmpty().filter { it.severity != IssueSeverity.INFO }
     val risky = problems.isNotEmpty() || updateNotices.isNotEmpty()
 
     // what changes, and what to look out for
@@ -259,11 +286,11 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
         Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (updateNotices.isNotEmpty() || problems.isNotEmpty() || warnings.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().slot(focused = risky).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Notices", "Hinweise").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
+                    Text(tr("Notices", "Hinweise").uppercase(), style = PixelSection, color = extra.muted)
                     updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
                     problems.forEach { issue ->
                         WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
-                            color = if (issue.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
+                            color = if (issue.severity == IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
                     }
                     warnings.forEach { WarningText(it) }
                 }
@@ -286,7 +313,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
     // the files Pakku will write, line by line
     val files = @Composable { m: Modifier ->
         Column(m) {
-            Text(tr("File changes", "Dateiänderungen").uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.muted)
+            Text(tr("File changes", "Dateiänderungen").uppercase(), style = PixelSection, color = extra.muted)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 diff.files.forEach { f ->
@@ -310,7 +337,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth >= 1000.dp
             val summaryWidth = (maxWidth * 0.4f).coerceIn(380.dp, 560.dp)
             SideEffect { sideBySide = wide && diff.files.isNotEmpty() }
@@ -353,7 +380,7 @@ private fun SummaryRow(c: ProjectChange) {
 }
 
 @Composable
-private fun SummaryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, title: String, detail: String) {
+private fun SummaryRow(icon: ImageVector, color: Color, title: String, detail: String) {
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(AppTheme.extra.card).padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -410,15 +437,15 @@ private fun Done(
     r: ReviewState.Done, canPush: Boolean,
     onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit, onSync: () -> Unit, onClose: () -> Unit,
     onGetNewThenUpload: () -> Unit = {},
-    instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
+    instanceName: String? = null, launcher: LauncherKind? = null,
     /** Past saving: the instance is the step now. */
     instanceStep: Boolean = false, onSkipSave: () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
     // the badge pops, then the lines and cards rise in one after another
-    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(1100, easing = LinearEasing)) }
     fun Modifier.rise(from: Float) = graphicsLayer {
         val t = ((appear.value - from) / 0.35f).coerceIn(0f, 1f).let { Motion.EmphasizedDecelerate.transform(it) }
         alpha = t; translationY = (1f - t) * 14.dp.toPx()
@@ -443,7 +470,7 @@ private fun Done(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(tr("NEXT", "ALS NÄCHSTES"), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.subtle, modifier = Modifier.rise(0.22f))
+        Text(tr("NEXT", "ALS NÄCHSTES"), style = PixelSection, color = extra.subtle, modifier = Modifier.rise(0.22f))
 
         // one step at a time: save it as a version, then bring it into the game
         AnimatedContent(instanceStep, Modifier.rise(0.3f), transitionSpec = { with(Motion) { fadeThrough(1) } }) { inInstance ->
@@ -459,7 +486,7 @@ private fun Done(
 
 /** The step after saving: bring the changes into the linked instance (or pick one). */
 @Composable
-internal fun UpdateInstanceCard(instanceName: String?, launcher: dev.visualpakku.core.instances.LauncherKind?, onSync: () -> Unit) {
+internal fun UpdateInstanceCard(instanceName: String?, launcher: LauncherKind?, onSync: () -> Unit) {
     val extra = AppTheme.extra
     NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -542,31 +569,31 @@ internal fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
     val gold = AppTheme.extra.pending
     val track = AppTheme.extra.card
     val outline = MaterialTheme.colorScheme.outline
-    val fill = remember { androidx.compose.animation.core.Animatable(0f) }
-    val flash = remember { androidx.compose.animation.core.Animatable(0f) }
-    val check = remember { androidx.compose.animation.core.Animatable(0f) }
+    val fill = remember { Animatable(0f) }
+    val flash = remember { Animatable(0f) }
+    val check = remember { Animatable(0f) }
     LaunchedEffect(saving) {
-        if (saving) fill.animateTo(0.88f, androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.CubicBezierEasing(0.1f, 0.6f, 0.3f, 1f)))
+        if (saving) fill.animateTo(0.88f, tween(4000, easing = CubicBezierEasing(0.1f, 0.6f, 0.3f, 1f)))
     }
     LaunchedEffect(saved) {
         if (!saved) return@LaunchedEffect
-        fill.animateTo(1f, androidx.compose.animation.core.tween(260, easing = Motion.Emphasized))
-        kotlinx.coroutines.coroutineScope {
-            launch { flash.animateTo(1f, androidx.compose.animation.core.tween(120)); flash.animateTo(0f, androidx.compose.animation.core.tween(500)) }
-            launch { check.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)) }
+        fill.animateTo(1f, tween(260, easing = Motion.Emphasized))
+        coroutineScope {
+            launch { flash.animateTo(1f, tween(120)); flash.animateTo(0f, tween(500)) }
+            launch { check.animateTo(1f, tween(900, easing = LinearEasing)) }
         }
     }
     // orbs: a looping phase while saving
     val orbs = if (saving) {
-        val t = androidx.compose.animation.core.rememberInfiniteTransition()
-        t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing))).value
+        val t = rememberInfiniteTransition()
+        t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing))).value
     } else null
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(40.dp)) {
             if (saved) SuccessBadge(check.value, Modifier.size(40.dp))
             Text(label, color = if (saved) green else AppTheme.extra.muted, style = MaterialTheme.typography.bodyLarge)
         }
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
             val px = 3.dp.toPx()
             val barH = px * 4
             val top = size.height - barH
@@ -576,26 +603,26 @@ internal fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
             val filledW = size.width * fill.value
             for (i in 0 until segments) {
                 val x = i * (segW + gap)
-                drawRect(outline, androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(segW, barH))
-                drawRect(track, androidx.compose.ui.geometry.Offset(x + px / 2, top + px / 2), androidx.compose.ui.geometry.Size(segW - px, barH - px))
+                drawRect(outline, Offset(x, top), Size(segW, barH))
+                drawRect(track, Offset(x + px / 2, top + px / 2), Size(segW - px, barH - px))
                 val w = (filledW - x).coerceIn(0f, segW)
                 if (w > 0f) {
-                    drawRect(green, androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(w, barH))
+                    drawRect(green, Offset(x, top), Size(w, barH))
                     // the top pixel row lighter, like the in-game bar
-                    drawRect(Color.White.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(w, px))
+                    drawRect(Color.White.copy(alpha = 0.25f), Offset(x, top), Size(w, px))
                 }
             }
-            if (flash.value > 0f) drawRect(Color.White.copy(alpha = 0.6f * flash.value), androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(filledW, barH))
+            if (flash.value > 0f) drawRect(Color.White.copy(alpha = 0.6f * flash.value), Offset(0f, top), Size(filledW, barH))
             // orbs rise from below the label and fall into the bar's filling edge
             orbs?.let { phase ->
                 for (k in 0 until 5) {
                     val p = (phase + k / 5f) % 1f
                     val startX = filledW + (k - 2) * 26.dp.toPx()
                     val x = startX + (filledW - startX) * p
-                    val y = (top - 4 * px) * (1f - p) * (1f - p) + top * p - kotlin.math.sin(p * Math.PI).toFloat() * 10.dp.toPx()
-                    val sx = kotlin.math.floor(x / px) * px; val sy = kotlin.math.floor(y.coerceAtLeast(0f) / px) * px
+                    val y = (top - 4 * px) * (1f - p) * (1f - p) + top * p - sin(p * Math.PI).toFloat() * 10.dp.toPx()
+                    val sx = floor(x / px) * px; val sy = floor(y.coerceAtLeast(0f) / px) * px
                     val a = (if (p < 0.15f) p / 0.15f else if (p > 0.85f) (1f - p) / 0.15f else 1f)
-                    drawRect((if (k % 2 == 0) green else gold).copy(alpha = a), androidx.compose.ui.geometry.Offset(sx.toFloat(), sy.toFloat()), androidx.compose.ui.geometry.Size(px * 2, px * 2))
+                    drawRect((if (k % 2 == 0) green else gold).copy(alpha = a), Offset(sx.toFloat(), sy.toFloat()), Size(px * 2, px * 2))
                 }
             }
         }
@@ -604,10 +631,10 @@ internal fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
 
 /** A next step after applying: a block with its icon, title and body; a green check once it's done. */
 @Composable
-internal fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, done: Boolean, modifier: Modifier = Modifier, body: @Composable ColumnScope.() -> Unit) {
+internal fun NextCard(icon: ImageVector, title: String, done: Boolean, modifier: Modifier = Modifier, body: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().panel().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.animation.Crossfade(done, animationSpec = androidx.compose.animation.core.tween(Motion.MEDIUM)) { ok ->
+            Crossfade(done, animationSpec = tween(Motion.MEDIUM)) { ok ->
                 AppIcon(if (ok) Icons.CircleCheck else icon, MaterialTheme.colorScheme.primary, 18.dp)
             }
             Spacer(Modifier.width(8.dp))
@@ -625,37 +652,37 @@ internal fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 private fun SuccessBadge(t: Float, modifier: Modifier = Modifier.size(56.dp)) {
     val green = MaterialTheme.colorScheme.primary
     val gold = AppTheme.extra.pending
-    val pop = remember { androidx.compose.animation.core.Animatable(0.3f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f)) }
+    val pop = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
     val burst = ((t - 0.05f) / 0.6f).coerceIn(0f, 1f)
     val check = ((t - 0.15f) / 0.25f).coerceIn(0f, 1f)
     Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.size(120.dp)) {
+        Canvas(Modifier.size(120.dp)) {
             if (burst in 0.001f..0.999f) {
                 val eased = Motion.EmphasizedDecelerate.transform(burst)
                 val px = 4.dp.toPx()
                 for (i in 0 until 12) {
                     val a = Math.toRadians(i * 30.0 + 15.0 * (i % 2))
                     val dist = (22.dp.toPx() + eased * (30.dp.toPx() + (i % 3) * 8.dp.toPx()))
-                    val c = center + androidx.compose.ui.geometry.Offset((kotlin.math.cos(a) * dist).toFloat(), (kotlin.math.sin(a) * dist).toFloat())
+                    val c = center + Offset((cos(a) * dist).toFloat(), (sin(a) * dist).toFloat())
                     // snapped to whole pixels: they stay crisp squares
-                    val x = kotlin.math.floor(c.x / px) * px; val y = kotlin.math.floor(c.y / px) * px
-                    drawRect((if (i % 3 == 0) gold else green).copy(alpha = 1f - burst), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(px, px))
+                    val x = floor(c.x / px) * px; val y = floor(c.y / px) * px
+                    drawRect((if (i % 3 == 0) gold else green).copy(alpha = 1f - burst), Offset(x, y), Size(px, px))
                 }
             }
         }
         Box(
             Modifier.fillMaxSize(0.86f).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = (pop.value * 2f).coerceAtMost(1f) }
-                .panel(green.copy(alpha = 0.18f), corner = dev.visualpakku.desktop.theme.Radii.sm),
+                .panel(green.copy(alpha = 0.18f), corner = Radii.sm),
             contentAlignment = Alignment.Center,
         ) {
             // the check draws itself: short stroke down, long stroke up, in square pixel steps
-            androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+            Canvas(Modifier.size(24.dp)) {
                 val px = size.width / 12f
                 val cells = listOf(2 to 6, 3 to 7, 4 to 8, 5 to 9, 6 to 8, 7 to 7, 8 to 6, 9 to 5, 10 to 4, 11 to 3)
                 val shown = (cells.size * check).toInt()
                 cells.take(shown).forEach { (x, y) ->
-                    drawRect(green, androidx.compose.ui.geometry.Offset((x - 1) * px, (y - 1) * px), androidx.compose.ui.geometry.Size(px * 1.5f, px * 1.5f))
+                    drawRect(green, Offset((x - 1) * px, (y - 1) * px), Size(px * 1.5f, px * 1.5f))
                 }
             }
         }

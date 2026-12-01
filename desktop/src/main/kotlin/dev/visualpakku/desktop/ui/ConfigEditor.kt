@@ -41,6 +41,8 @@ import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import dev.visualpakku.core.model.ProjectMeta
+import kotlin.math.abs
 
 /** A config the linked instance has and the pack doesn't (made at the first game start): it can be taken into the pack. */
 private data class InstanceOnly(val relPath: String, val path: Path)
@@ -65,7 +67,7 @@ fun ConfigsTab(
     /** Changes when the pack was reloaded (e.g. after applying): files are read again. */
     revision: Any?,
     /** Mod icons for the list. */
-    meta: Map<String, dev.visualpakku.core.model.ProjectMeta>,
+    meta: Map<String, ProjectMeta>,
     loadModIds: suspend () -> Map<String, Set<String>>,
     /** Open with this project's first config file selected (right click → Edit config). */
     focusProject: String?,
@@ -358,7 +360,7 @@ private fun OptionControl(e: ConfigEntry, onChange: (String) -> Unit) {
     }
 }
 
-private fun fmt(d: Double) = if (d == Math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
+private fun fmt(d: Double) = if (d == Math.floor(d) && abs(d) < 1e15) d.toLong().toString() else d.toString()
 
 /** "growthAccelerator" / "directly_sample_heightmap" → "Growth accelerator" / "Directly sample heightmap". */
 internal fun humanize(key: String): String {

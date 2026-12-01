@@ -58,6 +58,32 @@ import dev.visualpakku.desktop.theme.Icons
 import dev.visualpakku.desktop.theme.Pixel
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import dev.visualpakku.core.config.CurseForgeKey
+import dev.visualpakku.core.instances.GameInstance
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.launchers.LauncherState
+import dev.visualpakku.core.model.PackId
+import dev.visualpakku.desktop.i18n.I18n
+import dev.visualpakku.desktop.i18n.Language
+import dev.visualpakku.desktop.theme.PixelLabel
+import java.awt.Frame
+import java.nio.file.Path
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 
 /** One content width for every tour step, so they share a left edge. */
 internal val TourWidth = 940.dp
@@ -99,9 +125,9 @@ fun OnboardingScreen(
     curseForgeSource: String? = null,
     onSaveCurseForgeKey: suspend (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
-    onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {},
-    onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit = {},
-    window: java.awt.Frame? = null,
+    onLanguage: (Language) -> Unit = {},
+    onOpenPack: (PackId) -> Unit = {},
+    window: Frame? = null,
 ) {
     var step by remember { mutableStateOf(initialStep) }
     val running by vm.running.collectAsState()
@@ -111,7 +137,7 @@ fun OnboardingScreen(
     LaunchedEffect(step) {
         if (step == ACCOUNTS && githubLogin == null && loginState == LoginState.Idle) onDetectGitHub()
     }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focus = remember { FocusRequester() }
     LaunchedEffect(step) { runCatching { focus.requestFocus() } }
     // the launchers are only searched once the user says so
     var searchAllowed by remember { mutableStateOf(vm.searchAllowed) }
@@ -131,15 +157,15 @@ fun OnboardingScreen(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
-                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val inFilm = step == TOUR
                 when (e.key) {
-                    androidx.compose.ui.input.key.Key.Enter -> { next(); true }
-                    androidx.compose.ui.input.key.Key.Escape -> { back(); true }
+                    Key.Enter -> { next(); true }
+                    Key.Escape -> { back(); true }
                     // film controls only in the film: the setup steps have text fields
-                    androidx.compose.ui.input.key.Key.Spacebar -> if (inFilm && !film.finished) { film.paused = !film.paused; true } else false
-                    androidx.compose.ui.input.key.Key.DirectionRight -> if (inFilm) { film.stepChapter(1); true } else false
-                    androidx.compose.ui.input.key.Key.DirectionLeft -> if (inFilm) { film.stepChapter(-1); true } else false
+                    Key.Spacebar -> if (inFilm && !film.finished) { film.paused = !film.paused; true } else false
+                    Key.DirectionRight -> if (inFilm) { film.stepChapter(1); true } else false
+                    Key.DirectionLeft -> if (inFilm) { film.stepChapter(-1); true } else false
                     else -> false
                 }
             },
@@ -163,7 +189,7 @@ fun OnboardingScreen(
                             }
                         }
                         // one button that says what happens: skip, import what's picked, or go on
-                        val footerIn by androidx.compose.animation.core.animateFloatAsState(if (s == INSTANCES && searching) 0f else 1f, tween(700, delayMillis = 100))
+                        val footerIn by animateFloatAsState(if (s == INSTANCES && searching) 0f else 1f, tween(700, delayMillis = 100))
                         if (s < last && !(s == INSTANCES && searching)) TourFooter(
                             modifier = Modifier.alpha(footerIn),
                             onBack = { step = s - 1 },
@@ -190,7 +216,7 @@ fun OnboardingScreen(
 // -- 0. WELCOME --
 
 @Composable
-private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, onSkip: () -> Unit, onLanguage: (dev.visualpakku.desktop.i18n.Language) -> Unit = {}) {
+private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, onSkip: () -> Unit, onLanguage: (Language) -> Unit = {}) {
     val build = remember { Animatable(if (animate) 0f else 1f) }
     var showTitle by remember { mutableStateOf(!animate) }
     var showRest by remember { mutableStateOf(!animate) }
@@ -211,8 +237,8 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
             modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 24.dp).alpha(if (showRest) 1f else 0f))
         // language right away, before reading anything
         Box(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 28.dp)) {
-            Segmented(dev.visualpakku.desktop.i18n.Language.entries, dev.visualpakku.desktop.i18n.I18n.language, { it.label }, { lang ->
-                dev.visualpakku.desktop.i18n.I18n.language = lang; onLanguage(lang)
+            Segmented(Language.entries, I18n.language, { it.label }, { lang ->
+                I18n.language = lang; onLanguage(lang)
             }, color = { MaterialTheme.colorScheme.onSurface })
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -225,8 +251,8 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
             }
             Spacer(Modifier.height(28.dp))
             // Text keeps its space from the start (only fades in), so the block never jumps.
-            val titleIn by androidx.compose.animation.core.animateFloatAsState(if (showTitle) 1f else 0f, tween(500))
-            val restIn by androidx.compose.animation.core.animateFloatAsState(if (showRest) 1f else 0f, tween(600))
+            val titleIn by animateFloatAsState(if (showTitle) 1f else 0f, tween(500))
+            val restIn by animateFloatAsState(if (showRest) 1f else 0f, tween(600))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 44.sp, color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.graphicsLayer { alpha = titleIn; translationY = (1f - titleIn) * 24.dp.toPx() })
             Spacer(Modifier.height(10.dp))
@@ -242,7 +268,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
                             IconLabel(Icons.Play, tr("Show me how it works", "Zeig mir, wie's geht"))
                         }
                         BlockButton(onClick = onSetup, enabled = showRest, variant = BlockVariant.Secondary, modifier = Modifier.width(260.dp).height(42.dp)) {
-                            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) {
+                            ProvideTextStyle(PixelLabel) {
                                 IconLabel(Icons.ChevronRight, tr("Set up right away", "Direkt einrichten"))
                             }
                         }
@@ -258,13 +284,13 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
 private fun BlockBuild(progress: Float, size: Dp) {
     val order = remember {
         // bottom rows land first; a little jitter so it feels hand-placed
-        val rnd = java.util.Random(11)
+        val rnd = Random(11)
         AppLogo.rows.indices.flatMap { y -> AppLogo.rows[y].indices.filter { AppLogo.rows[y][it] != '.' }.map { x -> Triple(x, y, rnd.nextFloat()) } }
             .associate { (x, y, j) -> (x to y) to (((15 - y) * 0.052f) + j * 0.06f) }
     }
     val maxDelay = order.values.max()
     Canvas(Modifier.size(size)) {
-        val px = kotlin.math.floor(this.size.width / 16f)
+        val px = floor(this.size.width / 16f)
         val fall = this.size.height * 0.55f
         for ((pos, d) in order) {
             val (x, y) = pos
@@ -272,7 +298,7 @@ private fun BlockBuild(progress: Float, size: Dp) {
             if (t <= 0f) continue
             // ease-out with a tiny overshoot when the pixel lands
             val e = 1f - (1f - t) * (1f - t) * (1f - t)
-            val bounce = if (t > 0.8f) kotlin.math.sin((t - 0.8f) / 0.2f * Math.PI.toFloat()) * px * 0.18f else 0f
+            val bounce = if (t > 0.8f) sin((t - 0.8f) / 0.2f * Math.PI.toFloat()) * px * 0.18f else 0f
             val yOff = -(1f - e) * fall - bounce
             val color = AppLogo.palette[AppLogo.rows[y][x]] ?: continue
             drawRect(color.copy(alpha = min(1f, t * 2.5f)), Offset(x * px, y * px + yOff), Size(px, px))
@@ -327,7 +353,7 @@ private fun Workbench(
             Spacer(Modifier.width(28.dp))
             AnimatedContent(step, Modifier.weight(1f).fillMaxHeight(),
                 transitionSpec = { with(Motion) { fadeThrough(if (targetState > initialState) 1 else -1) } }) { s ->
-                androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides actionSlot) { content(s) }
+                CompositionLocalProvider(LocalWizardActions provides actionSlot) { content(s) }
             }
         }
     }
@@ -351,8 +377,8 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
                 if (done) AppIcon(Icons.Check, green, 12.dp)
                 else Text("$n", color = if (current) green else extra.subtle, style = MaterialTheme.typography.labelSmall.copy(
                     lineHeight = MaterialTheme.typography.labelSmall.fontSize,
-                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
+                    lineHeightStyle = LineHeightStyle(
+                        LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = if (current) MaterialTheme.colorScheme.onSurface else extra.muted,
@@ -367,7 +393,7 @@ private fun RailStep(n: Int, label: String, current: Boolean, chip: String?, don
 
 @Composable
 private fun TourFooter(onBack: () -> Unit, next: String, nextEnabled: Boolean, onNext: () -> Unit,
-                       icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary,
+                       icon: ImageVector = Icons.ChevronRight, variant: BlockVariant = BlockVariant.Primary,
                        modifier: Modifier = Modifier) {
     WizardActions(onBack) {
         BlockButton(onClick = onNext, enabled = nextEnabled, variant = variant, modifier = modifier) { IconLabel(icon, next) }
@@ -396,7 +422,7 @@ internal fun loop(animate: Boolean, ms: Int, still: Float = 1f): Float {
 
 @Composable
 private fun Instances(
-    vm: OnboardingViewModel, window: java.awt.Frame?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, animate: Boolean = true,
+    vm: OnboardingViewModel, window: Frame?, onOpenPack: (PackId) -> Unit, animate: Boolean = true,
     searchAllowed: Boolean, onAllowSearch: () -> Unit,
 ) {
     val extra = AppTheme.extra
@@ -458,7 +484,7 @@ private fun Instances(
                 // overall progress while importing
                 if (progress.isNotEmpty()) {
                     val finished = progress.values.count { it is InstanceImport.Done || it is InstanceImport.Failed }
-                    val frac by androidx.compose.animation.core.animateFloatAsState(finished / progress.size.toFloat(), tween(400))
+                    val frac by animateFloatAsState(finished / progress.size.toFloat(), tween(400))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
                             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
@@ -525,12 +551,12 @@ private fun Instances(
 /** A launcher's heading over its instances: icon, name, whether it's running, how many, select them all. */
 @Composable
 private fun LauncherGroupHeader(
-    kind: dev.visualpakku.core.instances.LauncherKind, members: List<dev.visualpakku.core.instances.GameInstance>,
-    selected: Set<java.nio.file.Path>, importing: Set<java.nio.file.Path>, running: Boolean, modifier: Modifier, onSelect: (Boolean) -> Unit,
+    kind: LauncherKind, members: List<GameInstance>,
+    selected: Set<Path>, importing: Set<Path>, running: Boolean, modifier: Modifier, onSelect: (Boolean) -> Unit,
 ) {
     val extra = AppTheme.extra
     val open = members.filter { it.root !in importing }
-    val launcherRunning = rememberLauncherState(kind) == dev.visualpakku.core.launchers.LauncherState.RUNNING
+    val launcherRunning = rememberLauncherState(kind) == LauncherState.RUNNING
     val all = open.isNotEmpty() && open.all { it.root in selected }
     val canPick = !running && open.isNotEmpty()
     // the whole heading toggles its launcher's instances
@@ -556,8 +582,8 @@ private fun LauncherGroupHeader(
 @Composable
 private fun SearchConsent(onAllow: () -> Unit) {
     val extra = AppTheme.extra
-    val kinds = listOf(dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
-        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER)
+    val kinds = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE,
+        LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -571,15 +597,15 @@ private fun SearchConsent(onAllow: () -> Unit) {
         Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = Pixel, fontSize = 22.sp)
         Text(tr("Visual Pakku looks in the usual folders of these launchers. It only reads: nothing is changed and nothing leaves your computer.",
             "Visual Pakku schaut in die üblichen Ordner dieser Launcher. Es wird nur gelesen: Nichts wird geändert und nichts verlässt deinen Rechner."),
-            color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
+            color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
         BlockButton(onClick = onAllow, modifier = Modifier.height(42.dp)) {
-            androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) { IconLabel(Icons.Search, tr("Search my launchers", "Launcher durchsuchen")) }
+            ProvideTextStyle(PixelLabel) { IconLabel(Icons.Search, tr("Search my launchers", "Launcher durchsuchen")) }
         }
     }
 }
 
 @Composable
-private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit) {
+private fun ImportStatus(state: InstanceImport?, onOpenPack: (PackId) -> Unit) {
     val extra = AppTheme.extra
     when (state) {
         null -> Unit
@@ -608,11 +634,11 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (dev.visualpakku.co
  * the (fast) lookup before pulling them in.
  */
 @Composable
-private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance>?, animate: Boolean, onDone: () -> Unit) {
+private fun LauncherScan(found: List<GameInstance>?, animate: Boolean, onDone: () -> Unit) {
     val control = LocalLaunchers.current
     val all = listOf(
-        dev.visualpakku.core.instances.LauncherKind.PRISM, dev.visualpakku.core.instances.LauncherKind.CURSEFORGE,
-        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER,
+        LauncherKind.PRISM, LauncherKind.CURSEFORGE,
+        LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER,
     )
     // installed launchers (plus any that has instances); in previews/tests all of them
     val launchers = remember(found) {
@@ -656,8 +682,8 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
             val speed = 1.8f - r * 0.22f
             for (k in 0 until count) {
                 val a = Math.toRadians((angle * speed * (1f + shut * 3f) + k * 360f / count + r * 7).toDouble())
-                val wobble = kotlin.math.sin((k * 1.7f + r).toDouble()).toFloat() * 3.dp.toPx()
-                val p = Offset(c.x + kotlin.math.cos(a).toFloat() * (radius + wobble), c.y + kotlin.math.sin(a).toFloat() * (radius + wobble) * 0.42f)
+                val wobble = sin((k * 1.7f + r).toDouble()).toFloat() * 3.dp.toPx()
+                val p = Offset(c.x + cos(a).toFloat() * (radius + wobble), c.y + sin(a).toFloat() * (radius + wobble) * 0.42f)
                 val px = (6 - r) * 0.9f + 3f
                 drawRect(disk[(k + r) % disk.size].copy(alpha = (0.8f - r * 0.12f) * grow * (1f - shut)), Offset(p.x - px / 2, p.y - px / 2), Size(px, px))
             }
@@ -665,7 +691,7 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
         // the hole itself, with a bright rim
         if (core > 0.5f) {
             drawCircle(Color(0xFF05050A), core, c)
-            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * shut), core, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.55f + 0.45f * shut), core, c, style = Stroke(2.dp.toPx()))
         }
         // the launchers: orbiting, then spiralling in one after another
         // stretched so the last one is fully in when the pull ends
@@ -678,14 +704,14 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
             val a = start + local * Math.PI * 2.4
             val r = ring * 1.6f * (1f - e) + core * 0.4f * e
             val sizePx = 52.dp.toPx() * (1f - 0.85f * e) * grow
-            val p = Offset(c.x + kotlin.math.cos(a).toFloat() * r, c.y + kotlin.math.sin(a).toFloat() * r * 0.55f)
-            val alpha = (1f - kotlin.math.max(0f, (local - 0.75f) / 0.25f)) * grow
+            val p = Offset(c.x + cos(a).toFloat() * r, c.y + sin(a).toFloat() * r * 0.55f)
+            val alpha = (1f - max(0f, (local - 0.75f) / 0.25f)) * grow
             val img = icons[kind]
-            if (img != null) drawImage(img, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
-                dstOffset = androidx.compose.ui.unit.IntOffset((p.x - sizePx / 2).toInt(), (p.y - sizePx / 2).toInt()),
-                dstSize = androidx.compose.ui.unit.IntSize(sizePx.toInt(), sizePx.toInt()), alpha = alpha)
+            if (img != null) drawImage(img, srcSize = IntSize(img.width, img.height),
+                dstOffset = IntOffset((p.x - sizePx / 2).toInt(), (p.y - sizePx / 2).toInt()),
+                dstSize = IntSize(sizePx.toInt(), sizePx.toInt()), alpha = alpha)
             else drawRoundRect(tileColors.getValue(kind).copy(alpha = alpha), Offset(p.x - sizePx / 2, p.y - sizePx / 2), Size(sizePx, sizePx),
-                androidx.compose.ui.geometry.CornerRadius(sizePx * 0.22f))
+                CornerRadius(sizePx * 0.22f))
         }
         // the release: a flash at the centre and one ring of light running out to the edges
         val b = burst.value
@@ -693,7 +719,7 @@ private fun LauncherScan(found: List<dev.visualpakku.core.instances.GameInstance
             val eased = 1f - (1f - b) * (1f - b)
             drawCircle(Color.White.copy(alpha = (1f - b * 3f).coerceAtLeast(0f) * 0.9f), 10.dp.toPx() + 30.dp.toPx() * b, c)
             val far = size.minDimension * 0.62f * eased   // fades out before it reaches any edge
-            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.7f * (1f - b)), far, c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx() * (1f - b) + 1f))
+            drawCircle(Color(0xFF7BC74D).copy(alpha = 0.7f * (1f - b)), far, c, style = Stroke(3.dp.toPx() * (1f - b) + 1f))
             drawCircle(Brush.radialGradient(listOf(Color(0x447BC74D), Color.Transparent), c, far.coerceAtLeast(1f)), far, c, alpha = 1f - b)
         }
     }
@@ -755,11 +781,11 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
             TextInput(key, { key = it; error = null }, Modifier.weight(1f), placeholder = tr("Paste API key", "API-Key einfügen"), secret = true)
             BlockButton(enabled = key.isNotBlank() && !checking, onClick = {
                 checking = true
-                scope.launch { val problem = dev.visualpakku.core.config.CurseForgeKey.verify(key); if (problem == null) onSave(key.trim()) else error = problem; checking = false }
+                scope.launch { val problem = CurseForgeKey.verify(key); if (problem == null) onSave(key.trim()) else error = problem; checking = false }
             }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Check & save", "Prüfen & speichern")) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-        TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(dev.visualpakku.core.config.CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
+        TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
     }
 }
 
@@ -782,7 +808,7 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
     val green = MaterialTheme.colorScheme.primary
     val dim = AppTheme.extra.subtle
     val on = MaterialTheme.colorScheme.onSurface
-    val bits = remember { val r = java.util.Random(3); List(18) { r.nextFloat() * 6.283f to (0.5f + r.nextFloat()) } }
+    val bits = remember { val r = Random(3); List(18) { r.nextFloat() * 6.283f to (0.5f + r.nextFloat()) } }
 
     Canvas(Modifier.fillMaxWidth().height(130.dp)) {
         val cy = size.height / 2
@@ -797,7 +823,7 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
                 val f = k / steps.toFloat()
                 val x = from.x + (to.x - from.x) * f; val y = from.y + (to.y - from.y) * f
                 if (from.x == x && from.y == y) continue
-                val near = kotlin.math.abs(f - 0.5f) < 0.48f
+                val near = abs(f - 0.5f) < 0.48f
                 if (!near) continue
                 if (connected) {
                     // a few bright packets travelling outwards
@@ -815,7 +841,7 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
             drawPixelArt(art, Offset(at.x - side / 2, at.y - side / 2), side, if (connected) on else dim)
             if (burst < 1f) for ((ang, sp) in bits) {
                 val d = sp * burst * side * 1.4f
-                drawRect(green.copy(alpha = 1f - burst), Offset(at.x + kotlin.math.cos(ang) * d - 3f, at.y + kotlin.math.sin(ang) * d - 3f), Size(6f, 6f))
+                drawRect(green.copy(alpha = 1f - burst), Offset(at.x + cos(ang) * d - 3f, at.y + sin(ang) * d - 3f), Size(6f, 6f))
             }
         }
         service(PixelIcons.GitHub, left, githubConnected, ghBurst.value)
@@ -835,7 +861,7 @@ private fun AccountLinks(githubConnected: Boolean, curseForgeConnected: Boolean)
 @Composable
 private fun Arrival(
     vm: OnboardingViewModel, githubLogin: String?, curseForgeSource: String?, animate: Boolean,
-    onOpenPack: (dev.visualpakku.core.model.PackId) -> Unit, onFinish: () -> Unit,
+    onOpenPack: (PackId) -> Unit, onFinish: () -> Unit,
 ) {
     val extra = AppTheme.extra
     val progress by vm.progress.collectAsState()
@@ -850,7 +876,7 @@ private fun Arrival(
                 imported.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 pack ready", "${it.size} packs ready", "1 Pack bereit", "${it.size} Packs bereit") },
                 accounts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
             ).joinToString("  ·  ").ifEmpty { tr("Start with your first pack: create one or import it from the home page.", "Fang mit deinem ersten Pack an: neu erstellen oder auf der Startseite importieren.") },
-                color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                color = extra.muted, textAlign = TextAlign.Center)
             // your packs, as the chest from the film
             if (imported.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 imported.take(3).forEach { p ->
@@ -892,7 +918,7 @@ private fun Celebration(animate: Boolean, modifier: Modifier) {
     val t = remember { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(Unit) { if (animate) t.animateTo(1f, tween(2200, easing = LinearEasing)) }
     val bits = remember {
-        val rnd = java.util.Random(7)
+        val rnd = Random(7)
         val colors = AppLogo.palette.values.toList()
         List(70) { Triple(rnd.nextFloat() * 2f * Math.PI.toFloat(), 0.45f + rnd.nextFloat() * 0.8f, colors[rnd.nextInt(colors.size)]) }
     }
@@ -902,8 +928,8 @@ private fun Celebration(animate: Boolean, modifier: Modifier) {
         val p = t.value
         for ((angle, speed, color) in bits) {
             val d = speed * p * size.minDimension * 0.55f
-            val x = cx + kotlin.math.cos(angle) * d
-            val y = cy + kotlin.math.sin(angle) * d + 900f * p * p   // gravity
+            val x = cx + cos(angle) * d
+            val y = cy + sin(angle) * d + 900f * p * p   // gravity
             drawRect(color.copy(alpha = (1f - p).coerceIn(0f, 1f)), Offset(x, y), Size(10f, 10f))
         }
     }

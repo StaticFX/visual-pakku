@@ -44,6 +44,25 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
+import kotlin.math.floor
 
 /*
  * The tour pages for the bigger features: one launcher-independent pack, the update manager
@@ -108,9 +127,9 @@ internal fun TourClock.stepChapter(delta: Int) {
 
 /** The pack as a Minecraft chest, drawn in pixels: the thread through the whole tour. */
 @Composable
-internal fun Chest(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+internal fun Chest(size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
-        val px = kotlin.math.floor(this.size.width / 14f).coerceAtLeast(1f)
+        val px = floor(this.size.width / 14f).coerceAtLeast(1f)
         val o = (this.size.width - px * 14) / 2
         fun r(x: Int, y: Int, w: Int, h: Int, c: Color) = drawRect(c, Offset(o + x * px, o + y * px), Size(w * px, h * px))
         val edge = Color(0xFF2A1A0B); val wood = Color(0xFF9C6A35); val dark = Color(0xFF6E4520); val light = Color(0xFFB98345)
@@ -124,7 +143,7 @@ internal fun Chest(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modif
 
 // -- THE TOUR: one continuous film --
 
-private class Src(val name: String, val color: Color, val icon: @Composable (Color, androidx.compose.ui.unit.Dp) -> Unit)
+private class Src(val name: String, val color: Color, val icon: @Composable (Color, Dp) -> Unit)
 
 /** The whole film, plays once. */
 internal const val FILM_MS = 50_000L
@@ -186,7 +205,7 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
         // a quiet top bar: where you are, pause, the way out
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             // the same header as setup: logo and name in the same place and size
-            Row(Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onBack),
+            Row(Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
                 verticalAlignment = Alignment.CenterVertically) {
                 AppLogoIcon(26.dp)
                 Spacer(Modifier.width(10.dp))
@@ -203,11 +222,11 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
         // the stage: no box, the window itself, lit by the current chapter
         // the stage fades out at its top and bottom instead of cutting the camera's picture off
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.09f to Color.Black, 0.91f to Color.Black, 1f to Color.Transparent),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    blendMode = BlendMode.DstIn)
             }) {
             if (end < 1f) Box(Modifier.fillMaxSize().alpha(1f - end)) {
                 // a clean cut: the pack scene shrinks away, then the update graph grows in
@@ -254,10 +273,10 @@ private fun Backdrop(chapter: Int, graph: Float, animate: Boolean) {
         3 -> if (graph in 0.27f..0.5f || graph > 0.77f) MaterialTheme.colorScheme.error else Color(0xFF5FD8DA)
         else -> Color(0xFF7BC74D)
     }
-    val glow by androidx.compose.animation.animateColorAsState(tint, tween(1200))
+    val glow by animateColorAsState(tint, tween(1200))
     val breathe = if (animate) {
-        val inf = androidx.compose.animation.core.rememberInfiniteTransition()
-        inf.animateFloat(0.8f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(3200), androidx.compose.animation.core.RepeatMode.Reverse)).value
+        val inf = rememberInfiniteTransition()
+        inf.animateFloat(0.8f, 1f, infiniteRepeatable(tween(3200), RepeatMode.Reverse)).value
     } else 1f
     Canvas(Modifier.fillMaxSize()) {
         val step = 24.dp.toPx()
@@ -279,18 +298,18 @@ private fun Backdrop(chapter: Int, graph: Float, animate: Boolean) {
 /** The film's one line, big, in the pixel face, typed out. Its space is kept, so nothing jumps. */
 @Composable
 private fun Caption(text: String, animate: Boolean, modifier: Modifier) {
-    val shown = remember(text) { androidx.compose.animation.core.Animatable(if (animate) 0f else text.length.toFloat()) }
+    val shown = remember(text) { Animatable(if (animate) 0f else text.length.toFloat()) }
     LaunchedEffect(text) {
-        if (animate) shown.animateTo(text.length.toFloat(), tween(text.length * 26, easing = androidx.compose.animation.core.LinearEasing))
+        if (animate) shown.animateTo(text.length.toFloat(), tween(text.length * 26, easing = LinearEasing))
     }
     val n = shown.value.toInt()
-    val styled = androidx.compose.ui.text.buildAnnotatedString {
+    val styled = buildAnnotatedString {
         append(text.take(n))
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent)); append(text.drop(n)); pop()
+        pushStyle(SpanStyle(color = Color.Transparent)); append(text.drop(n)); pop()
     }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Text(styled, fontFamily = Pixel, fontSize = 22.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onBackground,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            textAlign = TextAlign.Center)
     }
 }
 
@@ -412,7 +431,7 @@ private fun PackScene(t: Float, animate: Boolean) {
     fun send(i: Int) = span(t, sendAt(i), sendAt(i) + 0.05f)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val d = androidx.compose.ui.platform.LocalDensity.current
+        val d = LocalDensity.current
         fun Float.px() = with(d) { this@px.dp.toPx() }
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         val logo = Offset(w / 2, h * 0.36f)
@@ -449,8 +468,8 @@ private fun PackScene(t: Float, animate: Boolean) {
                 if (launcherIn(k) <= 0f) return@forEach
                 val from = chest + Offset(0f, 34f.px()); val to = launcherAt(k) - Offset(0f, 28f.px())
                 val c = Offset(to.x, from.y + (to.y - from.y) * 0.2f)
-                val path = androidx.compose.ui.graphics.Path().apply { moveTo(from.x, from.y); quadraticTo(c.x, c.y, to.x, to.y) }
-                val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+                val path = Path().apply { moveTo(from.x, from.y); quadraticTo(c.x, c.y, to.x, to.y) }
+                val m = PathMeasure().apply { setPath(path, false) }
                 val done = send(k) >= 1f
                 drawPath(path, (if (done) green else extra.subtle).copy(alpha = if (done) 0.6f else 0.35f),
                     style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), -t * 900f)))
@@ -484,7 +503,7 @@ private fun PackScene(t: Float, animate: Boolean) {
         Column(Modifier.offset { IntOffset((logo.x - 60f.px()).roundToInt(), (logo.y - 46f.px()).roundToInt()) }.width(120.dp).alpha(intro),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PixelSlot(92.dp, Modifier.scale((0.6f + 0.4f * ease(intro)) * (1f + 0.06f * gulp))) { AppLogoIcon(60.dp) }
-            Text("Visual Pakku", fontFamily = dev.visualpakku.desktop.theme.Pixel, style = MaterialTheme.typography.labelLarge,
+            Text("Visual Pakku", fontFamily = Pixel, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 6.dp))
         }
 
@@ -561,13 +580,13 @@ private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
 
     BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        val density = androidx.compose.ui.platform.LocalDensity.current
+        val density = LocalDensity.current
         val hw = with(density) { 70.dp.toPx() }; val hh = with(density) { 22.dp.toPx() }
         fun pos(id: String) = byId.getValue(id).at.let { Offset(it.x * w, it.y * h) }
         /** Where the line from [from] towards [to] leaves the node box around [from]. */
         fun edgeOf(from: Offset, to: Offset): Offset {
             val d = to - from
-            val k = minOf(if (d.x != 0f) hw / kotlin.math.abs(d.x) else Float.MAX_VALUE, if (d.y != 0f) hh / kotlin.math.abs(d.y) else Float.MAX_VALUE)
+            val k = minOf(if (d.x != 0f) hw / abs(d.x) else Float.MAX_VALUE, if (d.y != 0f) hh / abs(d.y) else Float.MAX_VALUE)
             return from + d * (k + 0.04f)
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -585,17 +604,17 @@ private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
                     else -> muted
                 }
                 val bad = color == red
-                val path = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); quadraticTo(c.x, c.y, b.x, b.y) }
-                val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
-                val drawn = androidx.compose.ui.graphics.Path().also { measure.getSegment(0f, measure.length * ease(grow), it, true) }
+                val path = Path().apply { moveTo(a.x, a.y); quadraticTo(c.x, c.y, b.x, b.y) }
+                val measure = PathMeasure().apply { setPath(path, false) }
+                val drawn = Path().also { measure.getSegment(0f, measure.length * ease(grow), it, true) }
                 drawPath(drawn, color.copy(alpha = if (bad) 0.95f else 0.75f),
-                    style = Stroke((if (bad) 3 else 2).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    style = Stroke((if (bad) 3 else 2).dp.toPx(), cap = StrokeCap.Round,
                         pathEffect = if (bad) PathEffect.dashPathEffect(floatArrayOf(10f, 7f), -t * 650f) else null))
                 // arrow head along the curve's end tangent
                 if (grow >= 1f) {
                     val dir = (b - c) / (b - c).getDistance()
                     val n = Offset(-dir.y, dir.x)
-                    val head = androidx.compose.ui.graphics.Path().apply {
+                    val head = Path().apply {
                         moveTo(b.x, b.y)
                         lineTo((b - dir * 13f + n * 7f).x, (b - dir * 13f + n * 7f).y)
                         lineTo((b - dir * 13f - n * 7f).x, (b - dir * 13f - n * 7f).y)
@@ -677,7 +696,7 @@ private fun GraphNode(n: TourNode, updated: Boolean, state: NodeState, seen: Boo
             val crossed = state == NodeState.CONFLICT
             Text(if (updated && n.to != null) "${n.from} → ${n.to}" else n.from, style = MaterialTheme.typography.labelSmall,
                 color = if (updated) border else extra.muted, maxLines = 1,
-                textDecoration = if (crossed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                textDecoration = if (crossed) TextDecoration.LineThrough else null)
         }
     }
 }

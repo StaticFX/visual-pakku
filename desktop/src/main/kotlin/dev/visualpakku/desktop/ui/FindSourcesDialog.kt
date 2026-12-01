@@ -19,6 +19,7 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import kotlinx.coroutines.launch
+import dev.visualpakku.core.local.ModMetadata
 
 /**
  * "Find on external sources": what Modrinth and CurseForge have for this mod. The exact file, when
@@ -128,7 +129,7 @@ data class SourceSearch(val hits: List<SearchHit>, val identity: String? = null)
  * (display name, then mod id), else the file name without extension and version; for a platform
  * project its name.
  */
-fun sourceQueries(project: ProjectEntry, meta: dev.visualpakku.core.local.ModMetadata?): List<String> {
+fun sourceQueries(project: ProjectEntry, meta: ModMetadata?): List<String> {
     if (!project.isLocal) return listOf(project.name)
     val stem = project.name.substringBeforeLast('.').split('-', '_', '+', ' ')
         .takeWhile { part -> part.isNotEmpty() && !part.first().isDigit() && part.lowercase() !in setOf("mc", "fabric", "forge", "neoforge", "quilt") }
@@ -137,7 +138,7 @@ fun sourceQueries(project: ProjectEntry, meta: dev.visualpakku.core.local.ModMet
 }
 
 /** Hits whose slug is what the mod file names itself come first. */
-fun rankSources(hits: List<SearchHit>, meta: dev.visualpakku.core.local.ModMetadata?): List<SearchHit> {
+fun rankSources(hits: List<SearchHit>, meta: ModMetadata?): List<SearchHit> {
     fun slugify(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
     val wanted = listOfNotNull(meta?.name?.let(::slugify), meta?.id?.let(::slugify), meta?.id?.lowercase()).toSet() +
         meta?.urls.orEmpty().mapNotNull { u -> Regex("""(?:modrinth\.com/[a-z]+|curseforge\.com/minecraft/[a-z-]+)/([a-z0-9_-]+)""").find(u)?.groupValues?.get(1) }

@@ -19,6 +19,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.style.LineHeightStyle
 
 /*
  * The shared chrome of the full-screen wizards (import, planned changes, save version, update
@@ -48,7 +55,7 @@ fun WizardScreen(
         Spacer(Modifier.height(12.dp))
         WizardActionBar(slot)
         Spacer(Modifier.height(16.dp))
-        androidx.compose.runtime.CompositionLocalProvider(LocalWizardActions provides slot) { content() }
+        CompositionLocalProvider(LocalWizardActions provides slot) { content() }
     }
 }
 
@@ -62,13 +69,13 @@ class WizardActionEntry internal constructor(
 
 /** Where a wizard's steps put their actions; the bar shows the entry of the step registered last (the one coming in). */
 class WizardActionSlot {
-    internal val entries = androidx.compose.runtime.mutableStateListOf<WizardActionEntry>()
+    internal val entries = mutableStateListOf<WizardActionEntry>()
 }
 
-val LocalWizardActions = androidx.compose.runtime.staticCompositionLocalOf<WizardActionSlot?> { null }
+val LocalWizardActions = staticCompositionLocalOf<WizardActionSlot?> { null }
 
 @Composable
-fun rememberWizardActionSlot(): WizardActionSlot = androidx.compose.runtime.remember { WizardActionSlot() }
+fun rememberWizardActionSlot(): WizardActionSlot = remember { WizardActionSlot() }
 
 /**
  * The action bar: one fixed height (so the step below never jumps), Back and [WizardActionEntry.start]
@@ -108,13 +115,13 @@ fun WizardActions(
         }
         return
     }
-    val key = androidx.compose.runtime.remember { Any() }
+    val key = remember { Any() }
     val entry = WizardActionEntry(key, onBack, start, actions)
-    androidx.compose.runtime.SideEffect {
+    SideEffect {
         val i = slot.entries.indexOfFirst { it.key === key }
         if (i >= 0) slot.entries[i] = entry else slot.entries.add(entry)
     }
-    androidx.compose.runtime.DisposableEffect(key) { onDispose { slot.entries.removeAll { it.key === key } } }
+    DisposableEffect(key) { onDispose { slot.entries.removeAll { it.key === key } } }
 }
 
 @Composable
@@ -169,8 +176,8 @@ internal fun Stepper(steps: List<String>, current: Int, onStep: (Int) -> Unit = 
                     // trimmed line height: the digit sits in the optical center of the box
                     Text("${i + 1}", color = color, style = MaterialTheme.typography.labelSmall.copy(
                         lineHeight = MaterialTheme.typography.labelSmall.fontSize,
-                        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
+                        lineHeightStyle = LineHeightStyle(
+                            LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                     ))
                 }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = color)

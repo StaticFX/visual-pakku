@@ -17,13 +17,28 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+import dev.visualpakku.core.ProjectSearch
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.git.GitCli
+import dev.visualpakku.core.git.GitHubClient
+import dev.visualpakku.core.git.GitHubRepo
+import dev.visualpakku.core.git.PackGit
+import dev.visualpakku.core.importing.ModpackBrowser
+import dev.visualpakku.core.importing.ModpackVersion
+import dev.visualpakku.core.model.Platform
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.SearchHit
+import dev.visualpakku.core.model.SearchQuery
+import java.nio.file.Files
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 sealed interface ImportStep {
     data object ChooseSource : ImportStep
     data class ChooseInstance(val instances: List<GameInstance>?) : ImportStep
-    data class ChooseRepo(val repos: List<dev.visualpakku.core.git.GitHubRepo>?) : ImportStep
-    data class SearchModpacks(val query: String, val hits: List<dev.visualpakku.core.model.SearchHit>?, val error: String? = null) : ImportStep
-    data class ChooseModpackVersion(val pack: dev.visualpakku.core.model.SearchHit, val versions: List<dev.visualpakku.core.importing.ModpackVersion>?, val error: String? = null) : ImportStep
+    data class ChooseRepo(val repos: List<GitHubRepo>?) : ImportStep
+    data class SearchModpacks(val query: String, val hits: List<SearchHit>?, val error: String? = null) : ImportStep
+    data class ChooseModpackVersion(val pack: SearchHit, val versions: List<ModpackVersion>?, val error: String? = null) : ImportStep
     data class Analyzing(val label: String) : ImportStep
     data class Preview(
         val preview: ImportPreview,
@@ -43,16 +58,16 @@ sealed interface ImportStep {
 
 class ImportViewModel(
     private val importer: PakkuImporter,
-    private val git: dev.visualpakku.core.git.PackGit? = null,
+    private val git: PackGit? = null,
     private val github: GitHubAccount? = null,
     private val discovery: InstanceDiscovery,
     private val defaultParentDir: Path,
     val hasCurseForgeKey: Boolean,
     private val operations: Operations,
     /** Shared platform search (the same one the mod search uses). */
-    private val search: dev.visualpakku.core.ProjectSearch? = null,
-    private val browser: dev.visualpakku.core.importing.ModpackBrowser = dev.visualpakku.core.importing.ModpackBrowser(),
-    private val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    private val search: ProjectSearch? = null,
+    private val browser: ModpackBrowser = ModpackBrowser(),
+    private val manual: ManualDownloads? = null,
     private val onImported: (PackId) -> Unit,
 ) : ViewModel() {
     private val _step = MutableStateFlow<ImportStep>(ImportStep.ChooseSource)
@@ -118,27 +133,27 @@ class ImportViewModel(
     fun cloneLink(input: String): String? {
         // GitHub links and "owner/name"; any other server by its full https or SSH address
         val t = input.trim()
-        val other = t.takeIf { (it.startsWith("https://") || it.startsWith("http://") || dev.visualpakku.core.git.GitCli.isSsh(it)) && dev.visualpakku.core.git.GitHubClient.fullNameOf(it) == null }
-        val url = other ?: dev.visualpakku.core.git.GitHubClient.cloneUrlOf(t)
+        val other = t.takeIf { (it.startsWith("https://") || it.startsWith("http://") || GitCli.isSsh(it)) && GitHubClient.fullNameOf(it) == null }
+        val url = other ?: GitHubClient.cloneUrlOf(t)
             ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repository-Link aus.")
-        val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(url) ?: url.removeSuffix("/").removeSuffix(".git").substringAfterLast(':').let { p ->
+        val full = GitHubClient.fullNameOf(url) ?: url.removeSuffix("/").removeSuffix(".git").substringAfterLast(':').let { p ->
             p.split('/').takeLast(2).joinToString("/") }
-        cloneRepo(dev.visualpakku.core.git.GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
+        cloneRepo(GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
         return null
     }
 
-    fun cloneRepo(repo: dev.visualpakku.core.git.GitHubRepo) {
+    fun cloneRepo(repo: GitHubRepo) {
         val s = github?.sessionFor(repo.cloneUrl) // null: public repo, SSH, or no token for that server
         val g = git ?: return
         val target = defaultParentDir.resolve(repo.fullName.substringAfterLast('/'))
         go(ImportStep.Analyzing(tr("Downloading ${repo.fullName} …", "Lade ${repo.fullName} herunter …")))
         scope.launch {
-            if (java.nio.file.Files.exists(target)) {
+            if (Files.exists(target)) {
                 _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
             }
             when (val r = operations.track(tr("Downloading ${repo.fullName}", "Lade ${repo.fullName} herunter")) { g.clone(repo.cloneUrl, target, s?.token) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
-                is Outcome.Ok -> if (java.nio.file.Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
+                is Outcome.Ok -> if (Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
                 else _step.value = ImportStep.Failed(tr("${repo.fullName} was downloaded to $target, but it isn't a Pakku pack (no pakku-lock.json).", "${repo.fullName} wurde nach $target heruntergeladen, ist aber kein Pakku-Pack (keine pakku-lock.json)."))
             }
         }
@@ -146,12 +161,12 @@ class ImportViewModel(
 
     // -- modpacks (Modrinth, and CurseForge with an API key) --
 
-    private var searchJob: kotlinx.coroutines.Job? = null
+    private var searchJob: Job? = null
 
     /** Platforms modpacks are searched on. CurseForge only works with an API key. */
-    val modpackPlatforms: Set<dev.visualpakku.core.model.Platform> get() = buildSet {
-        add(dev.visualpakku.core.model.Platform.MODRINTH)
-        if (hasCurseForgeKey) add(dev.visualpakku.core.model.Platform.CURSEFORGE)
+    val modpackPlatforms: Set<Platform> get() = buildSet {
+        add(Platform.MODRINTH)
+        if (hasCurseForgeKey) add(Platform.CURSEFORGE)
     }
 
     fun chooseModpackSearch() {
@@ -169,8 +184,8 @@ class ImportViewModel(
         val s = search ?: return
         searchJob?.cancel()
         searchJob = scope.launch {
-            if (debounce) kotlinx.coroutines.delay(350)
-            val r = s.search(dev.visualpakku.core.model.SearchQuery(query, dev.visualpakku.core.model.ProjectKind.MODPACK, null, null), modpackPlatforms)
+            if (debounce) delay(350)
+            val r = s.search(SearchQuery(query, ProjectKind.MODPACK, null, null), modpackPlatforms)
             val current = _step.value as? ImportStep.SearchModpacks ?: return@launch
             if (current.query != query) return@launch
             _step.value = when (r) {
@@ -180,7 +195,7 @@ class ImportViewModel(
         }
     }
 
-    fun pickModpack(hit: dev.visualpakku.core.model.SearchHit) {
+    fun pickModpack(hit: SearchHit) {
         go(ImportStep.ChooseModpackVersion(hit, null))
         scope.launch {
             val r = browser.versions(hit)
@@ -193,7 +208,7 @@ class ImportViewModel(
         }
     }
 
-    fun pickModpackVersion(hit: dev.visualpakku.core.model.SearchHit, version: dev.visualpakku.core.importing.ModpackVersion) {
+    fun pickModpackVersion(hit: SearchHit, version: ModpackVersion) {
         val label = tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
         go(ImportStep.Analyzing(label))
         scope.launch {
@@ -244,7 +259,7 @@ class ImportViewModel(
     fun setParentDir(d: Path) = updatePreview { it.copy(parentDir = d) }
     fun setCurseForgeAutomatic(on: Boolean) = updatePreview { it.copy(curseForgeAutomatic = on) }
 
-    private var watchJob: kotlinx.coroutines.Job? = null
+    private var watchJob: Job? = null
 
     /** Prism-style: picks CurseForge-only files up from the Downloads folder while the preview is open. */
     private fun watchDownloads(token: String) {
@@ -260,7 +275,7 @@ class ImportViewModel(
                     val found = withContext(Dispatchers.IO) { m.collect(wanted) }.map { it.fileName }.toSet()
                     if (found != p.collected) updatePreview { if (it.preview.token == token) it.copy(collected = found) else it }
                 }
-                kotlinx.coroutines.delay(2000)
+                delay(2000)
             }
         }
     }

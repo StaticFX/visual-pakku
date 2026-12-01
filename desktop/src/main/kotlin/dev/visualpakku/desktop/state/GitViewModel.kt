@@ -10,13 +10,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import dev.visualpakku.core.CoreError
+import dev.visualpakku.core.changes.ProjectChangeKind
+import dev.visualpakku.core.config.AppDirs
+import dev.visualpakku.core.git.BranchInfo
+import dev.visualpakku.core.git.CommitChanges
+import dev.visualpakku.core.git.GitCli
+import dev.visualpakku.core.git.GitHubClient
+import dev.visualpakku.core.git.GitProblem
+import dev.visualpakku.core.git.HistoryEntry
+import dev.visualpakku.core.git.RemotePack
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.LocalDate
 
 /** Linking the local pack to a repo that may already hold a pack. */
 sealed interface LinkPlan {
     val repo: GitHubRepo
     data class Checking(override val repo: GitHubRepo) : LinkPlan
     /** The repo has commits: the user picks whose version wins. */
-    data class Choose(override val repo: GitHubRepo, val remote: dev.visualpakku.core.git.RemotePack) : LinkPlan
+    data class Choose(override val repo: GitHubRepo, val remote: RemotePack) : LinkPlan
 }
 
 sealed interface GitState {
@@ -32,19 +46,19 @@ class GitViewModel(
     private val events: AppEvents,
     private val operations: Operations,
     /** Where "use the repo's version" copies the local pack first. */
-    private val backupRoot: java.nio.file.Path = dev.visualpakku.core.config.AppDirs.dataDir().resolve("backups"),
+    private val backupRoot: Path = AppDirs.dataDir().resolve("backups"),
     /** Reload the pack after a pull changed files. */
     private val onFilesChanged: () -> Unit,
 ) : ViewModel() {
     private val _state = MutableStateFlow<GitState>(GitState.Loading)
     val state: StateFlow<GitState> = _state.asStateFlow()
 
-    private val _branches = MutableStateFlow<dev.visualpakku.core.git.BranchInfo?>(null)
-    val branches: StateFlow<dev.visualpakku.core.git.BranchInfo?> = _branches.asStateFlow()
+    private val _branches = MutableStateFlow<BranchInfo?>(null)
+    val branches: StateFlow<BranchInfo?> = _branches.asStateFlow()
 
-    private val _history = MutableStateFlow<List<dev.visualpakku.core.git.HistoryEntry>?>(null)
+    private val _history = MutableStateFlow<List<HistoryEntry>?>(null)
     /** All branches' commits with graph and pack changes; null while loading. */
-    val history: StateFlow<List<dev.visualpakku.core.git.HistoryEntry>?> = _history.asStateFlow()
+    val history: StateFlow<List<HistoryEntry>?> = _history.asStateFlow()
 
     private val _repos = MutableStateFlow<List<GitHubRepo>?>(null)
     val repos: StateFlow<List<GitHubRepo>?> = _repos.asStateFlow()
@@ -109,7 +123,7 @@ class GitViewModel(
      * signs in by itself, so a stand-in carries just who commits (the user's git config).
      */
     private fun sessionForRemote(url: String?): GitHubSession? {
-        val ssh = dev.visualpakku.core.git.GitCli.isSsh(url)
+        val ssh = GitCli.isSsh(url)
         val s = account.sessionFor(url)
         if (!ssh) return s
         if (!git.hasCli) return s
@@ -118,7 +132,7 @@ class GitViewModel(
     }
 
     /** Signing in isn't needed for this pack (an SSH remote with git installed). */
-    val worksWithoutLogin: Boolean get() = dev.visualpakku.core.git.GitCli.isSsh(currentRemote()) && git.hasCli
+    val worksWithoutLogin: Boolean get() = GitCli.isSsh(currentRemote()) && git.hasCli
 
     // -- another server, by URL --
 
@@ -148,7 +162,7 @@ class GitViewModel(
         val host = GitHubAccount.hostOf(u) ?: run { _other.value = OtherRemote.Failed(tr("That isn't a valid server address.", "Das ist keine gültige Serveradresse.")); return }
         _other.value = OtherRemote.Checking
         scope.launch {
-            val ssh = dev.visualpakku.core.git.GitCli.isSsh(u)
+            val ssh = GitCli.isSsh(u)
             if (!ssh && host != "github.com" && !token.isNullOrBlank()) account.saveHostToken(host, token)
             val tokenToUse = if (ssh) null else token?.trim()?.ifBlank { null } ?: account.sessionFor(u)?.token
             when (val r = git.checkRemote(u, tokenToUse)) {
@@ -157,7 +171,7 @@ class GitViewModel(
                     _other.value = OtherRemote.Done
                     val linked = currentRemote() != null
                     val name = u.removeSuffix(".git").substringAfter(host).trimStart(':', '/')
-                    val repo = dev.visualpakku.core.git.GitHubRepo(name, u, PackGit.webUrl(u) ?: u, true, null)
+                    val repo = GitHubRepo(name, u, PackGit.webUrl(u) ?: u, true, null)
                     when {
                         // already online elsewhere: point origin at the new place and fetch what's there
                         // a mirror: added next to the main remote and filled right away
@@ -230,7 +244,7 @@ class GitViewModel(
     /** Any repo by "owner/name" or GitHub link, also someone else's. */
     fun lookUp(input: String) {
         val s = account.session.value ?: return
-        val fullName = dev.visualpakku.core.git.GitHubClient.cloneUrlOf(input)?.let(dev.visualpakku.core.git.GitHubClient::fullNameOf)
+        val fullName = GitHubClient.cloneUrlOf(input)?.let(GitHubClient::fullNameOf)
             ?: run { _lookupError.value = tr("Enter owner/name or a GitHub link.", "owner/name oder einen GitHub-Link eingeben."); return }
         _lookupError.value = null
         scope.launch {
@@ -265,14 +279,14 @@ class GitViewModel(
     fun cancelLink() { _link.value = null }
 
     /** The last push/pull that couldn't go on, with its message; the Git tab offers a way out. */
-    private val _problem = MutableStateFlow<Pair<dev.visualpakku.core.git.GitProblem, String>?>(null)
-    val problem: StateFlow<Pair<dev.visualpakku.core.git.GitProblem, String>?> = _problem.asStateFlow()
+    private val _problem = MutableStateFlow<Pair<GitProblem, String>?>(null)
+    val problem: StateFlow<Pair<GitProblem, String>?> = _problem.asStateFlow()
 
     fun dismissProblem() { _problem.value = null }
 
     /** Keeps the local commits on a new branch and puts this one back to GitHub's state. */
     fun moveLocalCommits() = withSession(tr("Keeping your versions as a separate variant", "Behalte deine Versionen als eigene Variante")) { s ->
-        val date = java.time.LocalDate.now().toString()
+        val date = LocalDate.now().toString()
         git.moveLocalCommitsToBranch(pack.id.path, "${s.login}/local-$date", s.token).also { r ->
             if (r is Outcome.Ok) {
                 _problem.value = null
@@ -306,7 +320,7 @@ class GitViewModel(
         withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
             val backup = backupRoot.resolve("${pack.id.path.fileName}-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}")
             val copied = runCatching { copyPack(pack.id.path, backup) }
-            if (copied.isFailure) return@withSession Outcome.Failure(dev.visualpakku.core.CoreError.Pakku(
+            if (copied.isFailure) return@withSession Outcome.Failure(CoreError.Pakku(
                 tr("Couldn't back up the pack, nothing was changed: ${copied.exceptionOrNull()?.message}", "Backup fehlgeschlagen, nichts wurde geändert: ${copied.exceptionOrNull()?.message}")))
             git.linkTakingTheirs(pack.id.path, plan.repo.cloneUrl, s.token).also { r ->
                 if (r is Outcome.Ok) {
@@ -317,15 +331,15 @@ class GitViewModel(
         }
     }
 
-    private fun copyPack(from: java.nio.file.Path, to: java.nio.file.Path) {
-        java.nio.file.Files.walk(from).use { paths ->
+    private fun copyPack(from: Path, to: Path) {
+        Files.walk(from).use { paths ->
             paths.forEach { p ->
                 val rel = from.relativize(p)
                 val first = rel.firstOrNull()?.toString()
                 if (first == ".git" || first == "build") return@forEach
                 val target = to.resolve(rel.toString())
-                if (java.nio.file.Files.isDirectory(p)) java.nio.file.Files.createDirectories(target)
-                else java.nio.file.Files.copy(p, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
+                if (Files.isDirectory(p)) Files.createDirectories(target)
+                else Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
             }
         }
     }
@@ -367,7 +381,7 @@ class GitViewModel(
         }
         val pushed = if (st == null || st.ahead > 0 || st.behind > 0) git.push(pack.id.path, s.token) else Outcome.Ok(Unit)
         // rejected because something new arrived since the last look: that's what syncing is for, get it and try once more
-        if (pushed is Outcome.Failure && (pushed.error as? dev.visualpakku.core.CoreError.Git)?.problem == dev.visualpakku.core.git.GitProblem.DIVERGED)
+        if (pushed is Outcome.Failure && (pushed.error as? CoreError.Git)?.problem == GitProblem.DIVERGED)
             pullThenPush(s)
         else pushed.also { if (it is Outcome.Ok) pushToMirrors() }
     }
@@ -383,16 +397,16 @@ class GitViewModel(
     /** After a rejected upload: the new versions from online first, then the local ones go up. */
     companion object {
         /** "Add Sodium, Update Iris, Edit sodium-options.json" (at most four parts, then "and N more"). */
-        fun messageFor(c: dev.visualpakku.core.git.CommitChanges): String? {
+        fun messageFor(c: CommitChanges): String? {
             fun side(s: String?) = when (s?.uppercase()) { "CLIENT" -> "client only"; "SERVER" -> "server only"; else -> "client and server" }
             val parts = c.projects.map { p ->
                 when (p.kind) {
-                    dev.visualpakku.core.changes.ProjectChangeKind.ADDED -> "Add ${p.name}"
-                    dev.visualpakku.core.changes.ProjectChangeKind.REMOVED -> "Remove ${p.name}"
-                    dev.visualpakku.core.changes.ProjectChangeKind.UPDATED -> "Update ${p.name}"
-                    dev.visualpakku.core.changes.ProjectChangeKind.SIDE_CHANGED -> "${p.name}: ${side(p.after)}"
-                    dev.visualpakku.core.changes.ProjectChangeKind.PINNED -> "Pin ${p.name}"
-                    dev.visualpakku.core.changes.ProjectChangeKind.UNPINNED -> "Unpin ${p.name}"
+                    ProjectChangeKind.ADDED -> "Add ${p.name}"
+                    ProjectChangeKind.REMOVED -> "Remove ${p.name}"
+                    ProjectChangeKind.UPDATED -> "Update ${p.name}"
+                    ProjectChangeKind.SIDE_CHANGED -> "${p.name}: ${side(p.after)}"
+                    ProjectChangeKind.PINNED -> "Pin ${p.name}"
+                    ProjectChangeKind.UNPINNED -> "Unpin ${p.name}"
                 }
             } + c.otherFiles.map { f ->
                 when {
@@ -430,7 +444,7 @@ class GitViewModel(
         val label = if (andPush) tr("Saving and uploading …", "Sichere und lade hoch …") else tr("Saving …", "Sichere …")
         _save.value = SaveState.Saving(label)
         scope.launch {
-            val who = s?.identity ?: dev.visualpakku.core.git.PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
+            val who = s?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
             val c = operations.track(label.removeSuffix(" …")) { git.commit(pack.id.path, message, who) }
             if (c is Outcome.Failure) { events.error(c.error.message); _save.value = SaveState.Idle; refresh(fetch = false); return@launch }
             var pushed = false
@@ -438,9 +452,9 @@ class GitViewModel(
             if (andPush) when (val p = operations.track(tr("Uploading", "Lade hoch")) { git.push(pack.id.path, s?.token) }) {
                 is Outcome.Ok -> { pushed = true; pushToMirrors() }
                 is Outcome.Failure -> {
-                    val problem = (p.error as? dev.visualpakku.core.CoreError.Git)?.problem
-                    if (problem == dev.visualpakku.core.git.GitProblem.DIVERGED) rejected = true else events.error(p.error.message)
-                    (p.error as? dev.visualpakku.core.CoreError.Git)?.let { _problem.value = it.problem to it.message }
+                    val problem = (p.error as? CoreError.Git)?.problem
+                    if (problem == GitProblem.DIVERGED) rejected = true else events.error(p.error.message)
+                    (p.error as? CoreError.Git)?.let { _problem.value = it.problem to it.message }
                 }
             }
             refresh(fetch = rejected)
@@ -497,7 +511,7 @@ class GitViewModel(
             when (val r = operations.track(label) { action(s) }) {
                 is Outcome.Failure -> {
                     events.error(r.error.message)
-                    (r.error as? dev.visualpakku.core.CoreError.Git)?.let { _problem.value = it.problem to it.message }
+                    (r.error as? CoreError.Git)?.let { _problem.value = it.problem to it.message }
                 }
                 is Outcome.Ok -> Unit
             }

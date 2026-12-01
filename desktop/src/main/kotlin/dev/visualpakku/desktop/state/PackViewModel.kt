@@ -27,6 +27,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.nio.file.Path
+import dev.visualpakku.core.catalog.LoaderKind
+import dev.visualpakku.core.catalog.VersionCatalog
+import dev.visualpakku.core.compat.CompatReport
+import dev.visualpakku.core.compat.LoaderNeed
+import dev.visualpakku.core.compat.LoaderNeeds
+import dev.visualpakku.core.compat.PackCompat
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.library.ModUpdateCache
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.model.ProjectInPakku
+import dev.visualpakku.core.model.ProjectSettings
 
 sealed interface PackState {
     data object NoSelection : PackState
@@ -57,22 +68,22 @@ sealed interface PackDialog {
 data class LoaderInfo(
     val loader: String,
     val version: String,
-    val needs: List<dev.visualpakku.core.compat.LoaderNeed>,
+    val needs: List<LoaderNeed>,
     val versions: List<String>?,
 ) {
-    val displayName: String get() = dev.visualpakku.core.model.Loader(loader, version).displayName
+    val displayName: String get() = Loader(loader, version).displayName
     /** Mods the current version is too old (or too new) for. */
-    val unmet: List<dev.visualpakku.core.compat.LoaderNeed> get() = dev.visualpakku.core.compat.LoaderNeeds.unmet(needs, version)
+    val unmet: List<LoaderNeed> get() = LoaderNeeds.unmet(needs, version)
     /** The newest version that fits every mod; null while loading or when none does. */
-    val fitting: String? get() = versions?.let { dev.visualpakku.core.compat.LoaderNeeds.fitting(needs, it) }
+    val fitting: String? get() = versions?.let { LoaderNeeds.fitting(needs, it) }
     /** Mods [v] doesn't fit. */
-    fun unmetBy(v: String) = dev.visualpakku.core.compat.LoaderNeeds.unmet(needs, v)
+    fun unmetBy(v: String) = LoaderNeeds.unmet(needs, v)
 }
 
 sealed interface CompatState {
     data object Idle : CompatState
     data class Checking(val done: Int, val total: Int) : CompatState
-    data class Ready(val report: dev.visualpakku.core.compat.CompatReport) : CompatState
+    data class Ready(val report: CompatReport) : CompatState
     data class Failed(val message: String) : CompatState
 }
 
@@ -87,20 +98,20 @@ class PackViewModel(
     /** Called after changes that affect the sidebar (name, version). */
     private val onSummaryChanged: () -> Unit,
     /** The last update check per pack, so results survive restarts. */
-    private val updateCache: dev.visualpakku.core.library.ModUpdateCache? = null,
+    private val updateCache: ModUpdateCache? = null,
     /** Whether to check by itself when a pack is opened and the last check is old. */
     private val autoCheckUpdates: () -> Boolean = { false },
     /** Reads the jars of the pack and its updates, to see which updates break other mods. */
-    private val packCompat: dev.visualpakku.core.compat.PackCompat? = null,
+    private val packCompat: PackCompat? = null,
     /** The linked instance's game folder (its jars don't need downloading). */
     private val gameDirFor: suspend (PackId) -> Path? = { null },
-    private val manualDownloads: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    private val manualDownloads: ManualDownloads? = null,
     /** Loader versions per Minecraft version, for changing the pack's loader version. */
-    private val catalog: dev.visualpakku.core.catalog.VersionCatalog? = null,
+    private val catalog: VersionCatalog? = null,
 ) : ViewModel() {
     private val _loader = MutableStateFlow<LoaderInfo?>(null)
     val loader: StateFlow<LoaderInfo?> = _loader.asStateFlow()
-    private var loaderJob: kotlinx.coroutines.Job? = null
+    private var loaderJob: Job? = null
 
     /** Reads the loader version, what the (already read) jars require of it, and the versions there are. */
     private fun loadLoader(details: PackDetails) {
@@ -110,10 +121,10 @@ class PackViewModel(
         _loader.value = LoaderInfo(l.name, l.version, keep?.needs.orEmpty(), keep?.versions)
         loaderJob?.cancel()
         loaderJob = scope.launch {
-            val needs = packCompat?.storedMods(id.path)?.let { dev.visualpakku.core.compat.LoaderNeeds.of(it, l.name) }.orEmpty()
+            val needs = packCompat?.storedMods(id.path)?.let { LoaderNeeds.of(it, l.name) }.orEmpty()
             if (id != currentId) return@launch
             _loader.update { it?.copy(needs = needs) }
-            val kind = dev.visualpakku.core.catalog.LoaderKind.entries.firstOrNull { it.id == l.name.lowercase() }
+            val kind = LoaderKind.entries.firstOrNull { it.id == l.name.lowercase() }
             val mc = details.summary.mcVersions.firstOrNull()
             val versions = if (kind != null && mc != null) (catalog?.loaderVersions(kind, mc) as? Outcome.Ok)?.value else null
             if (id == currentId) _loader.update { it?.copy(versions = versions ?: it.versions) }
@@ -128,7 +139,7 @@ class PackViewModel(
     }
     private val _compat = MutableStateFlow<CompatState>(CompatState.Idle)
     val compat: StateFlow<CompatState> = _compat.asStateFlow()
-    private var compatJob: kotlinx.coroutines.Job? = null
+    private var compatJob: Job? = null
 
     /** Looks at what the current updates do to the mods that depend on them. */
     private fun checkCompat(id: PackId, updates: List<AvailableUpdate>) {
@@ -177,8 +188,8 @@ class PackViewModel(
     fun select(entryId: String?) { _selected.value = entryId; loadPakku() }
 
     /** The selected project as written in pakku.json / pakku-lock.json (detail panel). */
-    private val _pakku = MutableStateFlow<dev.visualpakku.core.model.ProjectInPakku?>(null)
-    val pakku: StateFlow<dev.visualpakku.core.model.ProjectInPakku?> = _pakku.asStateFlow()
+    private val _pakku = MutableStateFlow<ProjectInPakku?>(null)
+    val pakku: StateFlow<ProjectInPakku?> = _pakku.asStateFlow()
 
     private fun loadPakku() {
         val pid = _selected.value
@@ -191,7 +202,7 @@ class PackViewModel(
     }
 
     /** Plans the form's pakku.json settings for a project (the side is planned separately). */
-    fun stageSettings(projectId: String, settings: dev.visualpakku.core.model.ProjectSettings) {
+    fun stageSettings(projectId: String, settings: ProjectSettings) {
         val e = entry(projectId) ?: return
         val now = _pakku.value?.settings?.copy(side = null)
         if (settings.copy(side = null) == now) unstage("settings:$projectId")
@@ -296,17 +307,17 @@ class PackViewModel(
      * Brings back the last check for this pack (dropping what no longer applies), and checks again
      * by itself when that's older than [AUTO_CHECK_AFTER_MS] and automatic checks are on.
      */
-    private fun restoreUpdates(id: PackId, details: dev.visualpakku.core.model.PackDetails) {
+    private fun restoreUpdates(id: PackId, details: PackDetails) {
         if (_updates.value == UpdatesState.Checking) return
         val cached = updateCache?.read(id)
         val current = (_updates.value as? UpdatesState.Checked)
         val base = current?.let { it.available.values.toList() to it.checkedAt } ?: cached?.let { it.updates to it.checkedAt }
         if (base != null) {
-            val valid = dev.visualpakku.core.library.ModUpdateCache.stillValid(base.first, details)
+            val valid = ModUpdateCache.stillValid(base.first, details)
             _updates.value = UpdatesState.Checked(valid.associateBy { it.projectId }, base.second)
             if (packCompat != null && valid.any { it.newFileUrl == null }) { checkUpdates(quiet = true); return }
             checkCompat(id, valid)
-            if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(at, valid)) }
+            if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, ModUpdateCache.Entry(at, valid)) }
         }
         val age = cached?.let { System.currentTimeMillis() - it.checkedAt }
         if (autoCheckUpdates() && (age == null || age > AUTO_CHECK_AFTER_MS)) checkUpdates(quiet = true)
@@ -326,7 +337,7 @@ class PackViewModel(
                 is Outcome.Ok -> {
                     val now = System.currentTimeMillis()
                     _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId }, now)
-                    updateCache?.write(id, dev.visualpakku.core.library.ModUpdateCache.Entry(now, result.value))
+                    updateCache?.write(id, ModUpdateCache.Entry(now, result.value))
                     checkCompat(id, result.value)
                     if (result.value.isEmpty() && !quiet) events.toast(tr("Everything is up to date.", "Alles aktuell."))
                 }
@@ -370,11 +381,11 @@ class PackViewModel(
         val tooOld = report.loaderTooOld(ids).takeIf { it.isNotEmpty() } ?: return
         val l = _loader.value ?: return
         scope.launch {
-            val kind = dev.visualpakku.core.catalog.LoaderKind.entries.firstOrNull { it.id == l.loader.lowercase() } ?: return@launch
+            val kind = LoaderKind.entries.firstOrNull { it.id == l.loader.lowercase() } ?: return@launch
             val mc = (_state.value as? PackState.Success)?.details?.summary?.mcVersions?.firstOrNull() ?: return@launch
             val versions = l.versions ?: (catalog?.loaderVersions(kind, mc) as? Outcome.Ok)?.value ?: return@launch
             val names = tooOld.map { it.name }.distinct().joinToString()
-            when (val to = dev.visualpakku.core.compat.LoaderNeeds.fitting(report.loaderNeeds(ids), versions)) {
+            when (val to = LoaderNeeds.fitting(report.loaderNeeds(ids), versions)) {
                 null -> events.error(tr("No ${l.displayName} version fits all mods: $names need a version none of the others accept.",
                     "Keine ${l.displayName}-Version passt zu allen Mods: $names brauchen eine Version, die die anderen nicht akzeptieren."))
                 else -> stage(Change.SetLoader(l.loader, l.version, to),

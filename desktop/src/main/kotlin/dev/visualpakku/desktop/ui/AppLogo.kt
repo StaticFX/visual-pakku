@@ -16,6 +16,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerIcon
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * The app's logo: our own isometric pixel grass block. Used by the intro animation, the top bar,
@@ -53,7 +73,7 @@ object AppLogo {
  * Where a click on the logo goes: the library. Wherever the logo shows, it leads home; null (the
  * first-run guide, before there is a home) leaves it a plain picture.
  */
-val LocalGoHome = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalGoHome = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * The logo at [size], snapped to whole pixels so it stays crisp. Clicking it goes home ([LocalGoHome]).
@@ -65,28 +85,28 @@ val LocalGoHome = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)
 fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
     val goHome = LocalGoHome.current
     if (goHome == null) { LogoPixels(modifier.size(size)); return }
-    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1f else 0f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 500f))
-    val squash = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    val sheen = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    val burst = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    var bursts by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(hovered) {
-        if (hovered) { sheen.snapTo(0f); sheen.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.LinearEasing)) }
+    val lift by animateFloatAsState(if (hovered) 1f else 0f,
+        spring(dampingRatio = 0.5f, stiffness = 500f))
+    val squash = remember { Animatable(0f) }
+    val sheen = remember { Animatable(1f) }
+    val burst = remember { Animatable(1f) }
+    var bursts by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hovered) {
+        if (hovered) { sheen.snapTo(0f); sheen.animateTo(1f, tween(650, easing = LinearEasing)) }
     }
-    androidx.compose.runtime.LaunchedEffect(pressed) {
-        if (pressed) squash.animateTo(1f, androidx.compose.animation.core.tween(90))
-        else squash.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.3f, stiffness = 700f))
+    LaunchedEffect(pressed) {
+        if (pressed) squash.animateTo(1f, tween(90))
+        else squash.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = 700f))
     }
-    androidx.compose.runtime.LaunchedEffect(bursts) {
-        if (bursts > 0) { burst.snapTo(0f); burst.animateTo(1f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.LinearEasing)) }
+    LaunchedEffect(bursts) {
+        if (bursts > 0) { burst.snapTo(0f); burst.animateTo(1f, tween(600, easing = LinearEasing)) }
     }
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier.size(size)
-            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(interaction, indication = null, onClickLabel = tr("Library", "Bibliothek")) { bursts++; goHome() },
     ) {
         LogoPixels(
@@ -95,7 +115,7 @@ fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
                 translationY = -lift * this.size.height * 0.08f + squash.value * this.size.height * 0.06f
                 scaleX = 1f + 0.10f * squash.value
                 scaleY = 1f - 0.14f * squash.value
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                transformOrigin = TransformOrigin(0.5f, 1f)
             },
             sheen = sheen.value,
         )
@@ -103,16 +123,16 @@ fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
         Canvas(Modifier.matchParentSize()) {
             val t = burst.value
             if (t >= 1f || bursts == 0) return@Canvas
-            val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / 16f)) * 2f
+            val px = max(1f, floor(this.size.width / 16f)) * 2f
             val colors = listOf(AppLogo.palette.getValue('T'), AppLogo.palette.getValue('t'), AppLogo.palette.getValue('D'), AppLogo.palette.getValue('G'))
             val w = this.size.width
             for (i in 0 until 9) {
                 // the same spread every time, turned a bit per click
                 val a = Math.toRadians(-160.0 + i * 17.5 + (bursts % 3) * 6.0)
                 val speed = w * (1.4f + (i % 3) * 0.35f)
-                val x = center.x + (kotlin.math.cos(a) * speed * t).toFloat()
-                val y = center.y * 0.5f + (kotlin.math.sin(a) * speed * t).toFloat() + w * 3f * t * t
-                val sx = kotlin.math.floor(x / px) * px; val sy = kotlin.math.floor(y / px) * px
+                val x = center.x + (cos(a) * speed * t).toFloat()
+                val y = center.y * 0.5f + (sin(a) * speed * t).toFloat() + w * 3f * t * t
+                val sx = floor(x / px) * px; val sy = floor(y / px) * px
                 drawRect(colors[i % colors.size].copy(alpha = 1f - t * t), Offset(sx, sy), Size(px, px))
             }
         }
@@ -123,16 +143,16 @@ fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun LogoPixels(modifier: Modifier, sheen: Float = 1f) {
     Canvas(modifier) {
-        val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / 16f))
-        val off = kotlin.math.floor((this.size.width - px * 16) / 2)
+        val px = max(1f, floor(this.size.width / 16f))
+        val off = floor((this.size.width - px * 16) / 2)
         // the band's position along x + y (0..30), moving from top-left to bottom-right
         val band = -4f + sheen * 38f
         AppLogo.rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
                 AppLogo.palette[c]?.let { color ->
-                    val d = kotlin.math.abs((x + y) - band)
+                    val d = abs((x + y) - band)
                     val lit = if (sheen < 1f && d < 2.5f) (1f - d / 2.5f) * 0.45f else 0f
-                    drawRect(androidx.compose.ui.graphics.lerp(color, Color.White, lit), Offset(off + x * px, off + y * px), Size(px, px))
+                    drawRect(lerp(color, Color.White, lit), Offset(off + x * px, off + y * px), Size(px, px))
                 }
             }
         }
@@ -140,7 +160,7 @@ private fun LogoPixels(modifier: Modifier, sheen: Float = 1f) {
 }
 
 /** Draws the logo in its colors into a canvas (for animations). */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAppLogo(topLeft: Offset, size: Float, alpha: Float = 1f) {
+fun DrawScope.drawAppLogo(topLeft: Offset, size: Float, alpha: Float = 1f) {
     val px = size / 16f
     AppLogo.rows.forEachIndexed { y, row ->
         row.forEachIndexed { x, c -> AppLogo.palette[c]?.let { drawRect(it.copy(alpha = alpha), Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }

@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dev.visualpakku.core.CoreError
+import dev.visualpakku.core.changes.ChangeStore
+import dev.visualpakku.core.git.GitProblem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the UI shows as "pending" for a pack, derived from its cart. */
 data class Pending(
@@ -52,7 +57,7 @@ class ChangesViewModel(
     private val account: GitHubAccount,
     private val events: AppEvents,
     /** Where the change lists are kept between starts (null: only in memory). */
-    private val store: dev.visualpakku.core.changes.ChangeStore? = null,
+    private val store: ChangeStore? = null,
     /** Reload the pack after changes were written. */
     private val onApplied: (PackId) -> Unit,
 ) : ViewModel() {
@@ -65,7 +70,7 @@ class ChangesViewModel(
         store?.let { s ->
             scope.launch {
                 _changes.collect { all ->
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { s.save(all.mapKeys { it.key.path }) }
+                    withContext(Dispatchers.IO) { s.save(all.mapKeys { it.key.path }) }
                 }
             }
         }
@@ -155,7 +160,7 @@ class ChangesViewModel(
                     is Outcome.Ok -> pushed = true
                     is Outcome.Failure ->
                         // newer versions online: offered as a way out right here, not just an error
-                        if ((p.error as? dev.visualpakku.core.CoreError.Git)?.problem == dev.visualpakku.core.git.GitProblem.DIVERGED) rejected = true
+                        if ((p.error as? CoreError.Git)?.problem == GitProblem.DIVERGED) rejected = true
                         else events.error(p.error.message)
                 }
             }
@@ -195,9 +200,9 @@ class ChangesViewModel(
                     is Change.Remove -> "Remove ${it.name}"
                     is Change.Update -> "Update ${it.name}"
                     is Change.SetSide -> "${it.name}: " + when (it.side) {
-                        dev.visualpakku.core.model.Side.CLIENT -> "client only"
-                        dev.visualpakku.core.model.Side.SERVER -> "server only"
-                        dev.visualpakku.core.model.Side.BOTH -> "client and server"
+                        Side.CLIENT -> "client only"
+                        Side.SERVER -> "server only"
+                        Side.BOTH -> "client and server"
                     }
                     is Change.Pin -> (if (it.pinned) "Pin " else "Unpin ") + it.name
                     is Change.AddLocalFile -> "Add ${it.file.fileName}"

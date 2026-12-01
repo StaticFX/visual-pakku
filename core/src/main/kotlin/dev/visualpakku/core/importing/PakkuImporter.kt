@@ -47,6 +47,20 @@ import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 import kotlin.io.path.outputStream
 import kotlin.io.path.walk
+import dev.visualpakku.core.CoreLog
+import dev.visualpakku.core.curseforge.BlockedFile
+import dev.visualpakku.core.curseforge.CurseForgeCdn
+import dev.visualpakku.core.curseforge.CurseForgeWeb
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.net.HttpJson
+import java.nio.file.Files
+import kotlin.io.path.createTempDirectory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Creates new packs from an existing launcher instance (projects detected by file hash, like
@@ -54,7 +68,7 @@ import kotlin.io.path.walk
  */
 class PakkuImporter(
     /** Files downloaded in the browser (CurseForge-only files of keyless imports). */
-    private val manual: dev.visualpakku.core.curseforge.ManualDownloads? = null,
+    private val manual: ManualDownloads? = null,
     private val hasCurseForgeKey: () -> Boolean,
 ) {
 
@@ -64,7 +78,7 @@ class PakkuImporter(
             val gameDir: Path,
             val localFiles: List<Path>,
             /** Keyless CurseForge import: downloaded files only CurseForge has, and the temp dir to clean up. */
-            val curseForgeOnly: Map<Path, dev.visualpakku.core.curseforge.BlockedFile> = emptyMap(),
+            val curseForgeOnly: Map<Path, BlockedFile> = emptyMap(),
             val tempDir: Path? = null,
         ) : Extra
         /** File import: extract overrides from the archive. */
@@ -236,16 +250,16 @@ class PakkuImporter(
 
     // -- ANALYZE: CURSEFORGE .ZIP WITHOUT A KEY --
 
-    @kotlinx.serialization.Serializable
+    @Serializable
     private data class CfManifest(
         val minecraft: Mc, val name: String = "", val version: String = "", val files: List<F> = emptyList(), val overrides: String = "overrides",
     ) {
-        @kotlinx.serialization.Serializable data class Mc(val version: String, val modLoaders: List<L> = emptyList())
-        @kotlinx.serialization.Serializable data class L(val id: String, val primary: Boolean = false)
-        @kotlinx.serialization.Serializable data class F(val projectID: Long, val fileID: Long, val required: Boolean = true)
+        @Serializable data class Mc(val version: String, val modLoaders: List<L> = emptyList())
+        @Serializable data class L(val id: String, val primary: Boolean = false)
+        @Serializable data class F(val projectID: Long, val fileID: Long, val required: Boolean = true)
     }
 
-    private val lenientJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val lenientJson = Json { ignoreUnknownKeys = true }
 
     private fun readCurseForgeManifest(file: Path): CfManifest? = runCatching {
         ZipFile(file.toFile()).use { zip ->
@@ -261,10 +275,10 @@ class PakkuImporter(
      * has is offered separately; the user decides whether to take the automatic download.
      */
     private suspend fun analyzeCurseForgeWithoutKey(file: Path, manifest: CfManifest): Outcome<ImportPreview> {
-        val tmp = kotlin.io.path.createTempDirectory("visualpakku-cf-import")
+        val tmp = createTempDirectory("visualpakku-cf-import")
         val warnings = mutableListOf<String>()
         try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 ZipFile(file.toFile()).use { zip ->
                     for (entry in zip.entries()) {
                         if (entry.isDirectory) continue
@@ -277,25 +291,25 @@ class PakkuImporter(
                     }
                 }
             }
-            val downloaded = java.util.concurrent.ConcurrentHashMap<Path, dev.visualpakku.core.curseforge.BlockedFile>()
-            val limiter = kotlinx.coroutines.sync.Semaphore(6)
-            kotlinx.coroutines.coroutineScope {
+            val downloaded = ConcurrentHashMap<Path, BlockedFile>()
+            val limiter = Semaphore(6)
+            coroutineScope {
                 manifest.files.map { f ->
                     async {
                         limiter.withPermit {
                             try {
-                                val info = dev.visualpakku.core.curseforge.CurseForgeWeb.file(f.projectID, f.fileID)
+                                val info = CurseForgeWeb.file(f.projectID, f.fileID)
                                 val dir = tmp.resolve(if (info.fileName.endsWith(".jar")) "mods" else "resourcepacks").createDirectories()
                                 val target = dir.resolve(info.fileName)
-                                dev.visualpakku.core.net.HttpJson.download(dev.visualpakku.core.curseforge.CurseForgeCdn.fileUrl(f.fileID, info.fileName), target)
-                                downloaded[target] = dev.visualpakku.core.curseforge.BlockedFile(
+                                HttpJson.download(CurseForgeCdn.fileUrl(f.fileID, info.fileName), target)
+                                downloaded[target] = BlockedFile(
                                     info.fileName.removeSuffix(".jar"), info.fileName,
-                                    dev.visualpakku.core.curseforge.CurseForgeWeb.projectPage(f.projectID),
-                                    Hashing.sha1(target), java.nio.file.Files.size(target),
+                                    CurseForgeWeb.projectPage(f.projectID),
+                                    Hashing.sha1(target), Files.size(target),
                                 )
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+                            } catch (e: Throwable) { CoreLog.caught(e)
                                 synchronized(warnings) { warnings += tr("CurseForge file ${f.fileID} could not be loaded: ${e.message}", "CurseForge-Datei ${f.fileID} konnte nicht geladen werden: ${e.message}") }
                             }
                         }
@@ -326,7 +340,7 @@ class PakkuImporter(
             ))
         } catch (e: CancellationException) {
             tmp.toFile().deleteRecursively(); throw e
-        } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+        } catch (e: Throwable) { CoreLog.caught(e)
             tmp.toFile().deleteRecursively()
             return fail(e.message ?: e.toString())
         }
@@ -386,7 +400,7 @@ class PakkuImporter(
         PakkuSession.withPack(dir) { block() }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
     }
 

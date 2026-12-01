@@ -31,6 +31,14 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import java.time.Duration
 import java.time.Instant
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import dev.visualpakku.core.compat.CompatIssue
+import dev.visualpakku.core.model.Loader
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.core.model.ProjectEntry
+import dev.visualpakku.desktop.state.CompatState
 
 /**
  * The update manager: every update with its changelog. The mod files are read to see whether the
@@ -50,7 +58,7 @@ fun UpdatesScreen(
     onClose: () -> Unit,
     /** Preselected updates (a row's "Update", "Update all"); null: every stable one. */
     initial: Set<String>? = null,
-    compat: dev.visualpakku.desktop.state.CompatState = dev.visualpakku.desktop.state.CompatState.Idle,
+    compat: CompatState = CompatState.Idle,
 ) {
     val extra = AppTheme.extra
     LaunchedEffect(Unit) { if (updates == UpdatesState.NotChecked) onCheck() }
@@ -62,10 +70,10 @@ fun UpdatesScreen(
     var expanded by remember { mutableStateOf<String?>(null) }
     var skipCheck by remember { mutableStateOf(false) }
 
-    val report = (compat as? dev.visualpakku.desktop.state.CompatState.Ready)?.report
+    val report = (compat as? CompatState.Ready)?.report
     val issues = remember(report, selected) { report?.check(selected).orEmpty() }
     val safe = remember(report, selected) { report?.safeSubset(selected) ?: selected }
-    val checking = compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck
+    val checking = compat is CompatState.Checking && !skipCheck
     val names = byId.mapValues { it.value.name }
     // Updates that only fit together with others (Create + Aeronautics) are a notice and get selected
     // together; updates no available update can make fit are conflicts: their own list, left out.
@@ -141,7 +149,7 @@ fun UpdatesScreen(
                         onExpand = { expanded = if (expanded == u.projectId) null else u.projectId },
                         onPin = { onPin(u.projectId, true) },
                         modifier = modifier,
-                        origins = entry?.let(dev.visualpakku.core.model.Origin::of).orEmpty(),
+                        origins = entry?.let(Origin::of).orEmpty(),
                         fit = fit,
                         problems = {
                             val with = needs[u.projectId]
@@ -154,7 +162,7 @@ fun UpdatesScreen(
                             }
                             // needs a newer loader: it's planned along with the update
                             report?.loaderTooOld(setOf(u.projectId))?.firstOrNull()?.let { need ->
-                                val l = report.loader?.let { dev.visualpakku.core.model.Loader(it.first, it.second) }
+                                val l = report.loader?.let { Loader(it.first, it.second) }
                                 NoticeLine(tr("Needs ${l?.displayName ?: need.loader} ${need.range}, the pack has ${l?.version}", "Braucht ${l?.displayName ?: need.loader} ${need.range}, das Pack hat ${l?.version}"),
                                     tr("a fitting version is planned along with it", "eine passende Version wird mit eingeplant"))
                             }
@@ -244,7 +252,7 @@ private fun NoticeLine(text: String, detail: String) {
 /** Above the list: the jar check's progress, or what it found for the current selection. */
 @Composable
 private fun CompatBanner(
-    compat: dev.visualpakku.desktop.state.CompatState, skipCheck: Boolean, issues: List<dev.visualpakku.core.compat.CompatIssue>,
+    compat: CompatState, skipCheck: Boolean, issues: List<CompatIssue>,
     /** None of the conflicts is in the selection. */
     selectionFits: Boolean,
     /** Selected updates that come with another one. */
@@ -257,7 +265,7 @@ private fun CompatBanner(
     var open by remember { mutableStateOf(false) }
     val box = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
     when {
-        compat is dev.visualpakku.desktop.state.CompatState.Checking && !skipCheck -> Row(
+        compat is CompatState.Checking && !skipCheck -> Row(
             box.background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -265,10 +273,10 @@ private fun CompatBanner(
             if (compat.total > 0) LinearProgressIndicator({ compat.done / compat.total.toFloat() }, Modifier.weight(1f)) else LinearProgressIndicator(Modifier.weight(1f))
             TextButton(onClick = onSkip) { Text(tr("Don't wait", "Nicht warten"), color = extra.muted) }
         }
-        compat is dev.visualpakku.desktop.state.CompatState.Failed -> Row(box.background(extra.warning.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        compat is CompatState.Failed -> Row(box.background(extra.warning.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
             WarningText(tr("Couldn't check the mod files (${compat.message}). You can still update.", "Konnte die Mod-Dateien nicht prüfen (${compat.message}). Aktualisieren geht trotzdem."))
         }
-        compat !is dev.visualpakku.desktop.state.CompatState.Ready -> Unit
+        compat !is CompatState.Ready -> Unit
         issues.isEmpty() -> Row(box.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 16.dp)
@@ -291,7 +299,7 @@ private fun CompatBanner(
                     Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
                 }
                 // the whole row opens and closes the list; the chevron only shows which way
-                val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, androidx.compose.animation.core.tween(Motion.MEDIUM))
+                val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.MEDIUM))
                 Box(Modifier.graphicsLayer { rotationZ = turn }) { AppIcon(Icons.ChevronDown, error, 16.dp) }
             }
             AnimatedVisibility(open) {
@@ -315,7 +323,7 @@ private fun CompatBanner(
 @Composable
 private fun SectionHeader(
     title: String, updates: List<AvailableUpdate>, selected: Set<String>, onSelect: (Set<String>) -> Unit,
-    color: androidx.compose.ui.graphics.Color, hint: String?, modifier: Modifier = Modifier,
+    color: Color, hint: String?, modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ids = updates.map { it.projectId }.toSet()
@@ -331,7 +339,7 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun PinnedStrip(pinned: List<dev.visualpakku.core.model.ProjectEntry>, onPin: (String, Boolean) -> Unit) {
+private fun PinnedStrip(pinned: List<ProjectEntry>, onPin: (String, Boolean) -> Unit) {
     val extra = AppTheme.extra
     Spacer(Modifier.height(10.dp))
     Text(tr("PINNED", "FESTGEHALTEN") + "  ${pinned.size}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
@@ -351,7 +359,7 @@ private fun PinnedStrip(pinned: List<dev.visualpakku.core.model.ProjectEntry>, o
 
 /** One conflict in a sentence, with the update that fixes it one click away. */
 @Composable
-internal fun IssueLine(i: dev.visualpakku.core.compat.CompatIssue, selected: Set<String>, names: Map<String, String>, onAdd: (String) -> Unit) {
+internal fun IssueLine(i: CompatIssue, selected: Set<String>, names: Map<String, String>, onAdd: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppIcon(Icons.TriangleAlert, MaterialTheme.colorScheme.error, 13.dp)
         Text(describeIssue(i, selected), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f))
@@ -375,7 +383,7 @@ private fun UpdateRow(
     onExpand: () -> Unit,
     onPin: () -> Unit,
     modifier: Modifier,
-    origins: List<dev.visualpakku.core.model.Origin> = emptyList(),
+    origins: List<Origin> = emptyList(),
     fit: FitState = FitState.UNKNOWN,
     problems: @Composable () -> Unit = {},
 ) {

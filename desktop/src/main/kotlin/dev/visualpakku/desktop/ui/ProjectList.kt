@@ -39,6 +39,39 @@ import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import dev.visualpakku.core.model.Origin
+import dev.visualpakku.core.model.Platform
+import dev.visualpakku.core.resync.ResyncFinding
+import dev.visualpakku.core.sync.ChangeKind
+import dev.visualpakku.desktop.i18n.I18n
+import dev.visualpakku.desktop.i18n.trn
+import dev.visualpakku.desktop.state.CompatState
+import dev.visualpakku.desktop.state.Pending
+import dev.visualpakku.desktop.theme.PixelSection
+import dev.visualpakku.desktop.theme.Radii
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Callbacks for actions on a single project card. */
 class ProjectActions(
@@ -47,7 +80,7 @@ class ProjectActions(
     val onUpdate: (ProjectEntry) -> Unit,
     val onSelect: (ProjectEntry) -> Unit = {},
     /** Stage "link this local file / project to the platform source that was found". */
-    val onLinkSource: (dev.visualpakku.core.resync.ResyncFinding) -> Unit = {},
+    val onLinkSource: (ResyncFinding) -> Unit = {},
     /** Left click: the project's page (Modrinth in the app, CurseForge in the browser). */
     val onOpenPage: ((ProjectEntry) -> Unit)? = null,
     /** Right click menu. */
@@ -76,7 +109,7 @@ class ProjectActions(
  */
 class InstanceColumn(
     val launcher: String,
-    val states: Map<String, dev.visualpakku.core.sync.ChangeKind>?,
+    val states: Map<String, ChangeKind>?,
     val extra: List<String>,
     val removed: List<String>,
     val onReview: () -> Unit,
@@ -85,7 +118,7 @@ class InstanceColumn(
     val duplicateOf: Map<String, String> = emptyMap(),
     val onFixDuplicates: () -> Unit = {},
 ) {
-    fun stateOf(p: ProjectEntry): dev.visualpakku.core.sync.ChangeKind? =
+    fun stateOf(p: ProjectEntry): ChangeKind? =
         states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
 }
 
@@ -110,7 +143,7 @@ private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emp
     ).filter { it.projects.isNotEmpty() }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProjectList(
     details: PackDetails,
@@ -121,11 +154,11 @@ fun ProjectList(
     actions: ProjectActions,
     meta: Map<String, ProjectMeta> = emptyMap(),
     selected: String? = null,
-    pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
+    pending: Pending = Pending(),
     /** Shown on each card when sorting by date. */
     addedDates: Map<String, Long>? = null,
     /** Better sources found in the background, keyed by entry id. */
-    sources: Map<String, dev.visualpakku.core.resync.ResyncFinding> = emptyMap(),
+    sources: Map<String, ResyncFinding> = emptyMap(),
     /** The linked instance's side; null when the pack isn't linked. */
     instance: InstanceColumn? = null,
     /** Content above the list that scrolls with it (the pack header, tabs, toolbar). */
@@ -135,11 +168,11 @@ fun ProjectList(
     if (empty && header == null) { CenteredMessage(emptyText, icon = Icons.Package); return }
     val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet())
     // room for "Update" buttons only when some row has one
-    androidx.compose.foundation.layout.BoxWithConstraints {
+    BoxWithConstraints {
     val narrow = maxWidth < 860.dp
     val cols = if (narrow) ListColumns(124.dp, 64.dp, 112.dp) else ListColumns(168.dp, 132.dp, 136.dp)
     val slot = if (projects.any { updates[it.id] != null && it.id !in pending.updating }) cols.update else 0.dp
-    androidx.compose.runtime.CompositionLocalProvider(LocalUpdateSlot provides slot, LocalListColumns provides cols) {
+    CompositionLocalProvider(LocalUpdateSlot provides slot, LocalListColumns provides cols) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
@@ -179,12 +212,12 @@ private fun SectionHeader(section: Section, first: Boolean) {
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(section.title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
-        Text("${section.projects.size}", style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.subtle)
+        Text(section.title.uppercase(), style = PixelSection, color = AppTheme.extra.muted)
+        Text("${section.projects.size}", style = PixelSection, color = AppTheme.extra.subtle)
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ProjectCard(
     project: ProjectEntry,
@@ -195,10 +228,10 @@ private fun ProjectCard(
     meta: ProjectMeta?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    pending: dev.visualpakku.desktop.state.Pending = dev.visualpakku.desktop.state.Pending(),
+    pending: Pending = Pending(),
     /** Epoch seconds added; -1 = not in git history yet; null = don't show. */
     addedAt: Long? = null,
-    source: dev.visualpakku.core.resync.ResyncFinding? = null,
+    source: ResyncFinding? = null,
     instance: InstanceColumn? = null,
 ) {
     // A flat row: one line in the normal case, a second only for something to act on.
@@ -210,13 +243,13 @@ private fun ProjectCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val extra = AppTheme.extra
-    val bg by androidx.compose.animation.animateColorAsState(
+    val bg by animateColorAsState(
         when {
             selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
             hovered -> extra.cardHover
             else -> Color.Transparent
         },
-        androidx.compose.animation.core.tween(Motion.SHORT),
+        tween(Motion.SHORT),
     )
     // one marker for a staged change, in the gutter
     val (glyph, glyphColor) = when {
@@ -227,14 +260,14 @@ private fun ProjectCard(
 
     var menu by remember { mutableStateOf(false) }
     var menuX by remember { mutableStateOf(0.dp) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     Box(modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().morphSource().clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.md)).background(bg)
+            Modifier.fillMaxWidth().morphSource().clip(RoundedCornerShape(Radii.md)).background(bg)
                 .hoverable(interaction)
                 // right click: the project's menu, where the pointer is
-                .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { e ->
+                .onPointerEvent(PointerEventType.Press) { e ->
                     if (e.buttons.isSecondaryPressed) {
                         menuX = with(density) { e.changes.first().position.x.toDp() }
                         menu = true
@@ -246,12 +279,12 @@ private fun ProjectCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = dev.visualpakku.desktop.theme.Radii.md)
+            ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = Radii.md)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        textDecoration = if (willRemove) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                        textDecoration = if (willRemove) TextDecoration.LineThrough else null,
                         modifier = Modifier.weight(1f, fill = false))
                     Text(meta?.versionNumber ?: project.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
@@ -268,9 +301,9 @@ private fun ProjectCard(
                     addedAt?.let {
                         Text(
                             if (it < 0) tr("new", "neu")
-                            else java.time.format.DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
-                                .withLocale(java.util.Locale.forLanguageTag(dev.visualpakku.desktop.i18n.I18n.language.code))
-                                .format(java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault())),
+                            else DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
+                                .withLocale(Locale.forLanguageTag(I18n.language.code))
+                                .format(Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault())),
                             style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
                         )
                     }
@@ -329,12 +362,12 @@ private fun ProjectCard(
 
 /** Right click on a project: open its page, edit it, pin its version, find or link its source, remove it. */
 @Composable
-private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compose.ui.unit.Dp, actions: ProjectActions, onDismiss: () -> Unit) {
-    androidx.compose.material3.DropdownMenu(open, onDismiss, offset = androidx.compose.ui.unit.DpOffset(x, 0.dp)) {
-        @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
-            androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { onDismiss(); onClick() })
+private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: Dp, actions: ProjectActions, onDismiss: () -> Unit) {
+    DropdownMenu(open, onDismiss, offset = DpOffset(x, 0.dp)) {
+        @Composable fun item(icon: ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+            DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { onDismiss(); onClick() })
         val platforms = project.slugs.keys
-        if (dev.visualpakku.core.model.Platform.MODRINTH in platforms || dev.visualpakku.core.model.Platform.CURSEFORGE in platforms)
+        if (Platform.MODRINTH in platforms || Platform.CURSEFORGE in platforms)
             item(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { actions.onOpenPage?.invoke(project) }
         item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
         actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
@@ -344,35 +377,35 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: androidx.compos
             else item(Icons.Pin, tr("Pin this version", "Diese Version festhalten")) { pin(project, true) }
         }
         // sources: only while the project is missing one of the two platforms
-        if (dev.visualpakku.core.model.Platform.MODRINTH !in platforms || dev.visualpakku.core.model.Platform.CURSEFORGE !in platforms) {
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        if (Platform.MODRINTH !in platforms || Platform.CURSEFORGE !in platforms) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.Search, tr("Find on external sources", "In externen Quellen suchen")) { actions.onFindSources(project) }
             item(Icons.Link2, tr("Link to existing source…", "Mit bestehender Quelle verknüpfen…")) { actions.onLinkTo(project) }
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         item(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }
     }
 }
 
 /** Column widths shrink on narrow windows, so names keep their room. */
-private class ListColumns(val instance: androidx.compose.ui.unit.Dp, val side: androidx.compose.ui.unit.Dp, val update: androidx.compose.ui.unit.Dp)
-private val LocalListColumns = androidx.compose.runtime.compositionLocalOf { ListColumns(168.dp, 132.dp, 136.dp) }
-private val InstanceColumnWidth: androidx.compose.ui.unit.Dp @Composable get() = LocalListColumns.current.instance
-private val SideColumnWidth: androidx.compose.ui.unit.Dp @Composable get() = LocalListColumns.current.side
+private class ListColumns(val instance: Dp, val side: Dp, val update: Dp)
+private val LocalListColumns = compositionLocalOf { ListColumns(168.dp, 132.dp, 136.dp) }
+private val InstanceColumnWidth: Dp @Composable get() = LocalListColumns.current.instance
+private val SideColumnWidth: Dp @Composable get() = LocalListColumns.current.side
 /** Room for the "Update" button, so rows stay aligned with and without one. */
 private val UpdateSlotWide = 136.dp
-private val LocalUpdateSlot = androidx.compose.runtime.compositionLocalOf { 0.dp }
+private val LocalUpdateSlot = compositionLocalOf { 0.dp }
 
 /** Whether the available updates fit the mods around them (from the pack's view model). */
-val LocalCompat = androidx.compose.runtime.compositionLocalOf<dev.visualpakku.desktop.state.CompatState> { dev.visualpakku.desktop.state.CompatState.Idle }
+val LocalCompat = compositionLocalOf<CompatState> { CompatState.Idle }
 
 /** Opens the update manager with these updates selected. */
-val LocalOpenUpdates = androidx.compose.runtime.compositionLocalOf<(Set<String>) -> Unit> { {} }
+val LocalOpenUpdates = compositionLocalOf<(Set<String>) -> Unit> { {} }
 
 /** Under an update: a red tag when it breaks other mods, amber when updating another mod with it fixes that. */
 @Composable
 private fun UpdateFit(projectId: String) {
-    val report = (LocalCompat.current as? dev.visualpakku.desktop.state.CompatState.Ready)?.report ?: return
+    val report = (LocalCompat.current as? CompatState.Ready)?.report ?: return
     val issues = report.perUpdate[projectId] ?: return
     val extra = AppTheme.extra
     val together = issues.all { it.fixedByAlsoUpdating != null }
@@ -383,13 +416,13 @@ private fun UpdateFit(projectId: String) {
         }
         issues.size == 1 && issues[0].dependentProject == projectId -> tr("Needs ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}", "Braucht ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}")
         issues.size == 1 -> tr("Breaks ${issues[0].dependentName}", "Bricht ${issues[0].dependentName}")
-        else -> dev.visualpakku.desktop.i18n.trn(issues.size, "Breaks 1 mod", "Breaks ${issues.size} mods", "Bricht 1 Mod", "Bricht ${issues.size} Mods")
+        else -> trn(issues.size, "Breaks 1 mod", "Breaks ${issues.size} mods", "Bricht 1 Mod", "Bricht ${issues.size} Mods")
     }
     val open = LocalOpenUpdates.current
     // one click to the update manager, with the update that fixes it already selected
     val pick = setOf(projectId) + issues.mapNotNull { it.fixedByAlsoUpdating }
     WithTooltip(issues.joinToString("\n") { describeIssue(it, setOf(projectId)) }) {
-        Box(Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand).clickable { open(pick) }) {
+        Box(Modifier.clip(MaterialTheme.shapes.extraSmall).pointerHoverIcon(PointerIcon.Hand).clickable { open(pick) }) {
             Pill(text, if (together) extra.warning else MaterialTheme.colorScheme.error)
         }
     }
@@ -414,22 +447,22 @@ private fun ColumnHeader(instance: InstanceColumn?) {
 
 /** How this pack file looks in the linked instance: installed, not installed, other version, … */
 @Composable
-private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.sync.ChangeKind?, willRemove: Boolean) {
+private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemove: Boolean) {
     val extra = AppTheme.extra
     Box(contentAlignment = Alignment.CenterStart) {
         if (instance.states == null) return@Box
         val (text, color, tip) = when (kind) {
             // installed is the normal case: say nothing
-            dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> return@Box
-            dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
-            dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
-            dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
-            dev.visualpakku.core.sync.ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
+            ChangeKind.UNCHANGED -> return@Box
+            ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
+            ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
+            ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
+            ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
             else -> Triple("–", extra.subtle, null)
         }
         val content = @Composable {
             // a tag that says it's about the launcher: "GDLauncher: not installed"
-            Box(Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (kind == dev.visualpakku.core.sync.ChangeKind.NEW || kind == dev.visualpakku.core.sync.ChangeKind.UPDATED)
+            Box(Modifier.clip(MaterialTheme.shapes.extraSmall).then(if (kind == ChangeKind.NEW || kind == ChangeKind.UPDATED)
                 Modifier.clickable(onClick = instance.onUpdate) else Modifier)) {
                 Pill("${instance.launcher}: " + text.replaceFirstChar { it.lowercase() }, color)
             }
@@ -451,7 +484,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (removed) "−" else "+", color = if (removed) MaterialTheme.colorScheme.error else extra.warning, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm)).background(extra.card), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(Radii.sm)).background(extra.card), contentAlignment = Alignment.Center) {
                 AppIcon(Icons.Package, extra.subtle, 16.dp)
             }
             Spacer(Modifier.width(12.dp))
@@ -479,7 +512,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             }
             Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
     }
 }
 
@@ -510,9 +543,9 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
                 } else if (now != Side.BOTH || project.side == null || showDefault) Pill(sideLabel(now), extra.muted)
             }
         }
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }) {
             Side.entries.forEach { side ->
-                androidx.compose.material3.DropdownMenuItem(
+                DropdownMenuItem(
                     text = { Text(sideLabel(side), color = sideColor(side)) },
                     trailingIcon = { if ((pendingSide ?: project.side) == side) AppIcon(Icons.Check, size = 14.dp) },
                     onClick = { open = false; actions.onSideChange(project, side) },
@@ -564,27 +597,27 @@ fun kindLabel(kind: ProjectKind): String = when (kind) {
 
 /** "↳ Found on CurseForge: AE2 MEGA Things  [Link]" under a card. */
 @Composable
-private fun SourceSuggestion(f: dev.visualpakku.core.resync.ResyncFinding, linking: Boolean, onLink: () -> Unit) {
+private fun SourceSuggestion(f: ResyncFinding, linking: Boolean, onLink: () -> Unit) {
     val extra = AppTheme.extra
     val platform = when (f) {
-        is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.platforms.sortedBy { it.ordinal }.first()
-        is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.platform
+        is ResyncFinding.LocalFileOnPlatform -> f.platforms.sortedBy { it.ordinal }.first()
+        is ResyncFinding.AlsoOnPlatform -> f.platform
     }
-    val color = originColor(dev.visualpakku.core.model.Origin.of(platform))
+    val color = originColor(Origin.of(platform))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PixelIcon(PixelIcons.of(platform), 12.dp, color = color)
         Text(
             when (f) {
-                is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform ->
+                is ResyncFinding.LocalFileOnPlatform ->
                     if (f.blocked) tr("On ${platform.displayName}: ${f.name} (download by hand)", "Auf ${platform.displayName}: ${f.name} (manueller Download)")
                     else if (f.byName) tr("Same mod on ${platform.displayName}: ${f.name}", "Derselbe Mod auf ${platform.displayName}: ${f.name}")
                     else tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
-                is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
+                is ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
             },
             style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (linking) Pill(tr("will be linked", "wird verknüpft"), extra.pending, filled = true)
-        else androidx.compose.material3.TextButton(onClick = onLink, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) {
+        else TextButton(onClick = onLink, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) {
             Text(tr("Link", "Verknüpfen"), style = MaterialTheme.typography.labelMedium)
         }
     }

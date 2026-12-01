@@ -27,10 +27,22 @@ import dev.visualpakku.desktop.theme.Icons
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.visualpakku.core.changes.ProjectChange
+import dev.visualpakku.core.git.GitCli
+import dev.visualpakku.core.git.GitProblem
+import dev.visualpakku.core.git.PackGit
+import dev.visualpakku.desktop.state.GitHubAccount
+import dev.visualpakku.desktop.state.LinkPlan
+import dev.visualpakku.desktop.state.NewPackViewModel
 
 @Composable
 fun GitPanel(
-    vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = {},
+    vm: GitViewModel, session: GitHubSession?, onLogin: () -> Unit, onOpenProject: (ProjectChange) -> Unit = {},
     /** The linked launcher instance ("GDLauncher: Willy Brandtmeister"), null if none: offered for an update after a reset. */
     linkedInstance: String? = null, onSyncLauncher: () -> Unit = {},
 ) {
@@ -43,14 +55,14 @@ fun GitPanel(
         is GitState.Ready -> if (!s.status.isRepo) Box(Modifier.fillMaxSize()) {
             Connect(vm, session, onLogin, s.working)
             val plan by vm.link.collectAsState()
-            (plan as? dev.visualpakku.desktop.state.LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
+            (plan as? LinkPlan.Choose)?.let { LinkChoice(it, vm::linkKeepingMine, vm::linkTakingTheirs, vm::cancelLink) }
         } else Repo(vm, s.status, s.working, session, onLogin, onOpenProject, linkedInstance, onSyncLauncher)
     }
 }
 
 /** The repo already holds a pack: whose version should the folder use? */
 @Composable
-internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onMine: () -> Unit, onTheirs: () -> Unit, onCancel: () -> Unit) {
+internal fun LinkChoice(plan: LinkPlan.Choose, onMine: () -> Unit, onTheirs: () -> Unit, onCancel: () -> Unit) {
     val extra = AppTheme.extra
     val r = plan.remote
     val branch = r.defaultBranch ?: "main"
@@ -87,7 +99,7 @@ internal fun LinkChoice(plan: dev.visualpakku.desktop.state.LinkPlan.Choose, onM
 }
 
 @Composable
-private fun DiffList(title: String, names: List<String>, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun DiffList(title: String, names: List<String>, color: Color, modifier: Modifier) {
     Column(modifier.clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("$title (${names.size})", style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.muted)
         names.take(6).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -97,7 +109,7 @@ private fun DiffList(title: String, names: List<String>, color: androidx.compose
 }
 
 @Composable
-private fun LinkOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, recommended: Boolean, onClick: () -> Unit) {
+private fun LinkOption(icon: ImageVector, title: String, body: String, recommended: Boolean, onClick: () -> Unit) {
     val extra = AppTheme.extra
     Row(
         Modifier.fillMaxWidth().hoverScale(1.01f).clip(MaterialTheme.shapes.large).background(extra.card)
@@ -136,7 +148,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
     val link by vm.link.collectAsState()
     val lookupError by vm.lookupError.collectAsState()
     var other by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf(dev.visualpakku.desktop.state.NewPackViewModel.folderNameFor(vm.pack.name)) }
+    var name by remember { mutableStateOf(NewPackViewModel.folderNameFor(vm.pack.name)) }
     var private by remember { mutableStateOf(true) }
     LaunchedEffect(session) { if (session != null) vm.loadRepos() }
     val extra = AppTheme.extra
@@ -165,7 +177,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
         TextLink(tr("Use another Git server…", "Anderen Git-Server verwenden…"), { otherOpen = true }, Icons.Server)
         if (otherOpen) OtherRemoteDialog(vm, current = null) { otherOpen = false }
 
-        val busy = working ?: (link as? dev.visualpakku.desktop.state.LinkPlan.Checking)?.let { tr("Looking at ${it.repo.fullName} …", "Schaue mir ${it.repo.fullName} an …") }
+        val busy = working ?: (link as? LinkPlan.Checking)?.let { tr("Looking at ${it.repo.fullName} …", "Schaue mir ${it.repo.fullName} an …") }
         busy?.let { label ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -220,7 +232,7 @@ private fun Connect(vm: GitViewModel, session: GitHubSession?, onLogin: () -> Un
  */
 @Composable
 internal fun StuckCommits(
-    problem: Pair<dev.visualpakku.core.git.GitProblem, String>?, status: GitStatus, busy: Boolean,
+    problem: Pair<GitProblem, String>?, status: GitStatus, busy: Boolean,
     onMove: () -> Unit, onDismiss: () -> Unit, repoUrl: String?, host: String = "GitHub",
     /** Get the new versions, then upload (the usual way out); null hides it. */
     onGetNewThenUpload: (() -> Unit)? = null,
@@ -229,7 +241,7 @@ internal fun StuckCommits(
 ) {
     val diverged = status.ahead > 0 && status.behind > 0
     if (problem == null && !diverged) return
-    val kind = problem?.first ?: dev.visualpakku.core.git.GitProblem.DIVERGED
+    val kind = problem?.first ?: GitProblem.DIVERGED
     val extra = AppTheme.extra
     val openUrl = LocalOpenUrl.current
     val error = MaterialTheme.colorScheme.error
@@ -248,10 +260,10 @@ internal fun StuckCommits(
             AppIcon(Icons.TriangleAlert, error, 18.dp)
             Text(
                 when (kind) {
-                    dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> trn(status.ahead, "Your version can't be uploaded", "Your ${status.ahead} versions can't be uploaded",
+                    GitProblem.NO_PERMISSION -> trn(status.ahead, "Your version can't be uploaded", "Your ${status.ahead} versions can't be uploaded",
                         "Deine Version kann nicht hochgeladen werden", "Deine ${status.ahead} Versionen können nicht hochgeladen werden")
-                    dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Your versions and the ones online change the same files", "Deine Versionen und die online ändern dieselben Dateien")
-                    dev.visualpakku.core.git.GitProblem.DIVERGED -> tr("The upload was rejected: there are newer versions online", "Hochladen abgelehnt: Online gibt es neuere Versionen")
+                    GitProblem.CONFLICT -> tr("Your versions and the ones online change the same files", "Deine Versionen und die online ändern dieselben Dateien")
+                    GitProblem.DIVERGED -> tr("The upload was rejected: there are newer versions online", "Hochladen abgelehnt: Online gibt es neuere Versionen")
                 },
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
             )
@@ -259,9 +271,9 @@ internal fun StuckCommits(
         }
         Text(
             when (kind) {
-                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> tr("You can't upload to this pack. Keep your versions as a separate variant to get new ones again.",
+                GitProblem.NO_PERMISSION -> tr("You can't upload to this pack. Keep your versions as a separate variant to get new ones again.",
                     "Du darfst in dieses Pack nichts hochladen. Behalte deine Versionen als eigene Variante, um wieder neue zu holen.")
-                dev.visualpakku.core.git.GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours as a separate variant, or replace what's online with yours. Nothing was changed yet.",
+                GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours as a separate variant, or replace what's online with yours. Nothing was changed yet.",
                     "Sie zu holen würde Zeilen ändern, die du auch geändert hast. Behalte deine als eigene Variante oder ersetze, was online ist. Noch wurde nichts verändert.")
                 else -> tr("Someone uploaded in the meantime. Get those first; yours are uploaded right after. Nothing was changed yet.",
                     "Inzwischen hat jemand hochgeladen. Hol das zuerst; deine werden direkt danach hochgeladen. Noch wurde nichts verändert.")
@@ -270,15 +282,15 @@ internal fun StuckCommits(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             when (kind) {
-                dev.visualpakku.core.git.GitProblem.NO_PERMISSION -> {
+                GitProblem.NO_PERMISSION -> {
                     BlockButton(onClick = onMove, enabled = !busy) { IconLabel(Icons.GitBranch, tr("Keep mine as a separate variant", "Meine als eigene Variante behalten")) }
                     if (repoUrl != null) TextLink(tr("Ask for access on $host", "Zugriff auf $host anfragen"), { openUrl(repoUrl) }, Icons.ExternalLink)
                 }
                 else -> {
                     // the usual way out first; the conflict case can't merge, so it starts with keeping a branch
-                    if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED && onGetNewThenUpload != null)
+                    if (kind == GitProblem.DIVERGED && onGetNewThenUpload != null)
                         BlockButton(onClick = onGetNewThenUpload, enabled = !busy) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
-                    BlockButton(variant = if (kind == dev.visualpakku.core.git.GitProblem.DIVERGED) BlockVariant.Secondary else BlockVariant.Primary, onClick = onMove, enabled = !busy) {
+                    BlockButton(variant = if (kind == GitProblem.DIVERGED) BlockVariant.Secondary else BlockVariant.Primary, onClick = onMove, enabled = !busy) {
                         IconLabel(Icons.GitBranch, tr("Keep mine as a separate variant", "Meine als eigene Variante behalten"))
                     }
                     Spacer(Modifier.weight(1f))
@@ -295,7 +307,7 @@ internal fun StuckCommits(
  */
 @Composable
 private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session: GitHubSession?, onLogin: () -> Unit,
-                 onOpenProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
+                 onOpenProject: (ProjectChange) -> Unit, linkedInstance: String?, onSyncLauncher: () -> Unit) {
     val extra = AppTheme.extra
     val busy = working != null
     var confirmReset by remember { mutableStateOf(false) }
@@ -311,7 +323,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         val problem by vm.problem.collectAsState()
         StuckCommits(problem, status, busy, onMove = vm::moveLocalCommits, onDismiss = vm::dismissProblem, host = vm.hostName,
-            repoUrl = dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl), onGetNewThenUpload = vm::getNewThenUpload, onOverwrite = vm::overwriteRemote)
+            repoUrl = PackGit.webUrl(status.remoteUrl), onGetNewThenUpload = vm::getNewThenUpload, onOverwrite = vm::overwriteRemote)
         StatusCard(vm, status, session, busy, working,
             onReset = { confirmReset = true }, onChangeRemote = { otherOpen = true }, onAddMirror = { mirrorOpen = true }, onNewBranch = { branchOpen = true }, onLogin = onLogin)
         // one switch, the same control as elsewhere in the app
@@ -333,7 +345,7 @@ private fun repoLabel(url: String?): String {
     val u = url?.removeSuffix("/")?.removeSuffix(".git") ?: return tr("Not online", "Nicht online")
     if ("github.com" in u) return u.substringAfter("github.com").trimStart('/', ':')
     if (u.startsWith("file:") || u.startsWith("/")) return u.substringAfterLast('/')
-    val host = dev.visualpakku.desktop.state.GitHubAccount.hostOf(u)
+    val host = GitHubAccount.hostOf(u)
     val path = u.substringAfter("://").substringAfter('@').substringAfter(host ?: "").trimStart('/', ':').split('/').takeLast(2).joinToString("/")
     return listOfNotNull(host, path.takeIf { it.isNotEmpty() }).joinToString(" · ")
 }
@@ -385,7 +397,7 @@ private fun StatusCard(
                     IconLabel(Icons.RefreshCw, tr("Sync", "Abgleichen"))
                 }
             }
-            MoreMenu(vm, status, busy, mirrors.isNotEmpty(), onOpen = { dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl)?.let(openUrl) },
+            MoreMenu(vm, status, busy, mirrors.isNotEmpty(), onOpen = { PackGit.webUrl(status.remoteUrl)?.let(openUrl) },
                 onChangeRemote, onAddMirror, onReset)
         }
         // mirrors: only listed when one needs a look (or on request)
@@ -400,14 +412,14 @@ private fun MoreMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, hasMirr
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(Icons.Ellipsis, tr("More", "Mehr"), enabled = !busy) { open = true }
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
-                androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
-            if (dev.visualpakku.core.git.PackGit.webUrl(status.remoteUrl) != null) item(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"), onClick = onOpen)
+        DropdownMenu(open, { open = false }) {
+            @Composable fun item(icon: ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+                DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
+            if (PackGit.webUrl(status.remoteUrl) != null) item(Icons.ExternalLink, tr("Open on $host", "Auf $host öffnen"), onClick = onOpen)
             item(Icons.Link2, tr("Change server address…", "Serveradresse ändern…"), onClick = onChangeRemote)
             item(Icons.Plus, tr("Add mirror…", "Spiegel hinzufügen…"), onClick = onAddMirror)
             if (hasMirrors) item(Icons.RefreshCw, tr("Check mirrors", "Spiegel prüfen"), onClick = vm::checkMirrors)
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.Undo2, tr("Reset to $host…", "Auf Stand von $host zurücksetzen…"), MaterialTheme.colorScheme.error, onClick = onReset)
         }
     }
@@ -427,11 +439,11 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
             Text(tr("Variant ${status.branch}", "Variante ${status.branch}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             AppIcon(Icons.ChevronDown, extra.subtle, 12.dp)
         }
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }) {
             val b = info
             b?.local?.forEach { name ->
                 val current = name == b.current
-                androidx.compose.material3.DropdownMenuItem(
+                DropdownMenuItem(
                     text = { Text(name, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal) },
                     leadingIcon = { AppIcon(if (current) Icons.Check else Icons.GitBranch, if (current) MaterialTheme.colorScheme.primary else extra.subtle, 14.dp) },
                     trailingIcon = if (current) null else { {
@@ -445,13 +457,13 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
                 )
             }
             b?.remoteOnly?.forEach { name ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(name, color = extra.muted) },
+                DropdownMenuItem(text = { Text(name, color = extra.muted) },
                     leadingIcon = { AppIcon(Icons.Download, extra.subtle, 14.dp) },
                     trailingIcon = { Text(tr("only on ${vm.hostName}", "nur auf ${vm.hostName}"), style = MaterialTheme.typography.labelSmall, color = extra.subtle) },
                     enabled = !dirty, onClick = { open = false; vm.checkout(name) })
             }
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("New variant…", "Neue Variante…")) }, leadingIcon = { AppIcon(Icons.Plus, MaterialTheme.colorScheme.onSurface, 14.dp) },
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            DropdownMenuItem(text = { Text(tr("New variant…", "Neue Variante…")) }, leadingIcon = { AppIcon(Icons.Plus, MaterialTheme.colorScheme.onSurface, 14.dp) },
                 enabled = !dirty, onClick = { open = false; onNewBranch() })
             if (dirty) Text(tr("Save or discard your changes to switch variants.", "Sichere oder verwirf deine Änderungen, um die Variante zu wechseln."),
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -473,7 +485,7 @@ private fun NewBranchDialog(status: GitStatus, onCreate: (String) -> Unit, onClo
 @Composable
 private fun MirrorList(vm: GitViewModel, mirrors: List<GitViewModel.RemoteRow>, busy: Boolean) {
     val extra = AppTheme.extra
-    val trouble = mirrors.any { it.state == dev.visualpakku.core.git.PackGit.MirrorState.BEHIND || it.state == dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE }
+    val trouble = mirrors.any { it.state == PackGit.MirrorState.BEHIND || it.state == PackGit.MirrorState.UNREACHABLE }
     var shown by remember { mutableStateOf(false) }
     if (!trouble && !shown) { TextLink(tr("Show mirrors", "Spiegel zeigen"), { shown = true }, modifier = Modifier.height(24.dp)); return }
     Column(Modifier.fillMaxWidth().padding(start = 34.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -481,9 +493,9 @@ private fun MirrorList(vm: GitViewModel, mirrors: List<GitViewModel.RemoteRow>, 
         mirrors.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (r.state) {
-                    dev.visualpakku.core.git.PackGit.MirrorState.IN_SYNC -> Pill(tr("up to date", "aktuell"), extra.muted)
-                    dev.visualpakku.core.git.PackGit.MirrorState.BEHIND -> Pill(tr("behind", "veraltet"), extra.warning)
-                    dev.visualpakku.core.git.PackGit.MirrorState.UNREACHABLE -> Pill(tr("unreachable", "nicht erreichbar"), MaterialTheme.colorScheme.error)
+                    PackGit.MirrorState.IN_SYNC -> Pill(tr("up to date", "aktuell"), extra.muted)
+                    PackGit.MirrorState.BEHIND -> Pill(tr("behind", "veraltet"), extra.warning)
+                    PackGit.MirrorState.UNREACHABLE -> Pill(tr("unreachable", "nicht erreichbar"), MaterialTheme.colorScheme.error)
                     null -> Pill(tr("mirror", "Spiegel"), extra.subtle)
                 }
                 Text(short(r.url), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -589,8 +601,8 @@ internal fun OtherRemoteDialog(vm: GitViewModel, current: String?, asMirror: Boo
     DisposableEffect(Unit) { onDispose { vm.resetOther() } }
     var url by remember { mutableStateOf(current.orEmpty()) }
     var token by remember { mutableStateOf("") }
-    val host = dev.visualpakku.desktop.state.GitHubAccount.hostOf(url.trim())
-    val ssh = dev.visualpakku.core.git.GitCli.isSsh(url.trim())
+    val host = GitHubAccount.hostOf(url.trim())
+    val ssh = GitCli.isSsh(url.trim())
     val needsToken = !ssh && host != null && host != "github.com"
     val saved = needsToken && remember(host) { vm.hasTokenFor(host!!) }
     val checking = state is GitViewModel.OtherRemote.Checking

@@ -20,6 +20,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import dev.visualpakku.core.CoreLog
 
 /**
  * GitHub login via the OAuth device flow (no client secret needed) plus the few REST calls the
@@ -153,7 +154,7 @@ class GitHubClient(private val clientId: () -> String?) {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) { dev.visualpakku.core.CoreLog.caught(e)
+    } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Network(e.message ?: e.toString()))
     }
 

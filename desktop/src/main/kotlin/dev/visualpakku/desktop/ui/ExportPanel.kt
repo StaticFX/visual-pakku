@@ -20,6 +20,11 @@ import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
 import java.awt.Frame
 import java.nio.file.Path
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import dev.visualpakku.core.export.ExportProgress
 
 @Composable
 fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
@@ -78,25 +83,25 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
 
 /** The export's progress: a bar that eases along, and a line saying what's happening ("Downloading sodium.jar (12 of 40)"). */
 @Composable
-private fun ExportProgressBar(p: dev.visualpakku.core.export.ExportProgress?) {
+private fun ExportProgressBar(p: ExportProgress?) {
     val extra = AppTheme.extra
-    val fraction by androidx.compose.animation.core.animateFloatAsState(p?.fraction ?: 0f,
-        androidx.compose.animation.core.tween(Motion.MEDIUM, easing = Motion.Emphasized))
+    val fraction by animateFloatAsState(p?.fraction ?: 0f,
+        tween(Motion.MEDIUM, easing = Motion.Emphasized))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (p?.phase) {
-                    null, dev.visualpakku.core.export.ExportProgress.Phase.READING -> tr("Reading the pack …", "Lese das Pack …")
-                    dev.visualpakku.core.export.ExportProgress.Phase.DOWNLOADING ->
+                    null, ExportProgress.Phase.READING -> tr("Reading the pack …", "Lese das Pack …")
+                    ExportProgress.Phase.DOWNLOADING ->
                         p.current?.let { tr("Downloading $it", "Lade $it") } ?: tr("Downloading files …", "Lade Dateien …")
-                    dev.visualpakku.core.export.ExportProgress.Phase.PACKING -> tr("Packing the file …", "Packe die Datei …")
-                    dev.visualpakku.core.export.ExportProgress.Phase.COPYING -> tr("Copying it to the target folder …", "Kopiere sie in den Zielordner …")
+                    ExportProgress.Phase.PACKING -> tr("Packing the file …", "Packe die Datei …")
+                    ExportProgress.Phase.COPYING -> tr("Copying it to the target folder …", "Kopiere sie in den Zielordner …")
                 },
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (p != null && p.total > 0 && p.phase == dev.visualpakku.core.export.ExportProgress.Phase.DOWNLOADING)
+            if (p != null && p.total > 0 && p.phase == ExportProgress.Phase.DOWNLOADING)
                 Text(tr("${p.done} of ${p.total}", "${p.done} von ${p.total}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
     }

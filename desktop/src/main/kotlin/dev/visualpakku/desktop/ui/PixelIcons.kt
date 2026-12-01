@@ -12,6 +12,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import dev.visualpakku.core.instances.LauncherKind
+import dev.visualpakku.core.model.Platform
+import kotlin.math.floor
+import kotlin.math.max
 
 /**
  * Minecraft-style pixel art drawn from a character grid, rendered monochrome.
@@ -38,14 +49,14 @@ class PixelArt(val rows: List<String>) {
  * Each grid cell gets a whole number of device pixels (centered), so small icons stay crisp.
  */
 @Composable
-fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier, color: Color = androidx.compose.material3.LocalContentColor.current) {
+fun PixelIcon(art: PixelArt, size: Dp, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
     Canvas(modifier.size(size)) {
         val w = art.rows.first().length
-        val px = kotlin.math.max(1f, kotlin.math.floor(this.size.width / w))
+        val px = max(1f, floor(this.size.width / w))
         // centre what's drawn, not the grid: marks that sit high or left in their grid line up with the others
         val b = art.bounds
-        val ox = kotlin.math.floor((this.size.width - px * (b.right - b.left + 1)) / 2) - b.left * px
-        val oy = kotlin.math.floor((this.size.height - px * (b.bottom - b.top + 1)) / 2) - b.top * px
+        val ox = floor((this.size.width - px * (b.right - b.left + 1)) / 2) - b.left * px
+        val oy = floor((this.size.height - px * (b.bottom - b.top + 1)) / 2) - b.top * px
         art.rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
                 if (c != '.' && c != 'K') drawRect(color, Offset(ox + x * px, oy + y * px), Size(px, px))
@@ -165,12 +176,12 @@ object PixelIcons {
         ),
     )
 
-    fun of(kind: dev.visualpakku.core.instances.LauncherKind): PixelArt? = when (kind) {
-        dev.visualpakku.core.instances.LauncherKind.PRISM -> Prism
-        dev.visualpakku.core.instances.LauncherKind.CURSEFORGE -> CurseForge
-        dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP -> Modrinth
-        dev.visualpakku.core.instances.LauncherKind.GDLAUNCHER -> GDLauncher
-        dev.visualpakku.core.instances.LauncherKind.FOLDER -> null
+    fun of(kind: LauncherKind): PixelArt? = when (kind) {
+        LauncherKind.PRISM -> Prism
+        LauncherKind.CURSEFORGE -> CurseForge
+        LauncherKind.MODRINTH_APP -> Modrinth
+        LauncherKind.GDLAUNCHER -> GDLauncher
+        LauncherKind.FOLDER -> null
     }
 
     /** Fabric: a roll of striped cloth, like its logo. 16x16 monochrome. */
@@ -228,10 +239,10 @@ object PixelIcons {
         else -> null
     }
 
-    fun of(platform: dev.visualpakku.core.model.Platform): PixelArt = when (platform) {
-        dev.visualpakku.core.model.Platform.MODRINTH -> Modrinth
-        dev.visualpakku.core.model.Platform.CURSEFORGE -> CurseForge
-        dev.visualpakku.core.model.Platform.GITHUB -> GitHub
+    fun of(platform: Platform): PixelArt = when (platform) {
+        Platform.MODRINTH -> Modrinth
+        Platform.CURSEFORGE -> CurseForge
+        Platform.GITHUB -> GitHub
     }
 
 
@@ -240,7 +251,7 @@ object PixelIcons {
 /** A recessed inventory-style slot (inset bevel) that pixel icons sit in. */
 @Composable
 fun PixelSlot(size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier.size(size).drawBehind {
             val b = 3.dp.toPx()
             drawRect(Color(0xFF34343C))
@@ -249,19 +260,19 @@ fun PixelSlot(size: Dp, modifier: Modifier = Modifier, content: @Composable () -
             drawRect(Color(0xFF4A4A55), Offset(0f, this.size.height - b), Size(this.size.width, b))
             drawRect(Color(0xFF4A4A55), Offset(this.size.width - b, 0f), Size(b, this.size.height))
         },
-        contentAlignment = androidx.compose.ui.Alignment.Center,
+        contentAlignment = Alignment.Center,
     ) { content() }
 }
 
 /** Draws [art] monochrome into a canvas (for animations). */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPixelArt(art: PixelArt, topLeft: Offset, size: Float, color: Color) {
+fun DrawScope.drawPixelArt(art: PixelArt, topLeft: Offset, size: Float, color: Color) {
     val px = size / art.rows.first().length
     art.rows.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c != '.' && c != 'K') drawRect(color, Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }
 }
 
 /** NeoForge's own logo (the fox on a stone tile, CC BY 4.0, see THIRD_PARTY_NOTICES.md), loaded once. */
-private val neoForgeLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
-    runCatching<androidx.compose.ui.graphics.ImageBitmap?> {
+private val neoForgeLogo: ImageBitmap? by lazy {
+    runCatching<ImageBitmap?> {
         val bytes = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/loaders/neoforge.png")?.use { it.readBytes() }
         bytes?.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
     }.getOrNull()
@@ -275,7 +286,7 @@ private val neoForgeLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
 fun LoaderIcon(name: String, size: Dp, active: Boolean = true, inactiveTint: Color = Color.Gray, modifier: Modifier = Modifier) {
     if (name.equals("neoforge", ignoreCase = true)) neoForgeLogo?.let { logo ->
         androidx.compose.foundation.Image(
-            androidx.compose.ui.graphics.painter.BitmapPainter(logo, filterQuality = androidx.compose.ui.graphics.FilterQuality.None),
+            BitmapPainter(logo, filterQuality = FilterQuality.None),
             contentDescription = "NeoForge", modifier = modifier.size(size).then(if (active) Modifier else Modifier.graphicsLayerAlpha(0.6f)),
         )
         return

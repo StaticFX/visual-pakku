@@ -30,6 +30,8 @@ import dev.visualpakku.core.model.Side
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 
 /** What the detail panel needs for a project's Pakku settings; wired in Main. */
 class PakkuSettingsActions(
@@ -114,5 +116,5 @@ private fun TextSetting(title: String, placeholder: String, value: String, key: 
 
 private fun Modifier.onFocusLost(block: () -> Unit) = this.then(Modifier.onFocusChanged { if (!it.isFocused) block() })
 private fun Modifier.onEnter(block: () -> Unit) = this.then(Modifier.onPreviewKeyEvent {
-    if (it.key == androidx.compose.ui.input.key.Key.Enter && it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { block(); true } else false
+    if (it.key == Key.Enter && it.type == KeyEventType.KeyUp) { block(); true } else false
 })

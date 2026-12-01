@@ -75,6 +75,117 @@ import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.window.WindowPosition
+import dev.visualpakku.core.CoreError
+import dev.visualpakku.core.Outcome
+import dev.visualpakku.core.changes.ChangeStore
+import dev.visualpakku.core.changes.ProjectChange
+import dev.visualpakku.core.compat.PackCompat
+import dev.visualpakku.core.config.AppDirs
+import dev.visualpakku.core.config.InstanceOptions
+import dev.visualpakku.core.curseforge.ManualDownloads
+import dev.visualpakku.core.git.GitCli
+import dev.visualpakku.core.git.GitHubClient
+import dev.visualpakku.core.git.GitHubRepo
+import dev.visualpakku.core.git.GitStatus
+import dev.visualpakku.core.git.PackGit
+import dev.visualpakku.core.importing.ModpackBrowser
+import dev.visualpakku.core.instances.GameInstance
+import dev.visualpakku.core.issues.IgnoredIssues
+import dev.visualpakku.core.issues.IssueFix
+import dev.visualpakku.core.issues.IssueSeverity
+import dev.visualpakku.core.issues.PackIssue
+import dev.visualpakku.core.issues.PackIssues
+import dev.visualpakku.core.issues.PendingPreview
+import dev.visualpakku.core.launchers.LauncherControl
+import dev.visualpakku.core.launchers.LauncherState
+import dev.visualpakku.core.library.ModUpdateCache
+import dev.visualpakku.core.library.PackIcon
+import dev.visualpakku.core.local.LocalFiles
+import dev.visualpakku.core.local.ModMetadata
+import dev.visualpakku.core.model.PackDetails
+import dev.visualpakku.core.model.PackId
+import dev.visualpakku.core.model.Platform
+import dev.visualpakku.core.model.ProjectKind
+import dev.visualpakku.core.model.SearchQuery
+import dev.visualpakku.core.resync.PackResync
+import dev.visualpakku.core.resync.ResyncFinding
+import dev.visualpakku.core.resync.ResyncResult
+import dev.visualpakku.core.search.GitHubReleases
+import dev.visualpakku.core.sync.ChangeKind
+import dev.visualpakku.core.sync.FileHashCache
+import dev.visualpakku.core.sync.InstanceDuplicates
+import dev.visualpakku.core.sync.InstanceEdits
+import dev.visualpakku.core.update.Updater
+import dev.visualpakku.desktop.state.CompatState
+import dev.visualpakku.desktop.state.CurseForgeBrowseViewModel
+import dev.visualpakku.desktop.state.GitHubAccount
+import dev.visualpakku.desktop.state.GitHubSession
+import dev.visualpakku.desktop.state.GitViewModel
+import dev.visualpakku.desktop.state.InstanceCheckViewModel
+import dev.visualpakku.desktop.state.LoginState
+import dev.visualpakku.desktop.state.PackListItem
+import dev.visualpakku.desktop.state.PackListState
+import dev.visualpakku.desktop.state.UpdateViewModel
+import dev.visualpakku.desktop.state.UpdatesState
+import dev.visualpakku.desktop.theme.AppTheme
+import dev.visualpakku.desktop.theme.Icons
+import dev.visualpakku.desktop.ui.AppToast
+import dev.visualpakku.desktop.ui.CacheDir
+import dev.visualpakku.desktop.ui.CurseForgeBrowseModal
+import dev.visualpakku.desktop.ui.DuplicateFixModal
+import dev.visualpakku.desktop.ui.FolderPicker
+import dev.visualpakku.desktop.ui.HomeLink
+import dev.visualpakku.desktop.ui.InstanceCheckScreen
+import dev.visualpakku.desktop.ui.InstanceSettings
+import dev.visualpakku.desktop.ui.InstanceSettingsActions
+import dev.visualpakku.desktop.ui.LocalCompat
+import dev.visualpakku.desktop.ui.LocalGoHome
+import dev.visualpakku.desktop.ui.LocalLaunchers
+import dev.visualpakku.desktop.ui.LocalNavAnimatedScope
+import dev.visualpakku.desktop.ui.LocalOpenUpdates
+import dev.visualpakku.desktop.ui.LocalOpenUrl
+import dev.visualpakku.desktop.ui.LocalSharedTransitionScope
+import dev.visualpakku.desktop.ui.PackFlowActions
+import dev.visualpakku.desktop.ui.PackFlowState
+import dev.visualpakku.desktop.ui.PackMorph
+import dev.visualpakku.desktop.ui.PakkuSettingsActions
+import dev.visualpakku.desktop.ui.PlayTodo
+import dev.visualpakku.desktop.ui.SaveVersionScreen
+import dev.visualpakku.desktop.ui.SettingsScreen
+import dev.visualpakku.desktop.ui.SourceSearch
+import dev.visualpakku.desktop.ui.UpdateChip
+import dev.visualpakku.desktop.ui.describeIssue
+import dev.visualpakku.desktop.ui.rankSources
+import dev.visualpakku.desktop.ui.sourceQueries
+import java.awt.Dimension
+import java.awt.GraphicsEnvironment
+import java.awt.Taskbar
+import java.awt.datatransfer.DataFlavor
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetDropEvent
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.net.ssl.SSLContext
+import javax.swing.JOptionPane
+import kotlin.system.exitProcess
+import kotlinx.coroutines.delay
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 
 /** Wires core services. The desktop module only sees core's interfaces and models. */
 class AppContainer(initial: AppConfig = AppConfig.load()) {
@@ -89,38 +200,38 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val catalog: VersionCatalog = HttpVersionCatalog()
     val search: ProjectSearch = PlatformSearch { _config.value.curseForgeApiKey }
     val installer: ProjectInstaller = PakkuProjectInstaller { _config.value.hasCurseForgeKey }
-    val manualDownloads = dev.visualpakku.core.curseforge.ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
-    val resync = dev.visualpakku.core.resync.PackResync({ InstanceDiscovery().curseForgeInstanceDirs() }, search, manualDownloads) { _config.value.hasCurseForgeKey }
+    val manualDownloads = ManualDownloads(initial.dataDir.resolve("curseforge-downloads"))
+    val resync = PackResync({ InstanceDiscovery().curseForgeInstanceDirs() }, search, manualDownloads) { _config.value.hasCurseForgeKey }
     val metadata: MetadataService = ModrinthMetadataService(initial.dataDir.resolve("cache"))
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
-    val launchers = dev.visualpakku.core.launchers.LauncherControl()
+    val launchers = LauncherControl()
     val syncer = InstanceSyncer(manualDownloads, launchers)
     val exporter = PackExporter()
     val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
-    val modpacks = dev.visualpakku.core.importing.ModpackBrowser { _config.value.curseForgeApiKey }
+    val modpacks = ModpackBrowser { _config.value.curseForgeApiKey }
     /** Tokens (GitHub, other Git servers) in the operating system's password store. */
     val secrets: SecretStore = SecretStore.forThisComputer(initial.dataDir)
     /** Every pack's change list, kept between starts. */
-    val changeStore = dev.visualpakku.core.changes.ChangeStore(initial.dataDir.resolve("changes.json"))
+    val changeStore = ChangeStore(initial.dataDir.resolve("changes.json"))
     /** The installed git, looked for once (it runs a process); null if there's none. Used for SSH remotes. */
-    val gitCli: dev.visualpakku.core.git.GitCli? by lazy { dev.visualpakku.core.git.GitCli.detect() }
-    val packGit = dev.visualpakku.core.git.PackGit(cli = { gitCli })
-    val github = dev.visualpakku.core.git.GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
+    val gitCli: GitCli? by lazy { GitCli.detect() }
+    val packGit = PackGit(cli = { gitCli })
+    val github = GitHubClient { AppConfig.githubClientId(dataDir = initial.dataDir) }
     val library = PackLibrary(initial.dataDir)
     /** The last mod update check per pack. */
-    val modUpdates = dev.visualpakku.core.library.ModUpdateCache(initial.dataDir.resolve("mod-updates"))
+    val modUpdates = ModUpdateCache(initial.dataDir.resolve("mod-updates"))
     /** Jars of packs and their updates, read to see which updates break other mods. */
     /** Checksums of unchanged files are remembered across starts, so opening a pack doesn't re-read every jar. */
-    val hashCache = dev.visualpakku.core.sync.FileHashCache(initial.dataDir.resolve("hash-cache").resolve("sha1.tsv"))
-        .also { dev.visualpakku.core.sync.FileHashCache.shared = it }
-    val packCompat = dev.visualpakku.core.compat.PackCompat(initial.dataDir.resolve("jar-cache"), infoDir = initial.dataDir.resolve("mod-info"))
+    val hashCache = FileHashCache(initial.dataDir.resolve("hash-cache").resolve("sha1.tsv"))
+        .also { FileHashCache.shared = it }
+    val packCompat = PackCompat(initial.dataDir.resolve("jar-cache"), infoDir = initial.dataDir.resolve("mod-info"))
     val events = AppEvents()
     val operations = Operations()
-    val updater = dev.visualpakku.core.update.Updater()
+    val updater = Updater()
     /** Downloaded installers; cleared at the next start (by then the update is installed or abandoned). */
     val updateDir: Path = initial.dataDir.resolve("updates").also { dir ->
-        runCatching { if (java.nio.file.Files.isDirectory(dir)) java.nio.file.Files.list(dir).use { s -> s.forEach { java.nio.file.Files.deleteIfExists(it) } } }
+        runCatching { if (Files.isDirectory(dir)) Files.list(dir).use { s -> s.forEach { Files.deleteIfExists(it) } } }
     }
 
     fun defaultPackDir(): Path = settings.read().defaultPackDir?.let(Path::of)
@@ -140,26 +251,26 @@ fun main(args: Array<String>) {
     // Started in the background (e.g. by a script while you're in a game): as an "UI element" macOS
     // doesn't activate the app, so it can't take focus. Must be set before AWT starts.
     if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") System.setProperty("apple.awt.UIElement", "true")
-    dev.visualpakku.core.config.AppDirs.migrateLegacy()
-    AppLog.install(dev.visualpakku.core.config.AppDirs.dataDir())
+    AppDirs.migrateLegacy()
+    AppLog.install(AppDirs.dataDir())
     val container = try {
         AppContainer().also { if ("--smoke-test" in args) smokeTest() }
     } catch (e: Throwable) {
         startupFailed(e)
     }
     // Dock/taskbar icon also when running unpackaged (gradle run); packaged builds get it from the installer.
-    val appIcon = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/app-512.png")?.use { javax.imageio.ImageIO.read(it) }
-    runCatching { if (appIcon != null && java.awt.Taskbar.isTaskbarSupported()) java.awt.Taskbar.getTaskbar().iconImage = appIcon }
+    val appIcon = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/app-512.png")?.use { ImageIO.read(it) }
+    runCatching { if (appIcon != null && Taskbar.isTaskbarSupported()) Taskbar.getTaskbar().iconImage = appIcon }
     application {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Visual Pakku",
-            icon = appIcon?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it.toComposeImageBitmap()) },
+            icon = appIcon?.let { BitmapPainter(it.toComposeImageBitmap()) },
             // a bit larger, centred on the screen, never bigger than nine tenths of it
             state = rememberWindowState(
-                position = androidx.compose.ui.window.WindowPosition(androidx.compose.ui.Alignment.Center),
+                position = WindowPosition(Alignment.Center),
                 size = run {
-                    val screen = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+                    val screen = runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
                     val w = screen?.let { minOf(1480, (it.width * 0.9).toInt()) } ?: 1480
                     val h = screen?.let { minOf(960, (it.height * 0.9).toInt()) } ?: 960
                     DpSize(w.dp, h.dp)
@@ -167,14 +278,14 @@ fun main(args: Array<String>) {
             ),
         ) {
             // Native window background: without it, resizes and screen transitions flash white.
-            LaunchedEffect(Unit) { window.background = dev.visualpakku.desktop.theme.AppTheme.windowBackground }
+            LaunchedEffect(Unit) { window.background = AppTheme.windowBackground }
             // smaller than this the pack screen gets cramped; below it the layout still adapts down to it
-            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(960, 640) }
+            LaunchedEffect(Unit) { window.minimumSize = Dimension(960, 640) }
             // Started in the background (e.g. from a script while you're working): don't grab focus.
             if (System.getenv("VISUALPAKKU_BACKGROUND") == "1") {
                 remember { window.isAutoRequestFocus = false }
                 // tells a launcher script the window is up, so it can hand focus back right then
-                LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); println("VISUALPAKKU_WINDOW_SHOWN"); System.out.flush() }
+                LaunchedEffect(Unit) { delay(300); println("VISUALPAKKU_WINDOW_SHOWN"); System.out.flush() }
             }
             App(container, window, onQuit = ::exitApplication)
         }
@@ -186,17 +297,17 @@ fun main(args: Array<String>) {
  * fonts), then exit 0. The release workflow runs the packaged app this way on every OS.
  */
 private fun smokeTest(): Nothing {
-    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(16, 16)
-    surface.canvas.drawRect(org.jetbrains.skia.Rect.makeWH(8f, 8f), org.jetbrains.skia.Paint())
+    val surface = Surface.makeRasterN32Premul(16, 16)
+    surface.canvas.drawRect(Rect.makeWH(8f, 8f), Paint())
     surface.close()
     // JGit round trip (init, commit, clone): needs modules like java.management in the bundled runtime
-    dev.visualpakku.core.git.PackGit.selfTest()
+    PackGit.selfTest()
     // TLS and the HTTP clients used for Modrinth, CurseForge and GitHub
-    javax.net.ssl.SSLContext.getDefault().createSSLEngine()
-    java.net.http.HttpClient.newHttpClient()
+    SSLContext.getDefault().createSSLEngine()
+    HttpClient.newHttpClient()
     println("SMOKE TEST OK (Visual Pakku ${dev.visualpakku.core.update.AppVersion.current})")
     System.out.flush()
-    kotlin.system.exitProcess(0)
+    exitProcess(0)
 }
 
 /** The app couldn't start: log it and tell the user where the log is, instead of vanishing. */
@@ -204,14 +315,14 @@ private fun startupFailed(e: Throwable): Nothing {
     System.err.println("Startup failed:")
     e.printStackTrace()
     System.err.flush()
-    if (!java.awt.GraphicsEnvironment.isHeadless()) runCatching {
-        javax.swing.JOptionPane.showMessageDialog(
+    if (!GraphicsEnvironment.isHeadless()) runCatching {
+        JOptionPane.showMessageDialog(
             null,
             "Visual Pakku couldn't start:\n${e.javaClass.simpleName}: ${e.message}\n\nDetails are in the log:\n${AppLog.file ?: "(no log file)"}",
-            "Visual Pakku", javax.swing.JOptionPane.ERROR_MESSAGE,
+            "Visual Pakku", JOptionPane.ERROR_MESSAGE,
         )
     }
-    kotlin.system.exitProcess(1)
+    exitProcess(1)
 }
 
 @Composable
@@ -219,11 +330,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // Language from settings (English first).
     remember { I18n.language = Language.entries.firstOrNull { it.code == container.settings.read().language } ?: Language.EN }
 
-    val account = remember { dev.visualpakku.desktop.state.GitHubAccount(container.settings, container.github, container.events, container.secrets) }
+    val account = remember { GitHubAccount(container.settings, container.github, container.events, container.secrets) }
     // GitHub releases (Add mods → GitHub) are read with the signed-in token, for its higher rate limit
     val gitHubSession by account.session.collectAsState()
-    LaunchedEffect(gitHubSession?.token) { dev.visualpakku.core.pakku.PakkuBootstrap.gitHubToken(gitHubSession?.token) }
-    val gitHubReleases = remember { dev.visualpakku.core.search.GitHubReleases { account.session.value?.token } }
+    LaunchedEffect(gitHubSession?.token) { PakkuBootstrap.gitHubToken(gitHubSession?.token) }
+    val gitHubReleases = remember { GitHubReleases { account.session.value?.token } }
     val packList = remember { PackListViewModel(container.repository, container.library, container.events) }
     lateinit var packRef: PackViewModel
     val changes = remember {
@@ -243,7 +354,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     packRef = pack
     val loaderInfo by pack.loader.collectAsState()
-    val appUpdate = remember { dev.visualpakku.desktop.state.UpdateViewModel(container.updater, container.settings, container.updateDir) }
+    val appUpdate = remember { UpdateViewModel(container.updater, container.settings, container.updateDir) }
     LaunchedEffect(Unit) { appUpdate.checkOnStartup() }
     DisposableEffect(Unit) { onDispose { appUpdate.dispose() } }
     val updateState by appUpdate.state.collectAsState()
@@ -270,11 +381,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val packChanges = selected?.let { allChanges[it] }.orEmpty()
     // When each project was added, from the pack's git history (reloaded after changes and commits).
     val addedDates by produceState(emptyMap<String, Long>(), selected, packState, review::class) {
-        value = selected?.let { (container.packGit.addedDates(it.path) as? dev.visualpakku.core.Outcome.Ok)?.value }.orEmpty()
+        value = selected?.let { (container.packGit.addedDates(it.path) as? Outcome.Ok)?.value }.orEmpty()
     }
 
     // The pack's git state: header chip ("3 uncommitted changes") and Share. Polled, so commits elsewhere show up too.
-    var packGitStatus by remember { mutableStateOf<dev.visualpakku.core.git.GitStatus?>(null) }
+    var packGitStatus by remember { mutableStateOf<GitStatus?>(null) }
     // Local status every 5 s; every 3 min (and when the pack opens) also a fetch, so "new commits on
     // GitHub" shows up. Fetching only updates remote-tracking refs, never the pack's files.
     var gitRefresh by remember { mutableStateOf(0) }
@@ -286,10 +397,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             val fetch = packGitStatus?.remoteUrl != null && account.session.value != null && now - lastFetch > 3 * 60_000
             val r = container.packGit.status(selected!!.path, fetch = fetch, token = account.session.value?.token)
             if (fetch) lastFetch = now
-            packGitStatus = (r as? dev.visualpakku.core.Outcome.Ok)?.value ?: packGitStatus
+            packGitStatus = (r as? Outcome.Ok)?.value ?: packGitStatus
             // first round: we only now know whether there is a remote, so fetch right away
             if (lastFetch == 0L && packGitStatus?.remoteUrl != null && account.session.value != null) continue
-            kotlinx.coroutines.delay(5_000)
+            delay(5_000)
         }
     }
     val packRemote = packGitStatus?.remoteUrl
@@ -297,18 +408,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     /** The sign-in for the selected pack's remote: GitHub's, or the token saved for its server. */
     val packSession = remember(githubSession, tokenHosts, packRemote) { account.sessionFor(packRemote) }
     // Better sources for local files / projects, looked up in the background when a pack opens or changes.
-    val packSources by produceState<dev.visualpakku.core.resync.ResyncResult?>(null, selected, packState) {
+    val packSources by produceState<ResyncResult?>(null, selected, packState) {
         value = null
         val id = selected ?: return@produceState
         if (packState !is PackState.Success) return@produceState
         // hashes the pack's local jars: off the UI thread, or opening a pack stutters
-        value = withContext(Dispatchers.IO) { (container.resync.analyze(id) as? dev.visualpakku.core.Outcome.Ok)?.value }
+        value = withContext(Dispatchers.IO) { (container.resync.analyze(id) as? Outcome.Ok)?.value }
     }
-    val linkSources: (List<dev.visualpakku.core.resync.ResyncFinding>) -> Unit = { list ->
+    val linkSources: (List<ResyncFinding>) -> Unit = { list ->
         selected?.let { id ->
             list.forEach { f ->
-                changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f),
-                    projectId = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }))
+                changes.add(id, Change.Resync(f.key, resyncLabel(f),
+                    projectId = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }))
             }
             container.events.toast(trn(list.size, "1 link added to the planned changes.", "${list.size} links added to the planned changes.",
                 "1 Verknüpfung zu den geplanten Änderungen hinzugefügt.", "${list.size} Verknüpfungen zu den geplanten Änderungen hinzugefügt."))
@@ -317,24 +428,24 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     // Issues are recomputed whenever pack data or the dependency graph changes.
     // ignored problems are kept in the pack (shared via git)
-    var ignoredIssues by remember(selected, packState) { mutableStateOf(selected?.let { dev.visualpakku.core.issues.IgnoredIssues.read(it.path) }.orEmpty()) }
+    var ignoredIssues by remember(selected, packState) { mutableStateOf(selected?.let { IgnoredIssues.read(it.path) }.orEmpty()) }
     // analysed in the background (it walks the whole pack), not during composition
-    val allIssues by produceState<List<dev.visualpakku.core.issues.PackIssue>?>(null, packState, deps) {
+    val allIssues by produceState<List<PackIssue>?>(null, packState, deps) {
         val d = currentDetails; val g = deps
-        value = if (d != null && g != null) withContext(Dispatchers.Default) { dev.visualpakku.core.issues.PackIssues.analyze(d, g) } else null
+        value = if (d != null && g != null) withContext(Dispatchers.Default) { PackIssues.analyze(d, g) } else null
     }
     val issues = remember(allIssues, ignoredIssues) { allIssues?.let { list -> val keys = ignoredIssues.map { it.key }.toSet(); list.filterNot { it.key in keys } } }
     val issueScope = rememberCoroutineScope()
-    val ignoreIssue: (dev.visualpakku.core.issues.PackIssue) -> Unit = { issue ->
-        selected?.let { id -> issueScope.launch { ignoredIssues = dev.visualpakku.core.issues.IgnoredIssues.ignore(id.path, issue) } }
+    val ignoreIssue: (PackIssue) -> Unit = { issue ->
+        selected?.let { id -> issueScope.launch { ignoredIssues = IgnoredIssues.ignore(id.path, issue) } }
     }
     val restoreIssue: (String) -> Unit = { key ->
-        selected?.let { id -> issueScope.launch { ignoredIssues = dev.visualpakku.core.issues.IgnoredIssues.restore(id.path, key) } }
+        selected?.let { id -> issueScope.launch { ignoredIssues = IgnoredIssues.restore(id.path, key) } }
     }
     // What the staged side changes and removals would break (or fix), computed locally and live.
     val stagedPending = remember(allChanges, selected) { changes.pending(selected) }
     val pendingIssues = remember(packState, deps, stagedPending) {
-        currentDetails?.let { d -> deps?.let { g -> dev.visualpakku.core.issues.PendingPreview.delta(d, g, stagedPending.sides, stagedPending.removed) } }
+        currentDetails?.let { d -> deps?.let { g -> PendingPreview.delta(d, g, stagedPending.sides, stagedPending.removed) } }
     }
     val pending = remember(stagedPending, pendingIssues) {
         stagedPending.copy(problemIds = pendingIssues?.introduced?.flatMap { it.entryIds }?.toSet().orEmpty())
@@ -344,50 +455,50 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var syncVm by remember { mutableStateOf<SyncViewModel?>(null) }
     // The launcher instance this pack was exported to last, and how many changes it's missing.
     var launcherLink by remember { mutableStateOf<LauncherLink?>(null) }
-    var linkedInstance by remember { mutableStateOf<dev.visualpakku.core.instances.GameInstance?>(null) }
+    var linkedInstance by remember { mutableStateOf<GameInstance?>(null) }
     // bumped when the pack is linked to another instance, to compare with that one
     var linkVersion by remember { mutableStateOf(0) }
     // how the linked instance is kept up to date (its settings page)
-    var instanceOptions by remember { mutableStateOf(dev.visualpakku.core.config.InstanceOptions()) }
+    var instanceOptions by remember { mutableStateOf(InstanceOptions()) }
     var duplicatesOpen by remember { mutableStateOf(false) }
     LaunchedEffect(selected, packState, syncVm == null, linkVersion) {
         launcherLink = null
         val d = (packState as? PackState.Success)?.details ?: run { linkedInstance = null; return@LaunchedEffect }
         if (syncVm != null) return@LaunchedEffect
         val settingsNow = container.settings.read()
-        instanceOptions = settingsNow.instanceOptions[d.summary.id.value] ?: dev.visualpakku.core.config.InstanceOptions()
+        instanceOptions = settingsNow.instanceOptions[d.summary.id.value] ?: InstanceOptions()
         val root = settingsNow.syncTargets[d.summary.id.value] ?: run { linkedInstance = null; return@LaunchedEffect }
         val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: run { linkedInstance = null; return@LaunchedEffect }
         launcherLink = LauncherLink(inst.launcher, inst.name, null)
         linkedInstance = inst
-        var plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+        var plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? Outcome.Ok)?.value ?: return@LaunchedEffect
         // automatic update: only when nothing in the instance was changed by hand and nothing is open
         // never on its own: setting a newer loader version back
         if (instanceOptions.autoUpdate && plan.pendingCount > 0 && plan.blockedReason == null && plan.loader?.downgrade != true &&
-            plan.changes.none { it.kind == dev.visualpakku.core.sync.ChangeKind.CONFLICT || it.kind == dev.visualpakku.core.sync.ChangeKind.MANUAL } &&
-            withContext(Dispatchers.IO) { container.launchers.state(inst.launcher) } != dev.visualpakku.core.launchers.LauncherState.RUNNING) {
+            plan.changes.none { it.kind == ChangeKind.CONFLICT || it.kind == ChangeKind.MANUAL } &&
+            withContext(Dispatchers.IO) { container.launchers.state(inst.launcher) } != LauncherState.RUNNING) {
             val n = plan.pendingCount
             when (val r = container.syncer.apply(plan.token)) {
-                is dev.visualpakku.core.Outcome.Ok -> {
+                is Outcome.Ok -> {
                     container.events.toast(trn(n, "Updated ${inst.name}: 1 change", "Updated ${inst.name}: $n changes",
                         "${inst.name} aktualisiert: 1 Änderung", "${inst.name} aktualisiert: $n Änderungen"))
-                    plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? dev.visualpakku.core.Outcome.Ok)?.value ?: return@LaunchedEffect
+                    plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? Outcome.Ok)?.value ?: return@LaunchedEffect
                 }
-                is dev.visualpakku.core.Outcome.Failure -> container.events.toast(tr("Couldn't update ${inst.name}: ", "${inst.name} konnte nicht aktualisiert werden: ") + r.error.message)
+                is Outcome.Failure -> container.events.toast(tr("Couldn't update ${inst.name}: ", "${inst.name} konnte nicht aktualisiert werden: ") + r.error.message)
             }
         }
         container.syncer.discard(plan.token)
         val states = buildMap {
             plan.changes.forEach { c ->
-                if (c.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED) return@forEach
+                if (c.kind == ChangeKind.REMOVED) return@forEach
                 c.desired?.group?.let { put(it, c.kind) }
                 put("file:" + c.relPath.substringAfterLast('/'), c.kind)
             }
         }
         launcherLink = LauncherLink(inst.launcher, inst.name, plan.pendingCount,
             untracked = plan.unmanaged.filter { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") },
-            states = states, removed = plan.changes.filter { it.kind == dev.visualpakku.core.sync.ChangeKind.REMOVED }.map { it.relPath },
-            duplicates = withContext(Dispatchers.IO) { dev.visualpakku.core.sync.InstanceDuplicates.find(inst.gameDir) },
+            states = states, removed = plan.changes.filter { it.kind == ChangeKind.REMOVED }.map { it.relPath },
+            duplicates = withContext(Dispatchers.IO) { InstanceDuplicates.find(inst.gameDir) },
             loader = plan.loader)
     }
     var importVm by remember { mutableStateOf<ImportViewModel?>(null) }
@@ -400,7 +511,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // the pack tab to land on when the pack screen comes back (e.g. History after a rejected upload)
     var packTab by remember { mutableStateOf<String?>(null) }
     // "Check an instance": which files of the pack are missing in a launcher instance
-    var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
+    var checkVm by remember { mutableStateOf<InstanceCheckViewModel?>(null) }
     val closeScreens: () -> Unit = {
         checkVm?.dispose(); checkVm = null
         searchVm?.dispose(); searchVm = null
@@ -415,7 +526,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val openBrowser: (String) -> Unit = { url -> runCatching { Desktop.getDesktop().browse(java.net.URI(url)) } }
+    val openBrowser: (String) -> Unit = { url -> runCatching { Desktop.getDesktop().browse(URI(url)) } }
     val startLogin: () -> Unit = { account.startLogin() }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -425,7 +536,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     if (onboardingOpen && onboardingVm == null) {
         val dir = container.defaultPackDir()
         onboardingVm = OnboardingViewModel(container.discovery, container.importer, dir, container.operations, { ids -> packList.addAll(ids) },
-            existingPackNames = (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items?.mapNotNull { (it as? dev.visualpakku.desktop.state.PackListItem.Loaded)?.summary?.name }?.toSet().orEmpty(),
+            existingPackNames = (listState as? PackListState.Success)?.items?.mapNotNull { (it as? PackListItem.Loaded)?.summary?.name }?.toSet().orEmpty(),
             onPackDirChanged = { d -> scope.launch { container.settings.write(container.settings.read().copy(defaultPackDir = d.toString())) } })
     }
     val finishOnboarding: () -> Unit = {
@@ -439,8 +550,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
     // the home page waits for a pack it opens only so long
     val homeShown = remember { mutableStateOf(true) }
-    var holdExpiredFor by remember { mutableStateOf<dev.visualpakku.core.model.PackId?>(null) }
-    LaunchedEffect(selected) { kotlinx.coroutines.delay(250); holdExpiredFor = selected }
+    var holdExpiredFor by remember { mutableStateOf<PackId?>(null) }
+    LaunchedEffect(selected) { delay(250); holdExpiredFor = selected }
     LaunchedEffect(selected) {
         // Switching packs closes pack-specific screens.
         searchVm?.dispose(); searchVm = null
@@ -453,15 +564,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             if (!t.isError) snackbar.showSnackbar(t.message)
             else {
                 val result = snackbar.showSnackbar(t.message, actionLabel = tr("Show log", "Log anzeigen"), withDismissAction = true,
-                    duration = androidx.compose.material3.SnackbarDuration.Long)
-                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) openLog()
+                    duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) openLog()
             }
         }
     }
 
     // back home, the pack's card is the "Continue" hero (it was just opened): the morph returns there
-    val goHome: () -> Unit = { closeScreens(); settingsOpen = false; dev.visualpakku.desktop.ui.PackMorph.fromHero = true; packList.select(null) }
-    val openPack: (dev.visualpakku.core.model.PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
+    val goHome: () -> Unit = { closeScreens(); settingsOpen = false; PackMorph.fromHero = true; packList.select(null) }
+    val openPack: (PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
     val openFolder: () -> Unit = {
         FolderPicker.pick(tr("Open Pakku pack folder", "Pakku-Pack-Ordner öffnen"), window)?.let(packList::openFolder)
     }
@@ -497,16 +608,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
     val openSync: () -> Unit = { openExport(false) }
-    fun openInstanceCheck(startWith: dev.visualpakku.core.instances.GameInstance? = null) {
+    fun openInstanceCheck(startWith: GameInstance? = null) {
         currentDetails?.let { d ->
             closeScreens()
-            checkVm = dev.visualpakku.desktop.state.InstanceCheckViewModel(d.summary, container.discovery, container.manualDownloads,
+            checkVm = InstanceCheckViewModel(d.summary, container.discovery, container.manualDownloads,
                 container.settings.read().syncTargets[d.summary.id.value]?.let { Path.of(it) },
                 startWith = startWith, changes = changes, stagingDir = config.dataDir.resolve("adopted-files"),
                 launchers = container.launchers, events = container.events)
         }
     }
-    val exportTo: (dev.visualpakku.core.instances.GameInstance) -> Unit = { inst ->
+    val exportTo: (GameInstance) -> Unit = { inst ->
         currentDetails?.let { d ->
             closeScreens()
             syncVm = SyncViewModel(d.summary, container.discovery, container.syncer, container.settings, container.operations,
@@ -518,12 +629,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     DisposableEffect(window) {
         val w = window
         val previous = w?.dropTarget
-        w?.dropTarget = object : java.awt.dnd.DropTarget() {
-            override fun drop(e: java.awt.dnd.DropTargetDropEvent) {
+        w?.dropTarget = object : DropTarget() {
+            override fun drop(e: DropTargetDropEvent) {
                 runCatching {
-                    e.acceptDrop(java.awt.dnd.DnDConstants.ACTION_COPY)
+                    e.acceptDrop(DnDConstants.ACTION_COPY)
                     @Suppress("UNCHECKED_CAST")
-                    val files = e.transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as List<java.io.File>
+                    val files = e.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>
                     files.firstOrNull { it.extension.lowercase() in setOf("jar", "zip") }?.let { dropTarget(it.toPath()) }
                     e.dropComplete(true)
                 }.onFailure { e.dropComplete(false) }
@@ -537,13 +648,13 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     DisposableEffect(exportVm) { onDispose { exportVm?.dispose() } }
     val gitVm = remember(currentDetails?.summary?.id) {
         currentDetails?.summary?.let {
-            dev.visualpakku.desktop.state.GitViewModel(it, container.packGit, account, container.events, container.operations) { pack.refresh() }
+            GitViewModel(it, container.packGit, account, container.events, container.operations) { pack.refresh() }
         }
     }
     DisposableEffect(gitVm) { onDispose { gitVm?.dispose() } }
     LaunchedEffect(currentDetails) { gitVm?.refresh(fetch = false) }
 
-    val toggleAdd: (SearchHit, dev.visualpakku.core.model.ProjectKind) -> Unit = { hit, kind ->
+    val toggleAdd: (SearchHit, ProjectKind) -> Unit = { hit, kind ->
         selected?.let { id ->
             val key = "add:${hit.key}"
             if (changes.has(id, key)) changes.remove(id, key)
@@ -565,15 +676,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     /** A project from the git history: its page in the pack, or a search when it isn't in the pack anymore. */
     // "Search CurseForge in the browser" session for the open pack
-    var cfBrowse by remember { mutableStateOf<dev.visualpakku.desktop.state.CurseForgeBrowseViewModel?>(null) }
+    var cfBrowse by remember { mutableStateOf<CurseForgeBrowseViewModel?>(null) }
     val openCurseForgeBrowse: () -> Unit = {
         currentDetails?.let { d ->
             cfBrowse?.dispose()
-            cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
+            cfBrowse = CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
                 .also { it.openCurseForge() }
         }
     }
-    val openChangedProject: (dev.visualpakku.core.changes.ProjectChange) -> Unit = { c ->
+    val openChangedProject: (ProjectChange) -> Unit = { c ->
         val d = currentDetails
         val inPack = d?.let { details ->
             c.entryId?.takeIf { details.projectById(it) != null }
@@ -617,7 +728,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onFindOnCurseForge = { q ->
             currentDetails?.let { d ->
                 cfBrowse?.dispose()
-                cfBrowse = dev.visualpakku.desktop.state.CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
+                cfBrowse = CurseForgeBrowseViewModel(d, changes, openBrowser, config.dataDir.resolve("browser-downloads"), resync = container.resync)
                     .also { it.openCurseForge(q) }
             }
         },
@@ -626,8 +737,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         gitTab = { gitVm?.let { GitPanel(it, packSession, startLogin, onOpenProject = openChangedProject,
             linkedInstance = linkedInstance?.let { i -> "${i.launcher.displayName}: ${i.name}" }, onSyncLauncher = openSync) } },
         instanceTab = {
-            dev.visualpakku.desktop.ui.InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
-                dev.visualpakku.desktop.ui.InstanceSettingsActions(
+            InstanceSettings(linkedInstance, currentDetails?.summary?.mcVersions?.firstOrNull(), instanceOptions,
+                InstanceSettingsActions(
                     onOptions = { o ->
                         instanceOptions = o
                         selected?.let { id -> scope.launch {
@@ -653,15 +764,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         onChangeIcon = {
             selected?.let { id ->
                 FolderPicker.pickFile(tr("Choose a pack icon", "Pack-Icon wählen"), window, setOf("png", "jpg", "jpeg", "gif", "webp"))?.let { img ->
-                    runCatching { dev.visualpakku.core.library.PackIcon.set(id.path, img) }
+                    runCatching { PackIcon.set(id.path, img) }
                         .onSuccess { PackIcons.changed() }
                         .onFailure { container.events.toast(tr("Couldn't set the icon: ", "Icon konnte nicht gesetzt werden: ") + it.message) }
                 }
             }
         },
         onSaveVersion = { closeScreens(); saveOpen = true },
-        onShare = packRemote?.let { remote -> dev.visualpakku.core.git.GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
-        onRemoveIcon = { selected?.let { dev.visualpakku.core.library.PackIcon.remove(it.path); PackIcons.changed() } },
+        onShare = packRemote?.let { remote -> GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
+        onRemoveIcon = { selected?.let { PackIcon.remove(it.path); PackIcons.changed() } },
         project = ProjectActions(
             onSideChange = pack::setSide,
             onRemove = pack::requestRemoval,
@@ -672,61 +783,61 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         ),
     )
     /** One place for all one-click issue fixes (Problems screen and Changes). */
-    fun applyFix(d: dev.visualpakku.core.model.PackDetails, fix: dev.visualpakku.core.issues.IssueFix) {
+    fun applyFix(d: PackDetails, fix: IssueFix) {
         when (fix) {
-            is dev.visualpakku.core.issues.IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
-            is dev.visualpakku.core.issues.IssueFix.AddDependency -> pack.addDependency(fix.edge)
-            is dev.visualpakku.core.issues.IssueFix.AddLocalFile -> actions.onAddLocalFile()
-            is dev.visualpakku.core.issues.IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
-            is dev.visualpakku.core.issues.IssueFix.Inspect -> { closeScreens(); pack.select(fix.entryId) }
-            is dev.visualpakku.core.issues.IssueFix.SetSide -> d.projectById(fix.entryId)?.let { pack.setSide(it, fix.side) }
+            is IssueFix.Remove -> d.projectById(fix.entryId)?.let(pack::requestRemoval)
+            is IssueFix.AddDependency -> pack.addDependency(fix.edge)
+            is IssueFix.AddLocalFile -> actions.onAddLocalFile()
+            is IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
+            is IssueFix.Inspect -> { closeScreens(); pack.select(fix.entryId) }
+            is IssueFix.SetSide -> d.projectById(fix.entryId)?.let { pack.setSide(it, fix.side) }
         }
     }
 
     // "Before you play": what's still open for the selected pack
-    val gitAction: (String, suspend (dev.visualpakku.desktop.state.GitHubSession, java.nio.file.Path) -> dev.visualpakku.core.Outcome<*>) -> Unit = { label, run ->
+    val gitAction: (String, suspend (GitHubSession, Path) -> Outcome<*>) -> Unit = { label, run ->
         val s = packSession
         val id = selected
         if (s == null) container.events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen."))
         else if (id != null) scope.launch {
             when (val r = container.operations.track(label) { run(s, id.path) }) {
-                is dev.visualpakku.core.Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
-                is dev.visualpakku.core.Outcome.Failure -> container.events.error(r.error.message +
-                    if (r.error is dev.visualpakku.core.CoreError.Git) tr(" The History tab has options.", " Optionen im Verlauf-Tab.") else "")
+                is Outcome.Ok -> { (r.value as? String)?.let(container.events::toast); pack.refresh() }
+                is Outcome.Failure -> container.events.error(r.error.message +
+                    if (r.error is CoreError.Git) tr(" The History tab has options.", " Optionen im Verlauf-Tab.") else "")
             }
             gitRefresh++
         }
     }
     val playTodo = buildList {
         packGitStatus?.let { g ->
-            if (g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Download,
+            if (g.behind > 0) add(PlayTodo(Icons.Download,
                 trn(g.behind, "1 new version on GitHub", "${g.behind} new versions on GitHub", "1 neue Version auf GitHub", "${g.behind} neue Versionen auf GitHub"),
                 tr("Get them", "Holen"), onClick = { gitAction(tr("Getting the new versions", "Hole die neuen Versionen")) { s, dir -> container.packGit.pull(dir, s.token, s.identity) } }))
-            if (g.changes.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.GitCommitHorizontal,
+            if (g.changes.isNotEmpty()) add(PlayTodo(Icons.GitCommitHorizontal,
                 trn(g.changes.size, "1 unsaved change", "${g.changes.size} unsaved changes", "1 ungesicherte Änderung", "${g.changes.size} ungesicherte Änderungen"),
                 tr("Save version", "Version sichern"), tab = "GIT"))
-            if (g.ahead > 0 && g.behind == 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Upload,
+            if (g.ahead > 0 && g.behind == 0) add(PlayTodo(Icons.Upload,
                 trn(g.ahead, "1 version not uploaded", "${g.ahead} versions not uploaded", "1 Version nicht hochgeladen", "${g.ahead} Versionen nicht hochgeladen"),
                 tr("Upload", "Hochladen"), onClick = { gitAction(tr("Uploading", "Lade hoch")) { s, dir -> container.packGit.push(dir, s.token) } }))
-            if (g.ahead > 0 && g.behind > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.TriangleAlert,
+            if (g.ahead > 0 && g.behind > 0) add(PlayTodo(Icons.TriangleAlert,
                 tr("Your versions and the ones online don't fit together", "Deine Versionen und die online passen nicht zusammen"), tr("Review", "Prüfen"), tab = "GIT"))
         }
-        if (packChanges.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.ShoppingBasket,
+        if (packChanges.isNotEmpty()) add(PlayTodo(Icons.ShoppingBasket,
             trn(packChanges.size, "1 planned change", "${packChanges.size} planned changes", "1 geplante Änderung", "${packChanges.size} geplante Änderungen"),
             tr("Review", "Prüfen"), onClick = { closeScreens(); changesOpen = true }))
         launcherLink?.let { link ->
-            if (link.untracked.isNotEmpty()) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.FilePlus,
+            if (link.untracked.isNotEmpty()) add(PlayTodo(Icons.FilePlus,
                 trn(link.untracked.size, "1 file in ${link.instanceName} isn't in the pack", "${link.untracked.size} files in ${link.instanceName} aren't in the pack",
                     "1 Datei in ${link.instanceName} ist nicht im Pack", "${link.untracked.size} Dateien in ${link.instanceName} sind nicht im Pack"),
                 tr("Review", "Prüfen"), onClick = { openInstanceCheck(linkedInstance) }))
             val n = (link.pending ?: 0) - (if (link.loader != null) 1 else 0)
             link.loader?.let { l ->
-                add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
+                add(PlayTodo(Icons.Monitor,
                     tr("${link.instanceName} runs ${l.displayName} ${l.from ?: "?"}, the pack has ${l.to}",
                         "${link.instanceName} nutzt ${l.displayName} ${l.from ?: "?"}, das Pack hat ${l.to}"),
                     tr("Review", "Prüfen"), onClick = openSync))
             }
-            if (n > 0) add(dev.visualpakku.desktop.ui.PlayTodo(dev.visualpakku.desktop.theme.Icons.Monitor,
+            if (n > 0) add(PlayTodo(Icons.Monitor,
                 trn(n, "${link.instanceName} needs 1 change from the pack", "${link.instanceName} needs $n changes from the pack",
                     "${link.instanceName} braucht 1 Änderung aus dem Pack", "${link.instanceName} braucht $n Änderungen aus dem Pack"),
                 tr("Update instance", "Instanz aktualisieren"), onClick = openSync))
@@ -734,9 +845,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
 
     VisualPakkuTheme {
-      CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser,
-        dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers,
-        dev.visualpakku.desktop.ui.LocalGoHome provides goHome) {
+      CompositionLocalProvider(LocalMetadata provides container.metadata, LocalOpenUrl provides openBrowser,
+        LocalLaunchers provides container.launchers,
+        LocalGoHome provides goHome) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
           Row(Modifier.fillMaxSize()) {
             NavRail(listState, selected, onHome = goHome, onOpen = openPack, onSettings = { settingsOpen = true })
@@ -752,7 +863,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     showSettings = false,
                     // on the pack's own page the status line shows what's planned
                     update = {
-                        dev.visualpakku.desktop.ui.UpdateChip(updateState, appUpdate.canInstall,
+                        UpdateChip(updateState, appUpdate.canInstall,
                             onStart = appUpdate::start, onCancel = appUpdate::cancelDownload,
                             onRestart = { appUpdate.install(onQuit) }, onSkip = appUpdate::skip, onOpenUrl = openBrowser)
                     },
@@ -775,8 +886,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 }
                 // Home ↔ pack is a container transform (the card becomes the pack's header); deeper
                 // screens slide in and out as a fade-through.
-                androidx.compose.animation.SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
-                CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalSharedTransitionScope provides this) {
+                SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
+                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 SideEffect { homeShown.value = screen == HomeKey }
                 AnimatedContent(
                     targetState = screen,
@@ -789,38 +900,38 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     contentKey = { it::class },
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                 ) { s ->
-                  CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalNavAnimatedScope provides this) {
+                  CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
                         HomeKey -> {
                             // which instance each pack plays in
-                            val homeInstances by produceState(emptyMap<dev.visualpakku.core.model.PackId, dev.visualpakku.core.instances.GameInstance>(), listState, linkVersion) {
+                            val homeInstances by produceState(emptyMap<PackId, GameInstance>(), listState, linkVersion) {
                                 value = withContext(Dispatchers.IO) {
                                     container.settings.read().syncTargets.mapNotNull { (id, root) ->
-                                        container.discovery.inspect(Path.of(root))?.let { dev.visualpakku.core.model.PackId(id) to it }
+                                        container.discovery.inspect(Path.of(root))?.let { PackId(id) to it }
                                     }.toMap()
                                 }
                             }
                             // updates found by each pack's last check
-                            val homeUpdates by produceState(emptyMap<dev.visualpakku.core.model.PackId, Int>(), listState, updates) {
+                            val homeUpdates by produceState(emptyMap<PackId, Int>(), listState, updates) {
                                 value = withContext(Dispatchers.IO) {
-                                    (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items.orEmpty()
+                                    (listState as? PackListState.Success)?.items.orEmpty()
                                         .mapNotNull { it -> container.modUpdates.read(it.id)?.updates?.size?.takeIf { n -> n > 0 }?.let { n -> it.id to n } }.toMap()
                                 }
                             }
                             HomeScreen(
                                 listState, allChanges.mapValues { it.value.size },
                                 onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
-                                links = homeInstances.mapValues { (_, i) -> dev.visualpakku.desktop.ui.HomeLink(i.launcher, i.name, i.iconPath,
+                                links = homeInstances.mapValues { (_, i) -> HomeLink(i.launcher, i.name, i.iconPath,
                                     launchesDirectly = container.launchers.canLaunchInstance(i.launcher)) },
                                 updateCounts = homeUpdates,
                                 onPlay = { id ->
                                     homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
                                         when (val r = container.launchers.launch(inst)) {
-                                            is dev.visualpakku.core.Outcome.Ok -> container.events.toast(
+                                            is Outcome.Ok -> container.events.toast(
                                                 if (r.value) tr("Starting ${inst.name} …", "Starte ${inst.name} …")
                                                 else tr("${inst.launcher.displayName} is opening. Press Play on ${inst.name} there.", "${inst.launcher.displayName} öffnet sich. Drücke dort bei ${inst.name} auf Spielen."))
-                                            is dev.visualpakku.core.Outcome.Failure -> container.events.toast(r.error.message)
+                                            is Outcome.Failure -> container.events.toast(r.error.message)
                                         }
                                     } }
                                 },
@@ -829,7 +940,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         is ImportViewModel -> ImportScreen(s, window, onClose = closeScreens, onOpenPakkuFolder = { closeScreens(); openFolder() },
                             onNewPack = { closeScreens(); openNewPack() })
                         is SyncViewModel -> SyncScreen(s, window, onClose = closeScreens, onReveal = reveal, onOpenUrl = openBrowser)
-                        is dev.visualpakku.desktop.state.InstanceCheckViewModel -> dev.visualpakku.desktop.ui.InstanceCheckScreen(s, window,
+                        is InstanceCheckViewModel -> InstanceCheckScreen(s, window,
                             onFix = exportTo, onReveal = reveal,
                             onReview = { closeScreens(); changesOpen = true },
                             onClose = closeScreens,
@@ -845,8 +956,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } },
                             onBrowseCurseForge = openCurseForgeBrowse)
                         SaveKey -> gitVm?.let { vm ->
-                            dev.visualpakku.desktop.ui.SaveVersionScreen(
-                                vm, currentDetails?.summary?.name.orEmpty(), canUpload = packSession != null || dev.visualpakku.core.git.GitCli.isSsh(packRemote),
+                            SaveVersionScreen(
+                                vm, currentDetails?.summary?.name.orEmpty(), canUpload = packSession != null || GitCli.isSsh(packRemote),
                                 instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher, instanceNeeds = launcherLink?.pending,
                                 onSync = { saveOpen = false; openSync() }, onOpenHistory = { saveOpen = false; packTab = "GIT" },
                                 onClose = { saveOpen = false },
@@ -854,7 +965,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         }
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(
-                                d, packChanges, review, canPush = packSession != null || dev.visualpakku.core.git.GitCli.isSsh(packRemote),
+                                d, packChanges, review, canPush = packSession != null || GitCli.isSsh(packRemote),
                                 onRemove = { key -> changes.remove(d.summary.id, key) },
                                 onClear = { changes.clear(d.summary.id) },
                                 onReview = { changes.startReview(d.summary.id) },
@@ -870,9 +981,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onFix = { fix -> applyFix(d, fix) },
                                 updateNotices = run {
                                     // planned updates read against the jars of the pack
-                                    val report = (compatState as? dev.visualpakku.desktop.state.CompatState.Ready)?.report
-                                    val ids = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.Update>().map { it.projectId }.toSet()
-                                    report?.check(ids.filter { it in report.updated }.toSet())?.map { dev.visualpakku.desktop.ui.describeIssue(it, ids) }.orEmpty()
+                                    val report = (compatState as? CompatState.Ready)?.report
+                                    val ids = packChanges.filterIsInstance<Change.Update>().map { it.projectId }.toSet()
+                                    report?.check(ids.filter { it in report.updated }.toSet())?.map { describeIssue(it, ids) }.orEmpty()
                                 },
                             )
                         }
@@ -894,14 +1005,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onPin = pack::setPinned, onClose = { updatesOpen = false; updatesInitial = null },
                                 initial = updatesInitial, compat = compatState)
                         }
-                        else -> androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compatState,
-                            dev.visualpakku.desktop.ui.LocalOpenUpdates provides { ids: Set<String> -> pack.applyUpdates(ids) }) { PackScreen(
+                        else -> CompositionLocalProvider(LocalCompat provides compatState,
+                            LocalOpenUpdates provides { ids: Set<String> -> pack.applyUpdates(ids) }) { PackScreen(
                             packState, updates, busy, actions, meta, initialTab = packTab,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
                                 gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink,
                                 todo = playTodo,
-                                flow = dev.visualpakku.desktop.ui.PackFlowState(
+                                flow = PackFlowState(
                                     instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher,
                                     onlyInGame = launcherLink?.untracked?.size ?: 0, notInGame = launcherLink?.pending,
                                     onlyInGameAreMods = launcherLink?.untracked.orEmpty().all { it.startsWith("mods/") },
@@ -910,7 +1021,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     loaderChange = launcherLink?.loader,
                                     // mods the loader version is too old for (none once a fitting version is planned)
                                     loaderUnmet = loaderInfo?.let { li ->
-                                        val planned = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.SetLoader>().firstOrNull()?.to
+                                        val planned = packChanges.filterIsInstance<Change.SetLoader>().firstOrNull()?.to
                                         if (planned != null) li.unmetBy(planned) else li.unmet
                                     }.orEmpty(),
                                     loader = loaderInfo,
@@ -919,11 +1030,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     planned = packChanges.size, plannedProblems = pendingIssues?.introduced?.size ?: 0,
                                     tracked = packGitStatus?.isRepo == true, hasRemote = packGitStatus?.remoteUrl != null,
                                     notSaved = packGitStatus?.changes?.size ?: 0, notShared = packGitStatus?.ahead ?: 0, incoming = packGitStatus?.behind ?: 0,
-                                    errors = issues.orEmpty().count { it.severity == dev.visualpakku.core.issues.IssueSeverity.ERROR },
-                                    warnings = issues.orEmpty().count { it.severity == dev.visualpakku.core.issues.IssueSeverity.WARNING },
-                                    updates = (updates as? dev.visualpakku.desktop.state.UpdatesState.Checked)?.available?.size,
+                                    errors = issues.orEmpty().count { it.severity == IssueSeverity.ERROR },
+                                    warnings = issues.orEmpty().count { it.severity == IssueSeverity.WARNING },
+                                    updates = (updates as? UpdatesState.Checked)?.available?.size,
                                     linkable = packSources?.findings.orEmpty().count { f ->
-                                        val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }
+                                        val id = when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }
                                         id !in pending.linking
                                     },
                                 ),
@@ -931,56 +1042,56 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 configModIds = { selected?.let { container.packCompat.knownModIds(it.path) }.orEmpty() },
                                 instanceDir = linkedInstance?.gameDir,
                                 loader = loaderInfo,
-                                plannedLoader = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.SetLoader>().firstOrNull()?.to,
+                                plannedLoader = packChanges.filterIsInstance<Change.SetLoader>().firstOrNull()?.to,
                                 onSetLoader = pack::setLoaderVersion,
                                 // a saved config changes what the instance is missing and what Git shows
                                 onConfigSaved = { linkVersion++; gitRefresh++ },
-                                configChanges = packChanges.filterIsInstance<dev.visualpakku.core.changes.Change.EditConfig>().associate { it.relPath to it.text },
+                                configChanges = packChanges.filterIsInstance<Change.EditConfig>().associate { it.relPath to it.text },
                                 onConfigChange = { f, text, n ->
                                     selected?.let { id ->
                                         if (text == null) changes.remove(id, "config:${f.relPath}")
-                                        else changes.add(id, dev.visualpakku.core.changes.Change.EditConfig(f.relPath, text, n, f.projectId))
+                                        else changes.add(id, Change.EditConfig(f.relPath, text, n, f.projectId))
                                     }
                                 },
                                 onSearchSources = { p ->
                                     val d = currentDetails
                                     // a local file: ask the jar what mod it is (mods.toml / fabric.mod.json)
-                                    val meta = if (p.isLocal) d?.summary?.id?.path?.let { dir -> dev.visualpakku.core.local.LocalFiles.pathOf(dir, p.id) }
-                                        ?.let { f -> withContext(Dispatchers.IO) { dev.visualpakku.core.local.ModMetadata.read(f) } } else null
-                                    val hits = dev.visualpakku.desktop.ui.sourceQueries(p, meta).take(2).flatMap { text ->
-                                        val q = dev.visualpakku.core.model.SearchQuery(text, p.kind, d?.summary?.mcVersions?.firstOrNull(),
-                                            d?.summary?.loaders?.firstOrNull()?.name?.takeIf { p.kind == dev.visualpakku.core.model.ProjectKind.MOD }, limit = 6)
-                                        (container.search.search(q, setOf(dev.visualpakku.core.model.Platform.MODRINTH, dev.visualpakku.core.model.Platform.CURSEFORGE))
-                                            as? dev.visualpakku.core.Outcome.Ok)?.value?.hits.orEmpty()
+                                    val meta = if (p.isLocal) d?.summary?.id?.path?.let { dir -> LocalFiles.pathOf(dir, p.id) }
+                                        ?.let { f -> withContext(Dispatchers.IO) { ModMetadata.read(f) } } else null
+                                    val hits = sourceQueries(p, meta).take(2).flatMap { text ->
+                                        val q = SearchQuery(text, p.kind, d?.summary?.mcVersions?.firstOrNull(),
+                                            d?.summary?.loaders?.firstOrNull()?.name?.takeIf { p.kind == ProjectKind.MOD }, limit = 6)
+                                        (container.search.search(q, setOf(Platform.MODRINTH, Platform.CURSEFORGE))
+                                            as? Outcome.Ok)?.value?.hits.orEmpty()
                                     }.distinctBy { it.key }
-                                    dev.visualpakku.desktop.ui.SourceSearch(dev.visualpakku.desktop.ui.rankSources(hits, meta).take(8),
+                                    SourceSearch(rankSources(hits, meta).take(8),
                                         meta?.let { m -> listOfNotNull(m.name, m.id?.let { "($it)" }).joinToString(" ").ifBlank { null } })
                                 },
                                 onLinkLookup = { p, platform, input ->
                                     val id = selected
                                     when (val r = id?.let { container.resync.lookup(it, p.id, platform, input) }) {
                                         null -> null
-                                        is dev.visualpakku.core.Outcome.Ok -> {
+                                        is Outcome.Ok -> {
                                             val f = r.value
-                                            changes.add(id, dev.visualpakku.core.changes.Change.Resync(f.key, resyncLabel(f), projectId = p.id))
+                                            changes.add(id, Change.Resync(f.key, resyncLabel(f), projectId = p.id))
                                             container.events.toast(tr("${p.name}: link to ${platform.displayName} added to the planned changes.",
                                                 "${p.name}: Verknüpfung mit ${platform.displayName} zu den geplanten Änderungen hinzugefügt."))
                                             null
                                         }
-                                        is dev.visualpakku.core.Outcome.Failure -> r.error.message
+                                        is Outcome.Failure -> r.error.message
                                     }
                                 },
                                 pakkuSettings = { p ->
                                     val staged = pending.let { _ -> pack.stagedSettings(p.id) }
-                                    dev.visualpakku.desktop.ui.PakkuSettingsActions(
+                                    PakkuSettingsActions(
                                         view = pakkuView,
                                         plannedSide = pending.sides[p.id],
-                                        planned = (staged as? dev.visualpakku.core.changes.Change.Settings)?.settings,
+                                        planned = (staged as? Change.Settings)?.settings,
                                         onSide = { side -> pack.setSide(p, side) },
                                         onSettings = { st -> pack.stageSettings(p.id, st) },
                                     )
                                 },
-                                flowActions = dev.visualpakku.desktop.ui.PackFlowActions(
+                                flowActions = PackFlowActions(
                                     onUpdateLoader = { v -> pack.setLoaderVersion(v) },
                                     onLinkInstance = { openInstanceCheck() },
                                     onCheckInstance = { openInstanceCheck(linkedInstance) },
@@ -996,10 +1107,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onPlay = linkedInstance?.let { inst -> {
                                         scope.launch(Dispatchers.IO) {
                                             when (val r = container.launchers.launch(inst)) {
-                                                is dev.visualpakku.core.Outcome.Ok -> container.events.toast(
+                                                is Outcome.Ok -> container.events.toast(
                                                     if (r.value) tr("Starting ${inst.name} …", "Starte ${inst.name} …")
                                                     else tr("${inst.launcher.displayName} is opening. Press Play on ${inst.name} there.", "${inst.launcher.displayName} öffnet sich. Drücke dort bei ${inst.name} auf Spielen."))
-                                                is dev.visualpakku.core.Outcome.Failure -> container.events.toast(r.error.message)
+                                                is Outcome.Failure -> container.events.toast(r.error.message)
                                             }
                                         }
                                         Unit
@@ -1007,8 +1118,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onInstanceSettings = linkedInstance?.let { { } },
                                     onFixDuplicates = { duplicatesOpen = true },
                                 )),
-                            loadingName = (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items
-                                ?.firstOrNull { it.id == selected }?.let { (it as? dev.visualpakku.desktop.state.PackListItem.Loaded)?.summary?.name },
+                            loadingName = (listState as? PackListState.Success)?.items
+                                ?.firstOrNull { it.id == selected }?.let { (it as? PackListItem.Loaded)?.summary?.name },
                         ) }
                     }
                     }
@@ -1022,16 +1133,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
             // -- browsing CurseForge in the browser, over the whole window --
             cfBrowse?.let { b ->
-                dev.visualpakku.desktop.ui.CurseForgeBrowseModal(b,
+                CurseForgeBrowseModal(b,
                     onReview = { b.dispose(); cfBrowse = null; closeScreens(); changesOpen = true },
                     onClose = { b.dispose(); cfBrowse = null })
             }
 
             // -- first-run guide, over the whole window --
-            androidx.compose.animation.AnimatedVisibility(onboardingOpen, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400))) {
+            AnimatedVisibility(onboardingOpen, enter = fadeIn(), exit = fadeOut(tween(400))) {
                 onboardingVm?.let { vm ->
                   // the guide covers the window: its logo stays a picture, not a way out
-                  CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalGoHome provides null) {
+                  CompositionLocalProvider(LocalGoHome provides null) {
                     OnboardingScreen(
                         vm,
                         githubLogin = githubSession?.login,
@@ -1060,17 +1171,17 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
 
             // -- overlays --
             if (shareOpen) currentDetails?.let { d ->
-                val full = dev.visualpakku.core.git.GitHubClient.fullNameOf(packRemote)
+                val full = GitHubClient.fullNameOf(packRemote)
                 if (full != null) {
-                    val repoInfo by produceState<dev.visualpakku.core.git.GitHubRepo?>(null, full, githubSession) {
-                        value = githubSession?.let { s -> (container.github.repo(s.token, full) as? dev.visualpakku.core.Outcome.Ok)?.value }
+                    val repoInfo by produceState<GitHubRepo?>(null, full, githubSession) {
+                        value = githubSession?.let { s -> (container.github.repo(s.token, full) as? Outcome.Ok)?.value }
                     }
                     ShareDialog(
                         d.summary.name, "https://github.com/$full", repoInfo, signedIn = githubSession != null,
                         onInvite = { user ->
                             val s = githubSession
                             if (s == null) tr("Sign in first.", "Bitte zuerst anmelden.")
-                            else (container.github.invite(s.token, full, user) as? dev.visualpakku.core.Outcome.Failure)?.error?.message
+                            else (container.github.invite(s.token, full, user) as? Outcome.Failure)?.error?.message
                         },
                         onOpenUrl = openBrowser, onDismiss = { shareOpen = false },
                     )
@@ -1098,12 +1209,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 val inst = linkedInstance
                 val link = launcherLink
                 if (inst == null || link == null || link.duplicates.isEmpty()) duplicatesOpen = false
-                else dev.visualpakku.desktop.ui.DuplicateFixModal(
+                else DuplicateFixModal(
                     link.duplicates, inst.gameDir,
                     packFiles = link.duplicates.flatMap { it.files }.filter { it !in link.untracked }.toSet(),
                     onRemove = { paths ->
                         if (container.launchers.gameRunning(inst)) tr("Minecraft is running from ${inst.name}. Close the game first.", "Minecraft läuft gerade aus ${inst.name}. Bitte erst das Spiel schließen.")
-                        else runCatching { dev.visualpakku.core.sync.InstanceEdits.remove(inst.gameDir, paths) }.fold({ r ->
+                        else runCatching { InstanceEdits.remove(inst.gameDir, paths) }.fold({ r ->
                             container.events.toast(trn(paths.size, "Moved 1 file to the backups of ${inst.name}.", "Moved ${paths.size} files to the backups of ${inst.name}.",
                                 "1 Datei in die Sicherungen von ${inst.name} verschoben.", "${paths.size} Dateien in die Sicherungen von ${inst.name} verschoben."))
                             linkVersion++
@@ -1114,10 +1225,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 )
             }
             // -- settings, over the whole window --
-            androidx.compose.animation.AnimatedVisibility(settingsOpen, enter = Motion.overlayEnter, exit = Motion.overlayExit) {
+            AnimatedVisibility(settingsOpen, enter = Motion.overlayEnter, exit = Motion.overlayExit) {
                 var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
                 var packDir by remember { mutableStateOf(container.defaultPackDir()) }
-                dev.visualpakku.desktop.ui.SettingsScreen(
+                SettingsScreen(
                     onClose = { settingsOpen = false },
                     onLanguage = { lang -> scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) } },
                     autoModUpdates = autoMods,
@@ -1134,21 +1245,21 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     tokenHosts = tokenHosts, onRemoveToken = account::removeHostToken,
                     packDir = packDir,
                     onPickPackDir = {
-                        dev.visualpakku.desktop.ui.FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->
+                        FolderPicker.pick(tr("Folder for new packs", "Ordner für neue Packs"), window, packDir)?.let { d ->
                             packDir = d
                             scope.launch { container.settings.write(container.settings.read().copy(defaultPackDir = d.toString())) }
                         }
                     },
                     dataDir = config.dataDir,
                     caches = listOf(
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"), null, config.dataDir.resolve("cache")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Downloaded mod files", "Heruntergeladene Mod-Dateien"), null, config.dataDir.resolve("jar-cache")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"), null, config.dataDir.resolve("mod-updates")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Scanned mod files", "Gelesene Mod-Dateien"),
+                        CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"), null, config.dataDir.resolve("cache")),
+                        CacheDir(tr("Downloaded mod files", "Heruntergeladene Mod-Dateien"), null, config.dataDir.resolve("jar-cache")),
+                        CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"), null, config.dataDir.resolve("mod-updates")),
+                        CacheDir(tr("Scanned mod files", "Gelesene Mod-Dateien"),
                             tr("Without it, every mod is read again the next time a pack opens.", "Ohne ihn wird beim nächsten Öffnen eines Packs jeder Mod neu gelesen."),
                             config.dataDir.resolve("hash-cache"), onClear = { container.hashCache.clear() }),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("Mod dependencies", "Mod-Abhängigkeiten"), null, config.dataDir.resolve("mod-info")),
-                        dev.visualpakku.desktop.ui.CacheDir(tr("CurseForge downloads", "CurseForge-Downloads"),
+                        CacheDir(tr("Mod dependencies", "Mod-Abhängigkeiten"), null, config.dataDir.resolve("mod-info")),
+                        CacheDir(tr("CurseForge downloads", "CurseForge-Downloads"),
                             tr("Files you downloaded by hand in the browser.", "Dateien, die du von Hand im Browser geladen hast."), config.dataDir.resolve("browser-downloads")),
                     ),
                     onReveal = reveal,
@@ -1158,10 +1269,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             }
 
             // The setup wizard shows the login choices inline.
-            if (!(onboardingOpen && loginState is dev.visualpakku.desktop.state.LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
+            if (!(onboardingOpen && loginState is LoginState.Choosing)) GitHubLoginDialog(loginState, onOpen = openBrowser, onRetry = startLogin, onCancel = account::cancelLogin,
                 onUseExisting = account::useExisting, onBrowserLogin = { account.startBrowserLogin(openBrowser) })
             OperationsIndicator(running, Modifier.align(Alignment.BottomEnd).padding(20.dp))
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 44.dp)) { data -> dev.visualpakku.desktop.ui.AppToast(data) }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 44.dp)) { data -> AppToast(data) }
         }
       }
     }
@@ -1185,6 +1296,6 @@ private object SaveKey
 fun openLog() {
     val file = AppLog.file ?: return
     System.out.flush(); System.err.flush()
-    runCatching { java.awt.Desktop.getDesktop().open(file.toFile()) }
-        .recoverCatching { java.awt.Desktop.getDesktop().open(file.parent.toFile()) }
+    runCatching { Desktop.getDesktop().open(file.toFile()) }
+        .recoverCatching { Desktop.getDesktop().open(file.parent.toFile()) }
 }
