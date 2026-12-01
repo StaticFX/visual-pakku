@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -434,17 +436,23 @@ class ScreenshotTest {
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
-                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
-                    TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin", update = topBarUpdate)
-                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                    Footer(onOpenUrl = {})
+                Row(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                    NavRail(PackListState.Success(listOf(PackListItem.Loaded(details.summary, lastOpened = 0L))), if (home) null else details.summary.id, {}, {}, {}, {})
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
+                        TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin", update = topBarUpdate, showSettings = false)
+                        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                        Footer(onOpenUrl = {})
+                    }
                 }
             }
           }
         }
         scene.render()
         if (network) Thread.sleep(2500) // let icons download and decode
-        scene.render(1_000_000_000)
+        // step the clock like a display would, so animations that start after the first layout
+        // (dialogs growing in, tab indicators) finish
+        var t = 0L
+        while (t < 1_400) { t += 50; scene.render(t * 1_000_000) }
         // ~0.45 s into the shine sweep of the changes button
         val image = scene.render(1_450_000_000)
         scene.close()
@@ -586,6 +594,97 @@ class ScreenshotTest {
             dir.resolve("$prefix-${target}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
         scene.close()
+    }
+
+    /**
+     * The container transform from the home page to a pack, frame by frame: the "Continue" card
+     * becomes the pack's header card (bounds, icon and name fly), the rest fades through. As in the
+     * app, the home page waits for the pack to load, so the transition starts with it loaded.
+     */
+    @Test
+    fun `pack morph frames`() {
+        val details = demoWithLocalFile()
+        val list = PackListState.Success(listOf(PackListItem.Loaded(details.summary, System.currentTimeMillis() - 60_000)))
+        var screen by androidx.compose.runtime.mutableStateOf(0)
+        var state by androidx.compose.runtime.mutableStateOf<PackState>(PackState.Loading(details.summary.id))
+        PackMorph.fromHero = true
+        val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
+                VisualPakkuTheme {
+                    androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                            androidx.compose.animation.AnimatedContent(screen, transitionSpec = { with(Motion) { containerFadeThrough() } }) { s ->
+                                androidx.compose.runtime.CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                                    if (s == 0) HomeScreen(list, emptyMap(), {}, {}, {})
+                                    else PackScreen(state, UpdatesState.NotChecked, emptySet(), noActions, loadingName = details.summary.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val dir = File(System.getProperty("screenshotDir")).apply { mkdirs() }
+        var t = 0L
+        fun frame(ms: Long) = scene.render(ms * 1_000_000).also { t = ms }
+        while (t < 600) frame(t + 16)
+        dir.resolve("morph-0-home.png").writeBytes(frame(t + 16).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        val start = t
+        state = PackState.Success(details)
+        screen = 1
+        val shots = listOf(60L, 140L, 220L, 320L, 480L)
+        while (t < start + 500) {
+            val image = frame(t + 16)
+            shots.firstOrNull { it in (t - start - 15)..(t - start) }?.let { ms ->
+                dir.resolve("morph-${ms}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+        }
+        // and back: the header card returns into the home page's card
+        while (t < start + 900) frame(t + 16)
+        val back = t
+        screen = 0
+        while (t < back + 500) {
+            val image = frame(t + 16)
+            listOf(140L, 220L).firstOrNull { it in (t - back - 15)..(t - back) }?.let { ms ->
+                dir.resolve("morph-back-${ms}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+        }
+        scene.close()
+        assertTrue(dir.resolve("morph-480ms.png").exists())
+    }
+
+    /** A project's dialog grows out of its row in the list (the row's bounds, as a click records them). */
+    @Test
+    fun `dialog morph frames`() {
+        val details = demoWithLocalFile()
+        val sodium = details.projects.first { it.name == "Sodium" }
+        var selected by androidx.compose.runtime.mutableStateOf<String?>(null)
+        val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
+                VisualPakkuTheme {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                        PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions,
+                            selection = PackSelection(selected = selected))
+                    }
+                }
+            }
+        }
+        val dir = File(System.getProperty("screenshotDir")).apply { mkdirs() }
+        var t = 0L
+        fun frame(ms: Long) = scene.render(ms * 1_000_000).also { t = ms }
+        while (t < 600) frame(t + 16)
+        // the Sodium row, where a click would have recorded it
+        MorphOrigin.record(androidx.compose.ui.geometry.Rect(32f, 650f, 1288f, 700f))
+        selected = sodium.id
+        val start = t
+        while (t < start + 500) {
+            val image = frame(t + 16)
+            listOf(80L, 160L, 260L, 480L).firstOrNull { it in (t - start - 15)..(t - start) }?.let { ms ->
+                dir.resolve("dialog-morph-${ms}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+        }
+        scene.close()
+        assertTrue(dir.resolve("dialog-morph-480ms.png").exists())
     }
 
     @Test

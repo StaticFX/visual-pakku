@@ -433,6 +433,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var localFile by remember { mutableStateOf<Path?>(null) }
     var shareOpen by remember { mutableStateOf(false) }
 
+    // the home page waits for a pack it opens only so long
+    val homeShown = remember { mutableStateOf(true) }
+    var holdExpiredFor by remember { mutableStateOf<dev.visualpakku.core.model.PackId?>(null) }
+    LaunchedEffect(selected) { kotlinx.coroutines.delay(250); holdExpiredFor = selected }
     LaunchedEffect(selected) {
         // Switching packs closes pack-specific screens.
         searchVm?.dispose(); searchVm = null
@@ -451,7 +455,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         }
     }
 
-    val goHome: () -> Unit = { closeScreens(); packList.select(null) }
+    // back home, the pack's card is the "Continue" hero (it was just opened): the morph returns there
+    val goHome: () -> Unit = { closeScreens(); dev.visualpakku.desktop.ui.PackMorph.fromHero = true; packList.select(null) }
     val openPack: (dev.visualpakku.core.model.PackId) -> Unit = { id -> closeScreens(); packList.select(id) }
     val openFolder: () -> Unit = {
         FolderPicker.pick(tr("Open Pakku pack folder", "Pakku-Pack-Ordner öffnen"), window)?.let(packList::openFolder)
@@ -721,7 +726,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
       CompositionLocalProvider(LocalMetadata provides container.metadata, dev.visualpakku.desktop.ui.LocalOpenUrl provides openBrowser,
         dev.visualpakku.desktop.ui.LocalLaunchers provides container.launchers) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Column(Modifier.fillMaxSize()) {
+          Row(Modifier.fillMaxSize()) {
+            NavRail(listState, selected, onHome = goHome, onOpen = openPack, onCreate = openImport, onSettings = { settingsOpen = true })
+            Column(Modifier.weight(1f).fillMaxSize()) {
                 TopBar(
                     packName = if (importVm == null) currentDetails?.summary?.name else null,
                     changesCount = packChanges.size,
@@ -730,6 +737,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onChanges = { closeScreens(); changesOpen = true },
                     onSettings = { settingsOpen = true },
                     accountLabel = githubSession?.login,
+                    showSettings = false,
                     // on the pack's own page the status line shows what's planned
                     update = {
                         dev.visualpakku.desktop.ui.UpdateChip(updateState, appUpdate.canInstall,
@@ -737,9 +745,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             onRestart = { appUpdate.install(onQuit) }, onSkip = appUpdate::skip, onOpenUrl = openBrowser)
                     },
                 )
+                // Opening a pack from the home page: the home page stays a moment (at most ~250 ms)
+                // until the pack is loaded, so its card morphs into the real header, not a placeholder.
+                val packReady = (packState as? PackState.Success)?.details?.summary?.id == selected ||
+                    (packState as? PackState.Error)?.id == selected
+                val holdHome = selected != null && homeShown.value && !packReady && holdExpiredFor != selected && importVm == null
                 // Each screen carries its own state object so the outgoing screen keeps rendering while it animates out.
                 val screen: Any = importVm ?: when {
-                    selected == null -> HomeKey
+                    selected == null || holdHome -> HomeKey
                     changesOpen -> ChangesKey
                     else -> checkVm ?: syncVm ?: searchVm ?: when {
                         updatesOpen && currentDetails != null -> UpdatesKey
@@ -747,12 +760,23 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         else -> MainScreen
                     }
                 }
+                // Home ↔ pack is a container transform (the card becomes the pack's header); deeper
+                // screens slide in and out as a fade-through.
+                androidx.compose.animation.SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
+                CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalSharedTransitionScope provides this) {
+                SideEffect { homeShown.value = screen == HomeKey }
                 AnimatedContent(
                     targetState = screen,
-                    transitionSpec = { with(Motion) { slide(forward = depth(targetState) >= depth(initialState)) } },
+                    transitionSpec = {
+                        with(Motion) {
+                            if (setOf(depth(initialState), depth(targetState)) == setOf(0, 1)) containerFadeThrough()
+                            else slide(forward = depth(targetState) >= depth(initialState))
+                        }
+                    },
                     contentKey = { it::class },
-                    modifier = Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                 ) { s ->
+                  CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalNavAnimatedScope provides this) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     when (s) {
                         HomeKey -> {
@@ -946,12 +970,18 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onInstanceSettings = linkedInstance?.let { { } },
                                     onFixDuplicates = { duplicatesOpen = true },
                                 )),
+                            loadingName = (listState as? dev.visualpakku.desktop.state.PackListState.Success)?.items
+                                ?.firstOrNull { it.id == selected }?.let { (it as? dev.visualpakku.desktop.state.PackListItem.Loaded)?.summary?.name },
                         ) }
                     }
                     }
+                  }
+                }
+                }
                 }
                 Footer(onOpenUrl = openBrowser)
             }
+          }
 
             // -- browsing CurseForge in the browser, over the whole window --
             cfBrowse?.let { b ->
@@ -1044,8 +1074,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 )
             }
             // -- settings, over the whole window --
-            androidx.compose.animation.AnimatedVisibility(settingsOpen, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) {
+            androidx.compose.animation.AnimatedVisibility(settingsOpen, enter = Motion.overlayEnter, exit = Motion.overlayExit) {
                 var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
                 var packDir by remember { mutableStateOf(container.defaultPackDir()) }
                 dev.visualpakku.desktop.ui.SettingsScreen(

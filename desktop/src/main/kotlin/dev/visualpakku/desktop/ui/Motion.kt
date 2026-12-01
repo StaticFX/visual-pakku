@@ -12,6 +12,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearOutSlowInEasing as LinearOutSlowIn
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -74,9 +75,12 @@ object Motion {
     /** Bounds of a shared element on its way between two screens. */
     val morphBounds = BoundsTransform { _, _ -> tween(MORPH, easing = Emphasized) }
 
-    /** Content inside a morphing container: the old fades out fast, the new fades in once the container is on its way. */
-    val morphEnter: EnterTransition = fadeIn(tween(MORPH - 120, delayMillis = 120, easing = EmphasizedDecelerate))
-    val morphExit: ExitTransition = fadeOut(tween(140, easing = EmphasizedAccelerate))
+    /**
+     * Content inside a morphing container: the old and the new cross-fade in the first half, so
+     * the container's surface stays solid while its bounds move (icon and title fly above it).
+     */
+    val morphEnter: EnterTransition = fadeIn(tween(MORPH / 2, delayMillis = 40, easing = EmphasizedDecelerate))
+    val morphExit: ExitTransition = fadeOut(tween(MORPH / 2, easing = LinearOutSlowIn))
 
     /**
      * Screen to screen: a fade-through with a short slide. Forward = deeper into the app (pack ->
@@ -95,7 +99,7 @@ object Motion {
      */
     fun <S> AnimatedContentTransitionScope<S>.containerFadeThrough(): ContentTransform =
         (fadeIn(tween(LONG - 100, delayMillis = 100, easing = EmphasizedDecelerate)) + scaleIn(tween(MORPH, easing = Emphasized), initialScale = 0.985f))
-            .togetherWith(fadeOut(tween(EXIT - 40, easing = EmphasizedAccelerate)) + scaleOut(tween(MORPH, easing = Emphasized), targetScale = 1.01f))
+            .togetherWith(fadeOut(tween(110, easing = androidx.compose.animation.core.LinearEasing)) + scaleOut(tween(MORPH, easing = Emphasized), targetScale = 1.01f))
 
     /** Subtle crossfade for content swaps in place (tabs, packs). */
     fun <S> AnimatedContentTransitionScope<S>.fadeThrough(direction: Int = 0): ContentTransform =

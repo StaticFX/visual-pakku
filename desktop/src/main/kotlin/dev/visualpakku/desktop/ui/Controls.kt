@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -123,7 +124,8 @@ private fun ModalSurface(
                         addRoundRect(androidx.compose.ui.geometry.RoundRect(l, tp, r, b, androidx.compose.ui.geometry.CornerRadius(corner)))
                     }
                     drawPath(shape, fill, alpha = alpha)
-                    clipPath(shape) { this@drawWithContent.drawContent() }
+                    // the content rides with the card's top-left corner, so its header leads
+                    clipPath(shape) { translate(l, tp) { this@drawWithContent.drawContent() } }
                 }
                 // swallow clicks so they don't reach the scrim
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -131,7 +133,7 @@ private fun ModalSurface(
             Column(
                 Modifier.fillMaxWidth()
                     // the content arrives once the card is most of the way there
-                    .graphicsLayer { alpha = ((progress.value - 0.35f) / 0.5f).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = ((progress.value - 0.6f) / 0.35f).coerceIn(0f, 1f) }
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
             )
