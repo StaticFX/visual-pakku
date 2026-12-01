@@ -336,7 +336,7 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
                 PixelIcon(PixelIcons.GitHub, 26.dp, color = extra.github); AppIcon(Icons.FilePlus, extra.muted, 26.dp)
             }
         },
-        Tile(PACK, tr("One pack", "Ein Pack"), tr("Everything in one place, versioned.", "Alles an einem Ort, mit Versionen.")) { Chest(56.dp) },
+        Tile(PACK, tr("One pack", "Ein Pack"), tr("Everything in one place, with its history.", "Alles an einem Ort, mit Verlauf.")) { Chest(56.dp) },
         Tile(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher"), "Prism Launcher, CurseForge, Modrinth App, GDLauncher.") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER).forEach { k ->
@@ -381,8 +381,8 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
 private fun EndCard(modifier: Modifier, onSetup: () -> Unit, onReplay: () -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(tr("That's Visual Pakku.", "Das ist Visual Pakku."), fontFamily = Pixel, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
-        Text(tr("Now let's make it yours: your instances, your accounts. Takes a minute.",
-            "Jetzt machen wir's zu deinem: deine Instanzen, deine Konten. Dauert eine Minute."), color = AppTheme.extra.muted)
+        Text(tr("Next: your instances and accounts. Takes a minute.",
+            "Als Nächstes: deine Instanzen und Konten. Dauert eine Minute."), color = AppTheme.extra.muted)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             BlockButton(onClick = onReplay, variant = BlockVariant.Secondary) { IconLabel(Icons.RotateCcw, tr("Watch again", "Nochmal ansehen")) }

@@ -68,7 +68,7 @@ fun IssuesScreen(
         Spacer(Modifier.height(16.dp))
         when {
             issues == null -> LoadingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))
-            issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), tr("No duplicate mods, no missing dependencies, no conflicts.", "Keine doppelten Mods, keine fehlenden Abhängigkeiten, keine Konflikte."), icon = Icons.Check)
+            issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), icon = Icons.Check)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (issues.isEmpty()) item(key = "none") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -157,8 +157,8 @@ private fun IssueCard(
                     BlockButton(variant = if (i == 0) BlockVariant.Primary else BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, label) }
                 }
             }
-            WithTooltip(tr("Hide this problem, e.g. when a mod declares a dependency wrongly. You can undo it below.",
-                "Dieses Problem ausblenden, z. B. wenn eine Mod eine Abhängigkeit falsch angibt. Lässt sich unten rückgängig machen.")) {
+            WithTooltip(tr("Hide this problem, e.g. when a mod lists a dependency by mistake. You can undo it below.",
+                "Dieses Problem ausblenden, z. B. wenn ein Mod eine Abhängigkeit fälschlich angibt. Lässt sich unten rückgängig machen.")) {
                 TextButton(onClick = onIgnore, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = extra.muted)) { Text(tr("Ignore", "Ignorieren"), style = MaterialTheme.typography.labelMedium) }
             }

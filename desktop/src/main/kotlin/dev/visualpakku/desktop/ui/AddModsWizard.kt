@@ -51,10 +51,9 @@ fun AddModsWizard(
                 when (current) {
                     AddPage.SOURCES -> {
                         Text(tr("Add mods", "Mods hinzufügen"), style = MaterialTheme.typography.titleLarge)
-                        Text(tr("Where do you want to look? One pack can mix all of them.", "Wo möchtest du suchen? Ein Pack kann alles mischen."), color = AppTheme.extra.muted)
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Source(PixelIcons.Modrinth, AppTheme.extra.modrinth, "Modrinth",
-                                tr("Search right here. Dependencies come along by themselves.", "Direkt hier suchen. Abhängigkeiten kommen von selbst mit."), onModrinth)
+                                tr("Search here. Dependencies are added too.", "Hier suchen. Abhängigkeiten kommen mit."), onModrinth)
                             Source(PixelIcons.CurseForge, AppTheme.extra.curseForge, "CurseForge",
                                 tr("Search on curseforge.com in your browser.", "Auf curseforge.com im Browser suchen."), { page = AddPage.CURSEFORGE })
                             if (gitHub != null) Source(PixelIcons.GitHub, MaterialTheme.colorScheme.onSurface, "GitHub",
@@ -83,8 +82,8 @@ fun AddModsWizard(
                         Step(1, tr("Visual Pakku opens CurseForge in your browser, already filtered to this pack's Minecraft version and loader.",
                             "Visual Pakku öffnet CurseForge im Browser, schon gefiltert auf Minecraft-Version und Loader dieses Packs."))
                         Step(2, tr("Click Download on the mods you want, like you normally would.", "Klicke bei den Mods, die du willst, wie gewohnt auf Download."))
-                        Step(3, tr("Visual Pakku sees the files arrive in your Downloads folder and plans them for the pack. You review everything before it's applied.",
-                            "Visual Pakku sieht die Dateien in deinem Download-Ordner ankommen und plant sie fürs Pack ein. Du prüfst alles, bevor es übernommen wird."))
+                        Step(3, tr("Visual Pakku picks up the files from your Downloads folder and adds them to the planned changes.",
+                            "Visual Pakku holt die Dateien aus deinem Download-Ordner und nimmt sie in die geplanten Änderungen auf."))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             BlockButton(variant = BlockVariant.Secondary, onClick = { page = AddPage.SOURCES }) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
                             Spacer(Modifier.weight(1f))
@@ -136,8 +135,8 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
         PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
         Text(tr("Add from GitHub", "Von GitHub hinzufügen"), style = MaterialTheme.typography.titleLarge)
     }
-    Text(tr("For mods that are published as GitHub releases. Paste the repository's link, or a link to one release.",
-        "Für Mods, die als GitHub-Release erscheinen. Füge den Link zum Repository ein, oder zu einem bestimmten Release."), color = extra.muted)
+    Text(tr("Paste the link to the mod's GitHub page, or to one of its releases.",
+        "Füge den Link zur GitHub-Seite des Mods ein, oder zu einem seiner Releases."), color = extra.muted)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f).onPreviewKeyEvent { e ->
             if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter) { look(); true } else false
@@ -201,7 +200,7 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
         val f = file
         BlockButton(enabled = p != null && r != null && f != null, onClick = {
             if (p != null && r != null && f != null) { gitHub.onAdd(dev.visualpakku.core.search.GitHubReleases.hitFor(p, r, f), kind); onDone() }
-        }) { IconLabel(Icons.Plus, tr("Add to changes", "Zu den Änderungen")) }
+        }) { IconLabel(Icons.Plus, tr("Add to planned changes", "Zu den geplanten Änderungen")) }
     }
 }
 

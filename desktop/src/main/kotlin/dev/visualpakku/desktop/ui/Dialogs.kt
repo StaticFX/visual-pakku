@@ -67,7 +67,7 @@ internal fun DialogButtons(
 fun NewPackDialog(vm: NewPackViewModel, window: Frame?, onDismiss: () -> Unit) {
     val f by vm.form.collectAsState()
     Modal(onDismiss, width = 560.dp) {
-        DialogTitle(tr("New pack", "Neues Pack"), tr("Creates a folder with pakku.json and pakku-lock.json.", "Legt einen Ordner mit pakku.json und pakku-lock.json an."))
+        DialogTitle(tr("New pack", "Neues Pack"))
 
         FieldLabel(tr("Name", "Name"))
         TextInput(f.name, vm::setName, placeholder = tr("My modpack", "Mein Modpack"))
@@ -174,10 +174,7 @@ fun AddLocalFileDialog(file: Path, onConfirm: (ProjectKind, Side) -> Unit, onDis
     Modal(onDismiss) {
         DialogTitle(tr("Add local file", "Lokale Datei hinzufügen"), file.fileName.toString())
         Text(
-            tr("For mods that only exist on CurseForge or are blocked for third parties there. " +
-                "The file is copied into the pack folder and included in export and sync.",
-                "Für Mods, die es nur auf CurseForge gibt oder die dort für Drittanbieter gesperrt sind. " +
-                "Die Datei wird in den Pack-Ordner kopiert und bei Export und Sync mitgenommen."),
+            tr("The file is copied into the pack folder.", "Die Datei wird in den Pack-Ordner kopiert."),
             style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
         )
         FieldLabel(tr("Type", "Typ"))

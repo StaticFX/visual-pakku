@@ -196,7 +196,7 @@ private fun Review(vm: SyncViewModel, instance: GameInstance, plan: SyncPlan, ov
         Box(Modifier.weight(1f)) {
             if (visible.isEmpty() && plan.loader != null) CenteredMessage(tr("Only the loader version", "Nur die Loader-Version"),
                 tr("The files already match the pack.", "Die Dateien entsprechen bereits dem Pack."))
-            else if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"), tr("The instance already matches the pack.", "Die Instanz entspricht bereits dem Pack."))
+            else if (visible.isEmpty()) CenteredMessage(tr("All up to date", "Alles aktuell"))
             else LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 4.dp)) {
                 // grouped under what happens to them, instead of a badge on every row
                 visible.groupBy { it.kind }.toSortedMap(compareBy { it.ordinal }).forEach { (kind, list) ->
@@ -271,8 +271,6 @@ private fun ChangeRow(change: SyncChange, overwrite: Boolean, onToggle: () -> Un
             val detail = when {
                 change.kind == ChangeKind.UPDATED && change.oldRelPath != null && change.oldRelPath != change.relPath ->
                     "${change.oldRelPath.orEmpty().substringAfterLast('/')} → ${change.relPath.substringAfterLast('/')}"
-                change.kind == ChangeKind.CONFLICT -> tr("Changed in the instance. Only overwritten if selected.", "In der Instanz geändert. Wird nur überschrieben, wenn ausgewählt.")
-                change.kind == ChangeKind.MANUAL -> tr("Download in the browser (see above)", "Im Browser herunterladen (siehe oben)")
                 else -> change.relPath.substringAfterLast('/')
             }
             Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)

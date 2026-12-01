@@ -308,10 +308,6 @@ private fun CreateTile(onCreate: () -> Unit) {
         AppIcon(Icons.Plus, MaterialTheme.colorScheme.primary, 24.dp)
         Spacer(Modifier.height(Spacing.md))
         Text(tr("Create / Import", "Erstellen / Importieren"), style = dev.visualpakku.desktop.theme.PixelLabel, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(4.dp))
-        Text(tr("New pack, modpack or launcher instance", "Neues Pack, Modpack oder Launcher-Instanz"),
-            style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -324,8 +320,6 @@ private fun EmptyHome(onCreate: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             Text(tr("No packs yet", "Noch keine Packs"), style = MaterialTheme.typography.headlineSmall)
-            Text(tr("Create a new pack, import one from a launcher or search a modpack on Modrinth.",
-                "Lege ein neues Pack an, importiere eins aus einem Launcher oder such ein Modpack auf Modrinth."), color = AppTheme.extra.muted)
             Spacer(Modifier.height(4.dp))
             BlockButton(onClick = onCreate) { IconLabel(Icons.Plus, tr("Create / Import", "Erstellen / Importieren")) }
         }

@@ -110,7 +110,7 @@ fun UpdatesScreen(
             updates == UpdatesState.NotChecked || updates == UpdatesState.Checking ->
                 LoadingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
             available.isEmpty() ->
-                CenteredMessage(tr("Everything is up to date", "Alles aktuell"), tr("No mod has a newer matching version.", "Für keinen Mod gibt es eine neuere passende Version."), icon = Icons.Check)
+                CenteredMessage(tr("Everything is up to date", "Alles aktuell"), icon = Icons.Check)
             else -> Column(Modifier.weight(1f).fillMaxWidth()) {
                 // everything the check found: the selection's conflicts plus those of the updates left out
                 val found = remember(issues, conflicting, report) {

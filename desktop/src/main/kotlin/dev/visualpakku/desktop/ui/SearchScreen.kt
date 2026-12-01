@@ -45,11 +45,11 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-            ScreenHeader(vm.pack.name, onClose, tr("Add mods", "Hinzufügen"), actions = {
+            ScreenHeader(vm.pack.name, onClose, tr("Add mods", "Mods hinzufügen"), actions = {
                 vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.alignByBaseline()) { PlatformBadge(it) } }
                 onBrowseCurseForge?.let { browse ->
-                    Box(Modifier.alignByBaseline()) { WithTooltip(tr("Search on curseforge.com in your browser, preset for this pack. Downloads land in your changes.",
-                        "Auf curseforge.com im Browser suchen, passend zum Pack voreingestellt. Downloads landen in deinen Änderungen.")) {
+                    Box(Modifier.alignByBaseline()) { WithTooltip(tr("Opens curseforge.com, filtered for this pack. Your downloads are added to the planned changes.",
+                        "Öffnet curseforge.com, passend zum Pack gefiltert. Deine Downloads kommen in die geplanten Änderungen.")) {
                         BlockButton(variant = BlockVariant.Secondary, onClick = browse) {
                             PixelIcon(PixelIcons.CurseForge, 14.dp, color = AppTheme.extra.curseForge); Spacer(Modifier.width(8.dp))
                             Text(tr("CurseForge in browser", "CurseForge im Browser"))
@@ -105,7 +105,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
                     if (hidden > 0) Text(trn(hidden, "1 result already in the pack is hidden", "$hidden results already in the pack are hidden",
                         "1 Treffer ist schon im Pack und ausgeblendet", "$hidden Treffer sind schon im Pack und ausgeblendet"),
                         style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, modifier = Modifier.padding(bottom = 8.dp))
-                    if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), tr("Try other search terms or fewer filters.", "Andere Suchbegriffe oder weniger Filter probieren."), icon = Icons.Search)
+                    if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), icon = Icons.Search)
                     else if (shown.isEmpty() && (more || r.loadingMore)) LoadingState(tr("Looking for more …", "Suche weitere …"))
                     else if (shown.isEmpty() && hidden > 0) CenteredMessage(tr("Everything found is already in the pack", "Alles Gefundene ist schon im Pack"),
                         tr("Untick \"Hide what's in the pack\" to see it.", "Nimm den Haken bei „Bereits im Pack ausblenden“ raus, um es zu sehen."), icon = Icons.Check)
@@ -157,14 +157,14 @@ private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, addi
     SearchResultCard(hit, onClick = onOpen) { HitAction(hit, installed, available, adding, inCart, onAdd) }
 }
 
-/** "Add", "In changes", "In pack" or "Not available": on a result and on its page. */
+/** "Add", "Planned", "In pack" or "Not available": on a result and on its page. */
 @Composable
 private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean, onAdd: () -> Unit) {
     val extra = AppTheme.extra
     when {
         installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
         !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
-        inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("In changes", "Vorgemerkt")) }
+        inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("Planned", "Geplant")) }
         else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
     }
 }

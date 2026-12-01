@@ -88,7 +88,7 @@ class InstanceColumn(
         states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
 }
 
-private data class Section(val title: String, val hint: String?, val projects: List<ProjectEntry>)
+private data class Section(val title: String, val projects: List<ProjectEntry>)
 
 /**
  * Projects grouped into: what the user picked, what came in as a dependency, and local files.
@@ -102,10 +102,10 @@ private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emp
     val deps = rest.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
     val main = rest - local.toSet() - deps.toSet()
     return listOf(
-        Section(tr("Updates available", "Updates verfügbar"), null, updating),
-        Section(tr("Added", "Hinzugefügt"), null, main),
-        Section(tr("Dependencies", "Abhängigkeiten"), tr("Needed by other projects in the pack", "Werden von anderen Projekten im Pack gebraucht"), deps),
-        Section(tr("Local files", "Lokale Dateien"), tr("Added manually, e.g. from CurseForge", "Manuell hinzugefügt, z. B. von CurseForge"), local),
+        Section(tr("Updates available", "Updates verfügbar"), updating),
+        Section(tr("Added", "Hinzugefügt"), main),
+        Section(tr("Dependencies", "Abhängigkeiten"), deps),
+        Section(tr("Local files", "Lokale Dateien"), local),
     ).filter { it.projects.isNotEmpty() }
 }
 
@@ -161,7 +161,6 @@ fun ProjectList(
                 Row(Modifier.padding(top = 14.dp, bottom = 2.dp, start = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Only in ${instance.launcher}", "Nur in ${instance.launcher}").uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.warning)
                     Text("${instance.extra.size + instance.removed.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
-                    Text(tr("In the instance, not in the pack", "In der Instanz, nicht im Pack"), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
                 }
             }
             items(instance.extra, key = { "extra:$it" }) { LauncherOnlyRow(it, removed = false, instance) }
@@ -181,7 +180,6 @@ private fun SectionHeader(section: Section, first: Boolean) {
     ) {
         Text(section.title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
         Text("${section.projects.size}", style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.subtle)
-        section.hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle) }
     }
 }
 
@@ -287,7 +285,7 @@ private fun ProjectCard(
                     UpdateFit(project.id)
                 }
                 if (project.blockedOnCurseForge && project.requiresManualDownload) Text(
-                    tr("CurseForge blocks third-party downloads: download it by hand", "CurseForge sperrt Downloads durch Drittanbieter: bitte manuell laden"),
+                    tr("Its author doesn't allow downloads through other apps: download it by hand", "Der Autor erlaubt keine Downloads über andere Apps: bitte von Hand laden"),
                     style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -423,8 +421,8 @@ private fun InstanceState(instance: InstanceColumn, kind: dev.visualpakku.core.s
             dev.visualpakku.core.sync.ChangeKind.UNCHANGED -> return@Box
             dev.visualpakku.core.sync.ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
             dev.visualpakku.core.sync.ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
-            dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the launcher", "Im Launcher geändert"), extra.warning, tr("Changed in the instance by hand. Only replaced if you pick it when updating.", "In der Instanz von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
-            dev.visualpakku.core.sync.ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("CurseForge blocks third-party downloads for this one.", "CurseForge sperrt Downloads durch Drittanbieter für diesen."))
+            dev.visualpakku.core.sync.ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
+            dev.visualpakku.core.sync.ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
             else -> Triple("–", extra.subtle, null)
         }
         val content = @Composable {
@@ -498,7 +496,7 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
         ) {
             if (!sideMatters) Unit
             else {
-                if (project.side == null) WithTooltip(tr("The platform declares no side; Pakku treats that as both.", "Die Plattform gibt keine Seite an; Pakku behandelt das als beide.")) {
+                if (project.side == null) WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.", "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
                     AppIcon(Icons.CircleHelp, extra.warning, 12.dp)
                 }
                 val now = project.side ?: Side.BOTH
@@ -532,8 +530,8 @@ private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectAc
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (project.side == null) {
-            WithTooltip(tr("The platform declares no side. Pakku treats that as \"both\", so it ends up in the server pack.",
-                "Die Plattform gibt keine Seite an. Pakku behandelt das wie „Beide“, im Server-Pack ist der Mod also enthalten.")) {
+            WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.",
+                "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
                 AppIcon(Icons.CircleHelp, AppTheme.extra.warning, 16.dp)
             }
         }

@@ -37,15 +37,15 @@ fun LinkProjectDialog(
         // without a key, CurseForge works for files the pack already has (the file shows which version it is)
         val needsKey = platform == Platform.CURSEFORGE && !hasCurseForgeKey && !project.isLocal
         if (needsKey) {
-            WarningText(tr("CurseForge only shares project data with an API key (Settings). Without one, find the mod on curseforge.com and download it there: Visual Pakku picks the file up.",
-                "CurseForge gibt Projektdaten nur mit API-Key heraus (Einstellungen). Ohne Key such den Mod auf curseforge.com und lade ihn dort herunter: Visual Pakku übernimmt die Datei."))
+            WarningText(tr("CurseForge only shares project data with an API key (Settings). Without one, download the mod on curseforge.com: Visual Pakku picks up the file.",
+                "CurseForge gibt Projektdaten nur mit API-Key heraus (Einstellungen). Ohne Key lade den Mod auf curseforge.com herunter: Visual Pakku übernimmt die Datei."))
         } else {
             TextInput(input, { input = it; error = null }, Modifier.fillMaxWidth(),
                 placeholder = if (platform == Platform.MODRINTH) "https://modrinth.com/mod/sodium" else "https://www.curseforge.com/minecraft/mc-mods/jei")
             Text(
                 if (platform == Platform.CURSEFORGE && !hasCurseForgeKey) tr("The project page link. If the file isn't found by its name, paste the link of its file page (…/files/<id>).",
                     "Der Link zur Projektseite. Wird die Datei nicht über ihren Namen gefunden, füge den Link ihrer Dateiseite ein (…/files/<id>).")
-                else tr("A link to the project page, its slug or its id.", "Ein Link zur Projektseite, ihr Slug oder ihre ID."),
+                else tr("A link to the project page, or its ID.", "Ein Link zur Projektseite oder ihre ID."),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }

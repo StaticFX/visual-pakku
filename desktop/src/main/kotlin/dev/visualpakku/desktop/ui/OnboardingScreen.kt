@@ -317,8 +317,6 @@ private fun Workbench(
                 RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
                 Spacer(Modifier.weight(1f))
                 if (step < DONE) Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 6.dp)) {
-                    Text(tr("Everything here can also be done later in Settings.", "Alles hier geht auch später in den Einstellungen."),
-                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     TextLink(tr("Set up later", "Später einrichten"), onLater)
                 }
             }
@@ -415,8 +413,8 @@ private fun Instances(
     Column(Modifier.centered(TourWidth).graphicsLayer { alpha = appear.value; scaleX = 0.96f + 0.04f * appear.value; scaleY = scaleX },
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
-            tr("Each one becomes a Visual Pakku pack. Mods are matched on Modrinth, everything else stays a local file, configs come along. Your launchers aren't changed.",
-                "Jede wird ein Visual-Pakku-Pack. Mods werden auf Modrinth erkannt, der Rest bleibt eine lokale Datei, Configs kommen mit. Deine Launcher bleiben unverändert."))
+            tr("Each one becomes a pack. Your launchers aren't changed.",
+                "Jede wird ein Pack. Deine Launcher bleiben unverändert."))
         if (!searchAllowed) { SearchConsent(onAllowSearch); return@Column }
         // where new packs go
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -565,14 +563,12 @@ private fun SearchConsent(onAllow: () -> Unit) {
             }
         }
         Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = Pixel, fontSize = 22.sp)
-        Text(tr("Visual Pakku looks into the usual folders of these launchers and lists the instances it finds. It only reads: nothing is changed, nothing leaves your computer.",
-            "Visual Pakku schaut in die üblichen Ordner dieser Launcher und listet die gefundenen Instanzen. Es wird nur gelesen: nichts wird geändert, nichts verlässt deinen Rechner."),
+        Text(tr("Visual Pakku looks in the usual folders of these launchers. It only reads: nothing is changed and nothing leaves your computer.",
+            "Visual Pakku schaut in die üblichen Ordner dieser Launcher. Es wird nur gelesen: Nichts wird geändert und nichts verlässt deinen Rechner."),
             color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
         BlockButton(onClick = onAllow, modifier = Modifier.height(42.dp)) {
             androidx.compose.material3.ProvideTextStyle(dev.visualpakku.desktop.theme.PixelLabel) { IconLabel(Icons.Search, tr("Search my launchers", "Launcher durchsuchen")) }
         }
-        Text(tr("You can also skip this and import single instances later from the home page.",
-            "Du kannst das auch überspringen und einzelne Instanzen später auf der Startseite importieren."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
 
@@ -706,12 +702,11 @@ private fun AccountsStep(
     curseForgeSource: String?, onSaveKey: suspend (String) -> Unit, onOpenUrl: (String) -> Unit,
 ) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepTitle(tr("Connect your accounts", "Verbinde deine Konten"),
-            tr("Both are optional and can be changed any time in Settings.", "Beides ist optional und jederzeit in den Einstellungen änderbar."))
+        StepTitle(tr("Connect your accounts", "Verbinde deine Konten"))
         AccountLinks(githubConnected = login != null, curseForgeConnected = curseForgeSource != null)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AccountCard(PixelIcons.GitHub, "GitHub",
-                tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
+                tr("Back up your packs online and share them.", "Packs online sichern und teilen."),
                 done = login?.let { tr("Connected as @$it", "Verbunden als @$it") + (source?.let { s -> tr(" via $s", " über $s") } ?: "") }) {
                 when (loginState) {
                     is LoginState.Choosing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ChooseLogin(loginState, onUse, onBrowser, onDetect) }
@@ -720,8 +715,8 @@ private fun AccountsStep(
                 }
             }
             AccountCard(PixelIcons.CurseForge, "CurseForge",
-                tr("Search and add CurseForge mods and modpacks too. Without a key, Visual Pakku uses Modrinth.",
-                    "Auch CurseForge-Mods und -Modpacks suchen und hinzufügen. Ohne Key nutzt Visual Pakku Modrinth."),
+                tr("Needed to search and add CurseForge mods and modpacks. Without a key, only Modrinth is used.",
+                    "Nötig, um CurseForge-Mods und -Modpacks zu suchen und hinzuzufügen. Ohne Key wird nur Modrinth genutzt."),
                 done = curseForgeSource?.let { tr("Key set ($it)", "Key gesetzt ($it)") }) {
                 KeyInput(onSaveKey, onOpenUrl)
             }

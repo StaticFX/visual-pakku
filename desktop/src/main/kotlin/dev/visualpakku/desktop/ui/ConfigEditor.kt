@@ -160,7 +160,7 @@ fun ConfigsTab(
                     for ((_, fs) in groups) { row++; val i = fs.indexOfFirst { it.relPath == selected }; if (i >= 0) { state.animateScrollToItem((row + i - 1).coerceAtLeast(0)); break }; row += fs.size }
                 }
                 Text(trn(list.size, "1 config file", "${list.size} config files", "1 Config-Datei", "${list.size} Config-Dateien") +
-                    if (staged.isNotEmpty()) tr(" · ${staged.size} in the change list", " · ${staged.size} in der Änderungsliste") else "",
+                    if (staged.isNotEmpty()) tr(" · ${staged.size} planned", " · ${staged.size} geplant") else "",
                     style = MaterialTheme.typography.bodySmall, color = if (staged.isNotEmpty()) extra.warning else extra.subtle)
             }
         }
@@ -219,8 +219,8 @@ private fun InstanceOnlyView(relPath: String, path: Path, onTake: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(relPath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(tr("Only in the instance: the mod wrote it at the game start. Take it into the pack to edit it and share it with the pack.",
-                    "Nur in der Instanz: Die Mod hat sie beim Spielstart geschrieben. Übernimm sie ins Pack, um sie zu bearbeiten und mit dem Pack zu teilen."),
+                Text(tr("Only in the instance. Take it into the pack to edit it.",
+                    "Nur in der Instanz. Übernimm sie ins Pack, um sie zu bearbeiten."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             Spacer(Modifier.width(12.dp))
@@ -263,7 +263,7 @@ private fun ConfigFileEditor(file: ConfigFile, modName: String?, stagedText: Str
             if (canForm && entries.isNotEmpty()) Segmented(listOf(false, true), asText, { if (it) tr("Text", "Text") else tr("Form", "Formular") }, { asText = it })
             // edits go straight into the change list; reviewed and applied with the pack's other changes
             if (dirty) {
-                Pill(tr("in the change list", "in der Änderungsliste"), extra.warning)
+                Pill(tr("planned", "geplant"), extra.warning)
                 TextLink(tr("Discard", "Verwerfen"), { onStage(null, 0) }, color = extra.muted)
             }
             BlockButton(enabled = dirty, onClick = onReview) { IconLabel(Icons.ListChecks, tr("Review changes", "Änderungen prüfen")) }

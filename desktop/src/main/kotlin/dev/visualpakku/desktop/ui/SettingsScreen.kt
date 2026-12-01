@@ -51,7 +51,7 @@ import java.nio.file.Path
 enum class SettingsTab { GENERAL, ACCOUNTS, STORAGE, MISC }
 
 /** A folder Visual Pakku fills by itself and can rebuild, shown with its size and a way to empty it. */
-class CacheDir(val title: String, val body: String, val dir: Path, val onClear: () -> Unit = {})
+class CacheDir(val title: String, val body: String?, val dir: Path, val onClear: () -> Unit = {})
 
 /**
  * Settings over the whole window, in the setup's clothes: "Visual Pakku / Settings" with Close on
@@ -104,9 +104,6 @@ fun SettingsScreen(
                 RailTab(Icons.User, tr("Accounts", "Konten"), tab == SettingsTab.ACCOUNTS) { tab = SettingsTab.ACCOUNTS }
                 RailTab(Icons.HardDrive, tr("Storage", "Speicher"), tab == SettingsTab.STORAGE) { tab = SettingsTab.STORAGE }
                 RailTab(Icons.Ellipsis, tr("Misc", "Sonstiges"), tab == SettingsTab.MISC) { tab = SettingsTab.MISC }
-                Spacer(Modifier.weight(1f))
-                Text(tr("Changes apply right away.", "Änderungen gelten sofort."), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
             }
             Spacer(Modifier.width(28.dp))
             AnimatedContent(tab, Modifier.weight(1f).fillMaxHeight(),
@@ -150,9 +147,9 @@ private fun RailTab(icon: ImageVector, label: String, current: Boolean, onClick:
 
 // -- building blocks --
 
-/** A tab's title and one line under it, like a guide step's. */
+/** A tab's title, with an optional line under it, like a guide step's. */
 @Composable
-private fun TabTitle(title: String, body: String) = StepTitle(title, body)
+private fun TabTitle(title: String, body: String? = null) = StepTitle(title, body)
 
 /** A group of settings on one card, with a small heading. */
 @Composable
@@ -192,15 +189,15 @@ private fun GeneralTab(
     onLanguage: (Language) -> Unit, autoModUpdates: Boolean, onAutoModUpdates: (Boolean) -> Unit,
     updateState: UpdateState, appAutoCheck: Boolean, onAppAutoCheck: (Boolean) -> Unit, onCheckApp: () -> Unit,
 ) {
-    TabTitle(tr("General", "Allgemein"), tr("How Visual Pakku looks and when it checks for news.", "Wie Visual Pakku aussieht und wann es nach Neuem sucht."))
+    TabTitle(tr("General", "Allgemein"))
     SettingsCard(tr("Language", "Sprache")) {
-        SettingRow(tr("App language", "Sprache der App"), tr("Changes every text at once.", "Ändert sofort alle Texte.")) {
+        SettingRow(tr("App language", "Sprache der App")) {
             Segmented(Language.entries, I18n.language, { it.label }, { lang -> I18n.language = lang; onLanguage(lang) })
         }
     }
     SettingsCard(tr("Mod updates", "Mod-Updates")) {
         SettingRow(tr("Check for mod updates automatically", "Automatisch nach Mod-Updates suchen"),
-            tr("When you open a pack and its last check is more than 6 hours old.", "Wenn du ein Pack öffnest und die letzte Suche älter als 6 Stunden ist.")) {
+            tr("When you open a pack, at most every 6 hours.", "Beim Öffnen eines Packs, höchstens alle 6 Stunden.")) {
             Switch(autoModUpdates, onAutoModUpdates)
         }
     }
@@ -208,11 +205,11 @@ private fun GeneralTab(
         SettingRow(tr("Version ${AppVersion.current}", "Version ${AppVersion.current}"), when (updateState) {
             UpdateState.Checking -> tr("Checking…", "Prüfe…")
             UpdateState.UpToDate -> tr("You're up to date.", "Du bist auf dem neuesten Stand.")
-            is UpdateState.Available -> tr("Version ${updateState.update.version} is available (see the banner at the top).", "Version ${updateState.update.version} ist verfügbar (siehe Banner oben).")
+            is UpdateState.Available -> tr("Version ${updateState.update.version} is available.", "Version ${updateState.update.version} ist verfügbar.")
             is UpdateState.Downloading -> tr("Downloading ${updateState.update.version}…", "Lade ${updateState.update.version}…")
-            is UpdateState.Ready -> tr("${updateState.update.version} is downloaded and ready to install.", "${updateState.update.version} ist geladen und bereit.")
+            is UpdateState.Ready -> tr("${updateState.update.version} is ready to install.", "${updateState.update.version} ist bereit zur Installation.")
             is UpdateState.Failed -> updateState.message
-            UpdateState.Idle -> tr("Updates come from the GitHub releases of Visual Pakku.", "Updates kommen aus den GitHub-Releases von Visual Pakku.")
+            UpdateState.Idle -> null
         }) {
             BlockButton(onClick = onCheckApp, variant = BlockVariant.Secondary,
                 enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
@@ -221,8 +218,7 @@ private fun GeneralTab(
             }
         }
         CardDivider()
-        SettingRow(tr("Check for updates automatically", "Automatisch nach Updates suchen"),
-            tr("At startup, at most about once a day.", "Beim Start, höchstens etwa einmal am Tag.")) {
+        SettingRow(tr("Check for updates automatically", "Automatisch nach Updates suchen")) {
             Switch(appAutoCheck, onAppAutoCheck)
         }
     }
@@ -237,10 +233,10 @@ private fun AccountsTab(
 ) {
     val extra = AppTheme.extra
     val green = MaterialTheme.colorScheme.primary
-    TabTitle(tr("Accounts", "Konten"), tr("All optional. Tokens and keys stay on this computer.", "Alles optional. Tokens und Keys bleiben auf diesem Computer."))
+    TabTitle(tr("Accounts", "Konten"), tr("Sign-ins and keys stay on this computer.", "Anmeldungen und Keys bleiben auf diesem Computer."))
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         AccountPanel(PixelIcons.GitHub, "GitHub",
-            tr("Back up packs with full history, share them, work on them together.", "Packs mit Historie sichern, teilen und gemeinsam bearbeiten."),
+            tr("Back up your packs online and share them.", "Packs online sichern und teilen."),
             status = githubLogin?.let { tr("Signed in as @$it", "Angemeldet als @$it") + (githubSource?.let { s -> tr(" via $s", " über $s") } ?: "") }) {
             if (githubLogin != null) TextLink(tr("Sign out", "Abmelden"), onLogout)
             else BlockButton(onClick = onLogin) { IconLabel(Icons.User, tr("Sign in with GitHub", "Mit GitHub anmelden")) }
@@ -253,8 +249,8 @@ private fun AccountsTab(
             AppConfig.KeySource.FILE -> tr("Key from ${AppConfig.LOCAL_PROPERTIES}", "Key aus ${AppConfig.LOCAL_PROPERTIES}")
         }
         AccountPanel(PixelIcons.CurseForge, "CurseForge",
-            tr("Search and add CurseForge mods and modpacks too. Without a key, Visual Pakku uses Modrinth.",
-                "Auch CurseForge-Mods und -Modpacks suchen und hinzufügen. Ohne Key nutzt Visual Pakku Modrinth."),
+            tr("Needed to search and add CurseForge mods and modpacks. Without a key, only Modrinth is used.",
+                "Nötig, um CurseForge-Mods und -Modpacks zu suchen und hinzuzufügen. Ohne Key wird nur Modrinth genutzt."),
             status = keyStatus) {
             CurseForgeKeyControl(config, currentKey, onSaveKey, onOpenUrl)
         }
@@ -320,13 +316,13 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
     }
 }
 
-/** Tokens saved for Git servers other than GitHub (added from a pack's Git tab); each can be forgotten. */
+/** Tokens saved for Git servers other than GitHub (added from a pack's History tab); each can be forgotten. */
 @Composable
 private fun OtherServersCard(hosts: List<String>, onRemove: (String) -> Unit) {
     val extra = AppTheme.extra
-    SettingsCard(tr("Other Git servers", "Andere Git-Server")) {
-        Text(tr("GitHub is the default. A pack can live on any other server: in its Git tab, “Use another Git server…”. Tokens for those servers are kept in your system's password store; SSH needs none.",
-            "GitHub ist der Standard. Ein Pack kann auf jedem anderen Server liegen: im Git-Tab „Anderen Git-Server verwenden…“. Tokens dafür liegen im Passwortspeicher deines Systems; SSH braucht keinen."),
+    SettingsCard(tr("Other servers", "Andere Server")) {
+        Text(tr("Access tokens for servers other than GitHub, added from a pack's History tab. They're kept in your system's password store.",
+            "Zugriffstokens für andere Server als GitHub, hinzugefügt im Verlauf-Tab eines Packs. Sie liegen im Passwortspeicher deines Systems."),
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
         if (hosts.isEmpty()) Text(tr("No tokens saved.", "Keine Tokens gespeichert."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         hosts.forEach { h ->
@@ -348,16 +344,15 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
     suspend fun measure(dir: Path) { sizes[dir] = withContext(Dispatchers.IO) { sizeOf(dir) } }
     LaunchedEffect(caches) { caches.forEach { sizes[it.dir] = null }; caches.forEach { measure(it.dir) } }
 
-    TabTitle(tr("Storage", "Speicher"), tr("Where your packs live and what Visual Pakku keeps to be fast.", "Wo deine Packs liegen und was Visual Pakku zwischenspeichert, um schnell zu sein."))
+    TabTitle(tr("Storage", "Speicher"))
     SettingsCard(tr("Folders", "Ordner")) {
-        SettingRow(tr("New packs", "Neue Packs"), tr("Where new and imported packs are created. Existing packs stay where they are.",
-            "Wo neue und importierte Packs angelegt werden. Bestehende Packs bleiben, wo sie sind.")) {
+        SettingRow(tr("New packs", "Neue Packs"), tr("Existing packs stay where they are.", "Bestehende Packs bleiben, wo sie sind.")) {
             TextLink(tr("Open", "Öffnen"), { onReveal(packDir) })
             TextLink(tr("Change…", "Ändern…"), onPickPackDir)
         }
         PathText(packDir)
         CardDivider()
-        SettingRow(tr("App data", "App-Daten"), tr("Settings, your pack list, caches and logs.", "Einstellungen, deine Pack-Liste, Caches und Logs.")) {
+        SettingRow(tr("App data", "App-Daten")) {
             TextLink(tr("Open", "Öffnen"), { onReveal(dataDir) })
         }
         PathText(dataDir)
@@ -373,8 +368,8 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
             Text(if (measuring) "…" else sizeLabel(total), fontFamily = Pixel, fontSize = 20.sp)
         }
         CacheBar(caches.map { sizes[it.dir] ?: 0L }, focusCache) { focusCache = it }
-        Text(tr("Safe to clear: Visual Pakku fetches again what it needs, which may take a moment the next time.",
-            "Gefahrlos zu leeren: Visual Pakku holt sich das Nötige neu, das dauert beim nächsten Mal etwas länger."),
+        Text(tr("Safe to clear. Visual Pakku downloads what it needs again.",
+            "Gefahrlos zu leeren. Visual Pakku lädt das Nötige neu herunter."),
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
         caches.forEachIndexed { i, c ->
             CardDivider()
@@ -389,7 +384,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
                         else Modifier.border(1.dp, cacheColors[i % cacheColors.size], RoundedCornerShape(3.dp))))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(c.title)
-                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    c.body?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted) }
                 }
                 Text(size?.let(::sizeLabel) ?: "…", style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     modifier = Modifier.widthIn(min = 64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
@@ -480,10 +475,9 @@ private fun sizeLabel(bytes: Long): String = when {
 @Composable
 private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> Unit, onShowTour: () -> Unit, onOpenUrl: (String) -> Unit) {
     val repo = "https://github.com/${dev.visualpakku.core.update.Updater.REPO}"
-    TabTitle(tr("Misc", "Sonstiges"), tr("The tour, help when something goes wrong, and about the app.", "Die Tour, Hilfe wenn etwas schiefgeht, und über die App."))
+    TabTitle(tr("Misc", "Sonstiges"))
     SettingsCard(tr("Welcome", "Willkommen")) {
-        SettingRow(tr("Tour and instance import", "Tour und Instanz-Import"), tr("Watch the tour again or bring in more launcher instances.",
-            "Die Tour nochmal ansehen oder weitere Launcher-Instanzen holen.")) {
+        SettingRow(tr("Tour and instance import", "Tour und Instanz-Import")) {
             BlockButton(onClick = onShowTour, variant = BlockVariant.Secondary) { IconLabel(Icons.Play, tr("Show again", "Erneut zeigen")) }
         }
     }
@@ -493,7 +487,7 @@ private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> U
             TextLink(tr("Open folder", "Ordner öffnen"), { onReveal(logsDir) })
         }
         CardDivider()
-        SettingRow(tr("Report a problem", "Problem melden"), tr("Opens the issue tracker on GitHub.", "Öffnet den Issue-Tracker auf GitHub.")) {
+        SettingRow(tr("Report a problem", "Problem melden")) {
             TextLink(tr("GitHub issues", "GitHub-Issues"), { onOpenUrl("$repo/issues") }, Icons.ExternalLink)
         }
     }

@@ -61,7 +61,7 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onLinkAnother) { Text(tr("Link another…", "Andere verknüpfen…")) }
         }
         TextButton(onClick = actions.onCompareOther, contentPadding = PaddingValues(0.dp)) {
-            IconLabel(Icons.ListChecks, tr("Compare to other launcher instance…", "Mit anderer Launcher-Instanz vergleichen…"))
+            IconLabel(Icons.ListChecks, tr("Compare with another instance…", "Mit anderer Instanz vergleichen…"))
         }
         TextButton(onClick = actions.onInstallElsewhere, contentPadding = PaddingValues(0.dp)) {
             IconLabel(Icons.Monitor, tr("Install this pack in another launcher too…", "Dieses Pack auch in einem anderen Launcher installieren…"))
@@ -79,8 +79,8 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
         FieldLabel(tr("Keeping it up to date", "Aktuell halten"))
         Toggle(
             tr("Update the instance automatically", "Instanz automatisch aktualisieren"),
-            tr("When the pack changes, its mods go into the instance right away. Files you changed in the instance are never replaced without asking, and nothing happens while the launcher or the game is open.",
-                "Wenn sich das Pack ändert, kommen seine Mods sofort in die Instanz. Dateien, die du in der Instanz geändert hast, werden nie ungefragt ersetzt, und solange Launcher oder Spiel offen sind, passiert nichts."),
+            tr("When the pack changes, the instance is updated right away. Files you changed in the instance are never replaced without asking, and nothing happens while the launcher or game is open.",
+                "Wenn sich das Pack ändert, wird die Instanz sofort aktualisiert. Dateien, die du in der Instanz geändert hast, werden nie ungefragt ersetzt, und solange Launcher oder Spiel offen sind, passiert nichts."),
             options.autoUpdate,
         ) { actions.onOptions(options.copy(autoUpdate = it)) }
         Toggle(
@@ -121,8 +121,8 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tr("Unlink", "Verknüpfung lösen"), fontWeight = FontWeight.SemiBold)
-                Text(tr("The instance stays in the launcher as it is; Visual Pakku just stops comparing it with the pack.",
-                    "Die Instanz bleibt im Launcher, wie sie ist; Visual Pakku vergleicht sie nur nicht mehr mit dem Pack."),
+                Text(tr("The instance stays in the launcher as it is.",
+                    "Die Instanz bleibt im Launcher, wie sie ist."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onUnlink) { Text(tr("Unlink", "Lösen")) }

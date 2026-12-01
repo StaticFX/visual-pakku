@@ -581,8 +581,7 @@ private fun PackSettings(details: PackDetails, actions: PackScreenActions, selec
         FieldLabel(tr("Icon", "Icon"))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PackAvatar(s.id.path, s.name, 48.dp, 12.dp)
-            Text(tr("Stored in the pack (.visualpakku/icon.png), so it's shared via git.", "Liegt im Pack (.visualpakku/icon.png) und wird über git mitgeteilt."),
-                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+            Spacer(Modifier.weight(1f))
             val hasIcon = remember(s.id, PackIcons.version) { dev.visualpakku.core.library.PackIcon.of(s.id.path) != null }
             if (hasIcon) TextButton(onClick = actions.onRemoveIcon) { Text(tr("Remove", "Entfernen")) }
             BlockButton(variant = BlockVariant.Secondary, onClick = actions.onChangeIcon) { IconLabel(Icons.FolderOpen, tr("Choose image …", "Bild wählen …")) }
@@ -650,10 +649,8 @@ private fun LoaderVersionPicker(info: dev.visualpakku.desktop.state.LoaderInfo, 
                 TextLink(tr("Choose $fit", "$fit wählen"), { choice = fit })
             }
         }
-        Text(if (info.needs.isEmpty()) tr("No mod read so far asks for a particular version. Check for updates once to read all mods.",
-                "Bisher verlangt kein gelesener Mod eine bestimmte Version. Prüfe einmal auf Updates, damit alle Mods gelesen werden.")
-            else tr("Read from the mods' files. The change goes into your planned changes; the linked instance gets it with the next sync.",
-                "Aus den Dateien der Mods gelesen. Die Änderung kommt in deine geplanten Änderungen; die verknüpfte Instanz bekommt sie beim nächsten Abgleich."),
+        if (info.needs.isEmpty()) Text(tr("No mod checked so far asks for a particular version. Check for updates once to check all mods.",
+                "Bisher verlangt kein geprüfter Mod eine bestimmte Version. Suche einmal nach Updates, damit alle Mods geprüft werden."),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
@@ -784,10 +781,6 @@ private fun Welcome(actions: PackScreenActions) {
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
             Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                tr("Manage modpacks for Modrinth and CurseForge and sync them into your launcher.", "Verwalte Modpacks für Modrinth und CurseForge und synchronisiere sie in deinen Launcher."),
-                color = AppTheme.extra.muted, style = MaterialTheme.typography.bodyMedium,
-            )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WelcomeCard(Icons.Plus, tr("New pack", "Neues Pack"), tr("Create an empty pack for a Minecraft version", "Leeres Pack für eine Minecraft-Version anlegen"), Modifier.weight(1f), actions.onNewPack)
@@ -826,12 +819,7 @@ private fun PackRemoval(actions: PackScreenActions) {
         BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRemoveFromList) { Text(tr("Remove", "Entfernen")) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(tr("Delete pack", "Pack löschen"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-            Text(tr("Moves the pack folder to the trash. Copies on GitHub and in launchers are not touched.",
-                "Verschiebt den Pack-Ordner in den Papierkorb. Kopien auf GitHub und in Launchern bleiben unberührt."),
-                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
-        }
+        Text(tr("Delete pack", "Pack löschen"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
         BlockButton(variant = BlockVariant.Danger, onClick = { confirmDelete = true }) { IconLabel(Icons.Trash2, tr("Delete …", "Löschen …")) }
     }
     if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
@@ -858,7 +846,7 @@ private fun FacetSelect(projects: List<ProjectEntry>, selected: dev.visualpakku.
             dev.visualpakku.core.listing.ProjectFacet.ALL -> tr("All $n", "Alle $n")
             dev.visualpakku.core.listing.ProjectFacet.CLIENT -> "Client $n"
             dev.visualpakku.core.listing.ProjectFacet.SERVER -> "Server $n"
-            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("No side $n", "Ohne Seite $n")
+            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("Side unknown $n", "Seite unbekannt $n")
             dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
         }
     }
@@ -877,7 +865,7 @@ private fun Facets(projects: List<ProjectEntry>, selected: dev.visualpakku.core.
             dev.visualpakku.core.listing.ProjectFacet.ALL -> tr("All $n", "Alle $n")
             dev.visualpakku.core.listing.ProjectFacet.CLIENT -> tr("Client $n", "Client $n")
             dev.visualpakku.core.listing.ProjectFacet.SERVER -> tr("Server $n", "Server $n")
-            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("No side $n", "Ohne Seite $n")
+            dev.visualpakku.core.listing.ProjectFacet.NO_SIDE -> tr("Side unknown $n", "Seite unbekannt $n")
             dev.visualpakku.core.listing.ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
         }
     }, onSelect = onSelect)

@@ -52,7 +52,7 @@ private fun rows(r: InstanceCheckReport): Map<Group, List<Row>> = buildMap {
     })
     put(Group.UNTRACKED, r.extra.map { p ->
         Row(p, p.substringAfterLast('/').removeSuffix(".disabled"), p.substringAfterLast('/'), Group.UNTRACKED,
-            hint = if (p.endsWith(".disabled")) tr("disabled", "deaktiviert") else null)
+            hint = if (p.endsWith(".disabled")) tr("turned off", "ausgeschaltet") else null)
     })
     put(Group.DISABLED, r.of(CheckState.DISABLED).map { Row(it.relPath, it.label, it.relPath.substringAfterLast('/') + ".disabled", Group.DISABLED) })
 }
@@ -235,7 +235,7 @@ private fun FileRow(row: Row, color: Color, checked: Boolean, focused: Boolean, 
         row.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp)) }
         if (row.needsBrowser) Pill(tr("download in browser", "im Browser laden"), extra.curseForge)
         when (adopted) {
-            is AdoptState.Added -> Pill(tr("in your changes", "in deinen Änderungen"), MaterialTheme.colorScheme.primary)
+            is AdoptState.Added -> Pill(tr("planned", "geplant"), MaterialTheme.colorScheme.primary)
             AdoptState.Working -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
             else -> Unit
         }
@@ -272,8 +272,6 @@ private fun SidePanel(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (selected.isNotEmpty()) TextButton(onClick = vm::clearSelection) { Text(tr("Clear", "Leeren")) }
             }
-            if (selected.isEmpty()) Text(tr("Tick files on the left, or a whole group, to act on them.", "Hake links Dateien oder ganze Gruppen an, um etwas mit ihnen zu tun."),
-                style = MaterialTheme.typography.bodySmall, color = extra.muted)
             if (toInstall.isNotEmpty()) BlockButton(onClick = { onFix(instance) }, modifier = Modifier.fillMaxWidth()) {
                 IconLabel(Icons.Download, tr("Install from the pack", "Aus dem Pack installieren"))
             }
@@ -333,7 +331,7 @@ private fun SidePanel(
                                 ProjectIcon(hit.iconUrl, hit.name, 28.dp, 6.dp)
                                 Column {
                                     Text(hit.name, fontWeight = FontWeight.Medium)
-                                    Text(tr("on Modrinth: added as a project", "auf Modrinth: wird als Projekt hinzugefügt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(tr("Found on Modrinth: added from there", "Auf Modrinth gefunden: wird von dort hinzugefügt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }

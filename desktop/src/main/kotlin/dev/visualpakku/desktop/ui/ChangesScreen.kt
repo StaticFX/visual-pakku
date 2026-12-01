@@ -86,12 +86,10 @@ fun ChangesScreen(
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
                 ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details, updateNotices)
-                is ReviewState.Staging -> LiveSteps(tr("Preparing a dry run …", "Bereite einen Probelauf vor …"),
-                    tr("Your pack is copied to a sandbox and every change runs there first. Nothing is written yet.",
-                        "Dein Pack wird in eine Sandbox kopiert und jede Änderung läuft dort zuerst. Noch wird nichts geschrieben."), r.steps)
+                is ReviewState.Staging -> LiveSteps(tr("Trying out your changes …", "Probiere deine Änderungen aus …"),
+                    tr("They run on a copy first. Nothing is written to your pack yet.", "Sie laufen erst auf einer Kopie. In dein Pack wird noch nichts geschrieben."), r.steps)
                 is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings.filterNot(::isKeyNoise), onBackToCart, onApply, issueDelta, updateNotices)
-                is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"),
-                    tr("Writing exactly the reviewed files into your pack.", "Schreibe genau die geprüften Dateien in dein Pack."), r.steps)
+                is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"), null, r.steps)
                 is ReviewState.Failed -> Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WarningText(r.message, color = MaterialTheme.colorScheme.error)
@@ -111,12 +109,7 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                  details: PackDetails? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
-        CenteredMessage(
-            tr("Nothing to change yet", "Noch keine Änderungen"),
-            tr("Browse and add mods, toggle sides, pick updates or remove projects. Everything lands here first.",
-                "Stöbere und füge Mods hinzu, ändere Seiten, wähle Updates oder entferne Projekte. Alles landet zuerst hier."),
-            icon = Icons.ShoppingBasket,
-        )
+        CenteredMessage(tr("Nothing planned yet", "Noch nichts geplant"), icon = Icons.ShoppingBasket)
         return
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -183,16 +176,16 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
     is Change.SetLoader -> dev.visualpakku.core.model.Loader(c.loader, c.to).displayName.let { tr("$it ${c.to}", "$it ${c.to}") }
     is Change.Resync -> c.label
-    is Change.Settings -> tr("Pakku settings of ${c.name}", "Pakku-Einstellungen von ${c.name}")
+    is Change.Settings -> tr("Settings of ${c.name}", "Einstellungen von ${c.name}")
     is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
 }
 
 private fun changeDetail(c: Change): String? = when (c) {
-    is Change.Add -> tr("Dependencies are resolved during review", "Abhängigkeiten werden beim Prüfen aufgelöst")
+    is Change.Add -> tr("Dependencies are added during review", "Abhängigkeiten kommen beim Prüfen dazu")
     is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
         "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
     is Change.Update -> c.toFile
-    is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it with the next sync.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Abgleich.")
+    is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it when you update it.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Aktualisieren.")
     is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
     else -> null
 }
@@ -200,10 +193,10 @@ private fun changeDetail(c: Change): String? = when (c) {
 // -- LIVE PROGRESS --
 
 @Composable
-private fun LiveSteps(title: String, subtitle: String, steps: List<Step>) {
+private fun LiveSteps(title: String, subtitle: String?, steps: List<Step>) {
     Column(Modifier.centered(720.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(subtitle, color = AppTheme.extra.muted)
+        subtitle?.let { Text(it, color = AppTheme.extra.muted) }
         val done = steps.count { it.state == StepState.DONE }
         LinearProgressIndicator(
             progress = { if (steps.isEmpty()) 0f else done.toFloat() / steps.size },
@@ -446,9 +439,9 @@ private fun Done(
                 git == null -> Text(tr("This pack has no versions yet. Put it online in the History tab to keep its history.",
                     "Dieses Pack hat noch keine Versionen. Stell es im Verlauf-Tab online, um den Verlauf zu behalten."), color = extra.muted)
                 r.committed && r.uploadRejected -> {
-                    Text(tr("Saved here. The upload was rejected: someone uploaded newer versions since you last looked.",
-                        "Hier gesichert. Das Hochladen wurde abgelehnt: Jemand hat seit deinem letzten Blick neuere Versionen hochgeladen."), color = extra.warning)
-                    Text(tr("Get those first; yours go up right after, on top of them.", "Hol die zuerst; deine gehen direkt danach obendrauf hoch."),
+                    Text(tr("Saved here, but not uploaded: someone uploaded newer versions in the meantime.",
+                        "Hier gesichert, aber nicht hochgeladen: Jemand hat inzwischen neuere Versionen hochgeladen."), color = extra.warning)
+                    Text(tr("Get those first; yours are uploaded right after.", "Hol die zuerst; deine werden direkt danach hochgeladen."),
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
@@ -457,8 +450,8 @@ private fun Done(
                             Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                         }
                     }
-                    Text(tr("If they change the same lines, the History tab offers keeping yours on a branch or overwriting online.",
-                        "Ändern sie dieselben Zeilen, bietet der Verlauf-Tab an, deine in einem Branch zu behalten oder online zu überschreiben."),
+                    Text(tr("If they change the same lines, the History tab lets you keep yours separately or overwrite what's online.",
+                        "Ändern sie dieselben Zeilen, kannst du im Verlauf-Tab deine getrennt behalten oder online überschreiben."),
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
                 r.committed -> {
@@ -487,7 +480,7 @@ private fun Done(
         }
 
         // 2: get it into the game: the instance doesn't change by itself
-        NextCard(Icons.Download, tr("Update the instance", "Instanz aktualisieren"), done = false, modifier = Modifier.rise(0.42f)) {
+        NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false, modifier = Modifier.rise(0.42f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 launcher?.let { LauncherLogo(it, 28.dp) }
                 Text(
