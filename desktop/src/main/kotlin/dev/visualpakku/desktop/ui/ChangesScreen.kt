@@ -1,6 +1,8 @@
 package dev.visualpakku.desktop.ui
 
 import androidx.compose.animation.AnimatedContent
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ColumnScope
@@ -71,16 +73,24 @@ fun ChangesScreen(
     instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
 ) {
     val extra = AppTheme.extra
+    // after applying: first save it as a version, then update the instance (no versions: straight there)
+    val done = review as? ReviewState.Done
+    var instanceStep by remember(done != null) { mutableStateOf(false) }
+    LaunchedEffect(done?.git?.isRepo, done != null) { if (done != null && done.git?.isRepo != true) instanceStep = true }
+    // saved: let the bar top up and the check pop, then move on
+    LaunchedEffect(done?.committed == true && !done.uploadRejected) {
+        if (done?.committed == true && !done.uploadRejected) { kotlinx.coroutines.delay(1600); instanceStep = true }
+    }
     val stage = when (review) {
         ReviewState.Closed -> 0
         is ReviewState.Staging, is ReviewState.Ready, is ReviewState.Failed -> 1
         is ReviewState.Applying -> 2
-        is ReviewState.Done -> 3
+        is ReviewState.Done -> if (instanceStep) 4 else 3
     }
     // the same chrome as the other wizards: back to the pack, title, where you are; actions at the bottom
     WizardScreen(
         tr("Planned changes", "Geplante Änderungen"),
-        listOf(tr("Changes", "Änderungen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Done", "Fertig")),
+        listOf(tr("Changes", "Änderungen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Save", "Sichern"), tr("Update instance", "Instanz aktualisieren")),
         stage, details.summary.name, onBack = onClose, onCancel = null,
     ) {
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
@@ -97,7 +107,8 @@ fun ChangesScreen(
                     }
                     WizardFooter(onBackToCart) {}
                 }
-                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload, instanceName, launcher)
+                is ReviewState.Done -> Done(r, canPush, onCommitMessage, onCommit, onSync, onClose, onGetNewThenUpload, instanceName, launcher,
+                    instanceStep = instanceStep, onSkipSave = { instanceStep = true })
             }
         }
     }
@@ -399,6 +410,8 @@ private fun Done(
     onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit, onSync: () -> Unit, onClose: () -> Unit,
     onGetNewThenUpload: () -> Unit = {},
     instanceName: String? = null, launcher: dev.visualpakku.core.instances.LauncherKind? = null,
+    /** Past saving: the instance is the step now. */
+    instanceStep: Boolean = false, onSkipSave: () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     val d = r.staged.diff
@@ -409,7 +422,6 @@ private fun Done(
         val t = ((appear.value - from) / 0.35f).coerceIn(0f, 1f).let { Motion.EmphasizedDecelerate.transform(it) }
         alpha = t; translationY = (1f - t) * 14.dp.toPx()
     }
-    val commitPending = r.git?.isRepo == true && !r.committed
     Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).centered(720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -432,66 +444,21 @@ private fun Done(
         Spacer(Modifier.height(4.dp))
         Text(tr("NEXT", "ALS NÄCHSTES"), style = dev.visualpakku.desktop.theme.PixelSection, color = extra.subtle, modifier = Modifier.rise(0.22f))
 
-        // 1: keep it as a version (when the pack has git)
-        NextCard(Icons.GitCommitHorizontal, tr("Save as a version", "Als Version sichern"), done = r.committed && !r.uploadRejected, modifier = Modifier.rise(0.3f)) {
-            val git = r.git
-            when {
-                git == null -> Text(tr("This pack has no versions yet. Put it online in the History tab to keep its history.",
-                    "Dieses Pack hat noch keine Versionen. Stell es im Verlauf-Tab online, um den Verlauf zu behalten."), color = extra.muted)
-                r.committed && r.uploadRejected -> {
-                    Text(tr("Saved here, but not uploaded: someone uploaded newer versions in the meantime.",
-                        "Hier gesichert, aber nicht hochgeladen: Jemand hat inzwischen neuere Versionen hochgeladen."), color = extra.warning)
-                    Text(tr("Get those first; yours are uploaded right after.", "Hol die zuerst; deine werden direkt danach hochgeladen."),
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
-                        r.committing?.let {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                        }
+        // one step at a time: save it as a version, then bring it into the game
+        AnimatedContent(instanceStep, Modifier.rise(0.3f), transitionSpec = { with(Motion) { fadeThrough(1) } }) { inInstance ->
+            if (!inInstance) SaveCard(r, canPush, onCommitMessage, onCommit, onGetNewThenUpload, onSkipSave)
+            else NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    launcher?.let { LauncherLogo(it, 28.dp) }
+                    Text(
+                        if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
+                            "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
+                        else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
+                        color = extra.muted, modifier = Modifier.weight(1f),
+                    )
+                    BlockButton(onClick = onSync) {
+                        IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
                     }
-                    Text(tr("If they change the same lines, the History tab lets you keep yours separately or overwrite what's online.",
-                        "Ändern sie dieselben Zeilen, kannst du im Verlauf-Tab deine getrennt behalten oder online überschreiben."),
-                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                }
-                r.committed -> {
-                    Text(if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."), color = MaterialTheme.colorScheme.primary)
-                    if (!r.pushed && git.ahead > 0 && canPush) BlockButton(onClick = { onCommit(true) }) { IconLabel(Icons.Upload, tr("Upload now", "Jetzt hochladen")) }
-                }
-                else -> {
-                    TextInput(r.commitMessage, onCommitMessage, placeholder = tr("What changed?", "Was hat sich geändert?"), enabled = r.committing == null)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // one button: saving also uploads when the pack is online and you're signed in
-                        val upload = canPush && git.remoteUrl != null
-                        BlockButton(enabled = r.committing == null && r.commitMessage.isNotBlank(), onClick = { onCommit(upload) }) {
-                            IconLabel(Icons.Check, tr("Save version", "Version sichern"))
-                        }
-                        if (upload) TextLink(tr("Save without uploading", "Ohne Hochladen sichern"), { onCommit(false) },
-                            enabled = r.committing == null && r.commitMessage.isNotBlank())
-                        r.committing?.let {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                        }
-                    }
-                    if (!canPush) Text(tr("Sign in with GitHub in Settings to upload versions.", "Zum Hochladen in den Einstellungen mit GitHub anmelden."),
-                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                }
-            }
-        }
-
-        // 2: get it into the game: the instance doesn't change by itself
-        NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false, modifier = Modifier.rise(0.42f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                launcher?.let { LauncherLogo(it, 28.dp) }
-                Text(
-                    if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
-                        "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
-                    else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
-                    color = extra.muted, modifier = Modifier.weight(1f),
-                )
-                // the main action once saving is out of the way
-                BlockButton(variant = if (commitPending) BlockVariant.Secondary else BlockVariant.Primary, onClick = onSync) {
-                    IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
                 }
             }
         }
@@ -499,6 +466,131 @@ private fun Done(
     WizardFooter(onBack = null) {
         BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, tr("Done", "Fertig")) }
     }
+    }
+}
+
+/**
+ * Saving the applied changes as a version. While it saves, an XP bar fills with orbs flying into
+ * it; once saved it tops up, the check pops with its burst, and the screen moves on by itself.
+ */
+@Composable
+private fun SaveCard(
+    r: ReviewState.Done, canPush: Boolean, onCommitMessage: (String) -> Unit, onCommit: (Boolean) -> Unit,
+    onGetNewThenUpload: () -> Unit, onSkip: () -> Unit,
+) {
+    val extra = AppTheme.extra
+    val git = r.git ?: return
+    val saving = r.committing != null && !r.committed
+    val saved = r.committed && !r.uploadRejected
+    NextCard(Icons.GitCommitHorizontal, tr("Save as a version", "Als Version sichern"), done = saved) {
+        when {
+            saving || saved -> SaveProgress(saving = saving, saved = saved, label = r.committing
+                ?: if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."))
+            r.committed && r.uploadRejected -> {
+                Text(tr("Saved here, but not uploaded: someone uploaded newer versions in the meantime.",
+                    "Hier gesichert, aber nicht hochgeladen: Jemand hat inzwischen neuere Versionen hochgeladen."), color = extra.warning)
+                Text(tr("Get those first; yours are uploaded right after.", "Hol die zuerst; deine werden direkt danach hochgeladen."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
+                    r.committing?.let {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextLink(tr("Skip", "Überspringen"), onSkip, color = extra.muted)
+                }
+                Text(tr("If they change the same lines, the History tab lets you keep yours separately or overwrite what's online.",
+                    "Ändern sie dieselben Zeilen, kannst du im Verlauf-Tab deine getrennt behalten oder online überschreiben."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            }
+            else -> {
+                TextInput(r.commitMessage, onCommitMessage, placeholder = tr("What changed?", "Was hat sich geändert?"))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // one button: saving also uploads when the pack is online and you're signed in
+                    val upload = canPush && git.remoteUrl != null
+                    BlockButton(enabled = r.commitMessage.isNotBlank(), onClick = { onCommit(upload) }) {
+                        IconLabel(Icons.Check, tr("Save version", "Version sichern"))
+                    }
+                    if (upload) TextLink(tr("Save without uploading", "Ohne Hochladen sichern"), { onCommit(false) }, enabled = r.commitMessage.isNotBlank())
+                    Spacer(Modifier.weight(1f))
+                    TextLink(tr("Skip", "Überspringen"), onSkip, color = extra.muted)
+                }
+                if (!canPush) Text(tr("Sign in with GitHub in Settings to upload versions.", "Zum Hochladen in den Einstellungen mit GitHub anmelden."),
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            }
+        }
+    }
+}
+
+/**
+ * Minecraft's XP bar as the save progress: green orbs drift up into it and it fills while saving
+ * (slowing down, it can't know how long the upload takes); once saved it tops up in a flash and
+ * the check pops beside the label.
+ */
+@Composable
+private fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
+    val green = MaterialTheme.colorScheme.primary
+    val gold = AppTheme.extra.pending
+    val track = AppTheme.extra.card
+    val outline = MaterialTheme.colorScheme.outline
+    val fill = remember { androidx.compose.animation.core.Animatable(0f) }
+    val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+    val check = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(saving) {
+        if (saving) fill.animateTo(0.88f, androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.CubicBezierEasing(0.1f, 0.6f, 0.3f, 1f)))
+    }
+    LaunchedEffect(saved) {
+        if (!saved) return@LaunchedEffect
+        fill.animateTo(1f, androidx.compose.animation.core.tween(260, easing = Motion.Emphasized))
+        kotlinx.coroutines.coroutineScope {
+            launch { flash.animateTo(1f, androidx.compose.animation.core.tween(120)); flash.animateTo(0f, androidx.compose.animation.core.tween(500)) }
+            launch { check.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)) }
+        }
+    }
+    // orbs: a looping phase while saving
+    val orbs = if (saving) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition()
+        t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing))).value
+    } else null
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(40.dp)) {
+            if (saved) SuccessBadge(check.value, Modifier.size(40.dp))
+            Text(label, color = if (saved) green else AppTheme.extra.muted, style = MaterialTheme.typography.bodyLarge)
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+            val px = 3.dp.toPx()
+            val barH = px * 4
+            val top = size.height - barH
+            val segments = 18
+            val gap = px
+            val segW = (size.width - gap * (segments - 1)) / segments
+            val filledW = size.width * fill.value
+            for (i in 0 until segments) {
+                val x = i * (segW + gap)
+                drawRect(outline, androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(segW, barH))
+                drawRect(track, androidx.compose.ui.geometry.Offset(x + px / 2, top + px / 2), androidx.compose.ui.geometry.Size(segW - px, barH - px))
+                val w = (filledW - x).coerceIn(0f, segW)
+                if (w > 0f) {
+                    drawRect(green, androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(w, barH))
+                    // the top pixel row lighter, like the in-game bar
+                    drawRect(Color.White.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(w, px))
+                }
+            }
+            if (flash.value > 0f) drawRect(Color.White.copy(alpha = 0.6f * flash.value), androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(filledW, barH))
+            // orbs rise from below the label and fall into the bar's filling edge
+            orbs?.let { phase ->
+                for (k in 0 until 5) {
+                    val p = (phase + k / 5f) % 1f
+                    val startX = filledW + (k - 2) * 26.dp.toPx()
+                    val x = startX + (filledW - startX) * p
+                    val y = (top - 4 * px) * (1f - p) * (1f - p) + top * p - kotlin.math.sin(p * Math.PI).toFloat() * 10.dp.toPx()
+                    val sx = kotlin.math.floor(x / px) * px; val sy = kotlin.math.floor(y.coerceAtLeast(0f) / px) * px
+                    val a = (if (p < 0.15f) p / 0.15f else if (p > 0.85f) (1f - p) / 0.15f else 1f)
+                    drawRect((if (k % 2 == 0) green else gold).copy(alpha = a), androidx.compose.ui.geometry.Offset(sx.toFloat(), sy.toFloat()), androidx.compose.ui.geometry.Size(px * 2, px * 2))
+                }
+            }
+        }
     }
 }
 
@@ -522,14 +614,14 @@ private fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
  * draws itself, and little pixel squares burst outward and fade, like experience orbs. [t] runs 0→1.
  */
 @Composable
-private fun SuccessBadge(t: Float) {
+private fun SuccessBadge(t: Float, modifier: Modifier = Modifier.size(56.dp)) {
     val green = MaterialTheme.colorScheme.primary
     val gold = AppTheme.extra.pending
     val pop = remember { androidx.compose.animation.core.Animatable(0.3f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f)) }
     val burst = ((t - 0.05f) / 0.6f).coerceIn(0f, 1f)
     val check = ((t - 0.15f) / 0.25f).coerceIn(0f, 1f)
-    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(120.dp)) {
             if (burst in 0.001f..0.999f) {
                 val eased = Motion.EmphasizedDecelerate.transform(burst)
@@ -545,7 +637,7 @@ private fun SuccessBadge(t: Float) {
             }
         }
         Box(
-            Modifier.size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = (pop.value * 2f).coerceAtMost(1f) }
+            Modifier.fillMaxSize(0.86f).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = (pop.value * 2f).coerceAtMost(1f) }
                 .panel(green.copy(alpha = 0.18f), corner = dev.visualpakku.desktop.theme.Radii.sm),
             contentAlignment = Alignment.Center,
         ) {

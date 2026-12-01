@@ -596,6 +596,34 @@ class ScreenshotTest {
         scene.close()
     }
 
+    /** Saving after applying: the XP bar fills while saving, tops up and the check pops, then the instance step. */
+    @Test
+    fun `save version frames`() {
+        val details = demoWithLocalFile()
+        val staged = dev.visualpakku.core.changes.StagedChangeset("t",
+            dev.visualpakku.core.changes.ChangesetDiff(emptyList(), listOf(Triple("Version", "0.1.0", "0.2.0")), emptyList()), emptyList(), emptyList())
+        val git = dev.visualpakku.core.git.GitStatus(true, "main", "https://github.com/devin/willy.git")
+        val saving = dev.visualpakku.desktop.state.ReviewState.Done(staged, git, "Add EMI", committing = "Saving and uploading …")
+        val state = androidx.compose.runtime.mutableStateOf(saving)
+        val scene = ImageComposeScene(width = 1320, height = 860, density = Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) { VisualPakkuTheme {
+                ChangesScreen(details, emptyList(), state.value, true, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    instanceName = "Willy Brandtmeister", launcher = dev.visualpakku.core.instances.LauncherKind.PRISM)
+            } }
+        }
+        val dir = File(System.getProperty("screenshotDir")).apply { mkdirs() }
+        val shots = setOf(1300L, 1700L, 2000L, 2300L, 2700L, 3200L, 4200L)
+        var t = 0L
+        while (t <= 4200L) {
+            if (t == 1500L) state.value = saving.copy(committing = null, committed = true, pushed = true)
+            val image = scene.render(t * 1_000_000)
+            if (t in shots) dir.resolve("save-version-${t}ms.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            t += 50
+            if (t > 1500L) Thread.sleep(60) // the step change waits on a real delay
+        }
+        scene.close()
+    }
+
     /**
      * The container transform from the home page to a pack, frame by frame: the "Continue" card
      * becomes the pack's header card (bounds, icon and name fly), the rest fades through. As in the
