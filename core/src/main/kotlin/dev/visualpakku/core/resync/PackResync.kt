@@ -82,6 +82,16 @@ class PackResync(
     private val found = ConcurrentHashMap<String, Project>()
     private val localNotes = Collections.synchronizedList(mutableListOf<String>())
 
+    /** The platform projects behind [keys], as JSON text (to keep them with a stored result). */
+    fun projectsOf(keys: Collection<String>): Map<String, String> = keys.mapNotNull { k ->
+        found[k]?.let { p -> runCatching { k to teksturepako.pakku.api.data.json.encodeToString(Project.serializer(), p) }.getOrNull() }
+    }.toMap()
+
+    /** Puts stored projects back, so a stored result's findings can be linked without looking again. A broken one is skipped. */
+    fun restore(projects: Map<String, String>) {
+        projects.forEach { (k, e) -> runCatching { teksturepako.pakku.api.data.json.decodeFromString(Project.serializer(), e) }.getOrNull()?.let { found[k] = it } }
+    }
+
     suspend fun analyze(pack: PackId): Outcome<ResyncResult> = try {
         val notes = mutableListOf<String>()
         val (lock, platforms) = PakkuSession.withPack(pack.path) {

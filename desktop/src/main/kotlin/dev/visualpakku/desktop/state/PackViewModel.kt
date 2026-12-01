@@ -101,6 +101,8 @@ class PackViewModel(
     private val updateCache: ModUpdateCache? = null,
     /** Whether to check by itself when a pack is opened and the last check is old. */
     private val autoCheckUpdates: () -> Boolean = { false },
+    /** The library's background checks: an update check that's already running there is joined, not started again. */
+    private val checks: PackChecks? = null,
     /** Reads the jars of the pack and its updates, to see which updates break other mods. */
     private val packCompat: PackCompat? = null,
     /** The linked instance's game folder (its jars don't need downloading). */
@@ -329,7 +331,7 @@ class PackViewModel(
             if (valid.size != base.first.size) base.second?.let { at -> updateCache?.write(id, ModUpdateCache.Entry(at, valid)) }
         }
         val age = cached?.let { System.currentTimeMillis() - it.checkedAt }
-        if (autoCheckUpdates() && (age == null || age > AUTO_CHECK_AFTER_MS)) checkUpdates(quiet = true)
+        if (checks?.runningUpdates(id) != null || autoCheckUpdates() && (age == null || age > AUTO_CHECK_AFTER_MS)) checkUpdates(quiet = true)
     }
 
     /** [quiet]: an automatic check, no "everything is up to date" toast. */
@@ -339,14 +341,16 @@ class PackViewModel(
         _updates.value = UpdatesState.Checking
         scope.launch {
             val result = operations.track(tr("Checking for updates", "Suche nach Updates")) {
-                editor.checkUpdates(id) { warning -> events.toast(warning) }
+                // a check the background already runs for this pack (or an automatic one): that one, no second
+                val shared = checks?.runningUpdates(id) ?: if (quiet) checks?.updatesFor(id) else null
+                shared?.await() ?: editor.checkUpdates(id) { warning -> events.toast(warning) }
             }
             if (id != currentId) return@launch
             when (result) {
                 is Outcome.Ok -> {
                     val now = System.currentTimeMillis()
                     _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId }, now)
-                    updateCache?.write(id, ModUpdateCache.Entry(now, result.value))
+                    updateCache?.write(id, ModUpdateCache.Entry(now, result.value)); checks?.changed()
                     checkCompat(id, result.value)
                     if (result.value.isEmpty() && !quiet) events.toast(tr("Everything is up to date.", "Alles aktuell."))
                 }

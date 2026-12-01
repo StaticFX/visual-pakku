@@ -64,6 +64,8 @@ fun HomeScreen(
     onPlay: ((PackId) -> Unit)? = null,
     /** Mod updates found by the last check, per pack. */
     updateCounts: Map<PackId, Int> = emptyMap(),
+    /** Better sources the background checks found per pack (not yet planned). */
+    sourceCounts: Map<PackId, Int> = emptyMap(),
 ) {
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
@@ -105,7 +107,7 @@ fun HomeScreen(
                     ) {
                         if (recent != null) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
-                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id], updateCounts[recent.id] ?: 0,
+                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id], updateCounts[recent.id] ?: 0, sourceCounts[recent.id] ?: 0,
                                     onPlay?.takeIf { links[recent.id] != null }?.let { p -> { p(recent.id) } }, morph = heroMorphs) {
                                     PackMorph.fromHero = true; onOpen(recent.id)
                                 }
@@ -116,7 +118,7 @@ fun HomeScreen(
                         }
                         items(items, key = { it.id.value }) { item ->
                             ContextMenuArea(items = { listOf(ContextMenuItem(tr("Remove from list", "Aus Liste entfernen")) { onRemove(item.id) }) }) {
-                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], updateCounts[item.id] ?: 0, Modifier.animateItem(),
+                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], updateCounts[item.id] ?: 0, sourceCounts[item.id] ?: 0, Modifier.animateItem(),
                                     morph = !(heroMorphs && item.id == recent?.id)) {
                                     PackMorph.fromHero = false; onOpen(item.id)
                                 }
@@ -172,11 +174,14 @@ private fun PackLogos(link: HomeLink?, summary: PackSummary?) {
 
 /** "↑ 38 updates available": a quiet note, not a badge. */
 @Composable
-private fun UpdatesNote(updates: Int, modifier: Modifier = Modifier) {
+private fun UpdatesNote(updates: Int, sources: Int, modifier: Modifier = Modifier) {
+    val text = listOfNotNull(
+        updates.takeIf { it > 0 }?.let { trn(it, "1 update available", "$it updates available", "1 Update verfügbar", "$it Updates verfügbar") },
+        sources.takeIf { it > 0 }?.let { trn(it, "1 better source", "$it better sources", "1 bessere Quelle", "$it bessere Quellen") },
+    ).joinToString(" · ")
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AppIcon(Icons.ArrowUp, MaterialTheme.colorScheme.primary, 13.dp)
-        Text(trn(updates, "1 update available", "$updates updates available", "1 Update verfügbar", "$updates Updates verfügbar"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -187,7 +192,7 @@ fun MorphPackAvatar(id: PackId, name: String, size: Dp, corner: Dp, morph: Boole
 }
 
 @Composable
-private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, updates: Int, onPlay: (() -> Unit)?, morph: Boolean, onClick: () -> Unit) {
+private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, updates: Int, sources: Int, onPlay: (() -> Unit)?, morph: Boolean, onClick: () -> Unit) {
     val s = item.summary
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
@@ -212,7 +217,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
                     Spacer(Modifier.width(8.dp)); CountSlot(pending)
                 }
                 Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (updates > 0) { Spacer(Modifier.height(6.dp)); UpdatesNote(updates) }
+                if (updates > 0 || sources > 0) { Spacer(Modifier.height(6.dp)); UpdatesNote(updates, sources) }
             }
             Spacer(Modifier.width(Spacing.lg))
             // the buttons take the room they need
@@ -232,7 +237,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
 }
 
 @Composable
-private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, modifier: Modifier, morph: Boolean, onClick: () -> Unit) {
+private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, sources: Int, modifier: Modifier, morph: Boolean, onClick: () -> Unit) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Radii.lg)
@@ -263,7 +268,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (updates > 0) UpdatesNote(updates, Modifier.padding(bottom = Spacing.sm))
+            if (updates > 0 || sources > 0) UpdatesNote(updates, sources, Modifier.padding(bottom = Spacing.sm))
         }
     }
 }

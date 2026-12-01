@@ -51,6 +51,10 @@ import dev.visualpakku.desktop.state.PackDialog
 import dev.visualpakku.desktop.state.PackListViewModel
 import dev.visualpakku.desktop.state.PackState
 import dev.visualpakku.desktop.state.PackViewModel
+import dev.visualpakku.desktop.state.PackChecks
+import dev.visualpakku.core.checks.PackCheckCache
+import dev.visualpakku.core.checks.PackFingerprint
+import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.desktop.state.ChangesViewModel
 import dev.visualpakku.core.changes.Change
 import dev.visualpakku.core.changes.ChangesetRunner
@@ -227,6 +231,59 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val hashCache = FileHashCache(initial.dataDir.resolve("hash-cache").resolve("sha1.tsv"))
         .also { FileHashCache.shared = it }
     val packCompat = PackCompat(initial.dataDir.resolve("jar-cache"), infoDir = initial.dataDir.resolve("mod-info"))
+    /** The background checks' results per pack (better sources, problems, the linked instance). */
+    val checkCache = PackCheckCache(initial.dataDir.resolve("pack-checks"))
+    /** Every pack's checks, run in the background from the start on. */
+    val checks = PackChecks(checkCache, modUpdates,
+        analyzeSources = { id -> resync.analyze(id) }, projectsOf = resync::projectsOf, restoreProjects = resync::restore,
+        checkUpdatesNow = { id -> editor.checkUpdates(id) }, autoCheckUpdates = { settings.read().autoCheckModUpdates },
+        warm = { id -> warm(id) })
+
+    /** The pack's problems as the Problems screen shows them: files downloaded by hand and ignored problems left out. */
+    suspend fun packIssues(d: PackDetails, g: DependencyGraph): List<PackIssue> = withContext(Dispatchers.Default) {
+        PackIssues.analyze(d, g).filterNot { i ->
+            i.kind == IssueKind.MANUAL_DOWNLOAD && i.entryIds.singleOrNull()?.let(d::projectById)
+                ?.let { ManualDownloads.forProject(it) }?.let { manualDownloads.cached(it) } != null
+        }
+    }
+
+    fun storeProblems(id: PackId, issues: List<PackIssue>) {
+        val ignored = IgnoredIssues.read(id.path).map { it.key }.toSet()
+        val shown = issues.filterNot { it.key in ignored }
+        checkCache.writeProblems(id, PackCheckCache.Problems(PackFingerprint.of(id.path),
+            shown.count { it.severity == IssueSeverity.ERROR }, shown.count { it.severity == IssueSeverity.WARNING }))
+    }
+
+    /** What the linked instance is compared at: the pack, the instance's folders, whether configs go along. */
+    fun instanceFingerprint(id: PackId, gameDir: Path, syncConfigs: Boolean): String {
+        fun stamp(p: Path) = runCatching { Files.getLastModifiedTime(p).toMillis() }.getOrDefault(0L)
+        return PackFingerprint.of(id.path) + "|" + gameDir + "|" + listOf("", "mods", "resourcepacks", "shaderpacks", "config")
+            .joinToString(",") { stamp(gameDir.resolve(it)).toString() } + "|" + syncConfigs
+    }
+
+    /** The local part of a pack's checks: mod info and icons, problems, the linked instance. */
+    private suspend fun warm(id: PackId) {
+        val d = (repository.loadDetails(id) as? Outcome.Ok)?.value ?: return
+        val meta = metadata.metadata(d.projects)
+        val graph = metadata.dependencies(d.projects)
+        storeProblems(id, packIssues(d, graph))
+        // icons are kept on disk for good: only new ones are downloaded, one after the other
+        meta.values.mapNotNull { it.iconUrl }.distinct().forEach { metadata.icon(it) }
+        val s = settings.read()
+        val root = s.syncTargets[id.value]
+        if (root == null) { checkCache.writeInstance(id, null); checks.changed(); return }
+        val inst = withContext(Dispatchers.IO) { discovery.inspect(Path.of(root)) } ?: run { checks.changed(); return }
+        val configs = s.instanceOptions[id.value]?.syncConfigs ?: true
+        val fp = instanceFingerprint(id, inst.gameDir, configs)
+        if (checkCache.read(id).instance?.fingerprint != fp) {
+            (syncer.plan(d.summary, inst, configs) as? Outcome.Ok)?.value?.let { plan ->
+                syncer.discard(plan.token)
+                val onlyInGame = plan.unmanaged.count { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") }
+                checkCache.writeInstance(id, PackCheckCache.Instance(fp, inst.name, plan.pendingCount, onlyInGame))
+            }
+        }
+        checks.changed()
+    }
     val events = AppEvents()
     val operations = Operations()
     val updater = Updater()
@@ -349,7 +406,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val pack = remember {
         PackViewModel(container.repository, container.editor, container.metadata, container.installer, changes, container.events, container.operations,
             onSummaryChanged = { packList.reload() },
-            updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates },
+            updateCache = container.modUpdates, autoCheckUpdates = { container.settings.read().autoCheckModUpdates }, checks = container.checks,
             packCompat = container.packCompat,
             gameDirFor = { id -> container.settings.read().syncTargets[id.value]?.let { root -> withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) }?.gameDir } },
             manualDownloads = container.manualDownloads, catalog = container.catalog)
@@ -410,13 +467,19 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     /** The sign-in for the selected pack's remote: GitHub's, or the token saved for its server. */
     val packSession = remember(githubSession, tokenHosts, packRemote) { account.sessionFor(packRemote) }
     // Better sources for local files / projects, looked up in the background when a pack opens or changes.
+    // The library's background checks found them already (stored, also from the last run): shown at once,
+    // then the running or a new check (only when the stored one is old or about an older pack).
+    var sourcesPack by remember { mutableStateOf<PackId?>(null) }
     val packSources by produceState<ResyncResult?>(null, selected, packState) {
-        value = null
+        if (sourcesPack != selected) { value = null; sourcesPack = selected }
         val id = selected ?: return@produceState
         if (packState !is PackState.Success) return@produceState
-        // hashes the pack's local jars: off the UI thread, or opening a pack stutters
-        value = withContext(Dispatchers.IO) { (container.resync.analyze(id) as? Outcome.Ok)?.value }
+        // reads and hashes files: off the UI thread, or opening a pack stutters
+        value = withContext(Dispatchers.IO) { container.checks.stored(id) }
+        container.checks.sourcesFor(id).await()?.let { value = it }
     }
+    // the library starts checking every pack once the window is up, the last opened first
+    LaunchedEffect(Unit) { container.checks.startAll(container.library.entries().map { it.id }) }
     val linkSources: (List<ResyncFinding>) -> Unit = { list ->
         selected?.let { id ->
             list.forEach { f ->
@@ -436,12 +499,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var manualCollected by remember { mutableStateOf(0) }
     val allIssues by produceState<List<PackIssue>?>(null, packState, deps, manualCollected) {
         val d = currentDetails; val g = deps
-        value = if (d != null && g != null) withContext(Dispatchers.Default) {
-            // "download by hand" is done once its file is in the cache (the instance update and exports use it)
-            PackIssues.analyze(d, g).filterNot { i ->
-                i.kind == IssueKind.MANUAL_DOWNLOAD && i.entryIds.singleOrNull()?.let(d::projectById)
-                    ?.let { ManualDownloads.forProject(it) }?.let { container.manualDownloads.cached(it) } != null
-            }
+        // "download by hand" is done once its file is in the cache (the instance update and exports use it)
+        value = if (d != null && g != null) container.packIssues(d, g).also { list ->
+            withContext(Dispatchers.IO) { container.storeProblems(d.summary.id, list) }; container.checks.changed()
         } else null
     }
     val issues = remember(allIssues, ignoredIssues) { allIssues?.let { list -> val keys = ignoredIssues.map { it.key }.toSet(); list.filterNot { it.key in keys } } }
@@ -479,7 +539,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         instanceOptions = settingsNow.instanceOptions[d.summary.id.value] ?: InstanceOptions()
         val root = settingsNow.syncTargets[d.summary.id.value] ?: run { linkedInstance = null; return@LaunchedEffect }
         val inst = withContext(Dispatchers.IO) { container.discovery.inspect(Path.of(root)) } ?: run { linkedInstance = null; return@LaunchedEffect }
-        launcherLink = LauncherLink(inst.launcher, inst.name, null)
+        // what the last comparison found, while it's about this pack and instance as they are: no "…" first
+        val instanceKey = withContext(Dispatchers.IO) { container.instanceFingerprint(d.summary.id, inst.gameDir, instanceOptions.syncConfigs) }
+        val known = withContext(Dispatchers.IO) { container.checkCache.read(d.summary.id).instance }?.takeIf { it.fingerprint == instanceKey }
+        launcherLink = LauncherLink(inst.launcher, inst.name, known?.pending)
         linkedInstance = inst
         var plan = (container.syncer.plan(d.summary, inst, instanceOptions.syncConfigs) as? Outcome.Ok)?.value ?: return@LaunchedEffect
         // automatic update: only when nothing in the instance was changed by hand and nothing is open
@@ -498,6 +561,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             }
         }
         container.syncer.discard(plan.token)
+        withContext(Dispatchers.IO) {
+            container.checkCache.writeInstance(d.summary.id, PackCheckCache.Instance(
+                container.instanceFingerprint(d.summary.id, inst.gameDir, instanceOptions.syncConfigs), inst.name, plan.pendingCount,
+                plan.unmanaged.count { f -> f.substringAfterLast('.').lowercase() in setOf("jar", "zip") }))
+        }
         val states = buildMap {
             plan.changes.forEach { c ->
                 if (c.kind == ChangeKind.REMOVED) return@forEach
@@ -924,7 +992,15 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 }
                             }
                             // updates found by each pack's last check
-                            val homeUpdates by produceState(emptyMap<PackId, Int>(), listState, updates) {
+                            val checksVersion by container.checks.version.collectAsState()
+                            val checkedSources by container.checks.sources.collectAsState()
+                            val homeSources = remember(checkedSources, allChanges) {
+                                checkedSources.mapValues { (id, r) ->
+                                    val linking = allChanges[id].orEmpty().filterIsInstance<Change.Resync>().mapNotNull { it.projectId }.toSet()
+                                    r.findings.count { f -> (when (f) { is ResyncFinding.LocalFileOnPlatform -> f.localId; is ResyncFinding.AlsoOnPlatform -> f.projectId }) !in linking }
+                                }.filterValues { it > 0 }
+                            }
+                            val homeUpdates by produceState(emptyMap<PackId, Int>(), listState, updates, checksVersion) {
                                 value = withContext(Dispatchers.IO) {
                                     (listState as? PackListState.Success)?.items.orEmpty()
                                         .mapNotNull { it -> container.modUpdates.read(it.id)?.updates?.size?.takeIf { n -> n > 0 }?.let { n -> it.id to n } }.toMap()
@@ -935,7 +1011,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 onOpen = openPack, onRemove = packList::remove, onCreate = openImport,
                                 links = homeInstances.mapValues { (_, i) -> HomeLink(i.launcher, i.name, i.iconPath,
                                     launchesDirectly = container.launchers.canLaunchInstance(i.launcher)) },
-                                updateCounts = homeUpdates,
+                                updateCounts = homeUpdates, sourceCounts = homeSources,
                                 onPlay = { id ->
                                     homeInstances[id]?.let { inst -> scope.launch(Dispatchers.IO) {
                                         when (val r = container.launchers.launch(inst)) {
@@ -1273,6 +1349,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         CacheDir(tr("Mod info and icons", "Mod-Infos und Icons"), null, config.dataDir.resolve("cache")),
                         CacheDir(tr("Downloaded mod files", "Heruntergeladene Mod-Dateien"), null, config.dataDir.resolve("jar-cache")),
                         CacheDir(tr("Update check results", "Ergebnisse der Update-Suche"), null, config.dataDir.resolve("mod-updates")),
+                        CacheDir(tr("Pack check results", "Ergebnisse der Pack-Prüfung"),
+                            tr("Better sources, problems and the instance comparison of every pack.", "Bessere Quellen, Probleme und der Instanz-Vergleich jedes Packs."),
+                            config.dataDir.resolve("pack-checks"), onClear = { container.checks.forget() }),
                         CacheDir(tr("Scanned mod files", "Gelesene Mod-Dateien"),
                             tr("Without it, every mod is read again the next time a pack opens.", "Ohne ihn wird beim nächsten Öffnen eines Packs jeder Mod neu gelesen."),
                             config.dataDir.resolve("hash-cache"), onClear = { container.hashCache.clear() }),
