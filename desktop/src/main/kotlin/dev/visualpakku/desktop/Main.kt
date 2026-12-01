@@ -396,6 +396,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     var updatesInitial by remember { mutableStateOf<Set<String>?>(null) }
     var issuesOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
+    var saveOpen by remember { mutableStateOf(false) }
+    // the pack tab to land on when the pack screen comes back (e.g. History after a rejected upload)
+    var packTab by remember { mutableStateOf<String?>(null) }
     // "Check an instance": which files of the pack are missing in a launcher instance
     var checkVm by remember { mutableStateOf<dev.visualpakku.desktop.state.InstanceCheckViewModel?>(null) }
     val closeScreens: () -> Unit = {
@@ -403,7 +406,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
         importVm?.dispose(); importVm = null
-        updatesOpen = false; issuesOpen = false; changesOpen = false
+        updatesOpen = false; issuesOpen = false; changesOpen = false; saveOpen = false; packTab = null
     }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { Desktop.getDesktop().open(dir.toFile()) }
@@ -442,7 +445,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         // Switching packs closes pack-specific screens.
         searchVm?.dispose(); searchVm = null
         syncVm?.dispose(); syncVm = null
-        updatesOpen = false; issuesOpen = false; changesOpen = false
+        updatesOpen = false; issuesOpen = false; changesOpen = false; saveOpen = false; packTab = null
         pack.show(selected)
     }
     LaunchedEffect(Unit) {
@@ -656,6 +659,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 }
             }
         },
+        onSaveVersion = { closeScreens(); saveOpen = true },
         onShare = packRemote?.let { remote -> dev.visualpakku.core.git.GitHubClient.fullNameOf(remote)?.let { { shareOpen = true } } },
         onRemoveIcon = { selected?.let { dev.visualpakku.core.library.PackIcon.remove(it.path); PackIcons.changed() } },
         project = ProjectActions(
@@ -762,6 +766,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 val screen: Any = importVm ?: when {
                     selected == null || holdHome -> HomeKey
                     changesOpen -> ChangesKey
+                    saveOpen && gitVm != null -> SaveKey
                     else -> checkVm ?: syncVm ?: searchVm ?: when {
                         updatesOpen && currentDetails != null -> UpdatesKey
                         issuesOpen && currentDetails != null -> IssuesKey
@@ -839,6 +844,14 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                             })
                         is SearchViewModel -> SearchScreen(s, onClose = closeScreens, inCart = { hit -> pending.addedSlugs.any { it in hit.slugs.values.map(String::lowercase) } },
                             onBrowseCurseForge = openCurseForgeBrowse)
+                        SaveKey -> gitVm?.let { vm ->
+                            dev.visualpakku.desktop.ui.SaveVersionScreen(
+                                vm, currentDetails?.summary?.name.orEmpty(), canUpload = packSession != null || dev.visualpakku.core.git.GitCli.isSsh(packRemote),
+                                instanceName = launcherLink?.instanceName, launcher = launcherLink?.launcher, instanceNeeds = launcherLink?.pending,
+                                onSync = { saveOpen = false; openSync() }, onOpenHistory = { saveOpen = false; packTab = "GIT" },
+                                onClose = { saveOpen = false },
+                            )
+                        }
                         ChangesKey -> currentDetails?.let { d ->
                             ChangesScreen(
                                 d, packChanges, review, canPush = packSession != null || dev.visualpakku.core.git.GitCli.isSsh(packRemote),
@@ -883,7 +896,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                         }
                         else -> androidx.compose.runtime.CompositionLocalProvider(dev.visualpakku.desktop.ui.LocalCompat provides compatState,
                             dev.visualpakku.desktop.ui.LocalOpenUpdates provides { ids: Set<String> -> pack.applyUpdates(ids) }) { PackScreen(
-                            packState, updates, busy, actions, meta,
+                            packState, updates, busy, actions, meta, initialTab = packTab,
                             selection = PackSelection(deps, issues, selectedProject, pack::select, pack::addDependency, pending,
                                 pendingIssues = pendingIssues, onShowChanges = { closeScreens(); changesOpen = true }, addedDates = addedDates,
                                 gitStatus = packGitStatus, sources = packSources, onLinkSources = linkSources, launcherLink = launcherLink,
@@ -1152,6 +1165,7 @@ private object MainScreen
 private object UpdatesKey
 private object IssuesKey
 private object ChangesKey
+private object SaveKey
 
 /** Opens the current log file in the default text editor (falls back to its folder). */
 fun openLog() {

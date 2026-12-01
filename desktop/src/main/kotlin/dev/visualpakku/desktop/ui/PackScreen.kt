@@ -170,6 +170,8 @@ class PackScreenActions(
     val onCheckInstance: () -> Unit = {},
     /** Set when the pack has a GitHub remote. */
     val onShare: (() -> Unit)? = null,
+    /** "Save version": the save wizard; null falls back to the History tab. */
+    val onSaveVersion: (() -> Unit)? = null,
     val onRemoveFromList: () -> Unit = {},
     /** Export, but go to the launcher picker instead of the linked instance. */
     val onExportElsewhere: () -> Unit = {},
@@ -317,7 +319,7 @@ private fun PackContentMain(
             onInstallElsewhere = a.onInstallElsewhere, onPlay = a.onPlay, onFixDuplicates = a.onFixDuplicates,
             onInstanceSettings = a.onInstanceSettings?.let { { tab = PackTab.INSTANCE } },
             // saving and putting online happen in the History tab
-            onSave = { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
+            onSave = actions.onSaveVersion ?: { tab = PackTab.GIT }, onSetUpOnline = { tab = PackTab.GIT },
             onLinkSources = {
                 selection.onLinkSources(selection.sources?.findings.orEmpty().filter { f ->
                     val id = when (f) { is dev.visualpakku.core.resync.ResyncFinding.LocalFileOnPlatform -> f.localId; is dev.visualpakku.core.resync.ResyncFinding.AlsoOnPlatform -> f.projectId }

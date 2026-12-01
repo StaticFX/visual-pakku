@@ -361,6 +361,10 @@ class ScreenshotTest {
         val actions = PackScreenActions({}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, project = ProjectActions({ _, _ -> }, {}, {}),
             gitTab = { GitPanel(vm, account.session.value, onLogin = {}) })
         render("git.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions, initialTab = "GIT") }
+        render("save-wizard.png", details) {
+            SaveVersionScreen(vm, details.summary.name, canUpload = true, instanceName = "Willy Brandtmeister",
+                launcher = dev.visualpakku.core.instances.LauncherKind.PRISM, instanceNeeds = 3, onSync = {}, onOpenHistory = {}, onClose = {})
+        }
         vm.dispose()
 
         // an unversioned pack: connect to a new, own or someone else's repo

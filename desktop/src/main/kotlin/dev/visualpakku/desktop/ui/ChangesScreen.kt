@@ -447,25 +447,32 @@ private fun Done(
         // one step at a time: save it as a version, then bring it into the game
         AnimatedContent(instanceStep, Modifier.rise(0.3f), transitionSpec = { with(Motion) { fadeThrough(1) } }) { inInstance ->
             if (!inInstance) SaveCard(r, canPush, onCommitMessage, onCommit, onGetNewThenUpload, onSkipSave)
-            else NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    launcher?.let { LauncherLogo(it, 28.dp) }
-                    Text(
-                        if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
-                            "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
-                        else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
-                        color = extra.muted, modifier = Modifier.weight(1f),
-                    )
-                    BlockButton(onClick = onSync) {
-                        IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
-                    }
-                }
-            }
+            else UpdateInstanceCard(instanceName, launcher, onSync)
         }
     }
     WizardFooter(onBack = null) {
         BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, tr("Done", "Fertig")) }
     }
+    }
+}
+
+/** The step after saving: bring the changes into the linked instance (or pick one). */
+@Composable
+internal fun UpdateInstanceCard(instanceName: String?, launcher: dev.visualpakku.core.instances.LauncherKind?, onSync: () -> Unit) {
+    val extra = AppTheme.extra
+    NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            launcher?.let { LauncherLogo(it, 28.dp) }
+            Text(
+                if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
+                    "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
+                else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
+                color = extra.muted, modifier = Modifier.weight(1f),
+            )
+            BlockButton(onClick = onSync) {
+                IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
+            }
+        }
     }
 }
 
@@ -529,7 +536,7 @@ private fun SaveCard(
  * the check pops beside the label.
  */
 @Composable
-private fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
+internal fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
     val green = MaterialTheme.colorScheme.primary
     val gold = AppTheme.extra.pending
     val track = AppTheme.extra.card
@@ -596,7 +603,7 @@ private fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
 
 /** A next step after applying: a block with its icon, title and body; a green check once it's done. */
 @Composable
-private fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, done: Boolean, modifier: Modifier = Modifier, body: @Composable ColumnScope.() -> Unit) {
+internal fun NextCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, done: Boolean, modifier: Modifier = Modifier, body: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().panel().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.animation.Crossfade(done, animationSpec = androidx.compose.animation.core.tween(Motion.MEDIUM)) { ok ->

@@ -330,14 +330,14 @@ class GitViewModel(
         }
     }
 
-    fun commit(message: String, andPush: Boolean) = withSession(if (andPush) "Commit & Push" else "Commit") { s ->
+    fun commit(message: String, andPush: Boolean) = withSession(if (andPush) tr("Saving and uploading", "Sichere und lade hoch") else tr("Saving", "Sichere")) { s ->
         when (val c = git.commit(pack.id.path, message, s.identity)) {
             is Outcome.Failure -> c
             is Outcome.Ok -> if (andPush) git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } else c
         }
     }
 
-    fun pull() = withSession("Pull") { s ->
+    fun pull() = withSession(tr("Getting the new versions", "Hole die neuen Versionen")) { s ->
         git.pull(pack.id.path, s.token, s.identity).also {
             if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
         }
@@ -355,7 +355,7 @@ class GitViewModel(
         }
     }
 
-    fun push() = withSession("Push") { s -> git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } }
+    fun push() = withSession(tr("Uploading", "Lade hoch")) { s -> git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } }
 
     /** Get what's new online, then upload what's only here (one button instead of pull + push). */
     fun sync() = withSession(tr("Syncing", "Gleiche ab")) { s ->
@@ -381,6 +381,44 @@ class GitViewModel(
     }
 
     /** After a rejected upload: the new versions from online first, then the local ones go up. */
+    /** Where the save-version wizard stands. */
+    sealed interface SaveState {
+        data object Idle : SaveState
+        data class Saving(val label: String) : SaveState
+        data class Saved(val pushed: Boolean) : SaveState
+        /** Saved here; the upload was rejected because there are newer versions online. */
+        data object Rejected : SaveState
+    }
+    private val _save = MutableStateFlow<SaveState>(SaveState.Idle)
+    val save: StateFlow<SaveState> = _save.asStateFlow()
+    fun resetSave() { _save.value = SaveState.Idle }
+
+    /** Saves the pack as a version (and uploads it), reporting each stage in [save] for the wizard. */
+    fun saveVersion(message: String, andPush: Boolean) {
+        if (_save.value is SaveState.Saving) return
+        val s = sessionForRemote(currentRemote())
+        if (andPush && s == null && !worksWithoutLogin) { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
+        val label = if (andPush) tr("Saving and uploading …", "Sichere und lade hoch …") else tr("Saving …", "Sichere …")
+        _save.value = SaveState.Saving(label)
+        scope.launch {
+            val who = s?.identity ?: dev.visualpakku.core.git.PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
+            val c = operations.track(label.removeSuffix(" …")) { git.commit(pack.id.path, message, who) }
+            if (c is Outcome.Failure) { events.error(c.error.message); _save.value = SaveState.Idle; refresh(fetch = false); return@launch }
+            var pushed = false
+            var rejected = false
+            if (andPush) when (val p = operations.track(tr("Uploading", "Lade hoch")) { git.push(pack.id.path, s?.token) }) {
+                is Outcome.Ok -> { pushed = true; pushToMirrors() }
+                is Outcome.Failure -> {
+                    val problem = (p.error as? dev.visualpakku.core.CoreError.Git)?.problem
+                    if (problem == dev.visualpakku.core.git.GitProblem.DIVERGED) rejected = true else events.error(p.error.message)
+                    (p.error as? dev.visualpakku.core.CoreError.Git)?.let { _problem.value = it.problem to it.message }
+                }
+            }
+            refresh(fetch = rejected)
+            _save.value = if (rejected) SaveState.Rejected else SaveState.Saved(pushed)
+        }
+    }
+
     fun getNewThenUpload() = withSession(tr("Getting the new versions", "Hole die neuen Versionen")) { s -> pullThenPush(s) }
 
     /**
@@ -402,7 +440,7 @@ class GitViewModel(
         git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast(tr("Variant ${name.trim()} created.", "Variante ${name.trim()} angelegt.")) }
     }
 
-    fun merge(from: String) = local("Merge $from") {
+    fun merge(from: String) = local(tr("Bringing in $from", "Übernehme $from")) {
         git.mergeBranch(pack.id.path, from, sessionForRemote(currentRemote())?.identity).also {
             if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
         }
