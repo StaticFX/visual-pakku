@@ -3,6 +3,7 @@ package dev.visualpakku.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -76,12 +77,14 @@ class ReadmeScreenshots {
             PackListItem.Loaded(others[0].summary, now - 86_400_000L * 2),
             PackListItem.Loaded(others[1].summary, now - 86_400_000L * 9),
         ))
+        rail = list
         shot("home.png", null) {
             HomeScreen(list, mapOf(main.summary.id to 2), {}, {}, {},
                 links = mapOf(main.summary.id to HomeLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Better MC", null, launchesDirectly = true),
                     others[0].summary.id to HomeLink(dev.visualpakku.core.instances.LauncherKind.MODRINTH_APP, "COBBLEVERSE", null, launchesDirectly = false)),
                 onPlay = {}, updateCounts = mapOf(main.summary.id to 12))
         }
+        selected = main.summary.id
         shot("pack.png", main.summary.name) {
             PackScreen(PackState.Success(main), UpdatesState.NotChecked, emptySet(), noActions, meta)
         }
@@ -97,6 +100,16 @@ class ReadmeScreenshots {
         shot("graph.png", main.summary.name, settleMs = 4000) {
             PackScreen(PackState.Success(main), UpdatesState.NotChecked, emptySet(), noActions, meta, initialTab = "GRAPH",
                 selection = PackSelection(graph, selected = null, initialGraphFocus = focus.id))
+        }
+        // an upload that would put mods online whose own license doesn't allow sharing (example files)
+        shot("upload-check.png", main.summary.name) {
+            PackScreen(PackState.Success(main), UpdatesState.NotChecked, emptySet(), noActions, meta)
+            UploadCheckDialog(dev.visualpakku.core.share.UploadGuard.Request(main.summary.id.path, "https://github.com/steve/better-mc.git",
+                dev.visualpakku.core.share.RepoVisibility(dev.visualpakku.core.share.Visibility.PUBLIC), dev.visualpakku.core.share.UploadDecision.BLOCK,
+                listOf(
+                    dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/examplemod-1.0.jar", "a", dev.visualpakku.core.share.Sharing.NotShareable("All Rights Reserved")),
+                    dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/exampleassets-2.3.jar", "b", dev.visualpakku.core.share.Sharing.NotShareable(null)),
+                ))) {}
         }
         // the change list's review step: a mod added, one made client-only, one removed, a config edited
         run {
@@ -118,15 +131,22 @@ class ReadmeScreenshots {
         }
     }
 
-    /** One screen at 2x, with the app's top bar and footer, after icons had time to load. */
+    /** The packs in the rail, and which one is open. */
+    private var rail: PackListState = PackListState.Success(emptyList())
+    private var selected: PackId? = null
+
+    /** One screen at 2x, with the app's rail, top bar and footer, after icons had time to load. */
     private fun shot(name: String, packName: String?, settleMs: Long = 3000, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = 2640, height = 1720, density = Density(2f)) {
             CompositionLocalProvider(LocalMetadata provides metadata) {
                 VisualPakkuTheme {
-                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        TopBar(packName, 0, {}, {}, {}, {}, "steve")
-                        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                        Footer(onOpenUrl = {})
+                    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        NavRail(rail, if (packName == null) null else selected, {}, {}, {})
+                        Column(Modifier.weight(1f).fillMaxSize()) {
+                            TopBar(packName, 0, {}, {}, {}, {}, "steve", showSettings = false)
+                            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                            Footer(onOpenUrl = {})
+                        }
                     }
                 }
             }

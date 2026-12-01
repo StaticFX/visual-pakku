@@ -58,8 +58,9 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
     <td width="50%" valign="top">
       <img src="docs/screenshots/home.png" alt="Your modpacks">
       <h3>All your packs in one place</h3>
-      Import instances from your launchers, <code>.mrpack</code> and CurseForge <code>.zip</code> files, modpacks from
-      Modrinth and CurseForge, or packs from a Git repository. See which launcher each one plays in, and play it from here.
+      Create or import a pack in one place: instances from your launchers, <code>.mrpack</code> and CurseForge
+      <code>.zip</code> files, modpacks from Modrinth and CurseForge, or packs from a Git repository. Each card shows
+      its launcher and loader, waiting updates and better sources, and plays the pack from here.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/configs.png" alt="The config editor">
@@ -79,7 +80,29 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
       <img src="docs/screenshots/review.png" alt="Reviewing planned changes">
       <h3>Change, review, apply</h3>
       Add mods, change their side, update them with a check that reads what the jars require, and edit configs.
-      Everything lands in a change list first: review the exact file diff, then apply it in one go.
+      Everything lands in a change list first: review the exact file diff, apply it, save it as a version and update
+      your launcher instance, step by step.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/upload-check.png" alt="An upload stopped on mods that don't allow sharing">
+      <h3>Licenses checked before you share</h3>
+      Before an upload, Visual Pakku reads the license each local mod states. Mods whose own information doesn't
+      allow sharing don't go to public repositories: link them to Modrinth or CurseForge, or keep them on your
+      computer only. See <a href="#mod-licenses-and-sharing">Mod licenses and sharing</a>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Better sources, found for you</h3>
+      Visual Pakku reads what each local jar says about itself and looks for it on Modrinth and CurseForge, Modrinth
+      first. A banner tells you what it found; review every match, from where to where, before linking. Linked
+      files get updates like any other mod.
+      <h3>Checked before you open it</h3>
+      Right after the start, every pack in your library is checked in the background: updates, better sources,
+      problems and the linked instance. A pack shows the results the moment you open it, also after a restart.
+      <h3>Download by hand, made easy</h3>
+      Some authors block downloads through other apps. For those, a Download button opens the file on
+      curseforge.com, and Visual Pakku picks it up from your Downloads folder.
     </td>
   </tr>
 </table>
@@ -89,8 +112,7 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
 - **Git built in**: every pack has a history. Save versions, upload them to GitHub (or any Git server, with
   mirrors), and share the pack with friends.
 - **Modrinth first**: works fully without any account or API key. CurseForge is optional.
-- **Better sources found for you**: local files that turn out to be on Modrinth or CurseForge can be linked to
-  their project with one click, so they get updates too.
+- **Right-click a mod** to pin its version, find it on external sources, or link it to a source by hand.
 
 ## Installation
 
@@ -161,7 +183,7 @@ account or personal data.
 ## First steps
 
 On the first start, a short guide walks you through the app. You can open it again any time in
-**Settings → Misc → Show again**.
+**Settings → Misc → Show again** (Settings is the gear at the bottom of the left rail).
 
 1. **Bring in your instances**: Visual Pakku finds instances of Prism Launcher, the CurseForge app, the
    Modrinth App and GDLauncher and turns the ones you pick into packs.
@@ -171,10 +193,10 @@ On the first start, a short guide walks you through the app. You can open it aga
 2. **Connect accounts** (both optional):
    - **GitHub**: sign in in the browser, or Visual Pakku reuses a login from the GitHub CLI (`gh`) or your git credentials.
    - **CurseForge**: paste an API key to search CurseForge too (see below).
-3. **Open a pack**:
-   - Add mods, change their side (client/server) or remove them.
-   - Review the changes in **Changes** and apply them.
-   - Use **Export to launcher** to play.
+3. **Open a pack** (click it in the library or the left rail):
+   - Add mods, change their side (client/server) or remove them. Right-click a mod for more.
+   - Review the **planned changes** and apply them, then **Save version**.
+   - **Link instance…** keeps the instance you play in up to date; **Install in a launcher…** makes a new one.
 
 Packs are saved in `~/Visual Pakku` by default. You can change the folder in the guide.
 
@@ -214,7 +236,7 @@ The import wizard can also clone packs from GitHub. Public repositories need no 
 short code. Visual Pakku also finds an existing login from the GitHub CLI (`gh auth login`) or your git
 credential helper.
 
-**Other Git servers** (Gitea, Forgejo, GitLab, your own …): in the History tab, **⋯ → Use another Git server…**
+**Other Git servers** (Gitea, Forgejo, GitLab, your own …): in the History tab, **Use another Git server…**
 takes the repository's address.
 
 - HTTPS addresses use an access token from that server.
