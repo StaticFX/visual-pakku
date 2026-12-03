@@ -226,7 +226,21 @@ class PakkuImporter(
                         f.copyTo(target, overwrite = true)
                     }
                 }
-                is Extra.FromArchive -> overrides += extractOverrides(extra, dir)
+                is Extra.FromArchive -> {
+                    val targets = extractOverrides(extra, dir)
+                    overrides += dev.visualpakku.core.base.ModpackArchive.topLevelFolders(targets.keys)
+                    // from a public modpack: remember it and what this version contained, to update from it later
+                    request.base?.let { b ->
+                        dev.visualpakku.core.base.BaseStore.write(dir, dev.visualpakku.core.base.BaseModpack(
+                            platform = if (b.platform == dev.visualpakku.core.model.Platform.CURSEFORGE) "curseforge" else "modrinth",
+                            projectId = b.projectId, slug = b.slug, name = b.name, iconUrl = b.iconUrl,
+                            versionId = b.versionId, versionNumber = b.versionNumber,
+                            mcVersions = p.lock.getMcVersions().toList(), loaders = p.lock.getLoadersWithVersions().toMap(),
+                            projects = p.projects.map(dev.visualpakku.core.base.ModpackArchive::baseProject),
+                            files = dev.visualpakku.core.base.ModpackArchive.hashes(extra.archive, targets),
+                        ))
+                    }
+                }
             }
             // Same default as `pakku init`: configs are part of the pack.
             config.addOverrides(overrides.ifEmpty { setOf("config") })
@@ -284,8 +298,7 @@ class PakkuImporter(
                         if (entry.isDirectory) continue
                         val rel = listOf("${manifest.overrides}/", "client-overrides/").firstOrNull { entry.name.startsWith(it) }
                             ?.let { entry.name.removePrefix(it) } ?: continue
-                        val target = tmp.resolve(rel).normalize()
-                        if (rel.isBlank() || !target.startsWith(tmp)) continue // zip-slip protection
+                        val target = dev.visualpakku.core.local.SafePaths.inside(tmp, rel) ?: continue // zip-slip protection
                         target.parent.createDirectories()
                         zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
                     }
@@ -299,6 +312,8 @@ class PakkuImporter(
                         limiter.withPermit {
                             try {
                                 val info = CurseForgeWeb.file(f.projectID, f.fileID)
+                                // the name comes from curseforge.com: one plain file name, or it could point anywhere
+                                require(dev.visualpakku.core.local.SafePaths.isSingleName(info.fileName)) { tr("invalid file name ${info.fileName}", "ungültiger Dateiname ${info.fileName}") }
                                 val dir = tmp.resolve(if (info.fileName.endsWith(".jar")) "mods" else "resourcepacks").createDirectories()
                                 val target = dir.resolve(info.fileName)
                                 HttpJson.download(CurseForgeCdn.fileUrl(f.fileID, info.fileName), target)
@@ -347,37 +362,18 @@ class PakkuImporter(
     }
 
     /**
-     * Archive overrides → pack: `overrides/mods|resourcepacks|shaderpacks/…` become local files,
-     * everything else under `overrides/` lands in the pack root (and is listed in pakku.json);
-     * `client-overrides/` and `server-overrides/` go to Pakku's side-specific manual override folders.
-     * Returns the top-level folder names to register as overrides.
+     * Archive overrides → pack (see [dev.visualpakku.core.base.ModpackArchive.overrideTargets]).
+     * Returns pack-relative path → zip entry of every file written.
      */
-    private fun extractOverrides(extra: Extra.FromArchive, packDir: Path): Set<String> {
-        val topLevel = mutableSetOf<String>()
+    private fun extractOverrides(extra: Extra.FromArchive, packDir: Path): Map<String, String> {
+        val targets = ZipFile(extra.archive.toFile()).use { dev.visualpakku.core.base.ModpackArchive.overrideTargets(it, extra.overridesDir) }
         ZipFile(extra.archive.toFile()).use { zip ->
-            for (entry in zip.entries()) {
-                if (entry.isDirectory) continue
-                val (side, rel) = when {
-                    entry.name.startsWith("${extra.overridesDir}/") -> Side.BOTH to entry.name.removePrefix("${extra.overridesDir}/")
-                    entry.name.startsWith("client-overrides/") -> Side.CLIENT to entry.name.removePrefix("client-overrides/")
-                    entry.name.startsWith("server-overrides/") -> Side.SERVER to entry.name.removePrefix("server-overrides/")
-                    else -> continue
-                }
-                if (rel.isBlank()) continue
-                val first = rel.substringBefore('/')
-                val target = if (side == Side.BOTH && first !in setOf("mods", "resourcepacks", "shaderpacks")) {
-                    topLevel += first
-                    packDir.resolve(rel)
-                } else {
-                    packDir.resolve(".pakku").resolve(LocalFiles.sideFolder(side)).resolve(rel)
-                }.normalize()
-                // Zip-slip protection
-                if (!target.startsWith(packDir)) continue
-                target.parent.createDirectories()
-                zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+            for ((rel, entryName) in targets) {
+                val target = dev.visualpakku.core.local.SafePaths.inside(packDir, rel) ?: continue
+                dev.visualpakku.core.local.SafePaths.writeAtomically(target, zip.getInputStream(zip.getEntry(entryName)).use { it.readBytes() })
             }
         }
-        return topLevel
+        return targets
     }
 
     private fun planned(project: Project, platforms: List<Platform>) = PlannedProject(

@@ -23,6 +23,8 @@ import dev.visualpakku.core.model.PlannedProject
 import dev.visualpakku.core.model.ProjectKind
 import dev.visualpakku.core.model.SearchHit
 import dev.visualpakku.desktop.state.AdditionState
+import dev.visualpakku.desktop.state.ConflictCheck
+import dev.visualpakku.core.issues.AddConflict
 import dev.visualpakku.desktop.state.SearchResults
 import dev.visualpakku.desktop.state.SearchViewModel
 import dev.visualpakku.desktop.i18n.tr
@@ -38,6 +40,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
     val results by vm.results.collectAsState()
     val categories by vm.categories.collectAsState()
     val addition by vm.addition.collectAsState()
+    val checking by vm.conflicts.collectAsState()
     val installed by vm.installed.collectAsState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -95,7 +98,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
             Spacer(Modifier.height(16.dp))
 
             when (val r = results) {
-                SearchResults.Loading -> LoadingState(tr("Searching …", "Suche …"))
+                SearchResults.Loading -> CheckingState(tr("Searching …", "Suche …"))
                 is SearchResults.Error -> CenteredMessage(tr("Search failed", "Suche fehlgeschlagen"), r.message)
                 is SearchResults.Ready -> {
                     val shown = if (filters.hideInstalled) r.hits.filterNot { h -> h.slugs.values.any { it.lowercase() in installed } } else r.hits
@@ -110,7 +113,7 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
                     else if (shown.isEmpty() && (more || r.loadingMore)) LoadingState(tr("Looking for more …", "Suche weitere …"))
                     else if (shown.isEmpty() && hidden > 0) CenteredMessage(tr("Everything found is already in the pack", "Alles Gefundene ist schon im Pack"),
                         tr("Untick \"Hide what's in the pack\" to see it.", "Nimm den Haken bei „Bereits im Pack ausblenden“ raus, um es zu sehen."), icon = Icons.Check)
-                    else ResultList(vm, r, shown, installed, addition, inCart, onOpen = { page = it })
+                    else ResultList(vm, r, shown, installed, addition, checking, inCart, onOpen = { page = it })
                 }
             }
         }
@@ -119,12 +122,15 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
             val slug = hit.slugs[Platform.MODRINTH]
             if (slug != null) ModrinthPageModal(slug, hit.name, action = {
                 HitAction(hit, hit.slugs.values.any { it.lowercase() in installed }, vm.isAvailable(hit),
-                    adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit)) { vm.requestAdd(hit) }
+                    adding = (addition as? AdditionState.Planning)?.hit == hit || (checking as? ConflictCheck.Checking)?.hit == hit, inCart = inCart(hit)) { vm.requestAdd(hit, planned = inCart(hit)) }
             }, onClose = { page = null })
         }
 
         (addition as? AdditionState.Preview)?.let { p ->
             AdditionDialog(p.plan, p.applying, onConfirm = vm::confirmAdd, onDismiss = vm::cancelAdd)
+        }
+        (checking as? ConflictCheck.Found)?.let { f ->
+            ConflictDialog(f.hit, f.conflicts, onAddAnyway = vm::addAnyway, onDismiss = vm::dismissConflicts)
         }
     }
 }
@@ -132,8 +138,9 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 @Composable
 private fun ResultList(
     vm: SearchViewModel, r: SearchResults.Ready, shown: List<SearchHit>, installed: Set<String>, addition: AdditionState?,
-    inCart: (SearchHit) -> Boolean, onOpen: (SearchHit) -> Unit,
+    checking: ConflictCheck?, inCart: (SearchHit) -> Boolean, onOpen: (SearchHit) -> Unit,
 ) {
+    val graphLoaded = vm.graphState.collectAsState().value != null
     val listState = rememberLazyListState()
     val nearEnd by remember { derivedStateOf {
         (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 4
@@ -143,9 +150,12 @@ private fun ResultList(
         items(shown, key = { it.key }) { hit ->
             val isInstalled = hit.slugs.values.any { it.lowercase() in installed }
             Box(Modifier.animateItem()) {
-                HitCard(hit, isInstalled, vm.isAvailable(hit), adding = (addition as? AdditionState.Planning)?.hit == hit, inCart = inCart(hit),
+                val planned = inCart(hit)
+                HitCard(hit, isInstalled, vm.isAvailable(hit),
+                    adding = (addition as? AdditionState.Planning)?.hit == hit || (checking as? ConflictCheck.Checking)?.hit == hit, inCart = planned,
+                    warnings = if (isInstalled) emptyList() else remember(hit.key, graphLoaded) { vm.quickConflicts(hit) },
                     onOpen = if (Platform.MODRINTH in hit.slugs) ({ onOpen(hit) }) else null) {
-                    vm.requestAdd(hit)
+                    vm.requestAdd(hit, planned)
                 }
             }
         }
@@ -154,8 +164,52 @@ private fun ResultList(
 }
 
 @Composable
-private fun HitCard(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, onOpen: (() -> Unit)? = null, onAdd: () -> Unit) {
-    SearchResultCard(hit, onClick = onOpen) { HitAction(hit, installed, available, adding, inCart, onAdd) }
+private fun HitCard(
+    hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false,
+    warnings: List<AddConflict> = emptyList(), onOpen: (() -> Unit)? = null, onAdd: () -> Unit,
+) {
+    SearchResultCard(hit, onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // known before adding: a mod in the pack doesn't work with it, or it's in there already
+            if (warnings.isNotEmpty()) WithTooltip(warnings.joinToString("\n") { it.title }) {
+                AppIcon(Icons.TriangleAlert, if (warnings.any { it.blocking }) MaterialTheme.colorScheme.error else AppTheme.extra.warning, 18.dp)
+            }
+            HitAction(hit, installed, available, adding, inCart, onAdd)
+        }
+    }
+}
+
+/** What speaks against adding [hit]; the user decides. Without a version for the pack it can't be added. */
+@Composable
+private fun ConflictDialog(hit: SearchHit, conflicts: List<AddConflict>, onAddAnyway: () -> Unit, onDismiss: () -> Unit) {
+    val extra = AppTheme.extra
+    val noVersion = conflicts.any { it.kind == AddConflict.Kind.NO_VERSION }
+    Modal(onDismiss, width = 560.dp) {
+        Text(
+            if (noVersion) tr("${hit.name} can't be added", "${hit.name} kann nicht hinzugefügt werden")
+            else if (conflicts.any { it.blocking }) tr("${hit.name} conflicts with your pack", "${hit.name} verträgt sich nicht mit deinem Pack")
+            else tr("Add ${hit.name}?", "${hit.name} hinzufügen?"),
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+        )
+        conflicts.forEach { c ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppIcon(Icons.TriangleAlert, if (c.blocking) MaterialTheme.colorScheme.error else extra.warning, 16.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(c.title, fontWeight = FontWeight.Medium)
+                    Text(c.detail, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            if (noVersion) BlockButton(onClick = onDismiss) { Text(tr("OK", "OK")) }
+            else {
+                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
+                BlockButton(variant = if (conflicts.any { it.blocking }) BlockVariant.Secondary else BlockVariant.Primary, onClick = onAddAnyway) {
+                    Text(tr("Add anyway", "Trotzdem hinzufügen"))
+                }
+            }
+        }
+    }
 }
 
 /** "Add", "Planned", "In pack" or "Not available": on a result and on its page. */
@@ -166,7 +220,10 @@ private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, ad
         installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
         !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
         inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("Planned", "Geplant")) }
-        else -> BlockButton(onClick = onAdd, enabled = !adding) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
+        adding -> BlockButton(onClick = {}, enabled = false) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) }
+        }
+        else -> BlockButton(onClick = onAdd) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
     }
 }
 

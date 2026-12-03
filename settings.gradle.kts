@@ -17,6 +17,7 @@ rootProject.name = "visual-pakku"
 
 include(":core")
 include(":desktop")
+include(":studio-api")
 
 // Pakku is consumed from source via a composite build (it is only published to GitHub Packages,
 // which requires a token). The publication's artifactId differs from the project name, so we

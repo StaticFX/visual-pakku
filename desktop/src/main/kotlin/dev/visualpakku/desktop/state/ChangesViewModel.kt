@@ -82,12 +82,63 @@ class ChangesViewModel(
 
     fun of(pack: PackId?): List<Change> = pack?.let { _changes.value[it] }.orEmpty()
 
+    /** A change held back because its pack is still locked to the modpack it's based on. */
+    data class Held(val pack: PackId, val change: Change)
+    private val _held = MutableStateFlow<Held?>(null)
+    val held: StateFlow<Held?> = _held.asStateFlow()
+
+    /**
+     * Whether changes to a pack wait for the user to confirm customizing it (a pack based on a modpack,
+     * unchanged so far). The modpack's own updates and the pack's name/version are never held.
+     */
+    var isLocked: (PackId) -> Boolean = { false }
+
     /** Adds [change], replacing an earlier change with the same key (e.g. a second side toggle). */
-    fun add(pack: PackId, change: Change) = _changes.update { all ->
+    fun add(pack: PackId, change: Change) {
+        if (change !is Change.UpdateBase && change !is Change.EditInfo && isLocked(pack)) { _held.value = Held(pack, change); return }
+        addNow(pack, change)
+    }
+
+    /** The user confirmed customizing: the held change goes in after all. */
+    fun releaseHeld() { _held.value?.let { addNow(it.pack, it.change) }; _held.value = null }
+
+    fun dropHeld() { _held.value = null }
+
+    private fun addNow(pack: PackId, change: Change) = _changes.update { all ->
         var list = all[pack].orEmpty().filterNot { it.key == change.key }
+        // one owner per file: a newer edit of a path takes it out of other staged edits
+        val paths = pathsOf(change)
+        if (paths.isNotEmpty()) list = list.mapNotNull { c ->
+            when (c) {
+                is Change.EditConfig -> c.takeUnless { it.relPath in paths }
+                is Change.EditFiles -> c.copy(files = c.files - paths).takeIf { it.files.isNotEmpty() }
+                else -> c
+            }
+        }
         // Removing a project makes other staged edits of it pointless.
         if (change is Change.Remove) list = list.filterNot { it.projectId in change.ids }
         all + (pack to list + change)
+    }
+
+    private fun pathsOf(c: Change): Set<String> = when (c) {
+        is Change.EditConfig -> setOf(c.relPath)
+        is Change.EditFiles -> c.files.keys
+        else -> emptySet()
+    }
+
+    /**
+     * A pack file's text as it will be after the planned changes: the latest staged edit of it, else
+     * what's on disk. Null: the file doesn't exist (or a staged change deletes it).
+     */
+    fun effectiveText(pack: PackId, rel: String): String? {
+        for (c in of(pack).asReversed()) when (c) {
+            is Change.EditConfig -> if (c.relPath == rel) return c.text
+            is Change.EditFiles -> if (rel in c.files) return c.files[rel]
+            else -> Unit
+        }
+        // only the pack's own file: not through a link to somewhere else
+        val f = dev.visualpakku.core.local.SafePaths.inside(pack.path, rel) ?: return null
+        return if (java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) runCatching { java.nio.file.Files.readString(f) }.getOrNull() else null
     }
 
     fun remove(pack: PackId, key: String) = _changes.update { all -> all + (pack to all[pack].orEmpty().filterNot { it.key == key }) }
@@ -155,8 +206,10 @@ class ChangesViewModel(
             if (c is Outcome.Failure) { events.error(c.error.message); _review.update { (it as? ReviewState.Done)?.copy(committing = null) ?: it }; return@launch }
             var pushed = false
             var rejected = false
+            // the sign-in for the pack's own server: the GitHub token only goes to GitHub
+            val remoteToken = account.sessionFor(git.remotes(pack.path).firstOrNull { it.main }?.url)?.token
             if (push && session != null) {
-                when (val p = git.push(pack.path, session.token)) {
+                when (val p = git.push(pack.path, remoteToken)) {
                     is Outcome.Ok -> pushed = true
                     is Outcome.Failure ->
                         // newer versions online: offered as a way out right here, not just an error
@@ -164,7 +217,7 @@ class ChangesViewModel(
                         else events.error(p.error.message)
                 }
             }
-            val status = (git.status(pack.path, fetch = rejected, token = session?.token) as? Outcome.Ok)?.value
+            val status = (git.status(pack.path, fetch = rejected, token = remoteToken) as? Outcome.Ok)?.value
             _review.update { (it as? ReviewState.Done)?.copy(committing = null, committed = true, pushed = pushed, git = status, uploadRejected = rejected) ?: it }
         }
     }
@@ -176,7 +229,8 @@ class ChangesViewModel(
         val session = account.session.value ?: return
         _review.value = done.copy(committing = tr("Getting the new versions …", "Hole die neuen Versionen …"))
         scope.launch {
-            val r = git.pull(pack.path, session.token, session.identity).let { p -> if (p is Outcome.Failure) p else git.push(pack.path, session.token) }
+            val token = account.sessionFor(git.remotes(pack.path).firstOrNull { it.main }?.url)?.token
+            val r = git.pull(pack.path, token, session.identity).let { p -> if (p is Outcome.Failure) p else git.push(pack.path, token) }
             if (r is Outcome.Failure) events.error(r.error.message) else { onApplied(pack); events.toast(tr("Got the new versions and uploaded yours.", "Neue Versionen geholt und deine hochgeladen.")) }
             val status = (git.status(pack.path) as? Outcome.Ok)?.value
             _review.update { (it as? ReviewState.Done)?.copy(committing = null, pushed = r is Outcome.Ok, uploadRejected = r !is Outcome.Ok, git = status) ?: it }
@@ -211,6 +265,8 @@ class ChangesViewModel(
                     is Change.Resync -> it.label
                     is Change.Settings -> "Settings of ${it.name}"
                     is Change.EditConfig -> "Edit ${it.relPath.substringAfterLast('/')}"
+                    is Change.UpdateBase -> "Update ${it.modpack} to ${it.versionNumber}"
+                    is Change.EditFiles -> it.label
                 }
             }
             return if (parts.size <= 4) parts.joinToString(", ") else parts.take(3).joinToString(", ") + " and ${parts.size - 3} more"

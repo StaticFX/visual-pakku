@@ -48,14 +48,15 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
         Spacer(Modifier.height(16.dp))
 
         CompositionLocalProvider(LocalWizardActions provides actionSlot) { when (val s = step) {
-            SyncStep.Discovering -> Loading(tr("Looking for instances …", "Suche Instanzen …"))
+            SyncStep.Discovering -> CheckingState(tr("Looking for instances …", "Suche Instanzen …"))
             is SyncStep.ChooseInstance -> InstancePicker(vm, s.instances, window)
-            is SyncStep.Planning -> Loading(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
+            is SyncStep.Planning -> CheckingState(tr("Comparing with ${s.instance.name} …", "Vergleiche mit ${s.instance.name} …"))
             is SyncStep.Creating -> Loading(s.label)
             is SyncStep.HandedOver -> CenteredMessage(
                 if (s.opened) tr("Opened in ${s.launcher.displayName}", "In ${s.launcher.displayName} geöffnet") else tr("Ready for ${s.launcher.displayName}", "Bereit für ${s.launcher.displayName}"),
                 if (s.opened) tr("${s.launcher.displayName} imports ${s.file.fileName} as a new profile. Confirm it there.", "${s.launcher.displayName} importiert ${s.file.fileName} als neues Profil. Bestätige es dort.")
-                else tr("Import ${s.file.fileName} in ${s.launcher.displayName}: Create Custom Profile → Import.", "${s.file.fileName} in ${s.launcher.displayName} importieren: Eigenes Profil erstellen → Importieren."),
+                else if (s.launcher == LauncherKind.CURSEFORGE) tr("Import ${s.file.fileName} in ${s.launcher.displayName}: Create Custom Profile → Import.", "${s.file.fileName} in ${s.launcher.displayName} importieren: Eigenes Profil erstellen → Importieren.")
+                else tr("Import ${s.file.fileName} in ${s.launcher.displayName}: add a new instance and import it from a file.", "${s.file.fileName} in ${s.launcher.displayName} importieren: neue Instanz hinzufügen und aus einer Datei importieren."),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlockButton(variant = BlockVariant.Secondary, onClick = { onReveal(s.file.parent) }) { Text(tr("Show file", "Datei zeigen")) }
@@ -134,7 +135,7 @@ private fun NewInLauncher(vm: SyncViewModel) {
                 val (body, action) = when (kind) {
                     LauncherKind.PRISM -> tr("Creates a new instance and installs the pack into it.", "Legt eine neue Instanz an und installiert das Pack hinein.") to vm::newPrismInstance
                     LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip; import it in the app (Create Custom Profile → Import).", "Exportiert eine CurseForge-Zip; in der App importieren (Eigenes Profil → Importieren).") to { vm.newProfileIn(kind) }
-                    else -> tr("Opens the pack as a new profile in the app (.mrpack).", "Öffnet das Pack als neues Profil in der App (.mrpack).") to { vm.newProfileIn(kind) }
+                    else -> tr("Exports an .mrpack; import it in the app as a new instance.", "Exportiert ein .mrpack; in der App als neue Instanz importieren.") to { vm.newProfileIn(kind) }
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).clickable(onClick = action).padding(14.dp),

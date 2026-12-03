@@ -116,7 +116,7 @@ fun IssuesScreen(
             }) { IconLabel(Icons.Download, tr("Download all", "Alle herunterladen")) }
         }
         when {
-            issues == null -> LoadingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))
+            issues == null -> CheckingState(tr("Checking dependencies …", "Prüfe Abhängigkeiten …"))
             issues.isEmpty() && ignored.isEmpty() -> CenteredMessage(tr("No problems found", "Keine Probleme gefunden"), icon = Icons.Check)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (issues.isEmpty()) item(key = "none") {

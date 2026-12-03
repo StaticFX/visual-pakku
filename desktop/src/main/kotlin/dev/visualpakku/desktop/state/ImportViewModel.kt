@@ -145,7 +145,10 @@ class ImportViewModel(
     fun cloneRepo(repo: GitHubRepo) {
         val s = github?.sessionFor(repo.cloneUrl) // null: public repo, SSH, or no token for that server
         val g = git ?: return
-        val target = defaultParentDir.resolve(repo.fullName.substringAfterLast('/'))
+        // a plain folder name: no extension that makes the folder a bundle (".app") or a shell object
+        val folder = repo.fullName.substringAfterLast('/').removeSuffix(".git")
+            .replace(Regex("[^A-Za-z0-9 _-]+"), "-").trim('-', ' ').ifEmpty { "pack" }
+        val target = defaultParentDir.resolve(folder)
         go(ImportStep.Analyzing(tr("Downloading ${repo.fullName} …", "Lade ${repo.fullName} herunter …")))
         scope.launch {
             if (Files.exists(target)) {
@@ -208,7 +211,15 @@ class ImportViewModel(
         }
     }
 
+    /** The public modpack being imported: the new pack is based on it (and can take its updates). */
+    private var modpackSource: dev.visualpakku.core.importing.BaseSource? = null
+
     fun pickModpackVersion(hit: SearchHit, version: ModpackVersion) {
+        modpackSource = dev.visualpakku.core.importing.BaseSource(
+            platform = version.platform, projectId = hit.key.removePrefix("cf:"),
+            slug = hit.slugs[version.platform], name = hit.name, iconUrl = hit.iconUrl,
+            versionId = version.id, versionNumber = version.versionNumber,
+        )
         val label = tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
         go(ImportStep.Analyzing(label))
         scope.launch {
@@ -226,11 +237,12 @@ class ImportViewModel(
         }
     }
 
-    fun analyzeInstance(instance: GameInstance) = analyze(tr("Detecting mods in ${instance.name} …", "Erkenne Mods in ${instance.name} …")) {
-        importer.analyzeInstance(instance, _target.value)
+    fun analyzeInstance(instance: GameInstance) {
+        modpackSource = null
+        analyze(tr("Detecting mods in ${instance.name} …", "Erkenne Mods in ${instance.name} …")) { importer.analyzeInstance(instance, _target.value) }
     }
 
-    fun analyzeFile(file: Path) = analyze(tr("Reading ${file.fileName} …", "Lese ${file.fileName} …")) { importer.analyzeFile(file) }
+    fun analyzeFile(file: Path) { modpackSource = null; analyze(tr("Reading ${file.fileName} …", "Lese ${file.fileName} …")) { importer.analyzeFile(file) } }
 
     private fun analyze(label: String, block: suspend () -> Outcome<ImportPreview>) {
         go(ImportStep.Analyzing(label))
@@ -288,7 +300,7 @@ class ImportViewModel(
         _step.value = p.copy(importing = true, error = null)
         scope.launch {
             val r = operations.track(tr("Importing ${p.name}", "Importiere ${p.name}")) {
-                importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders, p.curseForgeAutomatic))
+                importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders, p.curseForgeAutomatic, base = modpackSource))
             }
             when (r) {
                 is Outcome.Ok -> onImported(r.value)

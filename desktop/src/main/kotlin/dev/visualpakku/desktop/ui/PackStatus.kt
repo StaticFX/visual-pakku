@@ -214,6 +214,9 @@ class PackCardActions(
     val onRemoveIcon: (() -> Unit)? = null,
     val onRemoveFromList: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    /** The modpack the pack is linked to (null: none); [onModpack] unlinks it, or links one. */
+    val modpack: String? = null,
+    val onModpack: (() -> Unit)? = null,
 )
 
 /**
@@ -222,6 +225,8 @@ class PackCardActions(
  */
 @Composable
 fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pack: PackCardActions) {
+    // based on a modpack: a chain of three, modpack → pack → launcher
+    LocalBase.current?.let { base -> ChainHeader(base, details, s, a, pack); return }
     // the two cards keep a readable width instead of stretching across wide windows
     // two cards of at most 560dp with a gap of 120–220dp for the cable, the group centered;
     // equal heights without intrinsics, so buttons can wrap onto a second line
@@ -252,6 +257,134 @@ fun LinkedHeader(details: PackDetails, s: PackFlowState, a: PackFlowActions, pac
         val link = subcompose("link") { LinkConnector(s, a) }.first().measure(Constraints.fixed(between, h))
         layout(c.maxWidth, h) {
             left.place(0, 0); link.place(cardW, 0); right.place(c.maxWidth - cardW, 0)
+        }
+    }
+}
+
+/**
+ * modpack → pack → launcher: three cards of the same height, joined by two bridges; the left one
+ * (the modpack's updates) in the base's colour. Too narrow for three in a row: stacked.
+ */
+@Composable
+private fun ChainHeader(base: BaseView, details: PackDetails, s: PackFlowState, a: PackFlowActions, pack: PackCardActions) {
+    SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
+        if (c.maxWidth < 1120.dp.roundToPx()) {
+            val full = Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)
+            val bridge = Constraints.fixed(c.maxWidth, 108.dp.roundToPx())
+            val parts = listOf(
+                subcompose("b") { BaseSide(base, Modifier) }.first().measure(full),
+                subcompose("b-p") { BaseConnector(base, vertical = true) }.first().measure(bridge),
+                subcompose("p") { PackSide(details, s, a, pack, Modifier) }.first().measure(full),
+                subcompose("p-i") { LinkConnector(s, a, vertical = true) }.first().measure(bridge),
+                subcompose("i") { InstanceSide(s, a, details, Modifier) }.first().measure(full),
+            )
+            return@SubcomposeLayout layout(c.maxWidth, parts.sumOf { it.height }) {
+                var y = 0
+                parts.forEach { it.place(0, y); y += it.height }
+            }
+        }
+        val maxCard = 480.dp.roundToPx()
+        val gap = ((c.maxWidth - maxCard * 3) / 2).coerceIn(110.dp.roundToPx(), 170.dp.roundToPx())
+        val cardW = minOf(maxCard, (c.maxWidth - gap * 2) / 3)
+        val loose = Constraints(minWidth = cardW, maxWidth = cardW)
+        val h = maxOf(
+            subcompose("m0") { BaseSide(base, Modifier) }.first().measure(loose).height,
+            subcompose("m1") { CompositionLocalProvider(LocalMorphEnabled provides false) { PackSide(details, s, a, pack, Modifier) } }.first().measure(loose).height,
+            subcompose("m2") { CompositionLocalProvider(LocalMorphEnabled provides false) { InstanceSide(s, a, details, Modifier) } }.first().measure(loose).height,
+        )
+        val fixed = Constraints.fixed(cardW, h)
+        // the cards spread over the width; the bridges fill what's between them
+        val between = (c.maxWidth - cardW * 3) / 2
+        val left = subcompose("left") { BaseSide(base, Modifier.fillMaxSize()) }.first().measure(fixed)
+        val mid = subcompose("mid") { PackSide(details, s, a, pack, Modifier.fillMaxSize()) }.first().measure(fixed)
+        val right = subcompose("right") { InstanceSide(s, a, details, Modifier.fillMaxSize()) }.first().measure(fixed)
+        val b1 = subcompose("b1") { BaseConnector(base) }.first().measure(Constraints.fixed(between, h))
+        val b2 = subcompose("b2") { LinkConnector(s, a) }.first().measure(Constraints.fixed(between, h))
+        layout(c.maxWidth, h) {
+            left.place(0, 0); b1.place(cardW, 0)
+            mid.place(cardW + between, 0); b2.place(cardW * 2 + between, 0)
+            right.place(c.maxWidth - cardW, 0)
+        }
+    }
+}
+
+/** The modpack the pack is based on: what it is, whether the pack still is it, its page and unlinking. */
+@Composable
+private fun BaseSide(b: BaseView, modifier: Modifier) {
+    val extra = AppTheme.extra
+    var confirmUnlink by remember { mutableStateOf(false) }
+    Card(modifier.border(1.dp, extra.base.copy(alpha = 0.55f), MaterialTheme.shapes.large), footer = {
+        CardButtons {
+            if (b.locked) BlockButton(variant = BlockVariant.Secondary, onClick = b.onCustomize) { IconLabel(Icons.Pencil, tr("Customize…", "Anpassen…")) }
+            b.pageUrl?.let { QuietButton(Icons.ExternalLink, tr("Open page", "Seite öffnen"), b.onOpenPage) }
+        }
+    }) {
+        CardTop(tr("Modpack", "Modpack"), lead = { AppIcon(Icons.Layers, extra.base, 14.dp) }) {
+            CardTopButton(Icons.X, tr("Unlink from ${b.name}", "Von ${b.name} lösen")) { confirmUnlink = true }
+        }
+        Identity(picture = { ProjectIcon(b.iconUrl, b.name, 48.dp, Radii.sm) }, name = b.name, version = b.version,
+            facts = tr("Your pack is based on it", "Dein Pack basiert darauf"), factsColor = extra.base)
+        Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { ModifiedState(b, showCustomize = false) }
+    }
+    if (confirmUnlink) UnlinkDialog(b.name, onConfirm = { confirmUnlink = false; b.onUnlink() }, onDismiss = { confirmUnlink = false })
+}
+
+/**
+ * The bridge from the modpack to the pack, in the base's colour: its button takes the modpack's new
+ * version ("Update 14.2.0"), or says how it stands ("Up to date", "Checking …").
+ */
+@Composable
+private fun BaseConnector(b: BaseView, vertical: Boolean = false) {
+    val extra = AppTheme.extra
+    val color = extra.base
+    val newer = b.newer?.firstOrNull()
+    val checking = b.newer == null && b.checkError == null
+    var confirmUnlink by remember { mutableStateOf(false) }
+    if (confirmUnlink) UnlinkDialog(b.name, onConfirm = { confirmUnlink = false; b.onUnlink() }, onDismiss = { confirmUnlink = false })
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val h = 2.dp.toPx()
+            if (vertical) drawRect(color.copy(alpha = 0.55f), Offset(size.width / 2 - h / 2, 0f), Size(h, size.height))
+            else drawRect(color.copy(alpha = 0.55f), Offset(0f, size.height / 2 - 12.dp.toPx() - h / 2), Size(size.width, h))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val (tip, onClick) = when {
+                b.planned != null -> tr("${b.planned} is in your planned changes", "${b.planned} ist in deinen geplanten Änderungen") to b.onReview
+                newer != null -> tr("Take ${b.name} ${newer.versionNumber} into your pack", "${b.name} ${newer.versionNumber} in dein Pack übernehmen") to b.onReview
+                b.checkError != null -> (b.checkError + "\n" + tr("Click to try again.", "Klicken zum erneut Versuchen.")) to b.onCheck
+                // up to date and still exactly the modpack: the lock, clicking it customizes
+                b.locked -> tr("Locked to ${b.name}. Click to customize.", "Auf ${b.name} gesperrt. Klicken zum Anpassen.") to b.onCustomize
+                // up to date: the chain itself, clicking it breaks the link
+                else -> tr("Linked to ${b.name}. Click to unlink.", "Mit ${b.name} verknüpft. Klicken zum Lösen.") to { confirmUnlink = true }
+            }
+            WithTooltip(tip) {
+                BlockButton(onClick = onClick, modifier = Modifier.size(64.dp), horizontalPadding = 0.dp, enabled = !checking,
+                    variant = if (newer != null && b.planned == null) BlockVariant.Primary else BlockVariant.Secondary) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        when {
+                            checking -> CheckingIndicator(26.dp, color)
+                            b.planned != null -> AppIcon(Icons.Clock, extra.pending, 26.dp)
+                            newer != null -> AppIcon(Icons.Layers, LocalContentColor.current, 26.dp)
+                            b.checkError != null -> AppIcon(Icons.RotateCcw, extra.warning, 26.dp)
+                            b.locked -> AppIcon(Icons.Lock, color, 26.dp)
+                            // still linked to it, and nothing new: the chain
+                            else -> AppIcon(Icons.Link2, color, 26.dp)
+                        }
+                    }
+                }
+            }
+            Text(
+                when {
+                    checking -> tr("Checking …", "Prüfe …")
+                    b.planned != null -> tr("Planned", "Geplant")
+                    newer != null -> tr("Update ${newer.versionNumber}", "Update ${newer.versionNumber}")
+                    b.checkError != null -> tr("Retry", "Erneut")
+                    b.locked -> tr("Locked", "Gesperrt")
+                    else -> tr("Up to date", "Aktuell")
+                },
+                style = PixelLabel, color = when { newer != null && b.planned == null -> color; b.planned != null -> extra.pending; else -> extra.muted },
+                maxLines = 1,
+            )
         }
     }
 }
@@ -296,6 +429,9 @@ private fun PackMenu(pack: PackCardActions) {
             item(Icons.Package, tr("Change icon…", "Icon ändern…"), onClick = pack.onChangeIcon)
             pack.onRemoveIcon?.let { item(Icons.X, tr("Remove icon", "Icon entfernen"), onClick = it) }
             item(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), onClick = pack.onOpenFolder)
+            pack.onModpack?.let { act ->
+                item(Icons.Layers, pack.modpack?.let { tr("Unlink from $it…", "Von $it lösen…") } ?: tr("Link to a modpack…", "Mit einem Modpack verknüpfen…"), onClick = act)
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             item(Icons.Minus, tr("Remove from the list", "Aus der Liste entfernen"), onClick = pack.onRemoveFromList)
             item(Icons.Trash2, tr("Delete pack…", "Pack löschen…"), MaterialTheme.colorScheme.error, onClick = pack.onDelete)
@@ -384,7 +520,9 @@ private fun PackSide(details: PackDetails, s: PackFlowState, a: PackFlowActions,
             QuietButton(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), pack.onOpenFolder)
         }
     }) {
-        CardTop("Visual Pakku", lead = { AppLogoIcon(14.dp) }) { PackMenu(pack) }
+        CardTop("Visual Pakku", lead = { AppLogoIcon(14.dp) }) {
+            PackMenu(pack)
+        }
         Identity(
             picture = {
                 WithTooltip(tr("Change icon", "Icon ändern")) {
@@ -442,7 +580,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val (tip, onClick) = when {
-                !linked -> tr("Link a launcher instance", "Launcher-Instanz verknüpfen") to a.onLinkInstance
+                !linked -> tr("Export the pack to a launcher", "Das Pack in einen Launcher exportieren") to a.onInstallElsewhere
                 behind -> tr("Update instance", "Instanz aktualisieren") to a.onExport
                 extraOnly -> tr("The instance has the pack's mods plus some of its own", "Die Instanz hat die Mods des Packs und noch eigene") to
                     (if (s.duplicatesInGame > 0) a.onFixDuplicates else a.onTakeIntoPack)
@@ -450,10 +588,10 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
             }
             WithTooltip(tip) {
                 BlockButton(onClick = onClick, modifier = Modifier.size(64.dp), horizontalPadding = 0.dp,
-                    variant = if (behind) BlockVariant.Primary else BlockVariant.Secondary) {
+                    variant = if (behind || !linked) BlockVariant.Primary else BlockVariant.Secondary) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         AppIcon(
-                            when { !linked -> Icons.Link2; needs == null || behind -> Icons.RefreshCw; extraOnly -> Icons.TriangleAlert; else -> Icons.Check },
+                            when { !linked -> Icons.Download; needs == null || behind -> Icons.RefreshCw; extraOnly -> Icons.TriangleAlert; else -> Icons.Check },
                             when { extraOnly -> extra.warning; !behind && linked && needs != null -> MaterialTheme.colorScheme.primary; else -> LocalContentColor.current }, 26.dp,
                         )
                     }
@@ -461,7 +599,7 @@ private fun LinkConnector(s: PackFlowState, a: PackFlowActions, vertical: Boolea
             }
             Text(
                 when {
-                    !linked -> tr("Link", "Verknüpfen")
+                    !linked -> tr("Export", "Exportieren")
                     needs == null -> tr("Comparing …", "Vergleiche …")
                     behind -> tr("Update $needs", "Update $needs")
                     extraOnly -> tr("Review", "Ansehen")
@@ -482,13 +620,14 @@ private fun InstanceSide(s: PackFlowState, a: PackFlowActions, details: PackDeta
         Column(modifier.drawBehindDashed(outline).padding(CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardTop(tr("Launcher", "Launcher"), lead = { AppIcon(Icons.Monitor, extra.muted, 14.dp) })
             Text(tr("Not linked to a launcher instance", "Mit keiner Launcher-Instanz verknüpft"), style = MaterialTheme.typography.titleMedium)
-            Text(tr("Link the instance you play this pack in to keep it up to date.",
-                "Verknüpfe die Instanz, in der du das Pack spielst, um sie aktuell zu halten."),
+            Text(tr("Export the pack to a launcher to play it, or link an instance you already have. Visual Pakku then keeps it up to date.",
+                "Exportiere das Pack in einen Launcher, um es zu spielen, oder verknüpfe eine Instanz, die du schon hast. Visual Pakku hält sie dann aktuell."),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { IconLabel(Icons.Link2, tr("Link instance…", "Instanz verknüpfen…")) }
-                BlockButton(variant = BlockVariant.Secondary, onClick = a.onInstallElsewhere) { IconLabel(Icons.Download, tr("Install in a launcher…", "In einem Launcher installieren…")) }
+            // wraps when the card is narrow (three cards in a row)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BlockButton(onClick = a.onInstallElsewhere) { IconLabel(Icons.Download, tr("Export to launcher…", "In Launcher exportieren…")) }
+                BlockButton(variant = BlockVariant.Secondary, onClick = a.onLinkInstance) { IconLabel(Icons.Link2, tr("Link to existing…", "Mit bestehender verknüpfen…")) }
             }
         }
         return

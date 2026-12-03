@@ -70,13 +70,13 @@ class PackGit(
     private fun fetchOrigin(git: Git, token: String?) {
         val c = cliFor(git.repository.config.getString("remote", "origin", "url"))
         if (c != null) c.run(workDir(git), "fetch", "origin")
-        else git.fetch().setRemote("origin").setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+        else git.fetch().setRemote("origin").setCredentialsProvider(credsFor(git, "origin", token, push = false)).setTimeout(NETWORK_TIMEOUT).call()
     }
 
     /** Branch names on [url]. */
     private fun remoteBranches(url: String, token: String?): List<String> {
         val c = cliFor(url)
-        return if (c != null) c.run(null, "ls-remote", "--heads", url).lines()
+        return if (c != null) c.run(null, "ls-remote", "--heads", "--", url).lines()
             .mapNotNull { it.substringAfter('\t', "").takeIf { r -> r.startsWith("refs/heads/") }?.removePrefix("refs/heads/") }
         else Git.lsRemoteRepository().setRemote(url).setHeads(true).setCredentialsProvider(creds(token)).call().map { it.name.removePrefix("refs/heads/") }
     }
@@ -84,7 +84,7 @@ class PackGit(
     /** The branch [url]'s HEAD points to, if it says. */
     private fun remoteDefault(url: String, token: String?): String? {
         val c = cliFor(url)
-        return if (c != null) c.run(null, "ls-remote", "--symref", url, "HEAD").lines()
+        return if (c != null) c.run(null, "ls-remote", "--symref", "--", url, "HEAD").lines()
             .firstOrNull { it.startsWith("ref: ") }?.removePrefix("ref: ")?.substringBefore('\t')?.removePrefix("refs/heads/")
         else Git.lsRemoteRepository().setRemote(url).setCredentialsProvider(creds(token)).callAsMap()["HEAD"]
             ?.let { h -> h.target?.name?.takeIf { h.isSymbolic }?.removePrefix("refs/heads/") }
@@ -92,7 +92,7 @@ class PackGit(
 
     private fun cloneInto(url: String, into: Path, token: String?) {
         val c = cliFor(url)
-        if (c != null) c.run(null, "clone", url, into.toString())
+        if (c != null) c.run(null, "clone", "--", url, into.toString())
         else Git.cloneRepository().setURI(url).setDirectory(into.toFile()).setCredentialsProvider(creds(token)).call().close()
     }
 
@@ -189,7 +189,7 @@ class PackGit(
     /** The commit [branch] points to on [url], or null if it isn't there. */
     private fun remoteHead(url: String, branch: String, token: String?): String? {
         val c = cliFor(url)
-        return if (c != null) c.run(null, "ls-remote", "--heads", url, branch).lines().firstOrNull { it.endsWith("refs/heads/$branch") }?.substringBefore('\t')
+        return if (c != null) c.run(null, "ls-remote", "--heads", "--", url, branch).lines().firstOrNull { it.endsWith("refs/heads/$branch") }?.substringBefore('\t')
         else Git.lsRemoteRepository().setRemote(url).setHeads(true).setCredentialsProvider(creds(token)).call()
             .firstOrNull { it.name == "refs/heads/$branch" }?.objectId?.name
     }
@@ -209,6 +209,11 @@ class PackGit(
                 val paths = files.filter { it.sharing is Sharing.NotShareable }.map { it.path }.toSet()
                 UploadFiles.keepLocal(git, remote, paths, if (paths.size == 1) "Keep ${paths.first().substringAfterLast('/')} on this computer only"
                     else "Keep ${paths.size} files on this computer only")
+                // check again: nothing the user wanted kept here may still go up
+                val left = UploadFiles.toPush(git, remote, optedOut).filter { it.sharing is Sharing.NotShareable }
+                if (left.isNotEmpty()) throw IllegalStateException(tr(
+                    "Some files that can't be shared would still be uploaded (${left.joinToString { it.path.substringAfterLast('/') }}). Nothing was uploaded.",
+                    "Einige Dateien, die nicht geteilt werden dürfen, würden trotzdem hochgeladen (${left.joinToString { it.path.substringAfterLast('/') }}). Es wurde nichts hochgeladen."))
             }
             else -> throw IllegalStateException(UploadGuard.stopMessage(a))
         }
@@ -218,7 +223,7 @@ class PackGit(
         checkUpload(git, remote, url)
         val c = cliFor(url)
         if (c != null) { c.run(workDir(git), "push", remote, branch); return }
-        val rejected = git.push().setRemote(remote).add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT).call()
+        val rejected = git.push().setRemote(remote).add(branch).setCredentialsProvider(credsFor(git, remote, token, push = true)).setTimeout(NETWORK_TIMEOUT).call()
             .flatMap { it.remoteUpdates }.filter { it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE }
         if (rejected.isNotEmpty()) throw IllegalStateException(
             if (rejected.first().status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD)
@@ -654,7 +659,7 @@ class PackGit(
             return
         }
         val results = try {
-            git.push().setRemote("origin").add(branch).setCredentialsProvider(creds(token)).setTimeout(NETWORK_TIMEOUT)
+            git.push().setRemote("origin").add(branch).setCredentialsProvider(credsFor(git, "origin", token, push = true)).setTimeout(NETWORK_TIMEOUT)
                 .apply {
                     if (overwrite) {
                         // only over what we last saw online
@@ -697,6 +702,26 @@ class PackGit(
 
     private fun creds(token: String?): CredentialsProvider? =
         token?.takeIf { it.isNotBlank() }?.let { UsernamePasswordCredentialsProvider("x-access-token", it) }
+
+    /**
+     * The token for [remote], only if every address JGit will really use for it is on the host the
+     * token was chosen for (the remote's url, which is what the app shows and picks the token by).
+     * `pushurl` and `url.<base>.insteadOf` / `pushInsteadOf` in the repository's config can point
+     * somewhere else, and that config may come from whoever shared the pack.
+     */
+    private fun credsFor(git: Git, remote: String, token: String?, push: Boolean): CredentialsProvider? {
+        val provider = creds(token) ?: return null
+        val shownUrl = git.repository.config.getString("remote", remote, "url")
+        // no server to tie the token to (a local folder, an unreadable address): it isn't sent at all
+        val shown = GitCli.remoteHost(shownUrl) ?: return null
+        val rc = org.eclipse.jgit.transport.RemoteConfig(git.repository.config, remote)
+        val uris = if (push && rc.pushURIs.isNotEmpty()) rc.pushURIs else rc.urIs
+        val elsewhere = uris.firstOrNull { it.host?.lowercase() != shown }
+        if (elsewhere != null) throw IllegalStateException(tr(
+            "This pack's git settings send ${if (push) "uploads" else "downloads"} to ${elsewhere.host ?: "another server"} instead of $shown. Your login isn't sent there. Check pushurl and insteadOf in the pack's .git/config.",
+            "Die git-Einstellungen dieses Packs schicken ${if (push) "Uploads" else "Downloads"} an ${elsewhere.host ?: "einen anderen Server"} statt an $shown. Deine Anmeldung wird dort nicht hingeschickt. Prüfe pushurl und insteadOf in der .git/config des Packs."))
+        return provider
+    }
 
     private fun ident(who: Identity) = PersonIdent(who.name, who.email)
 

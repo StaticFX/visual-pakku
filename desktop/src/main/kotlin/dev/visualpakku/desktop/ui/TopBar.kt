@@ -70,11 +70,16 @@ fun TopBar(
     update: @Composable () -> Unit = {},
     /** Settings in the header; off when the navigation rail has them. */
     showSettings: Boolean = true,
+    /** In Studio: the first crumb is Studio, not the library. */
+    studio: Boolean = false,
 ) {
     val extra = AppTheme.extra
     Row(
         Modifier.fillMaxWidth().height(Dimens.headerHeight).background(MaterialTheme.colorScheme.surface)
             .drawBehind {
+                // Studio: tinted in its colour from the left, so it's clear which side you're on
+                if (studio) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(extra.base.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent), endX = size.width * 0.5f))
                 // a hard edge under the strip, like a block's dark side
                 val w = BlockMetrics.outline.toPx()
                 drawRect(extra.hairline, Offset(0f, size.height - w), Size(size.width, w))
@@ -82,7 +87,8 @@ fun TopBar(
             .padding(start = Spacing.xl - 6.dp, end = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Crumb(tr("Library", "Bibliothek"), current = packName == null, icon = Icons.House, onClick = onHome)
+        if (studio) Crumb(tr("Studio", "Studio"), current = packName == null, icon = Icons.Sparkles, onClick = onHome)
+        else Crumb(tr("Library", "Bibliothek"), current = packName == null, icon = Icons.House, onClick = onHome)
         AnimatedVisibility(packName != null,
             enter = fadeIn(tween(Motion.MEDIUM)) + expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized)),
             exit = fadeOut(tween(Motion.SHORT)) + shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))) {
@@ -150,6 +156,10 @@ fun NavRail(
     onOpen: (PackId) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Studio is open: its entry is active and the packs below are its projects. */
+    studio: Boolean = false,
+    onStudio: (() -> Unit)? = null,
+    studioProjects: Set<String> = emptySet(),
 ) {
     val extra = AppTheme.extra
     Column(
@@ -165,8 +175,14 @@ fun NavRail(
         // the logo leads home by itself (LocalGoHome)
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
         Spacer(Modifier.height(Spacing.md))
-        RailItem(tr("Library", "Bibliothek"), active = selected == null, onClick = onHome) { tint ->
+        RailItem(tr("Library", "Bibliothek"), active = selected == null && !studio, onClick = onHome) { tint ->
             AppIcon(Icons.House, tint, 20.dp)
+        }
+        onStudio?.let { open ->
+            // the maker's side: its own area
+            RailItem(tr("Studio", "Studio"), active = studio && selected == null, onClick = open) { tint ->
+                AppIcon(Icons.Sparkles, if (studio) AppTheme.extra.base else tint, 20.dp)
+            }
         }
         Spacer(Modifier.height(Spacing.sm))
         Box(Modifier.width(28.dp).height(2.dp).drawBehind {
@@ -176,6 +192,8 @@ fun NavRail(
         })
         Spacer(Modifier.height(Spacing.sm))
         val recent = (packs as? PackListState.Success)?.items.orEmpty().filterIsInstance<PackListItem.Loaded>()
+            // in Studio: its projects; in the library: everything
+            .filter { !studio || it.id.value in studioProjects }
             .sortedByDescending { it.lastOpened ?: 0L }.take(7)
         // the open pack always has its place, even when it isn't among the recent ones
         val shown = recent.map { it.summary }.let { list ->

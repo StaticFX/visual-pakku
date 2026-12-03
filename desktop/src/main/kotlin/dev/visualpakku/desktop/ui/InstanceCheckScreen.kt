@@ -90,7 +90,8 @@ fun InstanceCheckScreen(
                     // the instance often has the pack's name: then the launcher chip says enough
                     if (!inst.name.equals(vm.pack.name, ignoreCase = true))
                         Text(inst.name, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alignByBaseline().weight(1f, fill = false))
+                            // a cap, not a weight: a weight would split the free width with the header's spacer and pull the buttons off the edge
+                            modifier = Modifier.alignByBaseline().widthIn(max = 360.dp))
                     Box(Modifier.alignByBaseline()) { LauncherChip(inst.launcher) }
                 }
             },
@@ -100,9 +101,12 @@ fun InstanceCheckScreen(
                         AppIcon(Icons.Link2, extra.muted, 14.dp); Spacer(Modifier.width(6.dp))
                         Text(tr("Linked to this pack", "Mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     }
-                    else TextButton(onClick = { vm.markLinked(inst); onLink(inst) }, modifier = Modifier.alignByBaseline()) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
                     Box(Modifier.alignByBaseline()) {
                         BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
+                    }
+                    // linking is what this screen is usually for: the main button, on the right
+                    if (!vm.isLinked(inst)) Box(Modifier.alignByBaseline()) {
+                        BlockButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
                     }
                 }
             },
@@ -146,7 +150,10 @@ private fun Workspace(
                     "Doppelt installiert: ${d.files.joinToString(" und ") { it.substringAfterLast('/') }} (beide enthalten „${d.modId}“). Entferne eine, sonst startet das Spiel meist nicht."),
                     color = MaterialTheme.colorScheme.error)
             }
-            if (all.isEmpty()) CenteredMessage(tr("Everything matches", "Alles stimmt überein"),
+            if (all.isEmpty() && report.files.isEmpty()) CenteredMessage(tr("Nothing to compare yet", "Noch nichts zu vergleichen"),
+                tr("The pack has no mods or files yet, and the instance has none of its own. Add mods to the pack, then update the instance.",
+                    "Das Pack hat noch keine Mods oder Dateien, und die Instanz hat keine eigenen. Füge dem Pack Mods hinzu, dann aktualisiere die Instanz."), icon = Icons.Package)
+            else if (all.isEmpty()) CenteredMessage(tr("Everything matches", "Alles stimmt überein"),
                 trn(report.files.size, "The pack's 1 file is there, nothing extra.", "All ${report.files.size} files of the pack are there, nothing extra.",
                     "Die 1 Datei des Packs ist da, nichts Zusätzliches.", "Alle ${report.files.size} Dateien des Packs sind da, nichts Zusätzliches."), icon = Icons.CircleCheck)
             else LazyColumn(
@@ -175,7 +182,8 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (P
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 listOfNotNull(
-                    if (bad == 0) tr("${r.ok} of ${r.files.size} pack files are there", "${r.ok} von ${r.files.size} Pack-Dateien sind da")
+                    if (r.files.isEmpty()) tr("The pack has no files yet", "Das Pack hat noch keine Dateien")
+                    else if (bad == 0) tr("${r.ok} of ${r.files.size} pack files are there", "${r.ok} von ${r.files.size} Pack-Dateien sind da")
                     else tr("$bad of ${r.files.size} pack files differ", "$bad von ${r.files.size} Pack-Dateien weichen ab"),
                     r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 file not in the pack", "${it.size} files not in the pack", "1 Datei nicht im Pack", "${it.size} Dateien nicht im Pack") },
                 ).joinToString(" · "),
@@ -333,7 +341,7 @@ private fun SidePanel(
                 if (row.group == Group.UNTRACKED) {
                     when {
                         key !in identified -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+                            CheckingIndicator(12.dp)
                             Text(tr("Looking it up on Modrinth …", "Suche auf Modrinth …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                         }
                         identified[key]?.modrinth != null -> identified[key]!!.modrinth!!.let { hit ->
@@ -353,34 +361,9 @@ private fun SidePanel(
     }
 }
 
-/**
- * Checking an instance: the launcher's logo, big and pixel-sharp, with a magnifying glass going
- * over it in a slow figure of eight, like someone looking closely at every file.
- */
+/** Checking an instance: the shared checking animation over the launcher's logo. */
 @Composable
-private fun CheckingAnimation(instance: GameInstance, text: String) {
-    val t = rememberInfiniteTransition()
-    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(
-        tween(2400, easing = LinearEasing)))
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                // the launcher, in a slot
-                Box(Modifier.size(128.dp).slot(), contentAlignment = Alignment.Center) {
-                    PixelIcons.of(instance.launcher)?.let { PixelIcon(it, 96.dp, color = launcherColor(instance.launcher)) }
-                        ?: AppIcon(Icons.FolderOpen, AppTheme.extra.muted, 64.dp)
-                }
-                // the magnifier: a figure of eight over the logo (snapped to 2dp, so it moves in pixel steps)
-                val x = (sin(phase) * 34f / 2f).toInt() * 2
-                val y = (sin(phase * 2) * 16f / 2f).toInt() * 2
-                Box(Modifier.offset(x = x.dp + 18.dp, y = y.dp + 12.dp).size(80.dp), contentAlignment = Alignment.Center) {
-                    // the lens shows the logo a bit lighter, like it's magnified; a hard pixel shadow under the glass
-                    Box(Modifier.size(40.dp).offset(x = (-8).dp, y = (-8).dp).background(Color.White.copy(alpha = 0.12f)))
-                    Box(Modifier.offset(x = 4.dp, y = 4.dp)) { AppIcon(Icons.Search, Color.Black.copy(alpha = 0.7f), 80.dp) }
-                    AppIcon(Icons.Search, Color(0xFFE8E6E1), 80.dp)
-                }
-            }
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
-        }
-    }
+private fun CheckingAnimation(instance: GameInstance, text: String) = CheckingState(text) {
+    PixelIcons.of(instance.launcher)?.let { PixelIcon(it, 96.dp, color = launcherColor(instance.launcher)) }
+        ?: AppIcon(Icons.FolderOpen, AppTheme.extra.muted, 64.dp)
 }

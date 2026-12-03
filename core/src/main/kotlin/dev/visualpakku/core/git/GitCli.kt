@@ -24,8 +24,10 @@ class GitCli(val executable: String, val version: String) {
         pb.environment().apply {
             put("GIT_TERMINAL_PROMPT", "0")
             put("GCM_INTERACTIVE", "auto")
-            // SSH must never sit on a question; keep a user's own SSH command if they set one
-            if (get("GIT_SSH_COMMAND").isNullOrBlank() && !hasOwnSshCommand(dir)) put("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=15")
+            // SSH must never sit on a question; keep a user's own SSH command if they set one. Only the
+            // user's own settings count, never the repository's: a pack's .git/config comes from whoever
+            // shared it, and its core.sshCommand would run. The variable wins over any config.
+            if (get("GIT_SSH_COMMAND").isNullOrBlank()) put("GIT_SSH_COMMAND", userSshCommand ?: "ssh -o BatchMode=yes -o ConnectTimeout=15")
             put("LC_ALL", "C")   // English messages, so errors can be recognised
         }
         val p = pb.start()
@@ -48,19 +50,35 @@ class GitCli(val executable: String, val version: String) {
         return if (!name.isNullOrBlank() && !email.isNullOrBlank()) PackGit.Identity(name, email) else null
     }
 
-    private fun hasOwnSshCommand(dir: Path?): Boolean = runCatching {
-        val pb = ProcessBuilder(executable, "config", "--get", "core.sshCommand").redirectErrorStream(true)
-        dir?.let { pb.directory(it.toFile()) }
-        val p = pb.start()
-        p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0 && p.inputStream.bufferedReader().readText().isNotBlank()
-    }.getOrDefault(false)
+    /** core.sshCommand from the user's global or the system git config (not a repository's). */
+    private val userSshCommand: String? by lazy { readUserSshCommand() }
+
+    private fun readUserSshCommand(): String? = listOf("--global", "--system").firstNotNullOfOrNull { scope ->
+        runCatching {
+            val p = ProcessBuilder(executable, "config", scope, "--get", "core.sshCommand").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText().trim()
+            out.takeIf { p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0 && it.isNotBlank() }
+        }.getOrNull()
+    }
 
     companion object {
         private val isWindows = System.getProperty("os.name").lowercase().contains("win")
         private val isMac = System.getProperty("os.name").lowercase().contains("mac")
 
-        /** Is this remote reached over SSH ("git@host:o/r", "ssh://…")? */
-        fun isSsh(url: String?): Boolean = url != null && (url.startsWith("ssh://") || Regex("^[\\w.-]+@[\\w.-]+:").containsMatchIn(url))
+        /** Is this remote reached over SSH ("git@host:o/r", "ssh://…")? Never something git would read as an option. */
+        fun isSsh(url: String?): Boolean = url != null && !url.startsWith("-") &&
+            (url.startsWith("ssh://") || Regex("^[\\w.-]+@[\\w.-]+:").containsMatchIn(url))
+
+        /**
+         * The host git actually connects to for [url] ("git@host:o/r", or anything JGit parses),
+         * lowercased; null when there's no URL or it can't be parsed. Uses JGit's own parser, so a
+         * token is chosen for the same host the connection goes to.
+         */
+        fun remoteHost(url: String?): String? {
+            val u = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            Regex("^[\\w.-]+@([\\w.-]+):").find(u)?.let { return it.groupValues[1].lowercase() }
+            return runCatching { org.eclipse.jgit.transport.URIish(u).host?.lowercase() }.getOrNull()
+        }
 
         /**
          * The installed git, or null. On macOS /usr/bin/git is only a stub that offers to install the

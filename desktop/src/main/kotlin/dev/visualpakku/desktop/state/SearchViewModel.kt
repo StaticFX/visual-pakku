@@ -12,6 +12,9 @@ import dev.visualpakku.core.model.Platform
 import dev.visualpakku.core.model.ProjectKind
 import dev.visualpakku.core.model.SearchHit
 import dev.visualpakku.core.model.SearchQuery
+import dev.visualpakku.core.issues.AddConflict
+import dev.visualpakku.core.issues.AddConflicts
+import dev.visualpakku.core.model.DependencyGraph
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class SearchFilters(
     val text: String = "",
@@ -34,6 +39,13 @@ sealed interface SearchResults {
     data object Loading : SearchResults
     data class Ready(val hits: List<SearchHit>, val total: Int, val loadingMore: Boolean = false) : SearchResults
     data class Error(val message: String) : SearchResults
+}
+
+/** The check that runs when a result is added: still looking, or what it found. */
+sealed interface ConflictCheck {
+    val hit: SearchHit
+    data class Checking(override val hit: SearchHit) : ConflictCheck
+    data class Found(override val hit: SearchHit, val kind: ProjectKind, val conflicts: List<AddConflict>) : ConflictCheck
 }
 
 sealed interface AdditionState {
@@ -52,6 +64,8 @@ class SearchViewModel(
     /** Cart integration: stage/unstage an addition. */
     private val toggleInCart: ((SearchHit, ProjectKind) -> Unit)? = null,
     initialQuery: String = "",
+    /** The pack's dependency graph as far as it's loaded, for incompatibilities. */
+    val graphState: StateFlow<DependencyGraph?> = MutableStateFlow(null),
 ) : ViewModel() {
     val pack = details.summary
     private val target = pack.target ?: PackTarget.MODRINTH
@@ -156,8 +170,36 @@ class SearchViewModel(
 
     // -- ADDING --
 
-    fun requestAdd(hit: SearchHit) {
-        toggleInCart?.let { it(hit, _filters.value.kind); return }
+    private val _conflicts = MutableStateFlow<ConflictCheck?>(null)
+    val conflicts: StateFlow<ConflictCheck?> = _conflicts.asStateFlow()
+    private val quickCache = HashMap<String, List<AddConflict>>()
+    private fun graph() = graphState.value
+
+    /** What's known against [hit] without asking the network (shown on its card). */
+    fun quickConflicts(hit: SearchHit): List<AddConflict> {
+        quickCache[hit.key]?.let { return it }
+        val g = graph()
+        // only kept once the pack's graph is loaded, so its incompatibilities count
+        return AddConflicts.quick(hit, details, g).also { if (g != null) quickCache[hit.key] = it }
+    }
+
+    /**
+     * Add (or, when [planned], take back) a result. Before it's added it's checked against the pack;
+     * conflicts are shown first and the user decides.
+     */
+    fun requestAdd(hit: SearchHit, planned: Boolean = false) {
+        toggleInCart?.let { toggle ->
+            val kind = _filters.value.kind
+            if (planned) { toggle(hit, kind); return }
+            if (_conflicts.value is ConflictCheck.Checking) return
+            _conflicts.value = ConflictCheck.Checking(hit)
+            scope.launch {
+                val found = withContext(Dispatchers.IO) { AddConflicts.full(hit, kind, details, graph()) }
+                if (found.isEmpty()) { _conflicts.value = null; toggle(hit, kind) }
+                else _conflicts.value = ConflictCheck.Found(hit, kind, found)
+            }
+            return
+        }
         if (_addition.value != null) return
         _addition.value = AdditionState.Planning(hit)
         scope.launch {
@@ -170,6 +212,15 @@ class SearchViewModel(
             }
         }
     }
+
+    /** Add despite the conflicts shown. */
+    fun addAnyway() {
+        val f = _conflicts.value as? ConflictCheck.Found ?: return
+        _conflicts.value = null
+        toggleInCart?.invoke(f.hit, f.kind)
+    }
+
+    fun dismissConflicts() { _conflicts.value = null }
 
     fun cancelAdd() {
         (_addition.value as? AdditionState.Preview)?.let { installer.discard(it.plan.token) }

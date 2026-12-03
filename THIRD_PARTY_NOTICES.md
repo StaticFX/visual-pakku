@@ -226,3 +226,9 @@ File: `desktop/src/main/resources/icons/loaders/neoforge.png`, shown for packs t
 "NeoForged" logo by the NeoForged Project, from https://github.com/neoforged/websites
 (`static/img/authors/neoforged.png`), licensed under Creative Commons Attribution 4.0
 International (https://creativecommons.org/licenses/by/4.0/). Unmodified.
+
+## Fabric logo
+File: `desktop/src/main/resources/icons/loaders/fabric.png`, shown for packs that use Fabric.
+Fabric logo by FabricMC, from https://github.com/FabricMC/fabricmc.net (`assets/logo.png`),
+licensed under the MIT License, Copyright (c) 2016-2022 FabricMC. The logo is 13x14 pixel art
+drawn at 4x; the file holds those pixels at 1x, unchanged, centred on a 16x16 canvas.

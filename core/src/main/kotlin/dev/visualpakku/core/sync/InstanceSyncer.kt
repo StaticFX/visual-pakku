@@ -24,7 +24,10 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import dev.visualpakku.core.local.SafePaths
 import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
@@ -150,10 +153,11 @@ class InstanceSyncer(
         var skipped = 0
         var backedUp = false
 
+        // only ever inside the instance: the manifest lives there, and others can write it
         fun backup(rel: String) {
-            val src = gameDir.resolve(rel)
-            if (!src.exists()) return
-            val dst = backupDir.resolve(rel)
+            val src = SafePaths.require(gameDir, rel)
+            if (!src.exists(LinkOption.NOFOLLOW_LINKS)) return
+            val dst = SafePaths.require(backupDir, rel)
             dst.parent.createDirectories()
             src.moveTo(dst, StandardCopyOption.REPLACE_EXISTING)
             backedUp = true
@@ -180,19 +184,22 @@ class InstanceSyncer(
                 async {
                     limiter.withPermit {
                         val d = c.desired ?: return@withPermit false
-                        val target = gameDir.resolve(d.relPath)
+                        if (d.source is FileSource.Manual) return@withPermit false
+                        var tmp: Path? = null
                         try {
-                            val tmp = target.resolveSibling(target.name + ".visualpakku-part")
+                            val target = SafePaths.require(gameDir, d.relPath)
                             target.parent.createDirectories()
+                            // a fresh file: a link planted at a fixed name would be written through
+                            val part = Files.createTempFile(target.parent, ".${target.name}", ".visualpakku-part").also { tmp = it }
                             val sha1 = when (val s = d.source) {
-                                is FileSource.Remote -> download(s, tmp) { n -> onProgress(done.addAndGet(n), total) }
-                                is FileSource.Local -> { s.path.copyTo(tmp, overwrite = true); Hashing.sha1(tmp) }
+                                is FileSource.Remote -> download(s, part) { n -> onProgress(done.addAndGet(n), total) }
+                                is FileSource.Local -> { s.path.copyTo(part, overwrite = true); Hashing.sha1(part) }
                                 is FileSource.Manual -> return@withPermit false
                             }
                             synchronized(this@InstanceSyncer) {
                                 c.oldRelPath?.let { old -> backup(old); manifest.remove(old) }
-                                if (target.exists()) backup(d.relPath)
-                                tmp.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
+                                if (target.exists(LinkOption.NOFOLLOW_LINKS)) backup(d.relPath)
+                                part.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
                                 manifest[d.relPath] = SyncManifest.ManagedFile(d.group, sha1)
                             }
                             true
@@ -200,7 +207,7 @@ class InstanceSyncer(
                             throw e
                         } catch (e: Throwable) { CoreLog.caught(e)
                             synchronized(errors) { errors += "${d.label}: ${e.message ?: e}" }
-                            target.resolveSibling(target.name + ".visualpakku-part").deleteIfExists()
+                            tmp?.deleteIfExists()
                             false
                         }
                     }
@@ -248,25 +255,28 @@ class InstanceSyncer(
 
     private fun manifestPath(gameDir: Path) = gameDir.resolve(".visualpakku/sync.json")
 
+    /**
+     * What Visual Pakku put into the instance last time. The file lives in the instance, so others
+     * (another launcher, a shared instance) may have written it: paths that don't stay inside the
+     * instance are dropped, so a sync never moves or replaces anything outside it.
+     */
     private fun readManifest(gameDir: Path): SyncManifest {
         val f = manifestPath(gameDir)
-        return if (!f.exists()) SyncManifest()
-        else runCatching { json.decodeFromString<SyncManifest>(f.readText()) }.getOrDefault(SyncManifest())
+        if (!f.isRegularFile(LinkOption.NOFOLLOW_LINKS)) return SyncManifest()
+        val m = runCatching { json.decodeFromString<SyncManifest>(f.readText()) }.getOrDefault(SyncManifest())
+        return m.copy(files = m.files.filterKeys { SafePaths.isPlainRelative(it) && !SafePaths.touchesGit(it) && !it.startsWith(".visualpakku/") })
     }
 
     private fun writeManifest(gameDir: Path, manifest: SyncManifest) {
-        val f = manifestPath(gameDir)
-        f.parent.createDirectories()
-        val tmp = f.resolveSibling("sync.json.tmp")
-        tmp.writeText(json.encodeToString(manifest))
-        tmp.moveTo(f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        SafePaths.writeAtomically(SafePaths.require(gameDir, ".visualpakku/sync.json"), json.encodeToString(manifest))
     }
 
+    /** Files of the instance; a path that leaves it (or goes through a link) counts as missing. */
     private class DiskFiles(private val gameDir: Path) : InstanceFiles {
         private val cache = HashMap<String, String?>()
-        override fun exists(relPath: String) = gameDir.resolve(relPath).isRegularFile()
+        override fun exists(relPath: String) = SafePaths.inside(gameDir, relPath)?.isRegularFile(LinkOption.NOFOLLOW_LINKS) == true
         override fun sha1(relPath: String) = cache.getOrPut(relPath) {
-            gameDir.resolve(relPath).takeIf { it.isRegularFile() }?.let(Hashing::sha1)
+            SafePaths.inside(gameDir, relPath)?.takeIf { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }?.let(Hashing::sha1)
         }
     }
 }

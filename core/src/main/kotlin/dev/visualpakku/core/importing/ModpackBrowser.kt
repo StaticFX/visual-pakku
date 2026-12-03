@@ -79,6 +79,10 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
         return if (cfId != null) curseForgeVersions(cfId) else versions(hit.key)
     }
 
+    /** Versions of a modpack by its platform id, newest first. */
+    suspend fun versions(platform: Platform, projectId: String): Outcome<List<ModpackVersion>> =
+        if (platform == Platform.CURSEFORGE) curseForgeVersions(projectId) else versions(projectId)
+
     private suspend fun curseForgeVersions(modId: String): Outcome<List<ModpackVersion>> = net {
         val key = curseForgeKey()?.takeIf { it.isNotBlank() }
             ?: return@net Outcome.Failure(CoreError.Network(tr("CurseForge needs an API key (Settings).", "CurseForge braucht einen API-Key (Einstellungen).")))
@@ -104,22 +108,32 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
         })
     }
 
-    /** Downloads the .mrpack into a temp folder, verifying its sha512. */
-    suspend fun download(version: ModpackVersion, onProgress: suspend (Long, Long) -> Unit = { _, _ -> }): Outcome<Path> = net {
+    /** Downloads the modpack file into a temp folder (or [into], where a finished download is reused), verifying its checksum. */
+    suspend fun download(version: ModpackVersion, into: Path? = null, onProgress: suspend (Long, Long) -> Unit = { _, _ -> }): Outcome<Path> = net {
         if (version.url.isBlank()) return@net Outcome.Failure(CoreError.Network(tr(
             "The author doesn't allow downloads through other apps. Download it on curseforge.com and import the file.",
             "Der Autor erlaubt keine Downloads über andere Apps. Lade es auf curseforge.com herunter und importiere die Datei.")))
+        // the name comes from the platform: one plain file name, or it could point anywhere
+        if (!dev.visualpakku.core.local.SafePaths.isSingleName(version.fileName)) return@net Outcome.Failure(CoreError.Network(tr(
+            "The modpack file has an invalid name: ${version.fileName}", "Die Modpack-Datei hat einen ungültigen Namen: ${version.fileName}")))
         withContext(Dispatchers.IO) {
-            val target = Files.createTempDirectory("visual-pakku-modpack").resolve(version.fileName)
+            val target = (into?.also { Files.createDirectories(it) } ?: Files.createTempDirectory("visual-pakku-modpack")).resolve(version.fileName)
+            val expectedHash = version.sha512 ?: version.sha1
+            // a finished download is reused only if it's still exactly that file
+            if (into != null && Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS) && (expectedHash == null ||
+                    expectedHash.equals(digestOf(target, if (version.sha512 != null) "SHA-512" else "SHA-1"), ignoreCase = true)))
+                return@withContext Outcome.Ok(target)
             val res = http.send(
                 HttpRequest.newBuilder(dev.visualpakku.core.net.Urls.toUri(version.url)).timeout(Duration.ofMinutes(5)).header("User-Agent", PakkuBootstrap.USER_AGENT).GET().build(),
                 HttpResponse.BodyHandlers.ofInputStream(),
             )
             if (res.statusCode() !in 200..299) return@withContext Outcome.Failure(CoreError.Network("HTTP ${res.statusCode()}"))
+            val partial = target.resolveSibling(version.fileName + ".part")
             val md = MessageDigest.getInstance(if (version.sha512 != null) "SHA-512" else "SHA-1")
             var done = 0L
             res.body().use { input ->
-                DigestOutputStream(target.outputStream(), md).use { out ->
+                // written under another name first, so an interrupted download is never taken for a finished one
+                DigestOutputStream(partial.outputStream(), md).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf); if (n < 0) break
@@ -129,11 +143,21 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
             }
             val expected = version.sha512 ?: version.sha1
             if (expected != null && !expected.equals(md.digest().hex(), ignoreCase = true)) {
-                target.deleteIfExists()
+                partial.deleteIfExists()
                 return@withContext Outcome.Failure(CoreError.Network(tr("The download is corrupted (checksum mismatch).", "Der Download ist beschädigt (Prüfsumme stimmt nicht).")))
             }
+            Files.move(partial, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             Outcome.Ok(target)
         }
+    }
+
+    private fun digestOf(file: Path, algorithm: String): String {
+        val md = MessageDigest.getInstance(algorithm)
+        Files.newInputStream(file).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        return md.digest().hex()
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)

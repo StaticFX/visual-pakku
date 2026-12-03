@@ -47,8 +47,8 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
             SettingsBlock(tr("Linked instance", "Verknüpfte Instanz")) {
                 Text(tr("This pack isn't linked to a launcher instance.", "Dieses Pack ist mit keiner Launcher-Instanz verknüpft."), color = extra.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BlockButton(onClick = actions.onLinkAnother) { IconLabel(Icons.Link2, tr("Link instance…", "Instanz verknüpfen…")) }
-                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onInstallElsewhere) { IconLabel(Icons.Download, tr("Install in a launcher…", "In einem Launcher installieren…")) }
+                    BlockButton(onClick = actions.onInstallElsewhere) { IconLabel(Icons.Download, tr("Export to launcher…", "In Launcher exportieren…")) }
+                    BlockButton(variant = BlockVariant.Secondary, onClick = actions.onLinkAnother) { IconLabel(Icons.Link2, tr("Link to existing…", "Mit bestehender verknüpfen…")) }
                 }
             }
             return@Column
@@ -81,7 +81,7 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onLinkAnother) { IconLabel(Icons.Link2, tr("Link another…", "Andere verknüpfen…")) }
                 BlockButton(variant = BlockVariant.Secondary, onClick = actions.onCompareOther) { IconLabel(Icons.ListChecks, tr("Compare with another…", "Mit anderer vergleichen…")) }
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onInstallElsewhere) { IconLabel(Icons.Monitor, tr("Install in another launcher…", "In anderem Launcher installieren…")) }
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onInstallElsewhere) { IconLabel(Icons.Monitor, tr("Export to another launcher…", "In anderen Launcher exportieren…")) }
             }
         }
 

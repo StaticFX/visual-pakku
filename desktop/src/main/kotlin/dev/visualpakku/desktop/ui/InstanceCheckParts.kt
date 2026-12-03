@@ -43,7 +43,7 @@ import dev.visualpakku.desktop.theme.Pixel
 internal fun InstanceChooser(vm: InstanceCheckViewModel, instances: List<GameInstance>?, window: java.awt.Frame?) {
     val extra = AppTheme.extra
     Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (instances == null) LoadingState(tr("Looking for instances …", "Suche Instanzen …"), Modifier.fillMaxWidth().height(160.dp)) else {
+        if (instances == null) CheckingState(tr("Looking for instances …", "Suche Instanzen …"), Modifier.fillMaxWidth().height(200.dp), compact = true) else {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(instances, key = { it.root.toString() }) { inst ->
                     Row(

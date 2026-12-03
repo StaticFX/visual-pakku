@@ -266,7 +266,8 @@ class PackViewModel(
     private fun stage(change: Change, toast: String? = null) {
         val id = currentId ?: return
         changes.add(id, change)
-        toast?.let(events::toast)
+        // held back while the pack is locked to its modpack: no "added" before it's confirmed
+        if (changes.has(id, change.key)) toast?.let(events::toast)
     }
 
     private fun unstage(key: String) { currentId?.let { changes.remove(it, key) } }

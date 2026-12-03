@@ -4,14 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import dev.visualpakku.core.local.SafePaths
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
-import kotlin.io.path.moveTo
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
 /** A problem the user chose to ignore (e.g. a dependency a mod declares wrongly). */
 @Serializable
@@ -30,7 +27,7 @@ data class IgnoredIssue(
 object IgnoredIssues {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
-    fun file(packDir: Path): Path = packDir.resolve(".visualpakku").resolve("ignored-issues.json")
+    fun file(packDir: Path): Path = packDir.resolve(DIR).resolve(FILE)
 
     fun read(packDir: Path): List<IgnoredIssue> {
         val f = file(packDir)
@@ -38,14 +35,15 @@ object IgnoredIssues {
         return runCatching { json.decodeFromString<List<IgnoredIssue>>(f.readText()) }.getOrDefault(emptyList())
     }
 
+    /** Only inside the pack for real: a shared pack could make `.visualpakku` a link to somewhere else. */
     suspend fun write(packDir: Path, list: List<IgnoredIssue>) = withContext(Dispatchers.IO) {
-        val f = file(packDir)
+        val f = SafePaths.require(packDir, "$DIR/$FILE")
         if (list.isEmpty()) { f.deleteIfExists(); return@withContext }
-        f.parent.createDirectories()
-        val tmp = f.resolveSibling("ignored-issues.json.tmp")
-        tmp.writeText(json.encodeToString(list.distinctBy { it.key }.sortedBy { it.title.lowercase() }) + "\n")
-        tmp.moveTo(f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        SafePaths.writeAtomically(f, json.encodeToString(list.distinctBy { it.key }.sortedBy { it.title.lowercase() }) + "\n")
     }
+
+    private const val DIR = ".visualpakku"
+    private const val FILE = "ignored-issues.json"
 
     suspend fun ignore(packDir: Path, issue: PackIssue, now: Long = System.currentTimeMillis()): List<IgnoredIssue> =
         (read(packDir).filterNot { it.key == issue.key } + IgnoredIssue(issue.key, issue.title, now)).also { write(packDir, it) }

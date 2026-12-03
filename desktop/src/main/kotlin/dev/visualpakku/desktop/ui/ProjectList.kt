@@ -123,24 +123,28 @@ class InstanceColumn(
         states?.let { it[p.id] ?: p.fileName?.let { f -> it["file:$f"] } }
 }
 
-private data class Section(val title: String, val projects: List<ProjectEntry>)
+/** [fromBase]: the section of what came from the modpack the pack is based on (drawn in its colour). */
+private data class Section(val title: String, val projects: List<ProjectEntry>, val fromBase: Boolean = false)
 
 /**
  * Projects grouped into: what the user picked, what came in as a dependency, and local files.
  * "Dependency" = something else in the pack requires it.
  */
-private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emptySet()): List<Section> {
+private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emptySet(), base: BaseView? = null): List<Section> {
     // after a check, mods with an update come first in their own section
     val updating = projects.filter { it.id in withUpdate }
-    val rest = projects - updating.toSet()
+    // a pack based on a modpack: the user's own things first, then everything from the modpack
+    val fromBase = base?.let { b -> (projects - updating.toSet()).filter { it.id in b.entryIds } }.orEmpty()
+    val rest = projects - updating.toSet() - fromBase.toSet()
     val local = rest.filter { it.isLocal }
     val deps = rest.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
     val main = rest - local.toSet() - deps.toSet()
     return listOf(
         Section(tr("Updates available", "Updates verfügbar"), updating),
-        Section(tr("Added", "Hinzugefügt"), main),
+        Section(if (base != null) tr("Added by you", "Von dir hinzugefügt") else tr("Added", "Hinzugefügt"), main),
         Section(tr("Dependencies", "Abhängigkeiten"), deps),
         Section(tr("Local files", "Lokale Dateien"), local),
+        Section(tr("From ${base?.name}", "Aus ${base?.name}"), fromBase, fromBase = true),
     ).filter { it.projects.isNotEmpty() }
 }
 
@@ -167,7 +171,8 @@ fun ProjectList(
 ) {
     val empty = projects.isEmpty() && instance?.extra.isNullOrEmpty()
     if (empty && header == null) { CenteredMessage(emptyText, icon = Icons.Package); return }
-    val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet())
+    val base = LocalBase.current
+    val grouped = sections(projects, projects.filter { updates[it.id] != null && it.id !in pending.updating }.map { it.id }.toSet(), base)
     // room for "Update" buttons only when some row has one
     BoxWithConstraints {
     val narrow = maxWidth < 860.dp
@@ -213,7 +218,8 @@ private fun SectionHeader(section: Section, first: Boolean) {
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(section.title.uppercase(), style = PixelSection, color = AppTheme.extra.muted)
+        if (section.fromBase) BaseMark(12.dp)
+        Text(section.title.uppercase(), style = PixelSection, color = if (section.fromBase) AppTheme.extra.base else AppTheme.extra.muted)
         Text("${section.projects.size}", style = PixelSection, color = AppTheme.extra.subtle)
     }
 }
@@ -279,7 +285,12 @@ private fun ProjectCard(
                 .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
+            // the gutter: a staged change, else the modpack's mark on what came from it
+            val base = LocalBase.current
+            if (glyph.isEmpty() && base != null && project.id in base.entryIds) Box(Modifier.width(16.dp)) {
+                BaseMark(11.dp, tr("From ${base.name}", "Aus ${base.name}"))
+            }
+            else Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
             ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = Radii.md)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

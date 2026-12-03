@@ -45,6 +45,8 @@ data class ExtraColors(
     val bevelDark: Color,
     /** Pending (staged, not yet applied) changes. */
     val pending: Color,
+    /** The modpack a pack is based on, and everything that came from it (amethyst). */
+    val base: Color,
     /** Inset fields, checkbox/switch tracks: like Minecraft's chat and anvil boxes. */
     val slot: Color,
     /** A slot's 1dp edge, at rest and while focused (white-ish, like the game's text field). */
@@ -137,6 +139,7 @@ private val DarkExtras = ExtraColors(
     bevelLight = Color(0x17FFFFFF),
     bevelDark = Color(0x66000000),
     pending = Gold,
+    base = Color(0xFFB08CE8),
     slot = Slot,
     slotEdge = Color(0xFF4A4A4A),
     slotEdgeFocused = Color(0xFFBFBFBF),

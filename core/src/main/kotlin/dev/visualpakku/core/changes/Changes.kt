@@ -46,6 +46,28 @@ sealed interface Change {
      * A config file of the pack ([relPath], e.g. "config/example-client.toml") with its new [text].
      * [options] is how many options differ, for the list; [projectId] the mod it belongs to.
      */
+    /**
+     * Take the new version [versionNumber] of the modpack the pack is based on ([modpack]), from the
+     * downloaded [archive]: only the [accepted] merge items; [files] are the pack files it touches.
+     */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("base")
+    data class UpdateBase(
+        val modpack: String, val fromVersion: String, val versionNumber: String, val versionId: String, val archive: String,
+        val accepted: Set<String>, val files: Set<String>, override val key: String = "base",
+    ) : Change
+    /**
+     * Files a Studio tool writes ([tool], e.g. "identity"): pack-relative path → new text, null deletes
+     * it. [overrides] are folders (or files) to list in pakku.json, with their side. [label] and
+     * [summary] say in words what it does, for the list and the review.
+     */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("files")
+    data class EditFiles(
+        val tool: String, val label: String, val files: Map<String, String?>,
+        val overrides: Map<String, dev.visualpakku.core.pakku.OverrideScope> = emptyMap(),
+        val summary: String? = null, override val key: String = "files:$tool",
+        /** Override entries to take off pakku.json (files this change removes from the pack). */
+        val dropOverrides: List<String> = emptyList(),
+    ) : Change
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("config")
     data class EditConfig(val relPath: String, val text: String, val options: Int, override val projectId: String? = null,
                           override val key: String = "config:$relPath") : Change
