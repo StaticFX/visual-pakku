@@ -85,7 +85,7 @@ fun FindSourcesDialog(
         }
         when (val list = hits) {
             null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                CheckingIndicator(14.dp)
                 Text(if (hasCurseForgeKey) tr("Looking on Modrinth and CurseForge …", "Suche auf Modrinth und CurseForge …")
                     else tr("Looking on Modrinth …", "Suche auf Modrinth …"), color = extra.muted)
             }

@@ -116,7 +116,7 @@ fun UpdatesScreen(
     ) {
         when {
             updates == UpdatesState.NotChecked || updates == UpdatesState.Checking ->
-                LoadingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
+                CheckingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
             available.isEmpty() ->
                 CenteredMessage(tr("Everything is up to date", "Alles aktuell"), icon = Icons.Check)
             else -> Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -413,7 +413,7 @@ private fun UpdateRow(
                 }
             }
             when (fit) {
-                FitState.CHECKING -> CircularProgressIndicator(Modifier.size(14.dp))
+                FitState.CHECKING -> CheckingIndicator(14.dp)
                 FitState.BREAKS -> Pill(tr("Doesn't fit", "Passt nicht"), MaterialTheme.colorScheme.error)
                 FitState.BREAKS_ALONE -> Pill(tr("Doesn't fit alone", "Passt allein nicht"), extra.subtle)
                 FitState.FITS -> if (checked) Pill(tr("Fits", "Passt"), MaterialTheme.colorScheme.primary)

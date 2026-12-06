@@ -162,8 +162,10 @@ class GitHubAccount(
      * saved one for another HTTPS server. SSH remotes need none (the installed git does that).
      */
     fun sessionFor(remoteUrl: String?): GitHubSession? {
-        val host = hostOf(remoteUrl)
-        if (host == null || host == "github.com") return _session.value
+        if (remoteUrl.isNullOrBlank()) return _session.value // not online yet
+        // an address that can't be parsed gets no token: git may still connect to some host with it
+        val host = hostOf(remoteUrl) ?: return null
+        if (host == "github.com") return _session.value
         if (dev.visualpakku.core.git.GitCli.isSsh(remoteUrl)) return null
         val token = hostToken(host) ?: return null
         val me = _session.value
@@ -172,11 +174,10 @@ class GitHubAccount(
     }
 
     companion object {
-        /** "github.com", "git.example.com" from an https or SSH remote; null without one. */
-        fun hostOf(url: String?): String? {
-            val u = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            Regex("^[\\w.-]+@([\\w.-]+):").find(u)?.let { return it.groupValues[1].lowercase() }
-            return runCatching { java.net.URI(u).host?.lowercase() }.getOrNull()
-        }
+        /**
+         * "github.com", "git.example.com" from an https or SSH remote; null without one, or when it
+         * can't be parsed. Parsed like git itself parses it, so the token goes where the connection goes.
+         */
+        fun hostOf(url: String?): String? = dev.visualpakku.core.git.GitCli.remoteHost(url)
     }
 }

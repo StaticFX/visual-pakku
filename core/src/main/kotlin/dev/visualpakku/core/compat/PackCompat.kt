@@ -99,7 +99,7 @@ class PackCompat(
     }
 
     private fun jarFor(f: DesiredFile, gameDir: Path?): Path? {
-        gameDir?.resolve(f.relPath)?.takeIf { it.isRegularFile() }?.let { inInstance ->
+        gameDir?.let { dev.visualpakku.core.local.SafePaths.inside(it, f.relPath) }?.takeIf { it.isRegularFile() }?.let { inInstance ->
             if (f.sha1 == null || sha1(inInstance) == f.sha1) return inInstance
         }
         return when (val s = f.source) {
@@ -110,10 +110,12 @@ class PackCompat(
     }
 
     /** The file at [url] in the cache, downloaded when it isn't there yet. */
-    private fun cached(url: String, sha1: String?): Path {
+    private fun cached(url: String, claimedSha1: String?): Path {
+        // the hash comes from the pack's lock file: a file name only if it really is one
+        val sha1 = safeSha(claimedSha1)
         val name = (sha1 ?: hex(MessageDigest.getInstance("SHA-1").digest(url.toByteArray()))) + ".jar"
         val target = cacheDir.resolve(name)
-        if (target.exists()) return target
+        if (target.exists() && (sha1 == null || sha1(target) == sha1)) return target
         cacheDir.createDirectories()
         val tmp = Files.createTempFile(cacheDir, "dl", ".part")
         try {
@@ -143,7 +145,7 @@ class PackCompat(
         val files = (dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true) as? Outcome.Ok)?.value.orEmpty()
         fun ids(list: List<ModInfo>): Set<String> = list.flatMap { listOf(it.id) + it.provides + ids(it.bundled) }.toSet()
         files.filter { it.relPath.startsWith("mods/") }.mapNotNull { f ->
-            val sha = f.sha1 ?: return@mapNotNull null
+            val sha = safeSha(f.sha1) ?: return@mapNotNull null
             val stored = dir.resolve("$sha.json").takeIf { Files.exists(it) } ?: return@mapNotNull null
             runCatching { f.group to ids(infoJson.decodeFromString<List<ModInfo>>(Files.readString(stored))) }.getOrNull()
         }.toMap()
@@ -157,13 +159,63 @@ class PackCompat(
         val dir = infoDir?.resolve(INFO_VERSION) ?: return@withContext emptyList()
         val files = (dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true) as? Outcome.Ok)?.value.orEmpty()
         files.filter { it.relPath.startsWith("mods/") }.mapNotNull { f ->
-            val sha = f.sha1 ?: return@mapNotNull null
+            val sha = safeSha(f.sha1) ?: return@mapNotNull null
             val stored = dir.resolve("$sha.json").takeIf { Files.exists(it) } ?: return@mapNotNull null
             runCatching { PackMod(f.group, f.label, infoJson.decodeFromString<List<ModInfo>>(Files.readString(stored))) }.getOrNull()
         }
     }
 
+    /**
+     * Every item and item tag in the pack: each mod jar's resources (read once per jar, kept by its
+     * SHA-1 in [infoDir]) plus Minecraft's own jar for [mcVersion] (downloaded once). Jars are taken
+     * from [gameDir] when they're there, else from the cache (downloaded if needed).
+     */
+    suspend fun itemIndex(packDir: Path, gameDir: Path?, mcVersion: String?): dev.visualpakku.core.studio.items.ItemIndex = withContext(Dispatchers.IO) {
+        val files = (dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true) as? Outcome.Ok)?.value.orEmpty()
+            .filter { it.relPath.startsWith("mods/") && it.relPath.endsWith(".jar") }
+        val gate = Semaphore(4)
+        val mods = coroutineScope {
+            files.map { f -> async { gate.withPermit { runCatching { itemsOf(f, gameDir) }.getOrNull() } } }.awaitAll().filterNotNull()
+        }
+        val vanilla = mcVersion?.let { v -> runCatching { vanillaItems(v) }.onFailure { dev.visualpakku.core.CoreLog.caught(it) }.getOrNull() }
+        dev.visualpakku.core.studio.items.ItemIndex.of(mods + listOfNotNull(vanilla))
+    }
+
+    private fun itemsOf(f: DesiredFile, gameDir: Path?): dev.visualpakku.core.studio.items.JarItems? {
+        val stored = safeSha(f.sha1)?.let { sha -> infoDir?.resolve(ITEMS_VERSION)?.resolve("$sha.json") }
+        stored?.takeIf { Files.exists(it) }?.let { return runCatching { infoJson.decodeFromString<dev.visualpakku.core.studio.items.JarItems>(Files.readString(it)) }.getOrNull() }
+        val jar = jarFor(f, gameDir) ?: return null
+        return dev.visualpakku.core.studio.items.ItemIndex.read(jar).also { items ->
+            stored?.let { runCatching { Files.createDirectories(it.parent); Files.writeString(it, infoJson.encodeToString(items)) } }
+        }
+    }
+
+    @kotlinx.serialization.Serializable private data class VersionManifest(val versions: List<VersionRef>)
+    @kotlinx.serialization.Serializable private data class VersionRef(val id: String, val url: String)
+    @kotlinx.serialization.Serializable private data class VersionInfo(val downloads: Downloads)
+    @kotlinx.serialization.Serializable private data class Downloads(val client: Download)
+    @kotlinx.serialization.Serializable private data class Download(val url: String, val sha1: String)
+
+    /** Minecraft's own items for [version], from its client jar (Mojang's piston-meta), read once and kept. */
+    private suspend fun vanillaItems(version: String): dev.visualpakku.core.studio.items.JarItems {
+        val stored = version.takeIf { MC_VERSION.matches(it) }?.let { infoDir?.resolve(ITEMS_VERSION)?.resolve("minecraft-$it.json") }
+        stored?.takeIf { Files.exists(it) }?.let { return infoJson.decodeFromString(Files.readString(it)) }
+        val manifest = dev.visualpakku.core.net.HttpJson.getJson<VersionManifest>("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        val ref = manifest.versions.firstOrNull { it.id == version } ?: error("Unknown Minecraft version $version")
+        val client = dev.visualpakku.core.net.HttpJson.getJson<VersionInfo>(ref.url).downloads.client
+        val items = dev.visualpakku.core.studio.items.ItemIndex.read(cached(client.url, client.sha1))
+        stored?.let { runCatching { Files.createDirectories(it.parent); Files.writeString(it, infoJson.encodeToString(items)) } }
+        return items
+    }
+
     private companion object {
+        val HEX40 = Regex("^[0-9a-fA-F]{40}$")
+        val MC_VERSION = Regex("^[A-Za-z0-9._+-]{1,64}$")
+
+        /** A SHA-1 from a lock file, used as a cache file name only if it is one (lowercase). */
+        fun safeSha(s: String?): String? = s?.takeIf { HEX40.matches(it) }?.lowercase()
+
+        const val ITEMS_VERSION = "items-v1"
         /** Bump when ModMetadata reads jars differently, so old stored results aren't used. */
         const val INFO_VERSION = "v1"
     }

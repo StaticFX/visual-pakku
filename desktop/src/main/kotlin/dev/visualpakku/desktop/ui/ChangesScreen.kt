@@ -203,7 +203,12 @@ private fun changeStyle(c: Change) = when (c) {
     is Change.Resync -> Icons.Link2 to MaterialTheme.colorScheme.secondary
     is Change.Settings -> Icons.Settings to AppTheme.extra.muted
     is Change.EditConfig -> Icons.FileDiff to MaterialTheme.colorScheme.secondary
+    is Change.UpdateBase -> Icons.Layers to AppTheme.extra.base
+    is Change.EditFiles -> Icons.FileDiff to MaterialTheme.colorScheme.secondary
 }
+
+/** A change in a few words, e.g. "Add Sodium". */
+fun changeLabel(c: Change): String = changeTitle(c)
 
 private fun changeTitle(c: Change) = when (c) {
     is Change.Add -> tr("Add ${c.hit.name}", "${c.hit.name} hinzufügen")
@@ -217,6 +222,8 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.Resync -> c.label
     is Change.Settings -> tr("Settings of ${c.name}", "Einstellungen von ${c.name}")
     is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
+    is Change.UpdateBase -> tr("Update ${c.modpack} to ${c.versionNumber}", "${c.modpack} auf ${c.versionNumber} aktualisieren")
+    is Change.EditFiles -> c.label
 }
 
 private fun changeDetail(c: Change): String? = when (c) {
@@ -226,6 +233,8 @@ private fun changeDetail(c: Change): String? = when (c) {
     is Change.Update -> c.toFile
     is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it when you update it.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Aktualisieren.")
     is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
+    is Change.EditFiles -> c.summary ?: trn(c.files.size, "1 file", "${c.files.size} files", "1 Datei", "${c.files.size} Dateien")
+    is Change.UpdateBase -> tr("from ${c.fromVersion} · ", "von ${c.fromVersion} · ") + trn(c.accepted.size, "1 change taken", "${c.accepted.size} changes taken", "1 Änderung übernommen", "${c.accepted.size} Änderungen übernommen")
     else -> null
 }
 

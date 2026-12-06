@@ -40,6 +40,10 @@ data class Settings(
     @SerialName("skipped_update") val skippedUpdate: String? = null,
     /** Pack id -> how its linked instance is kept up to date. */
     @SerialName("instance_options") val instanceOptions: Map<String, InstanceOptions> = emptyMap(),
+    /** Packs (paths) bound to Studio: worked on there, released to the library. */
+    @SerialName("studio_projects") val studioProjects: List<String> = emptyList(),
+    /** A Studio project's (path) release folder: what the library shows and syncs. */
+    @SerialName("studio_releases") val studioReleases: Map<String, String> = emptyMap(),
     /** Look for mod updates by itself when a pack is opened and the last check is old. */
     @SerialName("auto_check_mod_updates") val autoCheckModUpdates: Boolean = true,
     /** Git servers other than GitHub that have a token in the password store (just the host names; the tokens aren't here). */

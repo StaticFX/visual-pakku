@@ -39,6 +39,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -359,7 +362,9 @@ fun IconAction(
             modifier.morphSource().size(32.dp).clip(RoundedCornerShape(Radii.md)).background(bg)
                 .hoverable(interaction, enabled)
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-                .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+                .clickable(interactionSource = interaction, indication = FocusRing, enabled = enabled, role = Role.Button, onClick = onClick)
+                // icon only: the tooltip text is its name for screen readers
+                .semantics { contentDescription = tooltip },
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), 17.dp) }
     }
@@ -430,7 +435,7 @@ fun TextLink(
     Row(
         modifier.height(36.dp).hoverable(interaction, enabled)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = FocusRing, enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { AppIcon(icon, tint, 16.dp); Spacer(Modifier.width(8.dp)) }

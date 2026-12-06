@@ -270,25 +270,36 @@ fun DrawScope.drawPixelArt(art: PixelArt, topLeft: Offset, size: Float, color: C
     art.rows.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c != '.' && c != 'K') drawRect(color, Offset(topLeft.x + x * px, topLeft.y + y * px), Size(px + 0.5f, px + 0.5f)) } }
 }
 
-/** NeoForge's own logo (the fox on a stone tile, CC BY 4.0, see THIRD_PARTY_NOTICES.md), loaded once. */
-private val neoForgeLogo: ImageBitmap? by lazy {
-    runCatching<ImageBitmap?> {
-        val bytes = Thread.currentThread().contextClassLoader.getResourceAsStream("icons/loaders/neoforge.png")?.use { it.readBytes() }
-        bytes?.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
-    }.getOrNull()
+/**
+ * The loaders' own logos, loaded once (see THIRD_PARTY_NOTICES.md): NeoForge's fox on a stone tile,
+ * Fabric's roll of cloth. Both are pixel art already.
+ */
+private val loaderLogos: Map<String, ImageBitmap> by lazy {
+    listOf("neoforge", "fabric").mapNotNull { name ->
+        runCatching {
+            Thread.currentThread().contextClassLoader.getResourceAsStream("icons/loaders/$name.png")?.use { it.readBytes() }
+                ?.let { name to org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
+        }.getOrNull()
+    }.toMap()
 }
 
 /**
- * A mod loader's mark at [size]: NeoForge's real logo, else the pixel mark in the loader's colour
+ * A mod loader's mark at [size]: the loader's real logo (NeoForge, Fabric), else the pixel mark in the loader's colour
  * (or [fallbackTint] when not [active]). Pixel art is drawn without smoothing, so it stays crisp.
  */
 @Composable
 fun LoaderIcon(name: String, size: Dp, active: Boolean = true, inactiveTint: Color = Color.Gray, modifier: Modifier = Modifier) {
-    if (name.equals("neoforge", ignoreCase = true)) neoForgeLogo?.let { logo ->
-        androidx.compose.foundation.Image(
-            BitmapPainter(logo, filterQuality = FilterQuality.None),
-            contentDescription = "NeoForge", modifier = modifier.size(size).then(if (active) Modifier else Modifier.graphicsLayerAlpha(0.6f)),
-        )
+    loaderLogos[name.lowercase()]?.let { logo ->
+        val fade = if (active) Modifier else Modifier.graphicsLayerAlpha(0.6f)
+        if (logo.width <= 32) {
+            // small pixel art (Fabric's 16x16): whole screen pixels per art pixel, centred, so it stays crisp
+            androidx.compose.foundation.Canvas(modifier.size(size).then(fade)) {
+                val scale = maxOf(1, (this.size.minDimension / logo.width).toInt())
+                val w = logo.width * scale; val h = logo.height * scale
+                drawImage(logo, dstOffset = androidx.compose.ui.unit.IntOffset(((this.size.width - w) / 2).toInt(), ((this.size.height - h) / 2).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(w, h), filterQuality = FilterQuality.None)
+            }
+        } else androidx.compose.foundation.Image(BitmapPainter(logo, filterQuality = FilterQuality.None), contentDescription = name, modifier = modifier.size(size).then(fade))
         return
     }
     PixelIcons.loader(name)?.let { (art, color) -> PixelIcon(art, size, modifier, color = if (active) color else inactiveTint) }

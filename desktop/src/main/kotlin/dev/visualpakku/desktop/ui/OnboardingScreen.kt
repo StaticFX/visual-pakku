@@ -782,7 +782,7 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
             BlockButton(enabled = key.isNotBlank() && !checking, onClick = {
                 checking = true
                 scope.launch { val problem = CurseForgeKey.verify(key); if (problem == null) onSave(key.trim()) else error = problem; checking = false }
-            }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Check & save", "Prüfen & speichern")) }
+            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) } else Text(tr("Check & save", "Prüfen & speichern")) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
         TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)

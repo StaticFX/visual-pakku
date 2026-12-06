@@ -77,14 +77,5 @@ object ConfigCatalog {
         ensureOverride(packDir, relPath.substringBefore('/'))
     }
 
-    internal fun ensureOverride(packDir: Path, folder: String) {
-        val f = packDir.resolve("pakku.json")
-        if (!Files.exists(f)) return
-        val json = kotlinx.serialization.json.Json { prettyPrint = true; prettyPrintIndent = "    " }
-        val root = runCatching { json.parseToJsonElement(Files.readString(f)) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: return
-        val list = (root["overrides"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-        if (folder in list) return
-        val updated = kotlinx.serialization.json.JsonObject(root + ("overrides" to kotlinx.serialization.json.JsonArray((list + folder).map { kotlinx.serialization.json.JsonPrimitive(it) })))
-        Files.writeString(f, json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), updated))
-    }
+    internal fun ensureOverride(packDir: Path, folder: String) = dev.visualpakku.core.pakku.PakkuOverrides.ensure(packDir, folder)
 }

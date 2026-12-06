@@ -1,0 +1,66 @@
+# The project config of `hopwire up`, written by `hopwire init`: every local service of this project in one
+# file. Change it as you like; `hopwire up` refuses a field it does not know and names it by its path, for
+# example "services.web.local". Every field is described at
+# https://hopwire.to/docs/hopwire-yaml
+
+# The one version of this format.
+version: 1
+
+# The inspector shows the traffic of all services: http://127.0.0.1:<port>. Default 4040; 0 picks a free port.
+# inspector:
+#     port: 4040
+
+# A coding agent on this machine can read the traffic and replay it through `hopwire mcp` (on by default).
+# Uncomment to turn that off for every service, as --no-agent does.
+# agent: false
+
+# The messages of WebSockets are recorded after their handshake (on by default, up to 64 KiB per message and
+# 2 MB or 10,000 messages per WebSocket). Uncomment to record the handshake only, as --no-ws-capture does.
+# capture:
+#     websocket: false
+#     # Every request forwarded to a service carries X-Hopwire-Exchange-Id; a service that writes it into its
+#     # log (Log::withContext in Laravel) gets exact links between its log entries and the requests.
+#     logRequestId: true
+
+# Public URLs (public: true on a service) need an account: run `hopwire login`, then write the edge and the
+# control plane of the account here, or remove this file and run `hopwire init` again.
+# edge:
+#     url: wss://<the edge of your account>
+# controlPlane:
+#     url: https://hopwire.to
+
+# Private mode: direct P2P with teammates, no account, no servers of ours.
+p2p:
+    # true announces the traffic log (`hopwire watch <log-key>`) and lets teammates reach every service below
+    # (`hopwire connect <peer-key> --port <port> --service <name>`). The shared log holds headers and bodies as
+    # captured, including credentials.
+    share: true
+    # Only these public keys may watch and connect (each teammate prints theirs with `hopwire id`).
+    # Without the list everyone who has the keys gets in.
+    # allow:
+    #     - 0000000000000000000000000000000000000000000000000000000000000000
+    # Instead of the list: only machines of the members of your organisation (Team plan, `hopwire login`).
+    # The control plane of your account then names the keys of the team; your traffic still passes no server.
+    # team: true
+    # With team: teammates whose network allows no direct connection (UDP blocked, strict NAT on both sides) come
+    # in through the relay of your account's edge on port 443, end-to-end encrypted. Direct P2P is tried first.
+    # relay: true
+    # With share: the coding agents of teammates who watch the log (`hopwire watch --agent`) may read the
+    # exchanges captured from now on. What an agent reads goes to its model provider.
+    allowAgents: true
+    # With share: teammates who watch the log also see the new entries of the services' log files (logs:).
+    # Logs often hold secrets and other people's data; their coding agents read them only with allowAgents.
+    # shareLogs: true
+
+# One entry per local service; the name shows in the inspector and is what a teammate passes to --service.
+# Every service gets a loopback entry point, counted up from 4041 in the order of this file (the port of the
+# inspector is left out).
+services:
+    leckei:
+        # An http URL on this machine without a path.
+        local: http://127.0.0.1:8000
+        # Log files whose new entries are shown next to the traffic, linked to the requests they were written
+        # during (nothing written before the start is read). Relative to this file; a * in the file name follows
+        # the newest match. They stay on this machine unless p2p.shareLogs.
+        # logs:
+        #     - storage/logs/laravel.log

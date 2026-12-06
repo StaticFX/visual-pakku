@@ -45,6 +45,8 @@ data class ExtraColors(
     val bevelDark: Color,
     /** Pending (staged, not yet applied) changes. */
     val pending: Color,
+    /** The modpack a pack is based on, and everything that came from it (amethyst). */
+    val base: Color,
     /** Inset fields, checkbox/switch tracks: like Minecraft's chat and anvil boxes. */
     val slot: Color,
     /** A slot's 1dp edge, at rest and while focused (white-ish, like the game's text field). */
@@ -85,13 +87,16 @@ private val Line = Color(0xFF3A3A3A)
 private val Slot = Color(0xFF0F0F0F)
 private val Text = Color(0xFFE8E6E1)
 private val Muted = Color(0xFFA8A59C)
-private val Subtle = Color(0xFF75736C)
+// lightest grey that still reads at 4.5:1 on cards (Deep2)
+private val Subtle = Color(0xFF908E86)
 // Status: green does/ok, amber warns, red errors, gold is only for planned changes
 private val Grass = Color(0xFF7BC74D)
-private val GrassBlock = Color(0xFF4F8A32)
+// dark enough that the button's light text reads at 4.5:1
+private val GrassBlock = Color(0xFF40752A)
 private val Amber = Color(0xFFE0A93B)
 private val Gold = Color(0xFFE8C547)
-private val Redstone = Color(0xFFE0625A)
+// light enough to read at 4.5:1 on hovered rows (Deep3)
+private val Redstone = Color(0xFFEA756E)
 
 private val DarkScheme = darkColorScheme(
     primary = Grass,
@@ -137,8 +142,10 @@ private val DarkExtras = ExtraColors(
     bevelLight = Color(0x17FFFFFF),
     bevelDark = Color(0x66000000),
     pending = Gold,
+    base = Color(0xFFB08CE8),
     slot = Slot,
-    slotEdge = Color(0xFF4A4A4A),
+    // 3:1 against the slot and the page, so a field's edge is visible
+    slotEdge = Color(0xFF6B6B6B),
     slotEdgeFocused = Color(0xFFBFBFBF),
     outlineHard = Color(0x99000000),
     elevated = Deep1,

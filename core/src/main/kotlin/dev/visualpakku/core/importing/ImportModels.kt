@@ -37,4 +37,17 @@ data class ImportRequest(
     val includeFolders: Set<String>,
     /** Files only on CurseForge: take the automatic download (true) or only what the user downloaded in the browser. */
     val curseForgeAutomatic: Boolean = false,
+    /** Imported from this public modpack: the pack is based on it and can take its updates. */
+    val base: BaseSource? = null,
+)
+
+/** The public modpack (and version) a pack is created from. */
+data class BaseSource(
+    val platform: dev.visualpakku.core.model.Platform,
+    val projectId: String,
+    val slug: String?,
+    val name: String,
+    val iconUrl: String?,
+    val versionId: String,
+    val versionNumber: String,
 )

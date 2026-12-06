@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import dev.visualpakku.core.local.SafePaths
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.exists
@@ -39,6 +41,7 @@ class ChangesetRunner(
     private val editor: PackEditor,
     private val installer: ProjectInstaller,
     private val resync: PackResync? = null,
+    private val base: dev.visualpakku.core.base.BaseUpdater? = null,
 ) {
     /** [configs]: config files (pack-relative) the changeset edits; they're tracked like the pakku files. */
     private class Staged(val pack: PackId, val dir: Path, val baseline: Map<String, String?>, val configs: Set<String>)
@@ -50,7 +53,8 @@ class ChangesetRunner(
         add("pakku.json"); add("pakku-lock.json")
         addAll(configs)
         val pakkuDir = root.resolve(".pakku")
-        if (pakkuDir.isDirectory()) pakkuDir.walk().filter { it.isRegularFile() }.forEach { add(root.relativize(it).invariantSeparatorsPathString) }
+        // regular files only: a link in .pakku/ would make the review read or write somewhere else
+        if (pakkuDir.isDirectory(LinkOption.NOFOLLOW_LINKS)) pakkuDir.walk().filter { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }.forEach { add(root.relativize(it).invariantSeparatorsPathString) }
     }
 
     suspend fun stage(pack: PackId, changes: List<Change>, onStep: suspend (List<Step>) -> Unit = {}): Outcome<StagedChangeset> = try {
@@ -61,7 +65,16 @@ class ChangesetRunner(
 
         set(0, StepState.RUNNING)
         val root = pack.path
-        val configs = changes.filterIsInstance<Change.EditConfig>().map { it.relPath }.toSet()
+        // config edits and the files a modpack update touches are tracked like the pakku files
+        val configs = (changes.filterIsInstance<Change.EditConfig>().map { it.relPath } +
+            changes.filterIsInstance<Change.UpdateBase>().flatMap { it.files } +
+            changes.filterIsInstance<Change.EditFiles>().flatMap { it.files.keys }).toSet()
+        // every file the review reads or writes must be inside the pack for real (no link on the way, not .git)
+        val unsafe = configs.firstOrNull { SafePaths.touchesGit(it) || SafePaths.inside(root, it) == null }
+        if (unsafe != null) {
+            set(0, StepState.FAILED, unsafe)
+            return Outcome.Failure(CoreError.Pakku(tr("Not inside the pack: $unsafe", "Nicht im Pack: $unsafe")))
+        }
         val baseline = withContext(Dispatchers.IO) { trackedFiles(root, configs).associateWith { hashOf(root.resolve(it)) } }
         val sandbox = withContext(Dispatchers.IO) { Files.createTempDirectory("visual-pakku-stage") }
         withContext(Dispatchers.IO) { copyTracked(root, sandbox, configs) }
@@ -100,10 +113,27 @@ class ChangesetRunner(
                 is Change.SetLoader -> editor.setLoaderVersion(sandboxId, change.loader, change.to)
                 is Change.Settings -> editor.setProjectSettings(sandboxId, change.projectId, change.settings)
                 is Change.EditConfig -> withContext(Dispatchers.IO) {
-                    val target = sandbox.resolve(change.relPath).normalize()
-                    if (!target.startsWith(sandbox)) Outcome.Failure(CoreError.Pakku("Not inside the pack: ${change.relPath}"))
-                    else { Files.createDirectories(target.parent); Files.writeString(target, change.text); Outcome.Ok(Unit) }
+                    val target = SafePaths.inside(sandbox, change.relPath)
+                    if (target == null) Outcome.Failure(CoreError.Pakku("Not inside the pack: ${change.relPath}"))
+                    else { SafePaths.writeAtomically(target, change.text); Outcome.Ok(Unit) }
                 }
+                is Change.EditFiles -> withContext(Dispatchers.IO) {
+                    val outside = change.files.keys.firstOrNull { SafePaths.inside(sandbox, it) == null }
+                    if (outside != null) Outcome.Failure(CoreError.Pakku("Not inside the pack: $outside"))
+                    else {
+                        for ((rel, text) in change.files) {
+                            val target = SafePaths.require(sandbox, rel)
+                            if (text == null) Files.deleteIfExists(target)
+                            else SafePaths.writeAtomically(target, text)
+                        }
+                        // listed in pakku.json so exports and syncs carry them (pakku.json is tracked: the review shows it)
+                        change.dropOverrides.forEach { dev.visualpakku.core.pakku.PakkuOverrides.remove(sandbox, it) }
+                        change.overrides.forEach { (entry, scope) -> dev.visualpakku.core.pakku.PakkuOverrides.ensure(sandbox, entry, scope) }
+                        Outcome.Ok(change.summary)
+                    }
+                }
+                is Change.UpdateBase -> base?.applyTo(sandboxId, Path.of(change.archive), change.versionId, change.versionNumber, change.accepted)
+                    ?: Outcome.Failure(CoreError.Stale(tr("Modpack updates aren't available.", "Modpack-Updates sind nicht verfügbar.")))
                 is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
                     ?: Outcome.Failure(CoreError.Stale(tr("Linking sources isn't available.", "Quellen verknüpfen ist nicht verfügbar.")))
             }
@@ -120,9 +150,11 @@ class ChangesetRunner(
         val (projects, info) = SemanticDiff.compute(before, after.copy(summary = after.summary.copy(id = before.summary.id)), explicitlyAdded)
         val files = withContext(Dispatchers.IO) {
             (trackedFiles(root, configs) + trackedFiles(sandbox, configs)).distinct().sorted().mapNotNull { rel ->
-                val a = root.resolve(rel).takeIf { it.isRegularFile() }
-                val b = sandbox.resolve(rel).takeIf { it.isRegularFile() }
-                if (rel.endsWith(".json") || rel in configs || a == null || b == null) TextDiff.diff(rel, a?.readText(), b?.readText())
+                val a = root.resolve(rel).takeIf { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }
+                val b = sandbox.resolve(rel).takeIf { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }
+                val binary = rel.substringAfterLast('.').lowercase() in BINARY
+                if (binary) { if (hashOf(a ?: root.resolve(rel)) != hashOf(b ?: sandbox.resolve(rel))) FileDiff(rel, emptyList(), 0, 0, isNew = a == null, isDeleted = b == null) else null }
+                else if (rel.endsWith(".json") || rel in configs || a == null || b == null) TextDiff.diff(rel, a?.readText(), b?.readText())
                 else if (hashOf(a) != hashOf(b)) FileDiff(rel, emptyList(), 0, 0) else null
             }
         }
@@ -162,17 +194,23 @@ class ChangesetRunner(
             set(1, StepState.RUNNING)
             for (name in listOf("pakku.json", "pakku-lock.json")) {
                 val src = s.dir.resolve(name)
-                if (src.exists()) replace(src, root.resolve(name))
+                if (src.exists()) replace(src, SafePaths.require(root, name))
             }
             set(1, StepState.DONE)
 
             set(2, StepState.RUNNING)
             val stagedPakku = trackedFiles(s.dir).filter { it.startsWith(".pakku/") }.toSet()
             val livePakku = trackedFiles(root).filter { it.startsWith(".pakku/") }.toSet()
-            for (rel in stagedPakku) if (hashOf(root.resolve(rel)) != hashOf(s.dir.resolve(rel))) replace(s.dir.resolve(rel), root.resolve(rel))
-            for (rel in livePakku - stagedPakku) Files.deleteIfExists(root.resolve(rel))
+            // every destination is checked again: inside the pack, no link on the way
+            for (rel in stagedPakku) if (hashOf(root.resolve(rel)) != hashOf(s.dir.resolve(rel))) replace(s.dir.resolve(rel), SafePaths.require(root, rel))
+            for (rel in livePakku - stagedPakku) Files.deleteIfExists(SafePaths.require(root, rel))
             // edited configs
-            for (rel in s.configs) s.dir.resolve(rel).takeIf { it.exists() }?.let { replace(it, root.resolve(rel)) }
+            for (rel in s.configs) {
+                val staged = s.dir.resolve(rel)
+                val dst = SafePaths.require(root, rel)
+                // a file the changeset removed (a modpack update can drop files) goes from the pack too
+                if (staged.exists()) replace(staged, dst) else Files.deleteIfExists(dst)
+            }
             val written = stagedPakku.size + s.configs.size
             set(2, StepState.DONE, trn(written, "1 file", "$written files", "1 Datei", "$written Dateien"))
 
@@ -205,24 +243,28 @@ class ChangesetRunner(
         is Change.Settings -> tr("Change the settings of ${c.name}", "Einstellungen von ${c.name} ändern")
         is Change.Resync -> c.label
         is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")
+        is Change.EditFiles -> c.label
+        is Change.UpdateBase -> tr("Update ${c.modpack} ${c.fromVersion} → ${c.versionNumber}", "${c.modpack} ${c.fromVersion} → ${c.versionNumber} aktualisieren")
     }
 
     private fun copyTracked(from: Path, to: Path, configs: Set<String> = emptySet()) {
         for (rel in trackedFiles(from, configs)) {
-            val src = from.resolve(rel)
-            if (!src.exists()) continue
+            val src = SafePaths.inside(from, rel) ?: continue
+            if (!src.isRegularFile(LinkOption.NOFOLLOW_LINKS)) continue
             val dst = to.resolve(rel)
             Files.createDirectories(dst.parent)
             Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
-    private fun replace(src: Path, dst: Path) {
-        Files.createDirectories(dst.parent)
-        val tmp = dst.resolveSibling(dst.fileName.toString() + ".visualpakku-tmp")
-        Files.copy(src, tmp, StandardCopyOption.REPLACE_EXISTING)
-        Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
+    /** [dst] was checked with [SafePaths.inside]; the copy goes through a fresh temp file, so a link at [dst] is replaced, not followed. */
+    private fun replace(src: Path, dst: Path) = SafePaths.copyAtomically(src, dst)
 
-    private fun hashOf(p: Path): String? = if (p.isRegularFile()) Hashing.sha1(p) else null
+    /** Links count as missing: their target isn't part of the pack. */
+    private fun hashOf(p: Path): String? = if (p.isRegularFile(LinkOption.NOFOLLOW_LINKS)) Hashing.sha1(p) else null
+
+    private companion object {
+        /** Shown as "changed", never as text. */
+        val BINARY = setOf("jar", "zip", "png", "jpg", "jpeg", "gif", "ogg", "nbt", "dat", "mca", "class", "ttf", "otf")
+    }
 }

@@ -205,7 +205,7 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
         // a quiet top bar: where you are, pause, the way out
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             // the same header as setup: logo and name in the same place and size
-            Row(Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
+            Row(Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onBack),
                 verticalAlignment = Alignment.CenterVertically) {
                 AppLogoIcon(26.dp)
                 Spacer(Modifier.width(10.dp))

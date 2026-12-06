@@ -219,7 +219,7 @@ private fun GeneralTab(
         }) {
             BlockButton(onClick = onCheckApp, variant = BlockVariant.Secondary,
                 enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
-                if (updateState is UpdateState.Checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                if (updateState is UpdateState.Checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) }
                 else Text(tr("Check now", "Jetzt prüfen"))
             }
         }
@@ -309,7 +309,7 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
                     if (problem == null) { onSave(key.trim()); saved = true } else error = problem
                     checking = false
                 }
-            }) { if (checking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Check & save", "Prüfen & speichern")) }
+            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) } else Text(tr("Check & save", "Prüfen & speichern")) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
         if (saved) Text(tr("The key works and is saved.", "Der Key funktioniert und ist gespeichert."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)

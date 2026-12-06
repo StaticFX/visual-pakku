@@ -1,7 +1,8 @@
 package dev.visualpakku.desktop.ui
 
-import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,7 +67,29 @@ fun HomeScreen(
     updateCounts: Map<PackId, Int> = emptyMap(),
     /** Better sources the background checks found per pack (not yet planned). */
     sourceCounts: Map<PackId, Int> = emptyMap(),
+    /** The modpack each pack is based on (its name), if any. */
+    bases: Map<PackId, String> = emptyMap(),
+    /** Right click on a card: open its folder, move it to the trash. */
+    onReveal: (PackId) -> Unit = {},
+    onDelete: (PackId) -> Unit = {},
+    /** Packs released from Studio: the release → its project. */
+    fromStudio: Map<PackId, PackId> = emptyMap(),
+    onEditInStudio: (PackId) -> Unit = {},
 ) {
+    // a delete from the right-click menu waits for this confirmation
+    var confirmDelete by remember { mutableStateOf<PackListItem?>(null) }
+    confirmDelete?.let { item ->
+        Modal({ confirmDelete = null }, width = 460.dp) {
+            DialogTitle(tr("Delete ${name(item)} from disk?", "${name(item)} von der Festplatte löschen?"),
+                tr("The pack folder is moved to the trash. Copies on GitHub and in launchers are not touched.",
+                    "Der Pack-Ordner wird in den Papierkorb verschoben. Kopien auf GitHub und in Launchern bleiben unberührt."))
+            DialogButtons(tr("Move to trash", "In den Papierkorb"), { confirmDelete = null; onDelete(item.id) }, { confirmDelete = null }, destructive = true)
+        }
+    }
+    val menuFor: @Composable (PackListItem, @Composable () -> Unit) -> Unit = { item, card ->
+        PackContextMenu(onOpen = { onOpen(item.id) }, onReveal = { onReveal(item.id) }, onRemove = { onRemove(item.id) },
+            onDelete = { confirmDelete = item }, content = card)
+    }
     val extra = AppTheme.extra
     var query by remember { mutableStateOf("") }
     // content capped and centered on very wide windows
@@ -107,9 +130,11 @@ fun HomeScreen(
                     ) {
                         if (recent != null) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
-                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id], updateCounts[recent.id] ?: 0, sourceCounts[recent.id] ?: 0,
+                                menuFor(recent) {
+                                ContinueCard(recent as PackListItem.Loaded, pendingCounts[recent.id] ?: 0, links[recent.id], updateCounts[recent.id] ?: 0, sourceCounts[recent.id] ?: 0, bases[recent.id],
                                     onPlay?.takeIf { links[recent.id] != null }?.let { p -> { p(recent.id) } }, morph = heroMorphs) {
                                     PackMorph.fromHero = true; onOpen(recent.id)
+                                }
                                 }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "all-label") {
@@ -117,8 +142,8 @@ fun HomeScreen(
                             }
                         }
                         items(items, key = { it.id.value }) { item ->
-                            ContextMenuArea(items = { listOf(ContextMenuItem(tr("Remove from list", "Aus Liste entfernen")) { onRemove(item.id) }) }) {
-                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], updateCounts[item.id] ?: 0, sourceCounts[item.id] ?: 0, Modifier.animateItem(),
+                            menuFor(item) {
+                                PackCard(item, pendingCounts[item.id] ?: 0, links[item.id], updateCounts[item.id] ?: 0, sourceCounts[item.id] ?: 0, bases[item.id], fromStudio[item.id]?.let { p -> { onEditInStudio(p) } }, Modifier.animateItem(),
                                     morph = !(heroMorphs && item.id == recent?.id)) {
                                     PackMorph.fromHero = false; onOpen(item.id)
                                 }
@@ -192,7 +217,7 @@ fun MorphPackAvatar(id: PackId, name: String, size: Dp, corner: Dp, morph: Boole
 }
 
 @Composable
-private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, updates: Int, sources: Int, onPlay: (() -> Unit)?, morph: Boolean, onClick: () -> Unit) {
+private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink?, updates: Int, sources: Int, base: String?, onPlay: (() -> Unit)?, morph: Boolean, onClick: () -> Unit) {
     val s = item.summary
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
@@ -203,7 +228,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
             .sharedContainer(MorphKeys.packCard(s.id.value), shape, enabled = morph)
             // a grass-tinted block, like main's "Continue" panel
             .cardSurface(interaction, shape, fill = continueFill, hoverFill = lerp(continueFill, Color.White, 0.04f))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = Spacing.xl, vertical = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
             MorphPackAvatar(s.id, s.name, 92.dp, Radii.lg, morph)
@@ -217,6 +242,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
                     Spacer(Modifier.width(8.dp)); CountSlot(pending)
                 }
                 Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                base?.let { BasedOn(it) }
                 if (updates > 0 || sources > 0) { Spacer(Modifier.height(6.dp)); UpdatesNote(updates, sources) }
             }
             Spacer(Modifier.width(Spacing.lg))
@@ -237,7 +263,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
 }
 
 @Composable
-private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, sources: Int, modifier: Modifier, morph: Boolean, onClick: () -> Unit) {
+private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates: Int, sources: Int, base: String?, editInStudio: (() -> Unit)?, modifier: Modifier, morph: Boolean, onClick: () -> Unit) {
     val extra = AppTheme.extra
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Radii.lg)
@@ -246,7 +272,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
         modifier.height(PackCardHeight).fillMaxWidth()
             .sharedContainer(MorphKeys.packCard(key), shape, enabled = morph)
             .cardSurface(interaction, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
         Column(Modifier.fillMaxSize().padding(start = Spacing.lg, end = Spacing.md, top = Spacing.lg, bottom = Spacing.sm)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -262,13 +288,64 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
             Text(name(item), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.sharedPiece(MorphKeys.packName(key), enabled = morph, text = true))
             when (item) {
-                is PackListItem.Loaded -> Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                is PackListItem.Loaded -> {
+                    Text(facts(item), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    base?.let { BasedOn(it) }
+                    // released from Studio: played as released here, changed over there
+                    editInStudio?.let { edit ->
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AppIcon(Icons.Sparkles, extra.base, 12.dp)
+                            Text(tr("From Studio", "Aus dem Studio"), style = MaterialTheme.typography.bodySmall, color = extra.base)
+                            TextLink(tr("Edit in Studio", "Im Studio bearbeiten"), edit, color = extra.muted)
+                        }
+                    }
+                }
                 is PackListItem.Broken -> WithTooltip(item.reason) {
                     Text(tr("Can't be read", "Nicht lesbar"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
                 }
             }
             Spacer(Modifier.weight(1f))
             if (updates > 0 || sources > 0) UpdatesNote(updates, sources, Modifier.padding(bottom = Spacing.sm))
+        }
+    }
+}
+
+/** "▣ Based on COBBLEVERSE", in the base's colour. */
+@Composable
+private fun BasedOn(name: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        BaseMark(12.dp)
+        Text(tr("Based on $name", "Basiert auf $name"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.base, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A pack's right-click menu, in the app's own menu style, opened where the pointer is. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun PackContextMenu(onOpen: () -> Unit, onReveal: () -> Unit, onRemove: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var at by remember { mutableStateOf(androidx.compose.ui.unit.DpOffset.Zero) }
+    var height by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier
+        .onSizeChanged { height = it.height }
+        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { e ->
+            if (e.buttons.isSecondaryPressed) {
+                val p = e.changes.first().position
+                // the menu's offset counts from the box's bottom-left corner
+                at = with(density) { androidx.compose.ui.unit.DpOffset(p.x.toDp(), (p.y - height).toDp()) }
+                open = true
+            }
+        }) {
+        content()
+        DropdownMenu(open, { open = false }, offset = at) {
+            @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =
+                DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { open = false; onClick() })
+            item(Icons.ChevronRight, tr("Open pack", "Pack öffnen"), onClick = onOpen)
+            item(Icons.FolderOpen, tr("Open folder", "Ordner öffnen"), onClick = onReveal)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            item(Icons.Minus, tr("Remove from list", "Aus der Liste entfernen"), onClick = onRemove)
+            item(Icons.Trash2, tr("Delete from disk…", "Von der Festplatte löschen…"), MaterialTheme.colorScheme.error, onClick = onDelete)
         }
     }
 }

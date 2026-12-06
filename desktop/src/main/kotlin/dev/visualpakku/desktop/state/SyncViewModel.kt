@@ -82,11 +82,9 @@ class SyncViewModel(
             when (val r = operations.track(tr("Exporting for ${kind.displayName}", "Exportiere für ${kind.displayName}")) { ex.export(pack.id, format, dir) }) {
                 is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
                 is Outcome.Ok -> {
-                    // CurseForge has no "open this file" import; the user imports the zip in the app.
-                    val opened = kind != LauncherKind.CURSEFORGE &&
-                        launchers?.openFile(kind, r.value.file) is Outcome.Ok
-                    if (!opened) launchers?.open(kind)
-                    _step.value = SyncStep.HandedOver(kind, r.value.file, opened)
+                    // the launchers don't import a file handed to them; the user imports it in the app
+                    launchers?.open(kind)
+                    _step.value = SyncStep.HandedOver(kind, r.value.file, opened = false)
                 }
             }
         }

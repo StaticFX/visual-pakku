@@ -1380,4 +1380,80 @@ class ScreenshotTest {
         )
         render("fix-duplicates.png", details) { DuplicateFixModal(dupes, game, setOf("mods/sodium-fabric-0.6.13+mc1.21.1.jar"), { null }, {}) }
     }
+
+    @Test
+    fun `Studio - home, workspace and modules`() {
+        val details = demoWithLocalFile()
+        val dir = details.summary.id.path
+        // a BCC config that's out of date, so the identity tool has something to sync
+        dir.resolve("config").toFile().mkdirs()
+        dir.resolve("config/bcc-common.toml").toFile().writeText("[general]\n\tmodpackName = \"CHANGE_ME\"\n\tmodpackVersion = \"CHANGE_ME\"\n")
+        // the real module host: built-in modules, their requirements in this pack, a running session
+        val env = dev.visualpakku.desktop.studio.StudioEnv().apply {
+            this.details = details
+            effectiveText = { rel -> dir.resolve(rel).toFile().takeIf { it.isFile }?.readText() }
+            stage = {}; unstage = {}; showChanges = {}; openUrl = {}; notify = { _, _ -> }
+            itemIndex = { dev.visualpakku.core.studio.items.ItemIndex.EMPTY }
+            addMod = { dev.visualpakku.studio.api.AddModResult.Added }
+            availability = { reqs -> dev.visualpakku.core.studio.StudioCatalog.availability(reqs, details.summary, details.projects, emptyMap()) }
+        }
+        val all = dev.visualpakku.desktop.studio.BuiltInModules.all
+        val entries = dev.visualpakku.desktop.studio.ModuleRules.entries(all, dev.visualpakku.desktop.studio.BuiltInModules.ids, details, emptyMap(), dev.visualpakku.desktop.studio.BuiltInModules.ids)
+        val session = dev.visualpakku.desktop.studio.ModuleSession()
+        session.sync(entries) { e -> dev.visualpakku.desktop.studio.HostModuleContext(e.module.descriptor, env, session.services, session.scopeFor(e.id)) }
+        val releases = dev.visualpakku.desktop.ui.studio.ReleaseActions(
+            listOf(dev.visualpakku.core.studio.release.Release("1.0.0", "v1.0.0", 1_764_000_000_000, "### Added\n- Sodium\n- Lithium")),
+            dev.visualpakku.core.studio.release.ReleaseChanges(listOf("Iris"), listOf("Lithium"), listOf("Sodium"), 3), 1,
+            release = { _, _ -> null }, openInLibrary = {})
+        val host = dev.visualpakku.desktop.ui.studio.StudioHost(entries, session, onAddMod = { dev.visualpakku.studio.api.AddModResult.Added }, releases = releases)
+        val sel = PackSelection(studio = host)
+        render("studio-home.png", details) {
+            dev.visualpakku.desktop.ui.studio.StudioHome(listOf(dev.visualpakku.desktop.state.PackListItem.Loaded(details.summary, 0L)), emptyList(), {}, {}, {}, {})
+        }
+        render("build-mods.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), selection = sel) }
+        dir.resolve("options.txt").toFile().writeText("version:3955\nrenderDistance:12\nguiScale:3\nresourcePacks:[\"vanilla\",\"file/Faithful 32x.zip\"]\nkey_key.jump:key.keyboard.space\nkey_key.sprint:key.keyboard.left.control\nkey_key.zoomify.zoom:key.keyboard.left.control\nkey_key.inventory:key.keyboard.e\n")
+        render("build-defaults.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:defaults", selection = sel) }
+        dir.resolve("visualpakku").toFile().mkdirs()
+        dir.resolve("visualpakku/kubejs-rules.json").toFile().writeText(dev.visualpakku.core.studio.kubejs.KubeRules(
+            recipes = listOf(dev.visualpakku.core.studio.kubejs.RecipeRule.Remove(dev.visualpakku.core.studio.kubejs.RecipeFilter(output = "minecraft:hopper")),
+                dev.visualpakku.core.studio.kubejs.RecipeRule.Shaped("minecraft:hopper", 1, listOf("A A", "ABA", " A "), mapOf("A" to "minecraft:iron_ingot", "B" to "#c:chests"))),
+            tags = listOf(dev.visualpakku.core.studio.kubejs.TagEdit("c:ingots/copper", add = listOf("create:copper_sheet"))),
+            hidden = listOf("create:copper_sheet")).encode())
+        render("build-kubejs.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:kubejs", selection = sel) }
+        val q = dir.resolve("config/ftbquests/quests").toFile().also { it.resolve("chapters").mkdirs(); it.resolve("lang").mkdirs() }
+        q.resolve("data.snbt").writeText("{\n\tversion: 13\n}\n")
+        q.resolve("chapters/getting_started.snbt").writeText("{\n\tfilename: \"getting_started\"\n\tid: \"511D73FD41D418AB\"\n\torder_index: 0\n\tquests: [\n" +
+            listOf(Triple("29B8A7C58BE20CB8", -3.0 to 0.0, null), Triple("00989B14B024EF72", -1.5 to 0.0, "29B8A7C58BE20CB8"),
+                Triple("1A2B3C4D5E6F7081", 0.0 to -1.0, "00989B14B024EF72"), Triple("2A2B3C4D5E6F7082", 0.0 to 1.0, "00989B14B024EF72")).joinToString("") { (id, xy, dep) ->
+                "\t\t{\n" + (dep?.let { "\t\t\tdependencies: [\"$it\"]\n" } ?: "") + "\t\t\tid: \"$id\"\n\t\t\ttasks: [{\n\t\t\t\tid: \"${id.reversed()}\"\n\t\t\t\titem: \"minecraft:oak_log\"\n\t\t\t\ttype: \"item\"\n\t\t\t}]\n\t\t\tx: ${xy.first}d\n\t\t\ty: ${xy.second}d\n\t\t}\n"
+            } + "\t]\n}\n")
+        q.resolve("lang/en_us.snbt").writeText("{\n\tchapter.511D73FD41D418AB.title: \"&aGetting Started\"\n\tquest.00989B14B024EF72.title: \"Crafting Table\"\n\tquest.1A2B3C4D5E6F7081.title: \"Tools\"\n\tquest.29B8A7C58BE20CB8.title: \"Wood\"\n\tquest.2A2B3C4D5E6F7082.title: \"Shelter\"\n}\n")
+        render("build-quests.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:ftbquests", selection = sel) }
+        render("studio-dashboard.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = null, selection = sel) }
+        render("studio-releases.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:__releases", selection = sel) }
+        render("studio-modules.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:__modules", selection = sel) }
+        render("build-identity.png", details) { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:identity", selection = sel) }
+
+        // the same pack with KubeJS and FTB Quests in it: the editors unlocked
+        fun mod(id: String, platform: Platform, slug: String) = dev.visualpakku.core.model.ProjectEntry(id, id, mapOf(platform to slug), ProjectKind.MOD, Side.BOTH, emptySet(), "$id.jar", null, false, emptySet(), emptySet())
+        val full = details.copy(projects = details.projects + mod("kubejs", Platform.MODRINTH, "kubejs") + mod("ftbquests", Platform.CURSEFORGE, "ftb-quests-forge") + mod("jei", Platform.MODRINTH, "jei"))
+        val items = dev.visualpakku.core.studio.items.ItemIndex(setOf("minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:diamond", "minecraft:stick", "minecraft:oak_planks",
+            "minecraft:hopper", "minecraft:chest", "minecraft:redstone", "minecraft:copper_ingot", "minecraft:diamond_pickaxe", "minecraft:iron_pickaxe", "create:andesite_casing",
+            "create:cogwheel", "create:copper_sheet", "create:shaft", "create:brass_ingot"), setOf("c:chests", "c:ingots/copper"))
+        val env2 = dev.visualpakku.desktop.studio.StudioEnv().apply {
+            this.details = full
+            effectiveText = { rel -> dir.resolve(rel).toFile().takeIf { it.isFile }?.readText() }
+            stage = {}; unstage = {}; showChanges = {}; openUrl = {}; notify = { _, _ -> }
+            itemIndex = { items }
+            addMod = { dev.visualpakku.studio.api.AddModResult.Added }
+            availability = { reqs -> dev.visualpakku.core.studio.StudioCatalog.availability(reqs, full.summary, full.projects, emptyMap()) }
+        }
+        val entries2 = dev.visualpakku.desktop.studio.ModuleRules.entries(all, dev.visualpakku.desktop.studio.BuiltInModules.ids, full, emptyMap(), dev.visualpakku.desktop.studio.BuiltInModules.ids)
+        val session2 = dev.visualpakku.desktop.studio.ModuleSession()
+        session2.sync(entries2) { e -> dev.visualpakku.desktop.studio.HostModuleContext(e.module.descriptor, env2, session2.services, session2.scopeFor(e.id)) }
+        val sel2 = PackSelection(studio = dev.visualpakku.desktop.ui.studio.StudioHost(entries2, session2, onAddMod = { dev.visualpakku.studio.api.AddModResult.Added }, releases = releases))
+        render("editor-recipes.png", full) { PackScreen(PackState.Success(full), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:kubejs", selection = sel2) }
+        render("editor-quests.png", full) { PackScreen(PackState.Success(full), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = "studio:ftbquests", selection = sel2) }
+        render("editor-pack.png", full) { PackScreen(PackState.Success(full), UpdatesState.NotChecked, emptySet(), noActions, emptyMap(), initialTab = null, selection = sel2) }
+    }
 }

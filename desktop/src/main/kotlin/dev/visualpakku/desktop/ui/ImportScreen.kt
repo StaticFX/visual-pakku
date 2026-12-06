@@ -313,7 +313,7 @@ private fun ModpackSearch(vm: ImportViewModel, s: ImportStep.SearchModpacks) {
         )
         s.error?.let { WarningText(it) }
         when (val hits = s.hits) {
-            null -> LoadingState(tr("Searching modpacks …", "Suche Modpacks …"))
+            null -> CheckingState(tr("Searching modpacks …", "Suche Modpacks …"))
             else -> if (hits.isEmpty()) Text(tr("No modpacks found.", "Keine Modpacks gefunden."), color = extra.muted)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(hits, key = { it.key }) { hit ->

@@ -77,7 +77,7 @@ internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Un
     val extra = AppTheme.extra
     val found = state.found
     if (found == null) {
-        LoadingState(tr("Looking for a GitHub login on this computer …", "Suche eine GitHub-Anmeldung auf diesem Computer …"), Modifier.fillMaxWidth().height(120.dp))
+        CheckingState(tr("Looking for a GitHub login on this computer …", "Suche eine GitHub-Anmeldung auf diesem Computer …"), Modifier.fillMaxWidth().height(200.dp), compact = true)
         return
     }
     if (found.isNotEmpty()) {

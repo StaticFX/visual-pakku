@@ -7,6 +7,8 @@ import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -197,7 +201,10 @@ fun TextInput(
     )
 }
 
-/** Button-like dropdown. [label] renders an item; [items] may be long, the menu scrolls. */
+/** Lists longer than this get a search field in the menu. */
+private const val SELECT_SEARCH_FROM = 10
+
+/** Button-like dropdown. [label] renders an item; [items] may be long, the menu scrolls and can be searched. */
 @Composable
 fun <T> Select(
     selected: T?,
@@ -221,8 +228,36 @@ fun <T> Select(
             AppIcon(Icons.ChevronDown, AppTheme.extra.muted, 16.dp)
         }
         DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
-            items.forEach { item ->
-                DropdownMenuItem(text = { Text(label(item)) }, onClick = { open = false; onSelect(item) })
+            // long lists (Minecraft and loader versions) get a filter at the top, focused on open
+            val searchable = items.size > SELECT_SEARCH_FROM
+            var query by remember { mutableStateOf("") }
+            val shown = if (!searchable || query.isBlank()) items
+                else items.filter { label(it).contains(query.trim(), ignoreCase = true) }
+            if (searchable) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                SearchField(
+                    query, { query = it }, tr("Search …", "Suchen …"),
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth()
+                        .focusRequester(focus)
+                        .onPreviewKeyEvent { e ->
+                            // Enter takes the first match
+                            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == Key.Enter) {
+                                shown.firstOrNull()?.let { open = false; onSelect(it) }; true
+                            } else false
+                        },
+                    leadingIcon = dev.visualpakku.desktop.theme.Icons.Search,
+                )
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            }
+            // with a search field the list scrolls on its own below it, so the field stays put
+            Column(if (searchable) Modifier.heightIn(max = 296.dp).verticalScroll(rememberScrollState()) else Modifier) {
+                shown.forEach { item ->
+                    DropdownMenuItem(text = { Text(label(item)) }, onClick = { open = false; onSelect(item) })
+                }
+                if (shown.isEmpty()) {
+                    Text(tr("No match", "Kein Treffer"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+                }
             }
         }
     }

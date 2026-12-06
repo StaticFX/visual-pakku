@@ -1,5 +1,6 @@
 package dev.visualpakku.core.export
 
+import dev.visualpakku.core.local.SafePaths
 import dev.visualpakku.core.i18n.tr
 
 import com.github.michaelbull.result.getOrElse
@@ -91,6 +92,15 @@ class PackExporter {
         PakkuSession.withPack(pack.path) {
             val lock = LockFile.readToResult().getOrElse { return@withPack fail(it.rawMessage) }
             val config = ConfigFile.readToResult().getOrElse { return@withPack fail(it.rawMessage) }
+            // Pakku names the file after these (build/<profile>/<name>-<version>.zip): from a shared pack
+            // they could hold `../` and put the zip anywhere
+            val fileStem = listOf(config.getName(), config.getVersion()).filter { it.isNotBlank() }.joinToString("-")
+            if (fileStem.isNotEmpty() && (!SafePaths.isPlainRelative(fileStem) || '/' in fileStem || '\\' in fileStem)) return@withPack fail(tr(
+                "The pack's name or version contains / or \\, which a file name can't have. Change it in the pack info, then export again.",
+                "Name oder Version des Packs enthalten / oder \\, was ein Dateiname nicht haben kann. Ändere das in den Pack-Infos und exportiere erneut."))
+            // the export is written into build/: a link there would send it somewhere else
+            if (listOf("modrinth", "curseforge", "serverpack").any { SafePaths.inside(pack.path, "build/$it/x") == null })
+                return@withPack fail(tr("The pack's build folder is a link. Remove it and export again.", "Der build-Ordner des Packs ist ein Link. Entferne ihn und exportiere erneut."))
             val (migratedConfig, migratedLock, _) = config.migrateIfNeeded(lock)
             val platforms = migratedLock.getPlatforms().getOrElse { return@withPack fail(it.rawMessage) }
 

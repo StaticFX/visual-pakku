@@ -80,12 +80,23 @@ internal object UploadFiles {
 
     /**
      * Takes [paths] out of every commit [remote] doesn't have yet (the files stay on disk), puts
-     * them into .gitignore and commits that. Commits already online aren't touched.
+     * them into .gitignore and commits that. Commits already online aren't touched. The same file
+     * under another name in those commits (a copy, or the file after a rename) goes too: what's kept
+     * local is the file, not just one path to it. Returns every path that was taken out.
      */
-    fun keepLocal(git: Git, remote: String, paths: Set<String>, message: String) {
+    fun keepLocal(git: Git, remote: String, paths: Set<String>, message: String): Set<String> {
         val repo = git.repository
         val branch = repo.branch
         val mapped = HashMap<ObjectId, ObjectId>()
+        // the blobs at [paths] in any unpushed commit, then every path they appear at
+        val blobs = HashSet<ObjectId>()
+        RevWalk(repo).use { w ->
+            for (c in unpushed(repo, w, remote)) TreeWalk(repo).use { tw ->
+                tw.addTree(c.tree); tw.isRecursive = true
+                while (tw.next()) if (tw.pathString in paths) blobs += tw.getObjectId(0)
+            }
+        }
+        val removed = HashSet<String>(paths)
         repo.newObjectInserter().use { ins ->
             RevWalk(repo).use { w ->
                 for (c in unpushed(repo, w, remote)) {
@@ -94,7 +105,7 @@ internal object UploadFiles {
                     TreeWalk(repo).use { tw ->
                         tw.addTree(c.tree); tw.isRecursive = true
                         while (tw.next()) {
-                            if (tw.pathString in paths) continue
+                            if (tw.pathString in paths || tw.getObjectId(0) in blobs) { removed += tw.pathString; continue }
                             b.add(DirCacheEntry(tw.pathString).apply { fileMode = tw.getFileMode(0); setObjectId(tw.getObjectId(0)) })
                         }
                     }
@@ -118,10 +129,11 @@ internal object UploadFiles {
         git.reset().setMode(ResetCommand.ResetType.MIXED).call()
         val ignore = git.repository.workTree.toPath().resolve(".gitignore")
         val existing = if (Files.exists(ignore)) Files.readString(ignore) else ""
-        val lines = paths.sorted().map { "/$it" }.filter { it !in existing.lines() }
+        val lines = removed.sorted().map { "/$it" }.filter { it !in existing.lines() }
         if (lines.isNotEmpty()) Files.writeString(ignore, existing.let { if (it.isEmpty() || it.endsWith("\n")) it else it + "\n" } + lines.joinToString("\n") + "\n")
         git.add().addFilepattern(".gitignore").call()
         val who = repo.parseCommit(repo.resolve(Constants.HEAD)).committerIdent
         git.commit().setSign(false).setGpgConfig(org.eclipse.jgit.lib.GpgConfig(org.eclipse.jgit.lib.Config())).setMessage(message).setAuthor(who).setCommitter(who).call()
+        return removed
     }
 }

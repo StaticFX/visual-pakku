@@ -1,5 +1,7 @@
 package dev.visualpakku.core.sync
 
+import dev.visualpakku.core.local.SafePaths
+import java.nio.file.LinkOption
 import com.github.michaelbull.result.get
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
@@ -104,8 +106,9 @@ internal object PakkuDesiredState {
         val overridePaths = config?.let { it.getAllOverridesFrom(packDir) + it.getAllClientOverridesFrom(packDir) }
             .orEmpty().mapNotNull { it.get() }
         for (p in overridePaths) {
-            val src = packDir.resolve(p)
-            val sources = if (src.isDirectory()) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile() && !isJunk(it.name) })
+            // pakku.json comes with the pack: only folders inside it, without links on the way
+            val src = SafePaths.inside(packDir, p) ?: continue
+            val sources = if (src.isDirectory(LinkOption.NOFOLLOW_LINKS)) walkFiles(src) else listOfNotNull(src.takeIf { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) && !isJunk(it.name) })
             for (f in sources) {
                 val rel = packDir.relativize(f).invariantSeparatorsPathString
                 files += DesiredFile(rel, "config:$rel", rel, SyncCategory.CONFIG, Hashing.sha1(f), FileSource.Local(f), Origin.PACK_CONFIG)
@@ -113,7 +116,10 @@ internal object PakkuDesiredState {
         }
 
         // Later entries win on duplicate paths (local overrides beat platform files, like in Pakku exports).
-        Outcome.Ok(files.associateBy { it.relPath }.values.toList())
+        // Every path is written into an instance: plain relative ones only (no `..`, no absolute or
+        // drive paths, whatever case the drive letter has), never into a git folder.
+        Outcome.Ok(files.filter { SafePaths.isPlainRelative(it.relPath) && !SafePaths.touchesGit(it.relPath) }
+            .associateBy { it.relPath }.values.toList())
     }
 
     private fun categoryOf(rel: String) = when (rel.substringBefore('/')) {
@@ -124,7 +130,8 @@ internal object PakkuDesiredState {
 
     private fun walkFiles(dir: Path): List<Path> =
         if (!dir.isDirectory()) emptyList()
-        else dir.walk().filter { it.isRegularFile() && !it.name.startsWith(".") && !isJunk(it.name) }.toList()
+        // links are left out: their target isn't part of the pack (it could be any file of the user's)
+        else dir.walk().filter { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) && !it.name.startsWith(".") && !isJunk(it.name) }.toList()
 
     /** Files the OS leaves around (Finder, Explorer): never part of a pack. */
     fun isJunk(name: String): Boolean =

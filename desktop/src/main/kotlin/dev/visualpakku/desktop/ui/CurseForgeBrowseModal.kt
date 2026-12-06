@@ -120,7 +120,7 @@ private fun DownloadRow(item: BrowseItem, vm: CurseForgeBrowseViewModel, modifie
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
             when {
-                s is BrowseState.Checking -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                s is BrowseState.Checking -> CheckingIndicator(16.dp)
                 mod?.modrinth != null -> mod.modrinth!!.let { hit -> ProjectIcon(hit.iconUrl, hit.name, 28.dp, 6.dp) }
                 else -> AppIcon(Icons.Package, extra.subtle, 18.dp)
             }
