@@ -121,8 +121,8 @@ class CurseForgeBrowseViewModel(
         }
         changes.add(pack.id, change)
         val warning = mcVersion?.takeIf { mod.modrinthGameVersions.isNotEmpty() && it !in mod.modrinthGameVersions }?.let {
-            tr("This file is for Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}; the newest version for $it is added instead.",
-                "Diese Datei ist für Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}; stattdessen wird die neueste Version für $it hinzugefügt.")
+            tr("This file is for Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}. The newest version for $it is added instead.",
+                "Diese Datei ist für Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}. Stattdessen wird die neueste Version für $it hinzugefügt.")
         }
         set(name, BrowseState.Added(mod, change.key, useModrinth && cf == null, warning, asCurseForge = cf != null))
     }

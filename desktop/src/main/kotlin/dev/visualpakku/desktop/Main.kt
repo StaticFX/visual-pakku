@@ -112,6 +112,7 @@ import dev.visualpakku.core.git.GitStatus
 import dev.visualpakku.core.git.PackGit
 import dev.visualpakku.core.importing.ModpackBrowser
 import dev.visualpakku.core.instances.GameInstance
+import dev.visualpakku.core.CoreLog
 import dev.visualpakku.core.issues.IgnoredIssues
 import dev.visualpakku.core.issues.IssueFix
 import dev.visualpakku.core.issues.IssueKind
@@ -196,6 +197,7 @@ import javax.net.ssl.SSLContext
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
@@ -219,7 +221,8 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     val discovery = InstanceDiscovery()
     /** CurseForge files the user downloaded in the browser (authors who block other apps). */
     val launchers = LauncherControl()
-    val syncer = InstanceSyncer(manualDownloads, launchers)
+    /** Updating an instance also puts the user's keybinds (and the pack's own) into it. */
+    val syncer = InstanceSyncer(manualDownloads, launchers) { id -> settings.read().keybindsFor(id) }
     val exporter = PackExporter()
     val importer = PakkuImporter(manualDownloads) { _config.value.hasCurseForgeKey }
     val modpacks = ModpackBrowser { _config.value.curseForgeApiKey }
@@ -278,8 +281,13 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
         warm = { id -> warm(id) })
 
     /** The pack's problems as the Problems screen shows them: files downloaded by hand and ignored problems left out. */
-    suspend fun packIssues(d: PackDetails, g: DependencyGraph): List<PackIssue> = withContext(Dispatchers.Default) {
-        PackIssues.analyze(d, g).filterNot { i ->
+    suspend fun packIssues(d: PackDetails, g: DependencyGraph, downloadJars: Boolean = false,
+                           updated: Map<String, dev.visualpakku.core.compat.PackMod> = emptyMap()): List<PackIssue> = withContext(Dispatchers.Default) {
+        // what the mod files require, from the linked instance's jars (or downloaded ones): finds what the platforms don't list
+        val gameDir = settings.read().syncTargets[d.summary.id.value]?.let { root -> withContext(Dispatchers.IO) { discovery.inspect(Path.of(root)) }?.gameDir }
+        val fromJars = runCatching { packCompat.packMods(d.summary.id.path, gameDir, downloadJars) }.getOrNull()
+            ?.let { PackIssues.fromJars(d, it, g, updated) }.orEmpty()
+        (PackIssues.analyze(d, g) + fromJars).filterNot { i ->
             i.kind == IssueKind.MANUAL_DOWNLOAD && i.entryIds.singleOrNull()?.let(d::projectById)
                 ?.let { ManualDownloads.forProject(it) }?.let { manualDownloads.cached(it) } != null
         }
@@ -293,6 +301,39 @@ class AppContainer(initial: AppConfig = AppConfig.load()) {
     }
 
     /** What the linked instance is compared at: the pack, the instance's folders, whether configs go along. */
+    /**
+     * Puts [packId]'s keybinds into [inst] now (the old options.txt goes to the instance's backups).
+     * Never while the game runs from it: Minecraft writes its settings when it closes.
+     */
+    fun applyKeybinds(packId: String, inst: GameInstance): dev.visualpakku.core.keybinds.KeybindSync.Report {
+        if (launchers.gameRunning(inst)) return dev.visualpakku.core.keybinds.KeybindSync.Report(skipped = tr(
+            "Minecraft is running from ${inst.name}. Close the game first, then apply again.",
+            "Minecraft läuft gerade aus ${inst.name}. Schließe zuerst das Spiel, dann erneut anwenden."))
+        // one backup folder per day: many small changes keep the day's first options.txt
+        val day = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+        return dev.visualpakku.core.keybinds.KeybindSync.apply(inst.gameDir, settings.read().keybindsFor(packId), inst.loader,
+            inst.gameDir.resolve(".visualpakku/backup/keys-$day"))
+    }
+
+    /** [applyKeybinds] for every linked instance; one line on how it went. */
+    fun applyKeybindsEverywhere(): String {
+        var done = 0
+        val skipped = mutableListOf<String>()
+        for ((packId, root) in settings.read().syncTargets) {
+            val inst = discovery.inspect(Path.of(root)) ?: continue
+            val r = runCatching { applyKeybinds(packId, inst) }.getOrElse { CoreLog.caught(it); skipped += inst.name; continue }
+            when {
+                r.skipped != null -> skipped += inst.name
+                r.wrote -> done++
+            }
+        }
+        return buildString {
+            append(if (done == 0) tr("Every game config already has its keybinds.", "Jede Spiel-Config hat ihre Keybinds schon.")
+                else trn(done, "Keybinds written to 1 game config.", "Keybinds written to $done game configs.", "Keybinds in 1 Spiel-Config geschrieben.", "Keybinds in $done Spiel-Configs geschrieben."))
+            if (skipped.isNotEmpty()) append(tr(" Skipped (game running or no game config yet): ", " Übersprungen (Spiel läuft oder noch keine Spiel-Config): ") + skipped.joinToString(", "))
+        }
+    }
+
     fun instanceFingerprint(id: PackId, gameDir: Path, syncConfigs: Boolean): String {
         fun stamp(p: Path) = runCatching { Files.getLastModifiedTime(p).toMillis() }.getOrDefault(0L)
         return PackFingerprint.of(id.path) + "|" + gameDir + "|" + listOf("", "mods", "resourcepacks", "shaderpacks", "config")
@@ -553,10 +594,11 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // analysed in the background (it walks the whole pack), not during composition
     // bumped when a file downloaded by hand was taken from the Downloads folder: its warning goes away
     var manualCollected by remember { mutableStateOf(0) }
-    val allIssues by produceState<List<PackIssue>?>(null, packState, deps, manualCollected) {
+    val compatUpdated = (pack.compat.collectAsState().value as? dev.visualpakku.desktop.state.CompatState.Ready)?.report?.updated.orEmpty()
+    val allIssues by produceState<List<PackIssue>?>(null, packState, deps, manualCollected, compatUpdated) {
         val d = currentDetails; val g = deps
         // "download by hand" is done once its file is in the cache (the instance update and exports use it)
-        value = if (d != null && g != null) container.packIssues(d, g).also { list ->
+        value = if (d != null && g != null) container.packIssues(d, g, downloadJars = true, updated = compatUpdated).also { list ->
             withContext(Dispatchers.IO) { container.storeProblems(d.summary.id, list) }; container.checks.changed()
         } else null
     }
@@ -677,6 +719,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     // how the linked instance is kept up to date (its settings page)
     var instanceOptions by remember { mutableStateOf(InstanceOptions()) }
     var duplicatesOpen by remember { mutableStateOf(false) }
+    // the linked instance's mods, switchable from the mod list; read again after each comparison
+    val modSwitcher = rememberModSwitcher(linkedInstance, launcherLink,
+        gameRunning = { container.launchers.gameRunning(it) },
+        launch = { i -> (container.launchers.launch(i) as? Outcome.Ok)?.value ?: false }) { m -> container.events.toast(m) }
     LaunchedEffect(selected, packState, syncVm == null, launcherExportVm == null, linkVersion) {
         launcherLink = null
         val d = (packState as? PackState.Success)?.details ?: run { linkedInstance = null; return@LaunchedEffect }
@@ -730,6 +776,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     /** What the update manager opens with selected (null: every stable update). */
     var updatesInitial by remember { mutableStateOf<Set<String>?>(null) }
     var issuesOpen by remember { mutableStateOf(false) }
+    var debugOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
     var saveOpen by remember { mutableStateOf(false) }
     // the pack tab to land on when the pack screen comes back (e.g. History after a rejected upload)
@@ -743,8 +790,10 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         launcherExportVm?.dispose(); launcherExportVm = null
         baseUpdateVm?.dispose(); baseUpdateVm = null
         importVm?.dispose(); importVm = null
-        updatesOpen = false; issuesOpen = false; changesOpen = false; saveOpen = false; packTab = null
+        updatesOpen = false; issuesOpen = false; debugOpen = false; changesOpen = false; saveOpen = false; packTab = null
     }
+    // "Open Debug" from the mod list while a search runs
+    LaunchedEffect(modSwitcher) { modSwitcher?.openDebug = { closeScreens(); debugOpen = true } }
     val reveal: (Path) -> Unit = { dir ->
         runCatching { revealFolder(dir) }
             .onFailure { container.events.toast(tr("Could not open the folder: ", "Ordner konnte nicht geöffnet werden: ") + it.message) }
@@ -752,6 +801,43 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val running by container.operations.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // keybinds: the user's own and every pack's (Settings › Keybinds, each pack's Keys tab)
+    var keySettings by remember { mutableStateOf(container.settings.read()) }
+    remember {
+        KeyboardLayouts.init(keySettings.keyboardLayout) { l ->
+            scope.launch { container.settings.write(container.settings.read().copy(keyboardLayout = l?.name)) }
+        }
+    }
+    var keysBusy by remember { mutableStateOf(false) }
+    // bumped when instances may have new keys (re-read them); edits are counted to put them in shortly after
+    var keysVersion by remember { mutableStateOf(0) }
+    var keyEdits by remember { mutableStateOf(0) }
+    val keysLock = remember { kotlinx.coroutines.sync.Mutex() }
+    suspend fun editKeys(f: (dev.visualpakku.core.config.Settings) -> dev.visualpakku.core.config.Settings) = keysLock.withLock {
+        val next = f(container.settings.read())
+        container.settings.write(next)
+        keySettings = next
+    }
+    val updateKeys: ((dev.visualpakku.core.config.Settings) -> dev.visualpakku.core.config.Settings) -> Unit = { f ->
+        scope.launch { editKeys(f); keyEdits++ }
+    }
+    // a change goes into the linked instances once the clicking stops (never while a game runs: skipped)
+    LaunchedEffect(keyEdits) {
+        if (keyEdits == 0) return@LaunchedEffect
+        delay(800)
+        runCatching { withContext(Dispatchers.IO) { container.applyKeybindsEverywhere() } }.onFailure { CoreLog.caught(it) }
+        keysVersion++
+    }
+    val runKeys: (suspend () -> String?) -> Unit = { work ->
+        if (!keysBusy) {
+            keysBusy = true
+            scope.launch {
+                val msg = runCatching { withContext(Dispatchers.IO) { work() } }.getOrElse { CoreLog.caught(it); it.message }
+                keysBusy = false; keysVersion++
+                msg?.let { container.events.toast(it) }
+            }
+        }
+    }
     // web pages only: links come from mod authors and pack files, and other schemes open other apps
     val openBrowser: (String) -> Unit = { url ->
         runCatching { URI(url.trim()) }.getOrNull()?.takeIf { it.scheme?.lowercase() in setOf("http", "https") && !it.host.isNullOrBlank() }
@@ -760,6 +846,8 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     val startLogin: () -> Unit = { account.startLogin() }
     var newPack by remember { mutableStateOf<NewPackViewModel?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    // the tab Settings opens on (the pack's keybinds link opens Keybinds)
+    var settingsTab by remember { mutableStateOf(SettingsTab.GENERAL) }
     // First-run guide (opening animation, tour, instance import, GitHub). Can be shown again from Settings.
     var onboardingOpen by remember { mutableStateOf(!container.settings.read().setupDismissed) }
     var onboardingVm by remember { mutableStateOf<OnboardingViewModel?>(null) }
@@ -788,7 +876,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
         syncVm?.dispose(); syncVm = null
         launcherExportVm?.dispose(); launcherExportVm = null
         baseUpdateVm?.dispose(); baseUpdateVm = null
-        updatesOpen = false; issuesOpen = false; changesOpen = false; saveOpen = false; packTab = null
+        updatesOpen = false; issuesOpen = false; debugOpen = false; changesOpen = false; saveOpen = false; packTab = null
         pack.show(selected)
     }
     LaunchedEffect(Unit) {
@@ -962,6 +1050,12 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
     }
     DisposableEffect(gitVm) { onDispose { gitVm?.dispose() } }
     LaunchedEffect(currentDetails) { gitVm?.refresh(fetch = false) }
+    // the search for a broken mod preselects what's new since a version
+    val gitHistory = gitVm?.history?.collectAsState()?.value
+    LaunchedEffect(modSwitcher, gitHistory) { modSwitcher?.versions = gitHistory.orEmpty().filter { it.onCurrentBranch } }
+    LaunchedEffect(modSwitcher, currentDetails?.summary?.id) {
+        modSwitcher?.filesAt = currentDetails?.summary?.id?.path?.let { dir -> { id: String -> (container.packGit.filesAt(dir, id) as? Outcome.Ok)?.value } }
+    }
 
     val toggleAdd: (SearchHit, ProjectKind) -> Unit = { hit, kind ->
         selected?.let { id ->
@@ -1068,7 +1162,51 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onReveal = reveal,
                     onInstallElsewhere = { openExport(true) },
                     onCompareOther = { openInstanceCheck() },
+                ),
+            )
+        },
+        keysTab = {
+            selected?.let { id ->
+                val inst = linkedInstance
+                // the instance's keys now, and what putting ours in would change
+                val state by produceState<Pair<Map<String, String>?, dev.visualpakku.core.keybinds.KeybindSync.Report?>>(null to null, inst, keySettings, keysVersion, linkVersion) {
+                    value = inst?.let { i -> withContext(Dispatchers.IO) {
+                        dev.visualpakku.core.keybinds.KeybindSync.read(i.gameDir) to
+                            dev.visualpakku.core.keybinds.KeybindSync.preview(i.gameDir, keySettings.keybindsFor(id.value), i.loader)
+                    } } ?: (null to null)
+                }
+                // the keybinds the pack ships to every player (YOSBR / Default Options), after the planned changes
+                val d = currentDetails
+                val shipped = remember(id, packChanges, d) { ShippedKeybinds.of(id, d, { rel -> changes.effectiveText(id, rel) }) { files, summary, override ->
+                    changes.add(id, dev.visualpakku.core.changes.Change.EditFiles(tool = "keybinds", label = tr("Keybinds for every player", "Keybinds für alle Spieler"),
+                        files = files, overrides = mapOf(override), summary = summary))
+                    container.events.toast(tr("Planned: $summary. Apply it in the planned changes.", "Geplant: $summary. Übernimm es in den geplanten Änderungen."))
+                } }
+                PackKeysTab(PackKeysUi(
+                    packId = id.value, packName = currentDetails?.summary?.name ?: id.value, settings = keySettings, update = updateKeys,
+                    instance = inst, instanceBinds = state.first, preview = state.second,
+                    onApply = { inst?.let { i -> runKeys {
+                        val r = container.applyKeybinds(id.value, i)
+                        keybindSummary(r) ?: tr("The game config already has these keybinds.", "Die Spiel-Config hat diese Keybinds schon.")
+                    } } },
+                    otherPacks = (listState as? PackListState.Success)?.items.orEmpty()
+                        .mapNotNull { (it as? PackListItem.Loaded)?.summary }.filter { it.id != id }
+                        .map { KeySourcePack(it.id.value, it.name) },
+                    keysOf = { other -> withContext(Dispatchers.IO) {
+                        // the other pack's game keys, with the keys it set on top
+                        val st = container.settings.read()
+                        val game = st.syncTargets[other]?.let { root -> container.discovery.inspect(Path.of(root)) }
+                            ?.let { dev.visualpakku.core.keybinds.KeybindSync.read(it.gameDir) }.orEmpty()
+                        game + st.keybindsFor(other)
+                    } },
+                    onOpenMyKeybinds = { settingsTab = SettingsTab.KEYBINDS; settingsOpen = true },
+                    busy = keysBusy,
+                    packDefaults = shipped.keys,
+                    onSaveToPack = { binds -> runCatching { shipped.save(binds, inst) }.onFailure { container.events.toast(it.message ?: it.toString()) } },
+                    onFindMod = { name -> openSearch(name) },
+                    notify = { m -> container.events.toast(m) },
                 ))
+            }
         },
         onNewPack = { openNewPack() },
         onImport = { openImport() },
@@ -1091,6 +1229,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             onSelect = { entry: ProjectEntry -> pack.select(if (selectedProject == entry.id) null else entry.id) },
             onLinkSource = { f -> linkSources(listOf(f)) },
             onPin = { entry: ProjectEntry, pinned: Boolean -> pack.setPinned(entry.id, pinned) },
+            onChooseVersion = pack::chooseVersion,
         ),
     )
     /** One place for all one-click issue fixes (Problems screen and Changes). */
@@ -1101,6 +1240,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             is IssueFix.AddLocalFile -> actions.onAddLocalFile()
             is IssueFix.Download -> openBrowser(fix.url)
             is IssueFix.ViewProject -> openSearch(fix.edge.slug ?: fix.edge.name)
+            is IssueFix.Search -> openSearch(fix.query)
+            is IssueFix.Update -> pack.applyUpdates(setOf(fix.entryId))
+            is IssueFix.ChooseVersion -> d.projectById(fix.entryId)?.let(pack::chooseVersion)
             is IssueFix.Inspect -> { closeScreens(); pack.select(fix.entryId) }
             is IssueFix.SetSide -> d.projectById(fix.entryId)?.let { pack.setSide(it, fix.side) }
         }
@@ -1177,6 +1319,9 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onChanges = { closeScreens(); changesOpen = true },
                     onSettings = { settingsOpen = true },
                     studio = studioArea,
+                    debug = { if (!studioArea && importVm == null && currentDetails != null) modSwitcher?.let { sw ->
+                        DebugChip(sw, open = debugOpen) { if (debugOpen) debugOpen = false else { closeScreens(); debugOpen = true } }
+                    } },
                     accountLabel = githubSession?.login,
                     showSettings = false,
                     // on the pack's own page the status line shows what's planned
@@ -1199,6 +1344,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     else -> checkVm ?: syncVm ?: launcherExportVm ?: baseUpdateVm ?: searchVm ?: when {
                         updatesOpen && currentDetails != null -> UpdatesKey
                         issuesOpen && currentDetails != null -> IssuesKey
+                        debugOpen && currentDetails != null && modSwitcher != null -> DebugKey
                         else -> MainScreen
                     }
                 }
@@ -1340,6 +1486,16 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                 },
                             )
                         }
+                        DebugKey -> currentDetails?.let { d -> modSwitcher?.let { sw ->
+                            CompositionLocalProvider(LocalModSwitcher provides sw) {
+                                var guide by remember { mutableStateOf(!container.settings.read().debugGuideDismissed) }
+                                DebugScreen(sw, d, onClose = { debugOpen = false }, onChangeVersion = pack::chooseVersion,
+                                    guide = guide, onCloseGuide = { guide = false; scope.launch(Dispatchers.IO) { container.settings.write(container.settings.read().copy(debugGuideDismissed = true)) } },
+                                    onReveal = { f -> runCatching { revealFile(f) }.onFailure { container.events.toast(tr("Could not open the folder: ", "Ordner konnte nicht geöffnet werden: ") + it.message) } },
+                                    onOpenFile = { f -> scope.launch(Dispatchers.IO) { runCatching { Desktop.getDesktop().open(f.toFile()) }
+                                        .onFailure { container.events.toast(tr("Could not open the file: ", "Datei konnte nicht geöffnet werden: ") + it.message) } } })
+                            }
+                        } }
                         IssuesKey -> currentDetails?.let { d ->
                             IssuesScreen(
                                 d, issues, meta,
@@ -1483,6 +1639,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     }
                                 },
                             ),
+                            LocalModSwitcher provides modSwitcher,
                             LocalBase provides packBase?.let { b ->
                                 BaseView(
                                     b.name, b.versionNumber, b.iconUrl, baseEntries, baseNewer, baseError,
@@ -1606,6 +1763,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                                     onOpenProblems = { closeScreens(); issuesOpen = true },
                                     onOpenUpdates = { closeScreens(); updatesOpen = true },
                                     onOpenInstanceFolder = { linkedInstance?.let { reveal(it.gameDir) } },
+                                    onDebug = if (modSwitcher != null) ({ closeScreens(); debugOpen = true }) else null,
                                     onInstallElsewhere = { openExport(true) },
                                     onPlay = linkedInstance?.let { inst -> {
                                         scope.launch(Dispatchers.IO) {
@@ -1693,6 +1851,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
             }
             newPack?.let { vm -> NewPackDialog(vm, window) { vm.dispose(); newPack = null } }
             when (val d = packDialog) {
+                is PackDialog.ChooseVersion -> ChooseVersionDialog(d.choice, onUse = { v -> pack.useVersion(d.choice.entry, v) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmRemoval -> RemovalDialog(d.plan, onConfirm = { ids -> pack.confirmRemoval(d.plan.target.id, ids) }, onDismiss = pack::dismissDialog)
                 is PackDialog.ConfirmAddition -> AdditionDialog(d.plan, d.applying, onConfirm = pack::confirmAddition, onDismiss = pack::dismissDialog)
                 // updating opens the update manager with these selected
@@ -1752,7 +1911,7 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                 var autoMods by remember { mutableStateOf(container.settings.read().autoCheckModUpdates) }
                 var packDir by remember { mutableStateOf(container.defaultPackDir()) }
                 SettingsScreen(
-                    onClose = { settingsOpen = false },
+                    onClose = { settingsOpen = false; settingsTab = SettingsTab.GENERAL },
                     onLanguage = { lang -> scope.launch { container.settings.write(container.settings.read().copy(language = lang.code)) } },
                     autoModUpdates = autoMods,
                     onAutoModUpdates = { on -> autoMods = on; scope.launch { container.settings.write(container.settings.read().copy(autoCheckModUpdates = on)) } },
@@ -1795,6 +1954,36 @@ fun App(container: AppContainer, window: ComposeWindow, onQuit: () -> Unit = {})
                     onReveal = reveal,
                     logsDir = AppLog.dir, onOpenLog = ::openLog,
                     onShowTour = { settingsOpen = false; closeScreens(); packList.select(null); onboardingOpen = true },
+                    keybinds = run {
+                        val found by produceState(emptyList<GameInstance>()) { value = withContext(Dispatchers.IO) { container.discovery.discover() } }
+                        // every action the linked instances know, to give one a key
+                        val known by produceState(emptySet<String>(), keysVersion) {
+                            value = withContext(Dispatchers.IO) {
+                                container.settings.read().syncTargets.values.flatMap { root ->
+                                    runCatching { dev.visualpakku.core.keybinds.KeybindSync.read(Path.of(root).let { r -> container.discovery.inspect(r)?.gameDir ?: r }) }.getOrNull()?.keys.orEmpty()
+                                }.toSet()
+                            }
+                        }
+                        MyKeybindsUi(
+                            known = known,
+                            binds = keySettings.myKeybinds,
+                            onSet = { a, v -> updateKeys { it.copy(myKeybinds = it.myKeybinds + (a to v)) } },
+                            onRemove = { a -> updateKeys { it.copy(myKeybinds = it.myKeybinds - a) } },
+                            onClear = { updateKeys { it.copy(myKeybinds = emptyMap()) } },
+                            instances = found,
+                            onImport = { inst -> runKeys {
+                                val keys = dev.visualpakku.core.keybinds.KeybindSync.read(inst.gameDir)
+                                if (keys.isNullOrEmpty()) tr("${inst.name} has no keybinds to import yet. Start the game from it once, then try again. Minecraft versions before 1.13 aren't supported.",
+                                    "${inst.name} hat noch keine Keybinds zum Importieren. Starte das Spiel einmal daraus und versuch es dann noch mal. Minecraft-Versionen vor 1.13 werden nicht unterstützt.")
+                                else {
+                                    editKeys { it.copy(myKeybinds = it.myKeybinds + keys) }
+                                    trn(keys.size, "Imported 1 keybind from ${inst.name}.", "Imported ${keys.size} keybinds from ${inst.name}.", "1 Keybind aus ${inst.name} importiert.", "${keys.size} Keybinds aus ${inst.name} importiert.")
+                                }
+                            } },
+                            busy = keysBusy,
+                        )
+                    },
+                    initialTab = settingsTab,
                 )
             }
 
@@ -1825,6 +2014,7 @@ private object StudioHomeKey
 private object MainScreen
 private object UpdatesKey
 private object IssuesKey
+private object DebugKey
 private object ChangesKey
 private object SaveKey
 
@@ -1840,6 +2030,13 @@ fun openLog() {
  * Shows [dir] in the file manager. A folder whose name ends like a bundle (`Pack.app`) would be
  * launched by "open", so on macOS such a folder is revealed in its parent instead.
  */
+/** Shows [file] selected in the file manager (or opens its folder where that isn't possible). */
+private fun revealFile(file: Path) {
+    val desktop = Desktop.getDesktop()
+    if (Files.isRegularFile(file) && desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) desktop.browseFileDirectory(file.toFile())
+    else revealFolder(if (Files.isRegularFile(file)) file.parent else file)
+}
+
 private fun revealFolder(dir: Path) {
     val desktop = Desktop.getDesktop()
     val name = dir.fileName?.toString().orEmpty()

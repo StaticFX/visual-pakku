@@ -14,6 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import dev.visualpakku.core.catalog.LoaderKind
 import dev.visualpakku.core.config.AppConfig
 import dev.visualpakku.core.model.PackTarget
@@ -139,25 +146,64 @@ private fun McVersionSelect(f: NewPackForm, vm: NewPackViewModel) {
 
 @Composable
 fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss: () -> Unit) {
-    var alsoRemove by remember(plan) { mutableStateOf(plan.orphanedDependencies.map { it.id }.toSet()) }
-    Modal(onDismiss) {
+    val extra = AppTheme.extra
+    val deps = plan.orphanedDependencies
+    var alsoRemove by remember(plan) { mutableStateOf(emptySet<String>()) }
+    Modal(onDismiss, width = 560.dp) {
         DialogTitle(tr("Remove ${plan.target.name}?", "${plan.target.name} entfernen?"))
         if (plan.target.isLocal) {
-            Text(tr("The file will be deleted from the pack folder.", "Die Datei wird aus dem Pack-Ordner gelöscht."), style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted)
+            Text(tr("The file will be deleted from the pack folder.", "Die Datei wird aus dem Pack-Ordner gelöscht."), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
         }
         if (plan.requiredBy.isNotEmpty()) {
-            WarningText(plan.requiredBy.joinToString(", ") { it.name }.let { names -> tr("Still needed by: $names. These mods may not start afterwards.", "Wird noch gebraucht von: $names. Diese Mods starten danach evtl. nicht mehr.") })
+            WarningText(plan.requiredBy.joinToString(", ") { it.name }.let { names ->
+                trn(plan.requiredBy.size, "$names needs this mod. It won't start without it.", "$names need this mod. They won't start without it.",
+                    "$names braucht diese Mod. Ohne sie startet sie nicht.", "$names brauchen diese Mod. Ohne sie starten sie nicht.")
+            })
         }
-        if (plan.orphanedDependencies.isNotEmpty()) {
-            FieldLabel(tr("Dependencies nothing else needs", "Abhängigkeiten, die sonst niemand braucht"))
-            plan.orphanedDependencies.forEach { dep ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(dep.id in alsoRemove, { on -> alsoRemove = if (on) alsoRemove + dep.id else alsoRemove - dep.id })
-                    Text(dep.name)
+        if (deps.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("Also remove the mods it needs?", "Auch die Mods entfernen, die sie braucht?"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("No other mod in the pack needs these.", "Keine andere Mod im Pack braucht diese."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            }
+            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.slot)) {
+                if (deps.size > 1) {
+                    val all = alsoRemove.size == deps.size
+                    Row(Modifier.fillMaxWidth().clickable { alsoRemove = if (all) emptySet() else deps.map { it.id }.toSet() }.padding(horizontal = 6.dp)
+                        .testTag("deps-all"), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(all, null, partial = alsoRemove.isNotEmpty() && !all)
+                        Text(tr("Select all", "Alle auswählen"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("${alsoRemove.size} of ${deps.size} selected", "${alsoRemove.size} von ${deps.size} ausgewählt"),
+                            Modifier.padding(end = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = extra.subtle.copy(alpha = 0.2f))
+                }
+                Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                    deps.forEach { dep ->
+                        Row(Modifier.fillMaxWidth().clickable { alsoRemove = if (dep.id in alsoRemove) alsoRemove - dep.id else alsoRemove + dep.id }
+                            .padding(horizontal = 6.dp).testTag("dep:${dep.id}"), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(dep.id in alsoRemove, null)
+                            Text(dep.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // a dependency of a dependency: say which one needed it
+                            plan.neededFor[dep.id]?.filter { it != plan.target.name }?.takeIf { it.isNotEmpty() }?.let { by ->
+                                Text(tr("Needed by ${by.joinToString()}", "Gebraucht von ${by.joinToString()}"), Modifier.padding(start = 10.dp, end = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
             }
         }
-        DialogButtons(tr("Remove", "Entfernen"), { onConfirm(alsoRemove + plan.target.id) }, onDismiss, destructive = true)
+        if (plan.keptDependencies.isNotEmpty()) {
+            val shown = plan.keptDependencies.take(4).joinToString(", ") { (d, by) ->
+                d.name + (by.firstOrNull()?.let { tr(" (needed by ${it.name}${if (by.size > 1) " and ${by.size - 1} more" else ""})", " (gebraucht von ${it.name}${if (by.size > 1) " und ${by.size - 1} weiteren" else ""})") } ?: "")
+            }
+            val more = plan.keptDependencies.size - 4
+            Text(tr("These stay because other mods need them: $shown${if (more > 0) ", and $more more" else ""}.",
+                "Diese bleiben, weil andere Mods sie brauchen: $shown${if (more > 0) " und $more weitere" else ""}."),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        }
+        val n = alsoRemove.size + 1
+        DialogButtons(if (n == 1) tr("Remove", "Entfernen") else tr("Remove $n mods", "$n Mods entfernen"), { onConfirm(alsoRemove + plan.target.id) }, onDismiss, destructive = true)
     }
 }
 

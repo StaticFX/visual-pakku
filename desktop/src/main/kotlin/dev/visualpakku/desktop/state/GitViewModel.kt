@@ -304,8 +304,8 @@ class GitViewModel(
         withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
             git.linkKeepingMine(pack.id.path, plan.repo.cloneUrl, s.token, s.identity, "${s.login}/local", push = plan.repo.canPush).also { r ->
                 if (r is Outcome.Ok) events.toast(
-                    if (plan.repo.canPush) tr("Linked. Your version is in the variant ${r.value} of ${plan.repo.fullName}; bring it into ${plan.remote.defaultBranch} when you're ready.",
-                        "Verknüpft. Deine Version liegt in der Variante ${r.value} von ${plan.repo.fullName}; übernimm sie in ${plan.remote.defaultBranch}, wenn du so weit bist.")
+                    if (plan.repo.canPush) tr("Linked. Your version is in the variant ${r.value} of ${plan.repo.fullName}. Move it into ${plan.remote.defaultBranch} when you're ready.",
+                        "Verknüpft. Deine Version liegt in der Variante ${r.value} von ${plan.repo.fullName}. Übernimm sie in ${plan.remote.defaultBranch}, wenn du so weit bist.")
                     else tr("Linked read-only. Your version is in the variant ${r.value}, only on this computer. To upload, ask the owner of ${plan.repo.fullName} to invite you.",
                         "Nur lesend verknüpft. Deine Version liegt in der Variante ${r.value}, nur auf diesem Computer. Zum Hochladen bitte den Besitzer von ${plan.repo.fullName} um eine Einladung.")
                 )
@@ -366,6 +366,38 @@ class GitViewModel(
                     ?: tr("Reset to ${r.value.branch} as on $hostName.", "Auf ${r.value.branch} wie auf $hostName zurückgesetzt."))
                 onFilesChanged(); onDone()
             }
+        }
+    }
+
+    /**
+     * Puts the branch back to an earlier version (the later ones go to a backup branch). With
+     * [andUpload] the branch online is overwritten with it, so it's undone there too.
+     */
+    fun resetTo(commitId: String, subject: String, andUpload: Boolean) {
+        val current = _state.value as? GitState.Ready ?: return
+        if (current.working != null) return
+        val s = sessionForRemote(currentRemote())
+        if (andUpload && s == null && !worksWithoutLogin) { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
+        val label = tr("Resetting to \"$subject\"", "Setze zurück auf \"$subject\"")
+        _state.value = current.copy(working = label)
+        scope.launch {
+            when (val r = operations.track(label) { git.resetTo(pack.id.path, commitId) }) {
+                is Outcome.Failure -> events.error(r.error.message)
+                is Outcome.Ok -> {
+                    onFilesChanged()
+                    val kept = r.value.backupBranch?.let { tr(" The later versions are in the variant $it.", " Die späteren Versionen liegen in der Variante $it.") }.orEmpty()
+                    if (!andUpload) events.toast(tr("Reset to \"$subject\".", "Auf \"$subject\" zurückgesetzt.") + kept)
+                    else when (val p = operations.track(tr("Uploading", "Lade hoch")) { git.push(pack.id.path, s?.token, overwrite = true) }) {
+                        is Outcome.Ok -> { _problem.value = null; pushToMirrors()
+                            events.toast(tr("Reset to \"$subject\" and uploaded.", "Auf \"$subject\" zurückgesetzt und hochgeladen.") + kept) }
+                        is Outcome.Failure -> {
+                            events.error(tr("Reset here, but the upload failed: ", "Hier zurückgesetzt, aber das Hochladen schlug fehl: ") + p.error.message)
+                            (p.error as? CoreError.Git)?.let { _problem.value = it.problem to it.message }
+                        }
+                    }
+                }
+            }
+            refresh(fetch = andUpload)
         }
     }
 

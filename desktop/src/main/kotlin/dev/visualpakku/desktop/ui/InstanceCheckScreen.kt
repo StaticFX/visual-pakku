@@ -334,8 +334,8 @@ private fun SidePanel(
                 Text(when (row.group) {
                     Group.MISSING -> tr("The pack has this file, the instance doesn't.", "Das Pack hat diese Datei, die Instanz nicht.")
                     Group.CHANGED -> row.hint ?: ""
-                    Group.UNTRACKED -> tr("Installed in the launcher, not part of the pack. Players installing the pack don't get it; a server that has it refuses them.",
-                        "Im Launcher installiert, nicht Teil des Packs. Wer das Pack installiert, bekommt sie nicht; ein Server, der sie hat, lässt diese Spieler nicht rein.")
+                    Group.UNTRACKED -> tr("Installed in the launcher, but not part of the pack. Players who install the pack won't get it. If a server has it, it won't let those players join.",
+                        "Im Launcher installiert, aber nicht Teil des Packs. Wer das Pack installiert, bekommt sie nicht. Hat ein Server sie, lässt er diese Spieler nicht rein.")
                     Group.DISABLED -> tr("Part of the pack, but switched off in the launcher.", "Teil des Packs, aber im Launcher ausgeschaltet.")
                 }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 if (row.group == Group.UNTRACKED) {

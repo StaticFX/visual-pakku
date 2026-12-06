@@ -75,4 +75,8 @@ data class LoaderSync(val loader: String, val from: String?, val to: String, val
     val displayName: String get() = dev.visualpakku.core.model.Loader(loader, to).displayName
 }
 
-data class SyncResult(val written: Int, val removed: Int, val skipped: Int, val backupDir: Path?, val errors: List<String>)
+data class SyncResult(
+    val written: Int, val removed: Int, val skipped: Int, val backupDir: Path?, val errors: List<String>,
+    /** The user's keybinds put into the instance afterwards (null: none to put in). */
+    val keybinds: dev.visualpakku.core.keybinds.KeybindSync.Report? = null,
+)

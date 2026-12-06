@@ -106,6 +106,9 @@ class ChangesetRunner(
                     if (!updatesChecked) { (editor.checkUpdates(sandboxId) { warnings += it } as? Outcome.Failure)?.let { set(i, StepState.FAILED, it.error.message); return it }; updatesChecked = true }
                     editor.applyUpdates(sandboxId, setOf(change.projectId))
                 }
+                is Change.SetVersion -> editor.setVersion(sandboxId, change.projectId, change.fileIds).let { r ->
+                    if (r is Outcome.Ok) editor.setPinned(sandboxId, change.projectId, true) else r
+                }
                 is Change.SetSide -> editor.setSide(sandboxId, change.projectId, change.side)
                 is Change.Pin -> editor.setPinned(sandboxId, change.projectId, change.pinned)
                 is Change.AddLocalFile -> editor.addLocalFile(sandboxId, change.file, change.kind, change.side)
@@ -231,6 +234,7 @@ class ChangesetRunner(
         is Change.Add -> tr("Add ${c.hit.name} and its dependencies", "${c.hit.name} mit Abhängigkeiten hinzufügen")
         is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen") + if (c.ids.size > 1) trn(c.ids.size - 1, " and 1 unused dependency", " and ${c.ids.size - 1} unused dependencies", " und 1 ungenutzte Abhängigkeit", " und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else ""
         is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
+        is Change.SetVersion -> tr("Change ${c.name} to ${c.fileName}", "${c.name} auf ${c.fileName} ändern")
         is Change.SetSide -> when (c.side) {
             Side.CLIENT -> tr("Set ${c.name} to client only", "${c.name} nur auf den Client")
             Side.SERVER -> tr("Set ${c.name} to server only", "${c.name} nur auf den Server")

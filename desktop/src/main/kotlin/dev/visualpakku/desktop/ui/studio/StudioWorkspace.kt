@@ -119,8 +119,8 @@ private fun EditsCard(host: StudioHost, modifier: Modifier) {
             Text(tr("RECENT EDITS", "LETZTE ÄNDERUNGEN"), style = PixelSection, color = extra.muted, modifier = Modifier.weight(1f))
             if (host.edits.isNotEmpty()) TextLink(tr("Undo", "Rückgängig"), host.onUndo, Icons.Undo2, color = extra.muted)
         }
-        if (host.edits.isEmpty()) Text(tr("No edits yet. Edits save right away; undo with ⌘Z / Ctrl+Z.",
-            "Noch keine Änderungen. Sie werden sofort gespeichert; rückgängig mit ⌘Z / Strg+Z."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (host.edits.isEmpty()) Text(tr("No changes yet. Changes are saved right away. Undo with ⌘Z / Ctrl+Z.",
+            "Noch keine Änderungen. Sie werden sofort gespeichert. Rückgängig mit ⌘Z / Strg+Z."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         host.edits.asReversed().take(6).forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(clock(e.at), style = MaterialTheme.typography.bodySmall, color = extra.subtle)

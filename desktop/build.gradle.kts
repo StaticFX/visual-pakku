@@ -75,10 +75,16 @@ compose.desktop {
 dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.pakku.core) // JGit for test repos
+    // clicks in tests: find nodes by text, click them, check what shows (runComposeUiTest)
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
 }
 
 tasks.test {
     useJUnitPlatform()
+    // one JVM per test class: an ImageComposeScene test (screenshots) leaves Compose's global snapshot
+    // notifications broken for later runComposeUiTest tests, so state set off the UI thread never recomposes
+    forkEvery = 1
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
     systemProperty("coreFixturesDir", rootProject.file("core/src/test/resources/packs").absolutePath)
     systemProperty("samplesDir", rootProject.file("samples").absolutePath)

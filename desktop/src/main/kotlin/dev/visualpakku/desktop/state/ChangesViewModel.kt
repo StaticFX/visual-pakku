@@ -253,6 +253,7 @@ class ChangesViewModel(
                     is Change.Add -> "Add ${it.hit.name}"
                     is Change.Remove -> "Remove ${it.name}"
                     is Change.Update -> "Update ${it.name}"
+                    is Change.SetVersion -> "Change ${it.name} to ${it.fileName}"
                     is Change.SetSide -> "${it.name}: " + when (it.side) {
                         Side.CLIENT -> "client only"
                         Side.SERVER -> "server only"

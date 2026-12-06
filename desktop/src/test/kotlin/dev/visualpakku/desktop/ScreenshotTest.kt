@@ -158,9 +158,33 @@ class ScreenshotTest {
     fun `removal dialog`() {
         val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
         val modMenu = details.projects.first { it.slugs[Platform.MODRINTH] == "modmenu" }
-        val plan = RemovalPlanner.plan(details, modMenu.id)!!
+        fun id(slug: String) = details.projects.first { it.slugs[Platform.MODRINTH] == slug }.id
+        // Mod Menu needs Placeholder API (which needs the Kotlin language adapter) and Fabric API, which others need too
+        val links = mapOf(modMenu.id to setOf(id("placeholder-api"), id("fabric-api")), id("placeholder-api") to setOf(id("fabric-language-kotlin")),
+            id("sodium") to setOf(id("fabric-api")))
+        val plan = RemovalPlanner.plan(details, modMenu.id, links)!!
         render("removal.png", details) {
             Box { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions); RemovalDialog(plan, {}, {}) }
+        }
+    }
+
+    @Test
+    fun `change version dialog`() {
+        val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
+        val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
+        val choice = dev.visualpakku.desktop.state.VersionChoice(sodium)
+        fun v(name: String, type: String = "release", current: Boolean = false, date: String) =
+            dev.visualpakku.core.model.ModVersion(mapOf("modrinth" to name), name, type, date, null, null, current)
+        choice.versions = listOf(v("sodium-neoforge-0.8.14-beta.3+mc1.21.1.jar", "beta", current = true, date = "2026-11-30"),
+            v("sodium-neoforge-0.8.14-beta.2+mc1.21.1.jar", "beta", date = "2026-11-12"), v("sodium-neoforge-0.8.13+mc1.21.1.jar", date = "2026-10-02"),
+            v("sodium-neoforge-0.8.12+mc1.21.1.jar", date = "2026-08-20"))
+        val clash = dev.visualpakku.core.compat.CompatIssue(dev.visualpakku.core.compat.CompatIssue.Kind.INCOMPATIBLE, sodium.id, "Sodium", "0.8.14", "veil", "[0,)",
+            "sable", "Sable", "4.3.2", emptySet(), insideProvider = true)
+        choice.fits[choice.versions!![0].fileName] = dev.visualpakku.core.compat.VersionFit(emptyList(), listOf(clash))
+        choice.fits[choice.versions!![1].fileName] = dev.visualpakku.core.compat.VersionFit(listOf(clash), emptyList())
+        choice.fits[choice.versions!![2].fileName] = dev.visualpakku.core.compat.VersionFit(listOf(clash), emptyList())
+        render("change-version.png", details) {
+            Box { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions); dev.visualpakku.desktop.ui.ChooseVersionDialog(choice, {}, {}) }
         }
     }
 
@@ -577,6 +601,7 @@ class ScreenshotTest {
                     config = cfg, currentKey = "", onSaveKey = {}, onOpenUrl = {},
                     packDir = Path.of(System.getProperty("user.home"), "Visual Pakku"), onPickPackDir = {}, dataDir = data, caches = caches, onReveal = {},
                     logsDir = data.resolve("logs"), onOpenLog = {}, onShowTour = {}, initialTab = tab,
+                    keybinds = dev.visualpakku.desktop.ui.MyKeybindsUi(sampleKeys, { _, _ -> }, {}, {}, setOf("key.chat", "key.jade.config"), emptyList(), {}, false),
                 )
             }
         }
@@ -1286,7 +1311,24 @@ class ScreenshotTest {
                     InstanceSettingsActions({}, {}, {}, {}))
             }
         }
+        val st = dev.visualpakku.core.config.Settings(myKeybinds = sampleKeys + ("key.inventory" to "key.keyboard.tab") + ("key.chat" to "key.keyboard.enter"),
+            packKeybinds = mapOf("demo" to dev.visualpakku.core.config.PackKeybinds(own = mapOf("key.create.rotate_menu" to "key.keyboard.r"))))
+        dev.visualpakku.desktop.ui.KeyboardLayouts.init("DE") {}
+        render("pack-keys.png", details) {
+            dev.visualpakku.desktop.ui.PackKeysTab(dev.visualpakku.desktop.ui.PackKeysUi("demo", "Demo Pack", st, {}, inst,
+                sampleKeys + ("key.create.rotate_menu" to "key.keyboard.left.alt") + ("key.jade.config" to "key.keyboard.keypad.0") + ("key.chat" to "key.keyboard.t") + ("key.journeymap.waypoint" to "key.keyboard.b") + ("key.create.toolbelt" to "key.keyboard.b"),
+                dev.visualpakku.core.keybinds.KeybindSync.Report(changed = listOf(dev.visualpakku.core.keybinds.KeybindSync.Change("key.jump", "a", "b"))),
+                {}, listOf(dev.visualpakku.desktop.ui.KeySourcePack("b", "Better MC")), { emptyMap() }, {}, busy = false,
+                packDefaults = dev.visualpakku.desktop.ui.PackDefaultKeys(emptyMap(), "YOSBR", "config/yosbr/options.txt", "YOSBR"), onSaveToPack = {}, onFindMod = {}))
+        }
     }
+
+    private val sampleKeys = mapOf(
+        "key.jump" to "key.keyboard.space", "key.inventory" to "key.keyboard.e", "key.sneak" to "key.keyboard.left.shift",
+        "key.sprint" to "key.keyboard.left.control", "key.drop" to "key.keyboard.q", "key.swapOffhand" to "key.keyboard.f",
+        "key.pickItem" to "key.mouse.middle", "key.journeymap.map" to "key.keyboard.j", "key.xaero_open_map" to "key.keyboard.m",
+        "key.emi.toggle" to "key.keyboard.o:CONTROL", "key.zoomify.zoom" to "key.keyboard.c", "key.sodium.options" to "key.keyboard.unknown",
+    )
 
     @Test
     fun `add mods wizard`() {

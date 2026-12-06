@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+import dev.visualpakku.core.plan.RemovalPlanner
 import dev.visualpakku.core.MetadataService
 import dev.visualpakku.core.changes.Change
 import dev.visualpakku.desktop.i18n.tr
@@ -58,6 +62,20 @@ sealed interface PackDialog {
     data class ConfirmAddition(val plan: AdditionPlan, val applying: Boolean = false) : PackDialog
     /** The update wizard, with [initial] selected. */
     data class UpdateWizard(val initial: Set<String>) : PackDialog
+    /** Picking another version of a mod; [choice] fills in while versions load and get checked. */
+    data class ChooseVersion(val choice: VersionChoice) : PackDialog
+}
+
+/** The versions of [entry] the pack could use, and how each fits the rest of the pack. */
+class VersionChoice(val entry: dev.visualpakku.core.model.ProjectEntry) {
+    var versions by androidx.compose.runtime.mutableStateOf<List<dev.visualpakku.core.model.ModVersion>?>(null)
+    var error by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** By file name; a file being checked has no entry yet. */
+    val fits = androidx.compose.runtime.mutableStateMapOf<String, dev.visualpakku.core.compat.VersionFit>()
+    /** File names that couldn't be checked (download failed, or the pack's jars couldn't be read). */
+    val unchecked = androidx.compose.runtime.mutableStateListOf<String>()
+    /** How many of the newest versions get checked. */
+    val checkLimit = 12
 }
 
 /** Whether the available updates fit the mods that depend on them (read from the jars). */
@@ -288,11 +306,61 @@ class PackViewModel(
         val id = currentId ?: return
         if (changes.has(id, "remove:${entry.id}")) { unstage("remove:${entry.id}"); return }
         scope.launch {
+            val d = (_state.value as? PackState.Success)?.details
+            val plan = d?.let { RemovalPlanner.plan(it, entry.id, removalLinks(id, it)) }
+            if (plan != null) { _dialog.value = PackDialog.ConfirmRemoval(plan); return@launch }
             when (val r = editor.planRemoval(id, entry.id)) {
                 is Outcome.Ok -> _dialog.value = PackDialog.ConfirmRemoval(r.value)
                 is Outcome.Failure -> events.error(r.error.message)
             }
         }
+    }
+
+    /**
+     * Dependencies between the pack's projects beyond what Pakku recorded: what the platforms list and
+     * what the jars declare (from the instance or the cache, nothing downloaded). Best effort, quickly.
+     */
+    private suspend fun removalLinks(id: PackId, d: PackDetails): Map<String, Set<String>> {
+        val out = mutableMapOf<String, MutableSet<String>>()
+        fun add(m: Map<String, Set<String>>) = m.forEach { (k, v) -> out.getOrPut(k) { mutableSetOf() } += v }
+        kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { metadata.dependencies(d.projects) }.getOrNull() }
+            ?.let { add(RemovalPlanner.graphLinks(it)) }
+        kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            runCatching { packCompat?.packMods(id.path, runCatching { gameDirFor(id) }.getOrNull(), download = false, allowPartial = true) }.getOrNull()
+        }?.let { add(RemovalPlanner.jarLinks(it)) }
+        return out
+    }
+
+    /** Opens the version picker for [entry]: lists its versions, then checks the newest against the pack's other mods. */
+    fun chooseVersion(entry: ProjectEntry) {
+        val id = currentId ?: return
+        val choice = VersionChoice(entry)
+        _dialog.value = PackDialog.ChooseVersion(choice)
+        scope.launch {
+            val versions = when (val r = editor.versionsOf(id, entry.id)) {
+                is Outcome.Ok -> r.value.also { choice.versions = it }
+                is Outcome.Failure -> { choice.error = r.error.message; return@launch }
+            }
+            val pc = packCompat
+            val pack = pc?.let { runCatching { it.packMods(id.path, runCatching { gameDirFor(id) }.getOrNull(), download = true) }.getOrNull() }
+            if (pc == null || pack == null) { choice.unchecked += versions.map { it.fileName }; return@launch }
+            for (v in versions.take(choice.checkLimit)) {
+                if ((_dialog.value as? PackDialog.ChooseVersion)?.choice !== choice) return@launch
+                val info = if (v.isCurrent) pack.firstOrNull { it.projectId == entry.id }?.mods
+                    else v.url?.let { pc.infoFor(it, v.sha1) }
+                if (info == null) { choice.unchecked += v.fileName; continue }
+                choice.fits[v.fileName] = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    dev.visualpakku.core.compat.CompatReport.tryVersion(pack, entry.id, dev.visualpakku.core.compat.PackMod(entry.id, entry.name, info))
+                }
+            }
+        }
+    }
+
+    /** Stages the switch to [version] (pinned, so updates keep it). */
+    fun useVersion(entry: ProjectEntry, version: dev.visualpakku.core.model.ModVersion) {
+        _dialog.value = null
+        stage(Change.SetVersion(entry.id, entry.name, version.fileIds, version.fileName),
+            tr("${entry.name} will use ${version.fileName}.", "${entry.name} nutzt dann ${version.fileName}."))
     }
 
     fun dismissDialog() {

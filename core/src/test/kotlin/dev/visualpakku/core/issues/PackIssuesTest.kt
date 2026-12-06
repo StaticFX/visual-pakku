@@ -165,4 +165,46 @@ class PackIssuesTest {
         assertEquals(listOf(IssueKind.SIDE_MISMATCH), fixed.resolved.map { it.kind })
         assertTrue(fixed.introduced.isEmpty())
     }
+
+    private fun jar(id: String, vararg needs: String) = dev.visualpakku.core.compat.PackMod(id, id.uppercase(), listOf(
+        dev.visualpakku.core.compat.ModInfo(id, "1.0", needs.map { dev.visualpakku.core.compat.ModDependency(it, listOf("*"), dev.visualpakku.core.compat.RangeSyntax.MAVEN, mandatory = true) })))
+
+    @Test
+    fun `a mod file that needs a mod the platforms don't list`() {
+        // sodiumoptionsapi's Modrinth page lists only Sodium, its jar also needs reeses_sodium_options
+        val details = PackDetails(summary, listOf(mod("sodium"), mod("sodiumoptionsapi")))
+        val issues = PackIssues.fromJars(details, listOf(jar("sodium"), jar("sodiumoptionsapi", "sodium", "reeses_sodium_options")), null)
+        val i = issues.single()
+        assertEquals(IssueKind.MISSING_DEPENDENCY, i.kind)
+        assertEquals(IssueSeverity.ERROR, i.severity)
+        assertEquals("reeses_sodium_options is missing", i.title)
+        assertEquals(listOf("sodiumoptionsapi"), i.entryIds)
+        assertEquals("reeses sodium options", (i.fixes.first() as IssueFix.Search).query)
+        assertEquals(IssueFix.Remove("sodiumoptionsapi", "Remove sodiumoptionsapi"), i.fixes[1])
+        // nothing missing: nothing reported
+        assertTrue(PackIssues.fromJars(details, listOf(jar("sodium"), jar("sodiumoptionsapi", "sodium")), null).isEmpty())
+        // already reported from the platform's dependency list: not twice
+        val graph = DependencyGraph(mapOf("sodiumoptionsapi" to listOf(edge("reeses_sodium_options").copy(installedEntryId = null))))
+        assertTrue(PackIssues.fromJars(details, listOf(jar("sodium"), jar("sodiumoptionsapi", "reeses_sodium_options")), graph).isEmpty())
+    }
+
+    private fun versioned(id: String, version: String, vararg needs: Pair<String, String>, incompatible: Boolean = false) = dev.visualpakku.core.compat.PackMod(id, id.uppercase(), listOf(
+        dev.visualpakku.core.compat.ModInfo(id, version, needs.map { (m, r) -> dev.visualpakku.core.compat.ModDependency(m, listOf(r), dev.visualpakku.core.compat.RangeSyntax.MAVEN, mandatory = !incompatible, incompatible = incompatible) })))
+
+    @Test
+    fun `wrong version and can't-run-together come with fixes`() {
+        val details = PackDetails(summary, listOf(mod("sodium"), mod("reeses"), mod("soapi")))
+        val mods = listOf(versioned("sodium", "0.8.13"), versioned("reeses", "2.0", "sodium" to "[0.8.14]"), versioned("soapi", "1.0"),
+            versioned("reeses2", "2.0", "soapi" to "[0,)", incompatible = true).copy(projectId = "reeses"))
+        val issues = PackIssues.fromJars(details, mods, null, updated = mapOf("sodium" to versioned("sodium", "0.8.14")))
+        val wrong = issues.single { it.kind == IssueKind.MISSING_DEPENDENCY }
+        assertEquals("It needs sodium version 0.8.14 exactly. The pack has 0.8.13. The game won't start like this.", wrong.detail)
+        assertEquals(listOf(IssueFix.Update("sodium", "Update sodium"), IssueFix.ChooseVersion("reeses", "Change reeses version"),
+            IssueFix.ChooseVersion("sodium", "Change sodium version"), IssueFix.Remove("reeses", "Remove reeses")), wrong.fixes)
+        val clash = issues.single { it.kind == IssueKind.INCOMPATIBLE }
+        assertEquals(listOf("Change reeses version", "Change soapi version", "Remove soapi", "Remove reeses"), clash.fixes.map { it.label })
+        // an update that doesn't help isn't offered
+        val noHelp = PackIssues.fromJars(details, mods, null, updated = mapOf("sodium" to versioned("sodium", "0.8.15")))
+        assertTrue(noHelp.single { it.kind == IssueKind.MISSING_DEPENDENCY }.fixes.none { it is IssueFix.Update })
+    }
 }

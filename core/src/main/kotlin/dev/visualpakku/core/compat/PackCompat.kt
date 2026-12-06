@@ -109,6 +109,51 @@ class PackCompat(
         }
     }
 
+    /**
+     * What every jar of the pack declares, to check the pack as it is (not just its updates). Uses what
+     * was read before (by SHA-1), then the linked instance's jars, then the cache; downloads the rest only
+     * with [download]. Null when a jar can't be read: a missing provider would show up as a missing mod.
+     */
+    suspend fun packMods(packDir: Path, gameDir: Path?, download: Boolean, allowPartial: Boolean = false): List<PackMod>? = withContext(Dispatchers.IO) {
+        val files = when (val r = dev.visualpakku.core.sync.PakkuDesiredState.clientFiles(packDir, null, includeServer = true)) {
+            is Outcome.Ok -> r.value.filter { it.relPath.startsWith("mods/") && it.relPath.endsWith(".jar") }
+            is Outcome.Failure -> return@withContext null
+        }
+        val stored = infoDir?.resolve(INFO_VERSION)
+        val gate = Semaphore((Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4))
+        val mods = coroutineScope {
+            files.map { f ->
+                async { gate.withPermit {
+                    val known = safeSha(f.sha1)?.let { sha -> metaCache[sha] ?: stored?.resolve("$sha.json")?.takeIf { Files.exists(it) }
+                        ?.let { runCatching { infoJson.decodeFromString<List<ModInfo>>(Files.readString(it)) }.getOrNull() } }
+                    val info = known ?: run {
+                        val jar = if (download) jarFor(f, gameDir) else localJarFor(f, gameDir)
+                        jar?.let(::read)
+                    }
+                    info?.let { PackMod(f.group, f.label, it) }
+                } }
+            }.awaitAll()
+        }
+        if (mods.any { it == null } && !allowPartial) null else mods.filterNotNull()
+    }
+
+    /** What the jar at [url] declares (downloaded into the cache once). */
+    suspend fun infoFor(url: String, sha1: String?): List<ModInfo>? = withContext(Dispatchers.IO) {
+        runCatching { read(cached(url, sha1)) }.getOrNull()
+    }
+
+    /** Like [jarFor], without downloading: the instance's copy, a local file, or one cached before. */
+    private fun localJarFor(f: DesiredFile, gameDir: Path?): Path? {
+        gameDir?.let { dev.visualpakku.core.local.SafePaths.inside(it, f.relPath) }?.takeIf { it.isRegularFile() }?.let { inInstance ->
+            if (f.sha1 == null || sha1(inInstance) == f.sha1) return inInstance
+        }
+        return when (val s = f.source) {
+            is FileSource.Local -> s.path.takeIf { it.exists() }
+            is FileSource.Remote -> safeSha(s.sha1)?.let { cacheDir.resolve("$it.jar") }?.takeIf { it.exists() }
+            is FileSource.Manual -> null
+        }
+    }
+
     /** The file at [url] in the cache, downloaded when it isn't there yet. */
     private fun cached(url: String, claimedSha1: String?): Path {
         // the hash comes from the pack's lock file: a file name only if it really is one

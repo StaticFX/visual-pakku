@@ -451,9 +451,14 @@ class PackGit(
         Git.open(dir.toFile()).use { git ->
             git.add().addFilepattern(".").call()
             git.add().addFilepattern(".").setUpdate(true).call()
+            // nothing staged: no empty version (it would go online looking like a change)
+            val st = git.status().call()
+            if (git.repository.resolve("HEAD") != null && (st.added + st.changed + st.removed).isEmpty()) return@use Outcome.Failure(CoreError.Pakku(tr(
+                "Nothing to save: the pack's files haven't changed. Mods switched off in an instance aren't part of the pack.",
+                "Nichts zu sichern: Die Dateien des Packs haben sich nicht geändert. In einer Instanz ausgeschaltete Mods gehören nicht zum Pack.")))
             git.commit().unsigned().setMessage(message.trim()).setAuthor(ident(who)).setCommitter(ident(who)).call()
+            Outcome.Ok(Unit)
         }
-        Outcome.Ok(Unit)
     }
 
     /**
@@ -496,6 +501,41 @@ class PackGit(
      * exactly what GitHub has (uncommitted changes and new files are gone). Commits that aren't on
      * GitHub are kept on a backup branch first, so a reset never loses a saved version.
      */
+    /** [dropped] versions after the target left the branch; they (and HEAD) stay on [backupBranch]. */
+    data class ResetToResult(val branch: String, val dropped: Int, val backupBranch: String?)
+
+    /**
+     * Puts the current branch back to [commitId] (an earlier version on it): files, and the branch
+     * itself. Nothing is lost: the versions after it stay on a new backup branch. Unsaved changes are
+     * discarded. Online stays as it is until the branch is uploaded with overwrite.
+     */
+    suspend fun resetTo(dir: Path, commitId: String): Outcome<ResetToResult> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            val repo = git.repository
+            val branch = repo.branch
+            val head = repo.resolve(org.eclipse.jgit.lib.Constants.HEAD)
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("The pack has no versions yet.", "Das Pack hat noch keine Versionen.")))
+            val target = runCatching { repo.resolve(commitId) }.getOrNull()
+                ?: return@use Outcome.Failure(CoreError.Pakku(tr("That version doesn't exist.", "Diese Version gibt es nicht.")))
+            // null: the target isn't on this branch
+            val dropped: Int? = org.eclipse.jgit.revwalk.RevWalk(repo).use { w ->
+                val h = w.parseCommit(head); val t = w.parseCommit(target)
+                if (!w.isMergedInto(t, h)) null
+                else { w.reset(); w.markStart(h); w.markUninteresting(t); w.count() }
+            }
+            if (dropped == null) return@use Outcome.Failure(CoreError.Pakku(tr(
+                "That version isn't on \"$branch\". Switch to its variant first.", "Diese Version liegt nicht auf \"$branch\". Wechsle zuerst in ihre Variante.")))
+            val dirty = git.status().call().let { !it.isClean }
+            val backup = if (dropped > 0) uniqueBranch(git, "backup-$branch-" + LocalDate.now()).also {
+                git.branchCreate().setName(it).setStartPoint(head.name).call()
+            } else null
+            if (dropped == 0 && !dirty) return@use Outcome.Ok(ResetToResult(branch, 0, null))
+            git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).setRef(target.name).call()
+            git.clean().setCleanDirectories(true).call()
+            Outcome.Ok(ResetToResult(branch, dropped, backup))
+        }
+    }
+
     suspend fun resetToRemote(dir: Path, token: String?): Outcome<ResetResult> = run(dir) {
         Git.open(dir.toFile()).use { git ->
             val url = git.repository.config.getString("remote", "origin", "url")
@@ -537,6 +577,14 @@ class PackGit(
     suspend fun history(dir: Path, max: Int = 150): Outcome<List<HistoryEntry>> = run(dir) {
         if (!dir.resolve(".git").exists()) return@run Outcome.Ok(emptyList())
         Git.open(dir.toFile()).use { Outcome.Ok(PackHistory.read(it, max)) }
+    }
+
+    /** The mod files in the pack at version [commitId], e.g. to find what's new since then. */
+    suspend fun filesAt(dir: Path, commitId: String): Outcome<Set<String>> = run(dir) {
+        Git.open(dir.toFile()).use { git ->
+            PackHistory.filesAt(git, commitId)?.let { Outcome.Ok(it) }
+                ?: Outcome.Failure(CoreError.Pakku(tr("That version doesn't exist.", "Diese Version gibt es nicht.")))
+        }
     }
 
     // -- BRANCHES --

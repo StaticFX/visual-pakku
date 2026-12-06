@@ -88,4 +88,14 @@ class SyncDiffTest {
         assertEquals(ChangeKind.MANUAL, SyncDiff.compute(listOf(manual), SyncManifest(), FakeFiles(emptyMap())).single().kind)
         assertEquals(ChangeKind.UNCHANGED, SyncDiff.compute(listOf(manual), SyncManifest(), FakeFiles(mapOf("mods/blocked.jar" to "?"))).single().kind)
     }
+
+    @Test
+    fun `a switched-off mod stays off and isn't downloaded again`() {
+        val changes = SyncDiff.compute(
+            listOf(mod("mods/a.jar", "a", "1")),
+            managed("mods/a.jar" to ("a" to "1")),
+            FakeFiles(mapOf("mods/a.jar.disabled" to "1")),
+        )
+        assertEquals(mapOf("mods/a.jar" to ChangeKind.UNCHANGED), kinds(changes))
+    }
 }

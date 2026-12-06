@@ -281,7 +281,7 @@ class Updater(
             InstallKind.LINUX_DEB, InstallKind.LINUX_RPM -> {
                 ProcessBuilder("xdg-open", file.toString()).start(); return InstallResult.OPENED
             }
-            InstallKind.DEV -> throw UpdateException(tr("This copy runs from source; update it with git.", "Diese Kopie läuft aus dem Quellcode; bitte mit git aktualisieren."))
+            InstallKind.DEV -> throw UpdateException(tr("This copy runs from source code. Update it with git.", "Diese Kopie läuft aus dem Quellcode. Aktualisiere sie mit git."))
         }
     }
 

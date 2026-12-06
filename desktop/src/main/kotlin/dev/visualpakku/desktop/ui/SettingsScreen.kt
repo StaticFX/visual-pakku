@@ -54,7 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import dev.visualpakku.core.update.Updater
 
 /** The settings' tabs, in rail order. */
-enum class SettingsTab { GENERAL, ACCOUNTS, STORAGE, MISC }
+enum class SettingsTab { GENERAL, ACCOUNTS, KEYBINDS, STORAGE, MISC }
 
 /** A folder Visual Pakku fills by itself and can rebuild, shown with its size and a way to empty it. */
 class CacheDir(val title: String, val body: String?, val dir: Path, val onClear: () -> Unit = {})
@@ -80,6 +80,8 @@ fun SettingsScreen(
     packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit,
     // misc
     logsDir: Path?, onOpenLog: () -> Unit, onShowTour: () -> Unit,
+    // keybinds
+    keybinds: MyKeybindsUi? = null,
     initialTab: SettingsTab = SettingsTab.GENERAL,
 ) {
     var tab by remember { mutableStateOf(initialTab) }
@@ -108,6 +110,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 RailTab(Icons.Settings, tr("General", "Allgemein"), tab == SettingsTab.GENERAL) { tab = SettingsTab.GENERAL }
                 RailTab(Icons.User, tr("Accounts", "Konten"), tab == SettingsTab.ACCOUNTS) { tab = SettingsTab.ACCOUNTS }
+                if (keybinds != null) RailTab(Icons.Keyboard, tr("Global keybinds", "Globale Keybinds"), tab == SettingsTab.KEYBINDS) { tab = SettingsTab.KEYBINDS }
                 RailTab(Icons.HardDrive, tr("Storage", "Speicher"), tab == SettingsTab.STORAGE) { tab = SettingsTab.STORAGE }
                 RailTab(Icons.Ellipsis, tr("Misc", "Sonstiges"), tab == SettingsTab.MISC) { tab = SettingsTab.MISC }
             }
@@ -122,6 +125,7 @@ fun SettingsScreen(
                                 AccountsTab(githubLogin, githubSource, onGitHubLogin, onGitHubLogout, config, currentKey, onSaveKey, onOpenUrl)
                                 OtherServersCard(tokenHosts, onRemoveToken)
                             }
+                            SettingsTab.KEYBINDS -> keybinds?.let { KeybindsTab(it) }
                             SettingsTab.STORAGE -> StorageTab(packDir, onPickPackDir, dataDir, caches, onReveal)
                             SettingsTab.MISC -> MiscTab(logsDir, onOpenLog, onReveal, onShowTour, onOpenUrl)
                         }
@@ -230,6 +234,40 @@ private fun GeneralTab(
     }
 }
 
+// -- KEYBINDS --
+
+/** The user's own keybinds and what to do with them; wired in Main. */
+class MyKeybindsUi(
+    val binds: Map<String, String>,
+    val onSet: (action: String, value: String) -> Unit,
+    val onRemove: (action: String) -> Unit,
+    val onClear: () -> Unit,
+    /** Actions the linked instances have, to give a key that isn't set yet. */
+    val known: Set<String>,
+    /** Launcher instances on this computer, to take keys from. */
+    val instances: List<dev.visualpakku.core.instances.GameInstance>,
+    val onImport: (dev.visualpakku.core.instances.GameInstance) -> Unit,
+    val busy: Boolean,
+)
+
+@Composable
+private fun KeybindsTab(k: MyKeybindsUi) {
+    TabTitle(tr("Global keybinds", "Globale Keybinds"), tr("Managed by Visual Pakku. Packs import and export them on their Keybinds tab.",
+        "Verwaltet von Visual Pakku. Packs importieren und exportieren sie auf ihrem Keybinds-Tab."))
+    SettingsCard(tr("Import", "Import")) {
+        SettingRow(tr("From an instance", "Aus einer Instanz"), tr("Reads its options.txt.", "Liest ihre options.txt.")) {
+            InstancePicker(k.instances, k.onImport, Modifier.width(260.dp), enabled = !k.busy)
+        }
+    }
+    KeyboardEditor(
+        k.binds.map { (a, v) -> BoundAction(a, v, KeySource.MINE) } + (k.known - k.binds.keys).map { BoundAction(it, null, KeySource.GAME) },
+        onSet = k.onSet,
+        resetLabel = { b -> if (b.source == KeySource.MINE) tr("Remove from Global keybinds", "Aus globalen Keybinds entfernen") else null },
+        onReset = { b -> k.onRemove(b.action) },
+    )
+    if (k.binds.isNotEmpty()) TextLink(tr("Clear Global keybinds", "Globale Keybinds leeren"), k.onClear, Icons.Trash2, color = AppTheme.extra.warning)
+}
+
 // -- ACCOUNTS --
 
 @Composable
@@ -290,7 +328,7 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
     val extra = AppTheme.extra
     val editable = config.keySource in setOf(AppConfig.KeySource.NONE, AppConfig.KeySource.SETTINGS, AppConfig.KeySource.PAKKU_CLI)
     if (!editable) {
-        Text(tr("Set outside the app; change it there.", "Außerhalb der App gesetzt; dort ändern."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        Text(tr("Set outside the app. Change it there.", "Außerhalb der App gesetzt. Ändere es dort."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         return
     }
     var key by remember { mutableStateOf(currentKey) }

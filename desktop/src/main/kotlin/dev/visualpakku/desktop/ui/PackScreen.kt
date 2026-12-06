@@ -92,17 +92,21 @@ import kotlinx.coroutines.withContext
 /** A tab's icon, for the side navigation of a pack being built (the tab bar draws its own, with the loader's mark). */
 private fun tabIcon(tab: PackTab, @Suppress("UNUSED_PARAMETER") loader: String?) = when (tab) {
     PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
-    PackTab.CONFIGS -> Icons.Settings; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+    PackTab.CONFIGS -> Icons.Settings; PackTab.KEYS -> Icons.Keyboard; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
 }
 
+/** The mod list by on/off in the linked instance. */
+private enum class SwitchFacet { ALL, ON, OFF }
+
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, CONFIGS, LOADER, GIT, EXPORT, INSTANCE;
+    MODS, RESOURCES, GRAPH, CONFIGS, KEYS, LOADER, GIT, EXPORT, INSTANCE;
 
     val label: String get() = when (this) {
         MODS -> tr("Mods", "Mods")
         RESOURCES -> tr("Resources", "Ressourcen")
         GRAPH -> tr("Dependencies", "Abhängigkeiten")
         CONFIGS -> tr("Configs", "Configs")
+        KEYS -> tr("Keybinds", "Keybinds")
         LOADER -> tr("Loader", "Loader")
         GIT -> tr("History", "Verlauf")
         EXPORT -> tr("Export", "Export")
@@ -225,6 +229,8 @@ class PackScreenActions(
     val gitTab: @Composable () -> Unit = {},
     /** The linked instance's settings page. */
     val instanceTab: @Composable () -> Unit = {},
+    /** The pack's Keys tab (the user's keybinds in its instance). */
+    val keysTab: @Composable () -> Unit = {},
     val onChangeIcon: () -> Unit = {},
     /** Compare a launcher instance with the pack: which files are missing there. */
     val onCheckInstance: () -> Unit = {},
@@ -287,6 +293,7 @@ private fun PackContent(
     val rows = actions.project.let { p ->
         ProjectActions(
             onSideChange = p.onSideChange, onRemove = p.onRemove, onUpdate = p.onUpdate, onSelect = p.onSelect, onLinkSource = p.onLinkSource, onPin = p.onPin,
+            onChooseVersion = p.onChooseVersion,
             onOpenPage = { e ->
                 when {
                     Platform.MODRINTH in e.slugs -> modrinthPage = e
@@ -403,6 +410,7 @@ private fun PackContentMain(
             PackTab.RESOURCES -> trn(resources.size, "1 pack or shader", "${resources.size} packs and shaders", "1 Pack oder Shader", "${resources.size} Packs und Shader") to false
             PackTab.GRAPH -> tr("What needs what", "Was was braucht") to false
             PackTab.CONFIGS -> tr("Every mod's settings", "Die Einstellungen jeder Mod") to false
+            PackTab.KEYS -> tr("Current, global, pack defaults", "Aktuell, global, Pack-Standard") to false
             PackTab.LOADER -> (details.summary.mcVersions.map { "Minecraft $it" } + details.summary.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString(" · ") to false
             PackTab.GIT -> tr("Saved versions, sharing", "Gesicherte Versionen, Teilen") to false
             else -> "" to false
@@ -519,8 +527,32 @@ private fun PackContentMain(
                 else Facets(current, listFilter.facet) { listFilter = listFilter.copy(facet = it) }
             }
             val filters = @Composable {
-                FilterMenu(listFilter, { listFilter = it })
+                FilterMenu(listFilter, { listFilter = it }, states = if (tab == PackTab.MODS && LocalModSwitcher.current != null) ProjectState.entries
+                    else ProjectState.entries - ProjectState.SWITCHED_OFF)
                 SortMenu(listFilter.sort, hasDates = selection.addedDates.isNotEmpty()) { listFilter = listFilter.copy(sort = it) }
+                // on/off in the linked instance, at a glance: All · On · Off (the same filter as in the menu)
+                val switcher = LocalModSwitcher.current
+                if (tab == PackTab.MODS && switcher != null) {
+                    val states = current.mapNotNull { p -> p.fileName?.let { switcher.isOn(it) } }
+                    val off = states.count { !it }
+                    val shown = when (ProjectState.SWITCHED_OFF) {
+                        in listFilter.states -> SwitchFacet.OFF
+                        in listFilter.notStates -> SwitchFacet.ON
+                        else -> SwitchFacet.ALL
+                    }
+                    Segmented(SwitchFacet.entries, shown, { f -> when (f) {
+                        SwitchFacet.ALL -> tr("All", "Alle")
+                        SwitchFacet.ON -> tr("On ${states.size - off}", "An ${states.size - off}")
+                        SwitchFacet.OFF -> tr("Off $off", "Aus $off")
+                    } }, { f ->
+                        val rest = listFilter.copy(states = listFilter.states - ProjectState.SWITCHED_OFF, notStates = listFilter.notStates - ProjectState.SWITCHED_OFF)
+                        listFilter = when (f) {
+                            SwitchFacet.ALL -> rest
+                            SwitchFacet.ON -> rest.copy(notStates = rest.notStates + ProjectState.SWITCHED_OFF)
+                            SwitchFacet.OFF -> rest.copy(states = rest.states + ProjectState.SWITCHED_OFF)
+                        }
+                    }, color = { MaterialTheme.colorScheme.onSurface })
+                }
             }
             val right = @Composable { showChecked: Boolean ->
                 UpdatesControl(updates, available.filterKeys { id -> current.any { it.id == id } && id !in selection.pending.updating },
@@ -546,17 +578,21 @@ private fun PackContentMain(
                 }
             }
             ActiveFilters(listFilter) { listFilter = it }
+            // mods switched off in the instance (for debugging): how many, all back on
+            if (tab == PackTab.MODS) ModSwitchBar { listFilter = listFilter.copy(states = listFilter.states + ProjectState.SWITCHED_OFF, notStates = listFilter.notStates - ProjectState.SWITCHED_OFF) }
             } }
             Spacer(Modifier.height(10.dp))
         }
 
         } }
-        val filterContext = remember(available, selection.pending, selection.issues, selection.addedDates) {
+        val switcherMods = LocalModSwitcher.current?.mods
+        val filterContext = remember(available, selection.pending, selection.issues, selection.addedDates, switcherMods, mods) {
             ProjectFilter.Context(
                 updates = available.keys,
                 pending = selection.pending.let { it.sides.keys + it.removed + it.updating + it.pins.keys },
                 problems = selection.issues.orEmpty().filter { it.severity != IssueSeverity.INFO }.flatMap { it.entryIds }.toSet(),
                 added = selection.addedDates,
+                switchedOff = switcherMods?.let { sw -> mods.filter { p -> p.fileName?.let { sw[it]?.on } == false }.map { it.id }.toSet() }.orEmpty(),
             )
         }
         val filtering = filter.isNotBlank() || listFilter.activeCount > 0
@@ -600,6 +636,7 @@ private fun PackContentMain(
             PackTab.EXPORT -> Column { actions.exportTab() }
             PackTab.LOADER -> Column { LoaderTab(details, selection) }
             PackTab.INSTANCE -> Column { actions.instanceTab() }
+            PackTab.KEYS -> Column { actions.keysTab() }
         }
         }
         }
@@ -636,6 +673,7 @@ private fun PackContentMain(
             tabContent(Modifier.weight(1f))
         }
     }
+    LocalModSwitcher.current?.let { ModSwitchDialog(it) }
     // drawn last, so it lies over the list
     if (addOpen) AddModsWizard(onClose = { addOpen = false }, onModrinth = { addOpen = false; actions.onOpenSearch() },
         onCurseForge = { addOpen = false; actions.onBrowseCurseForge() }, onLocalFile = { addOpen = false; actions.onAddLocalFile() },
@@ -915,7 +953,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                         if (tab == PackTab.LOADER && loaderName != null && PixelIcons.hasLoaderMark(loaderName)) LoaderIcon(loaderName, 16.dp, active = active, inactiveTint = ink)
                         else AppIcon(when (tab) {
                             PackTab.MODS -> Icons.Package; PackTab.RESOURCES -> Icons.Layers; PackTab.GRAPH -> Icons.Link2
-                            PackTab.CONFIGS -> Icons.Settings; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
+                            PackTab.CONFIGS -> Icons.Settings; PackTab.KEYS -> Icons.Keyboard; PackTab.LOADER -> Icons.Box; PackTab.GIT -> Icons.Clock; else -> Icons.Settings
                         }, if (active) MaterialTheme.colorScheme.primary else ink, 14.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(tab.label, style = PixelLabel, color = ink)

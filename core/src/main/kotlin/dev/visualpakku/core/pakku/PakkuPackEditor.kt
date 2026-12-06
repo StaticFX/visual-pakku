@@ -135,6 +135,47 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
         Outcome.Ok(Unit)
     }
 
+    // -- VERSION --
+
+    override suspend fun versionsOf(pack: PackId, projectId: String): Outcome<List<dev.visualpakku.core.model.ModVersion>> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val current = project.files.map { it.fileName }.toSet()
+        val byPlatform = platforms.mapNotNull { pl ->
+            val pid = project.id[pl.serialName] ?: return@mapNotNull null
+            pl.serialName to pl.requestProjectFiles(lock.getMcVersions(), lock.getLoaders(), pid, null, project.type).getOrElse { return@mapNotNull null }.toList()
+        }.toMap()
+        if (byPlatform.isEmpty()) return@guarded fail(tr("Couldn't get the versions of this mod.", "Die Versionen dieser Mod ließen sich nicht abrufen."))
+        // one row per file: Modrinth's list first, the same file on CurseForge matched by checksum or name
+        val primary = byPlatform["modrinth"] ?: byPlatform.values.first()
+        val others = byPlatform.filterValues { it !== primary }
+        Outcome.Ok(primary.distinctBy { it.fileName }.sortedByDescending { it.datePublished }.take(40).map { f ->
+            val sha = f.hashes?.get("sha1")
+            val ids = mutableMapOf(f.type to f.id)
+            for ((pl, files) in others) files.firstOrNull { o -> (sha != null && o.hashes?.get("sha1") == sha) || o.fileName == f.fileName }?.let { ids[pl] = it.id }
+            dev.visualpakku.core.model.ModVersion(ids, f.fileName, f.releaseType.ifBlank { "release" },
+                f.datePublished.takeIf { it != kotlinx.datetime.Instant.DISTANT_PAST }?.toString(),
+                f.url?.let { dev.visualpakku.core.curseforge.CurseForgeCdn.mirror(it) }, sha, f.fileName in current)
+        })
+    }
+
+    override suspend fun setVersion(pack: PackId, projectId: String, fileIds: Map<String, String>): Outcome<Unit> = guarded(pack.path) {
+        val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
+        val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it.rawMessage) }
+        val project = lock.getProjectByPakkuId(projectId) ?: return@guarded Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        val files = platforms.flatMap { pl ->
+            val pid = project.id[pl.serialName] ?: return@flatMap emptyList()
+            val fid = fileIds[pl.serialName] ?: return@flatMap emptyList()
+            pl.requestProjectFiles(lock.getMcVersions(), lock.getLoaders(), pid, fid, project.type).getOrElse { return@guarded fail(it.rawMessage) }.take(1)
+        }
+        if (files.isEmpty()) return@guarded fail(tr("That version couldn't be found.", "Diese Version wurde nicht gefunden."))
+        lock.update(project.copy(files = files.toMutableSet())) ?: return@guarded fail(tr("Couldn't change the version.", "Die Version ließ sich nicht ändern."))
+        lock.write()?.let { return@guarded fail(it.rawMessage) }
+        pendingUpdates[pack] = pendingUpdates[pack].orEmpty() - projectId
+        Outcome.Ok(Unit)
+    }
+
     // -- REMOVAL --
 
     override suspend fun planRemoval(pack: PackId, projectId: String): Outcome<RemovalPlan> =

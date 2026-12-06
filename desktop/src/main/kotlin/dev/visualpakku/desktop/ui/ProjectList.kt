@@ -97,11 +97,13 @@ class ProjectActions(
     /** Opens the Configs tab on this project's config file; shown when [hasConfig]. */
     val onEditConfig: ((ProjectEntry) -> Unit)? = null,
     val hasConfig: (ProjectEntry) -> Boolean = { false },
+    /** "Change version…": pick another file of the mod; null hides the menu item. */
+    val onChooseVersion: ((ProjectEntry) -> Unit)? = null,
 ) {
     /** The same actions plus the ones the pack screen adds: the graph and the config editor. */
     fun extended(showInGraph: (ProjectEntry) -> Unit, editConfig: (ProjectEntry) -> Unit, hasConfig: (ProjectEntry) -> Boolean) =
         ProjectActions(onSideChange, onRemove, onUpdate, onSelect, onLinkSource, onOpenPage, onEdit,
-            onLinkTo, onFindSources, onPin, showInGraph, editConfig, hasConfig)
+            onLinkTo, onFindSources, onPin, showInGraph, editConfig, hasConfig, onChooseVersion)
 }
 
 /**
@@ -291,9 +293,12 @@ private fun ProjectCard(
                 BaseMark(11.dp, tr("From ${base.name}", "Aus ${base.name}"))
             }
             else Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-            ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = Radii.md)
+            // on/off in the linked instance (debugging): a switched-off mod is drawn faded
+            val switchedOff = project.kind == ProjectKind.MOD && project.fileName?.let { LocalModSwitcher.current?.isOn(it) } == false
+            if (project.kind == ProjectKind.MOD) ModRowSwitch(project.fileName)
+            Box(Modifier.alpha(if (switchedOff) 0.45f else 1f)) { ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = Radii.md) }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).alpha(if (switchedOff) 0.45f else 1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textDecoration = if (willRemove) TextDecoration.LineThrough else null,
@@ -384,6 +389,7 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: Dp, actions: Pr
         item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
         actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
         actions.onEditConfig?.takeIf { actions.hasConfig(project) }?.let { edit -> item(Icons.Settings, tr("Edit config", "Config bearbeiten")) { edit(project) } }
+        actions.onChooseVersion?.takeIf { !project.isLocal }?.let { choose -> item(Icons.ArrowRightLeft, tr("Change version…", "Version ändern…")) { choose(project) } }
         actions.onPin?.takeIf { !project.isLocal }?.let { pin ->
             if (project.pinned) item(Icons.PinOff, tr("Unpin this version", "Version freigeben")) { pin(project, false) }
             else item(Icons.Pin, tr("Pin this version", "Diese Version festhalten")) { pin(project, true) }
@@ -468,7 +474,7 @@ private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemov
             // installed is the normal case: say nothing
             ChangeKind.UNCHANGED -> return@Box
             ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
-            ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has another version; updating the instance replaces it.", "Die Instanz hat eine andere Version; beim Aktualisieren wird sie ersetzt."))
+            ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has a different version. Updating the instance replaces it.", "Die Instanz hat eine andere Version. Beim Aktualisieren wird sie ersetzt."))
             ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
             ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
             else -> Triple("–", extra.subtle, null)
@@ -477,8 +483,8 @@ private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemov
         // instance update picks the file up from the Downloads folder
         val download = project?.takeIf { kind == ChangeKind.MANUAL }?.let { p -> dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.pageUrl }
         if (download != null) {
-            WithTooltip(tr("Its author doesn't allow downloads through other apps. Download it on CurseForge; updating the instance picks it up from your Downloads folder.",
-                "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf CurseForge herunter; beim Aktualisieren der Instanz wird sie aus deinem Download-Ordner übernommen.")) {
+            WithTooltip(tr("Its author doesn't allow downloads through other apps. Download it on CurseForge. When you update the instance, Visual Pakku takes it from your Downloads folder.",
+                "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf CurseForge herunter. Beim Aktualisieren der Instanz holt Visual Pakku sie aus deinem Download-Ordner.")) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(download) }, modifier = Modifier.height(26.dp), horizontalPadding = 8.dp) {
                     PixelIcon(PixelIcons.CurseForge, 12.dp, color = extra.curseForge); Spacer(Modifier.width(6.dp))
                     Text(tr("Download", "Herunterladen"), style = MaterialTheme.typography.labelMedium)
@@ -510,6 +516,7 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (removed) "−" else "+", color = if (removed) MaterialTheme.colorScheme.error else extra.warning, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
+            path.takeIf { !removed && it.startsWith("mods/") }?.substringAfterLast('/')?.removeSuffix(".disabled")?.takeIf { it.endsWith(".jar") }?.let { ModRowSwitch(it) }
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(Radii.sm)).background(extra.card), contentAlignment = Alignment.Center) {
                 AppIcon(Icons.Package, extra.subtle, 16.dp)
             }

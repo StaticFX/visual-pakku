@@ -57,6 +57,7 @@ class ConfigChangeTest {
             Change.SetSide("p2", "Sodium", Side.CLIENT),
             Change.Add(SearchHit("k", "Iris", "shaders", "me", null, 5, mapOf(Platform.MODRINTH to "iris"), Side.CLIENT, emptyList()), ProjectKind.MOD),
             Change.AddLocalFile(Path.of("/tmp/x.jar"), ProjectKind.MOD, Side.BOTH),
+            Change.SetVersion("p3", "Sodium", mapOf("modrinth" to "abc"), "sodium-0.8.13.jar"),
         )
         ChangeStore(file).save(mapOf(pack to changes))
         assertEquals(mapOf(pack to changes), ChangeStore(file).load())

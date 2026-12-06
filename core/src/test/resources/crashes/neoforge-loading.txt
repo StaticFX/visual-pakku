@@ -1,0 +1,33 @@
+---- Minecraft Crash Report ----
+// My bad.
+
+Time: 2026-12-05 13:37:22
+Description: Mod loading failures have occurred; consult the issue messages for more details
+
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Mod loading issue for: reeses_sodium_options --
+Details:
+	Mod file: /home/user/Library/Application Support/gdlauncher_carbon/data/instances/Test Pack/instance/mods/reeses-sodium-options-neoforge-2.2.7-beta.2+mc1.21.1.jar
+	Failure message: Mod reeses_sodium_options is incompatible with sodiumoptionsapi 0 or above
+		Currently, sodiumoptionsapi is 1.0.10
+		The reason is: No reason provided
+	Mod version: 2.2.7-beta.2+mc1.21.1
+	Mod issues URL: <No issues URL found>
+	Exception message: <No associated exception found>
+
+-- Mod loading issue for: sodium --
+Details:
+	Mod file: /home/user/Library/Application Support/gdlauncher_carbon/data/instances/Test Pack/instance/mods/sodium-neoforge-0.8.14-beta.3+mc1.21.1.jar#488!/META-INF/jarjar/net.caffeinemc.sodium-neoforge-0.8.14-beta.3+mc1.21.1-mod.jar
+	Failure message: Mod sodium is incompatible with veil below 4.3.3
+		Currently, veil is 4.3.2
+		The reason is: This version of Veil is incompatible with this version of Sodium. Please update Veil and/or the mod that includes it, such as Sable or Create Aeronautics.
+	Mod version: 0.8.14-beta.3+mc1.21.1
+	Mod issues URL: <No issues URL found>
+	Exception message: <No associated exception found>
+
+-- System Details --

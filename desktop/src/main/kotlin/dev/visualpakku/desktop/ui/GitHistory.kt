@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -55,6 +57,8 @@ fun GitHistory(
     onOpenProject: (ProjectChange) -> Unit = {},
     /** Remote branches wear the GitHub mark; elsewhere a plain server icon. */
     hostIsGitHub: Boolean = true,
+    /** "Reset to here": right click on a version of the current branch, or in its details. Null hides it. */
+    onResetTo: ((HistoryEntry) -> Unit)? = null,
 ) {
     val extra = AppTheme.extra
     when {
@@ -67,19 +71,32 @@ fun GitHistory(
             var expanded by remember { mutableStateOf(initiallyExpanded) }
             LazyColumn(modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(history, key = { it.id }) { e ->
-                    HistoryRow(e, graphWidth, expanded == e.id, onOpenProject, hostIsGitHub) { expanded = if (expanded == e.id) null else e.id }
+                    HistoryRow(e, graphWidth, expanded == e.id, onOpenProject, hostIsGitHub,
+                        onResetTo?.takeIf { e.onCurrentBranch && !e.isHead }?.let { r -> { r(e) } }) { expanded = if (expanded == e.id) null else e.id }
                 }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpenProject: (ProjectChange) -> Unit, hostIsGitHub: Boolean, onClick: () -> Unit) {
+private fun HistoryRow(
+    e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpenProject: (ProjectChange) -> Unit, hostIsGitHub: Boolean,
+    onResetTo: (() -> Unit)?, onClick: () -> Unit,
+) {
     val extra = AppTheme.extra
+    var menu by remember { mutableStateOf(false) }
+    var menuX by remember { mutableStateOf(0.dp) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
             .background(if (expanded) MaterialTheme.colorScheme.background.copy(alpha = 0.5f) else Color.Transparent)
+            // right click: what can be done with this version, where the pointer is
+            .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { ev ->
+                if (ev.buttons.isSecondaryPressed) { menuX = with(density) { ev.changes.first().position.x.toDp() }; menu = true }
+            }
             .clickable(onClick = onClick).padding(start = 10.dp, end = 20.dp),
     ) {
         GraphCell(e, Modifier.width(graphWidth).fillMaxHeight())
@@ -109,7 +126,20 @@ private fun HistoryRow(e: HistoryEntry, graphWidth: Dp, expanded: Boolean, onOpe
                 }
             }
             if (expanded) Details(e, onOpenProject)
+            if (expanded && onResetTo != null) TextLink(tr("Reset to here …", "Hierhin zurücksetzen …"), onResetTo, Icons.RotateCcw,
+                Modifier.padding(bottom = 6.dp))
         }
+    }
+    androidx.compose.material3.DropdownMenu(menu, { menu = false }, offset = androidx.compose.ui.unit.DpOffset(menuX, 0.dp)) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Column {
+                Text(tr("Reset to here …", "Hierhin zurücksetzen …"))
+                if (onResetTo == null) Text(if (e.isHead) tr("This is the current version", "Das ist die aktuelle Version")
+                    else tr("Not on the current variant", "Nicht in der aktuellen Variante"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            } },
+            leadingIcon = { AppIcon(Icons.RotateCcw, if (onResetTo != null) MaterialTheme.colorScheme.onSurface else extra.subtle, 16.dp) },
+            enabled = onResetTo != null, onClick = { menu = false; onResetTo?.invoke() })
+    }
     }
 }
 

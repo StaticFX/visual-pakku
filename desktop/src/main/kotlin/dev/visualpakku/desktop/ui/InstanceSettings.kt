@@ -95,8 +95,8 @@ fun InstanceSettings(instance: GameInstance?, packMc: String?, options: Instance
             BlockDivider()
             Toggle(
                 tr("Include the pack's config files", "Config-Dateien des Packs mitnehmen"),
-                tr("Off: only mods, resource packs and shaders go into the instance; its configs stay as they are.",
-                    "Aus: Nur Mods, Resource Packs und Shader kommen in die Instanz; ihre Configs bleiben, wie sie sind."),
+                tr("Off: Only mods, resource packs and shaders go into the instance. Its configs stay as they are.",
+                    "Aus: Nur Mods, Resource Packs und Shader kommen in die Instanz. Ihre Configs bleiben, wie sie sind."),
                 options.syncConfigs,
             ) { actions.onOptions(options.copy(syncConfigs = it)) }
             Text(tr("Mods that are only in the instance are never touched by an update. You decide about them in “Compare with the pack”.",

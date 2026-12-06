@@ -63,8 +63,8 @@ object AddConflicts {
             }?.let { p ->
                 out += AddConflict(AddConflict.Kind.ALREADY_IN_PACK,
                     tr("Probably already in the pack as ${p.name}", "Wohl schon im Pack als ${p.name}"),
-                    if (p.isLocal) tr("${p.fileName ?: p.name} is a local file of the same mod. Two copies usually crash the game; link the file to its source instead.",
-                        "${p.fileName ?: p.name} ist eine lokale Datei desselben Mods. Zwei Kopien führen meist zum Absturz; verknüpfe die Datei lieber mit ihrer Quelle.")
+                    if (p.isLocal) tr("${p.fileName ?: p.name} is a local file of the same mod. Two copies usually crash the game. Link the file to its source instead.",
+                        "${p.fileName ?: p.name} ist eine lokale Datei desselben Mods. Zwei Kopien führen meist zum Absturz. Verknüpfe die Datei lieber mit ihrer Quelle.")
                     else tr("${p.name} looks like the same mod from another source. Two copies usually crash the game.",
                         "${p.name} sieht nach demselben Mod aus einer anderen Quelle aus. Zwei Kopien führen meist zum Absturz."),
                     listOf(p.id))

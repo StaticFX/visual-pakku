@@ -14,6 +14,7 @@ import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PackGitTest {
@@ -40,6 +41,48 @@ class PackGitTest {
         val c = git.unsavedChanges(pack).orFail()
         assertEquals(listOf(dev.visualpakku.core.changes.ProjectChangeKind.REMOVED to dropped), c.projects.map { it.kind to it.name })
         assertEquals(listOf("config/sodium-options.json"), c.otherFiles)
+    }
+
+    @Test
+    fun `nothing changed in the pack, no empty version`() = runTest {
+        val pack = Fixtures.copyOf("demo")
+        git.initAndPush(pack, bareRemote(), "unused-token", me).orFail()
+        val before = git.status(pack).orFail().recent.size
+        val r = git.commit(pack, "asdasd", me)
+        assertIs<Outcome.Failure>(r)
+        assertTrue(r.error.message.contains("Nothing to save"), r.error.message)
+        assertEquals(before, git.status(pack).orFail().recent.size)
+    }
+
+    @Test
+    fun `reset to an earlier version, keep the later ones, and overwrite online`() = runTest {
+        val remote = bareRemote()
+        val pack = Fixtures.copyOf("demo")
+        git.initAndPush(pack, remote, "unused-token", me).orFail()
+        val good = git.history(pack).orFail().first().id
+        val json = pack.resolve("pakku.json")
+        json.writeText(json.readText().replace("Demo Pack", "Broken 1")); git.commit(pack, "Break it", me).orFail()
+        json.writeText(json.readText().replace("Broken 1", "Broken 2")); git.commit(pack, "Break it more", me).orFail()
+        git.push(pack, null).orFail()
+        json.writeText("unsaved")
+
+        val h = git.history(pack).orFail()
+        assertTrue(h.all { it.onCurrentBranch })
+        val r = git.resetTo(pack, good).orFail()
+        assertEquals(2, r.dropped)
+        assertTrue(json.readText().contains("Demo Pack") && !json.readText().contains("Broken"))
+        // the broken versions aren't lost
+        val backup = assertNotNull(r.backupBranch)
+        Git.open(pack.toFile()).use { g -> assertEquals("Break it more", g.log().add(g.repository.resolve(backup)).setMaxCount(1).call().first().shortMessage) }
+        // online still has them until uploaded with overwrite
+        assertEquals(2, git.status(pack).orFail().behind)
+        git.push(pack, null, overwrite = true).orFail()
+        val online = Git.lsRemoteRepository().setRemote(remote).setHeads(true).call().first { it.name == "refs/heads/main" }.objectId.name
+        assertEquals(good, online)
+
+        // a version on another branch can't be reset to
+        val other = Git.open(pack.toFile()).use { g -> g.repository.resolve(backup).name }
+        assertIs<Outcome.Failure>(git.resetTo(pack, other))
     }
 
     @Test

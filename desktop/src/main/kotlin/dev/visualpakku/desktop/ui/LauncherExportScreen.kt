@@ -143,8 +143,8 @@ private fun launcherBlurb(kind: LauncherKind) = when (kind) {
         "Visual Pakku legt die Instanz an und installiert das Pack. Sie ist gleich verknüpft, spätere Änderungen gehen direkt hinein.")
     LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip that you import in the app. Link the profile afterwards to keep it up to date.",
         "Exportiert eine CurseForge-Zip, die du in der App importierst. Verknüpfe das Profil danach, um es aktuell zu halten.")
-    else -> tr("Hands the pack to the app as an .mrpack; it creates the profile. Link it afterwards to keep it up to date.",
-        "Übergibt das Pack als .mrpack an die App; sie legt das Profil an. Verknüpfe es danach, um es aktuell zu halten.")
+    else -> tr("Opens the pack in the app as an .mrpack, and the app creates the profile. Link it afterwards to keep it up to date.",
+        "Öffnet das Pack als .mrpack in der App, und die App legt das Profil an. Verknüpfe es danach, um es aktuell zu halten.")
 }
 
 @Composable

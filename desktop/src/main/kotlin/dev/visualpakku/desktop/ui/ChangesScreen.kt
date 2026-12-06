@@ -196,6 +196,7 @@ private fun changeStyle(c: Change) = when (c) {
     is Change.Add, is Change.AddLocalFile -> Icons.Plus to MaterialTheme.colorScheme.primary
     is Change.Remove -> Icons.Trash2 to MaterialTheme.colorScheme.error
     is Change.Update -> Icons.ArrowUp to MaterialTheme.colorScheme.secondary
+    is Change.SetVersion -> Icons.ArrowRightLeft to MaterialTheme.colorScheme.secondary
     is Change.SetSide -> Icons.Layers to AppTheme.extra.sideBoth
     is Change.Pin -> (if (c.pinned) Icons.Pin else Icons.PinOff) to AppTheme.extra.muted
     is Change.EditInfo -> Icons.Settings to AppTheme.extra.muted
@@ -214,6 +215,7 @@ private fun changeTitle(c: Change) = when (c) {
     is Change.Add -> tr("Add ${c.hit.name}", "${c.hit.name} hinzufügen")
     is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen")
     is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
+    is Change.SetVersion -> tr("Change ${c.name} version", "Version von ${c.name} ändern")
     is Change.SetSide -> tr("${c.name}: ${sideLabel(c.side)}", "${c.name}: ${sideLabel(c.side)}")
     is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
     is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
@@ -231,6 +233,7 @@ private fun changeDetail(c: Change): String? = when (c) {
     is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
         "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
     is Change.Update -> c.toFile
+    is Change.SetVersion -> c.fileName
     is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it when you update it.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Aktualisieren.")
     is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
     is Change.EditFiles -> c.summary ?: trn(c.files.size, "1 file", "${c.files.size} files", "1 Datei", "${c.files.size} Dateien")
@@ -533,7 +536,7 @@ private fun SaveCard(
             r.committed && r.uploadRejected -> {
                 Text(tr("Saved here, but not uploaded: someone uploaded newer versions in the meantime.",
                     "Hier gesichert, aber nicht hochgeladen: Jemand hat inzwischen neuere Versionen hochgeladen."), color = extra.warning)
-                Text(tr("Get those first; yours are uploaded right after.", "Hol die zuerst; deine werden direkt danach hochgeladen."),
+                Text(tr("Get those first. Yours are uploaded right after.", "Hol die zuerst. Deine werden direkt danach hochgeladen."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }

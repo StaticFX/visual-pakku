@@ -32,6 +32,14 @@ class ProjectFilterTest {
         assertEquals(listOf("delta"), names(ProjectFilter(origins = setOf(Origin.CURSEFORGE), states = setOf(ProjectState.SERVER_ONLY))))
         assertEquals(listOf("gamma"), names(ProjectFilter(text = "GAM")))
         assertEquals(listOf("beta"), names(ProjectFilter(facet = ProjectFacet.CLIENT)))
+        // inverted: everything that doesn't match
+        assertEquals(listOf("beta", "gamma"), names(ProjectFilter(notStates = setOf(ProjectState.UPDATE_AVAILABLE, ProjectState.PROBLEM))))
+        assertEquals(listOf("alpha", "gamma"), names(ProjectFilter(notOrigins = setOf(Origin.CURSEFORGE))))
+        // a click cycles: only these, all but these, off
+        val f = ProjectFilter().cycle(ProjectState.PINNED)
+        assertEquals(setOf(ProjectState.PINNED), f.states)
+        assertEquals(setOf(ProjectState.PINNED), f.cycle(ProjectState.PINNED).notStates)
+        assertEquals(ProjectFilter(), f.cycle(ProjectState.PINNED).cycle(ProjectState.PINNED))
         assertEquals(listOf("delta"), names(ProjectFilter(facet = ProjectFacet.SERVER, origins = setOf(Origin.MODRINTH))))
     }
 

@@ -73,6 +73,7 @@ fun SyncScreen(vm: SyncViewModel, window: Frame?, onClose: () -> Unit, onReveal:
                         append(tr("${r.written} installed, ${r.removed} removed", "${r.written} installiert, ${r.removed} entfernt"))
                         if (r.skipped > 0) append(tr(", ${r.skipped} skipped", ", ${r.skipped} übersprungen"))
                         append(".")
+                        r.keybinds?.let(::keybindSummary)?.let { append("\n").append(it) }
                         r.errors.forEach { append("\n• $it") }
                     },
                 ) {
@@ -134,8 +135,8 @@ private fun NewInLauncher(vm: SyncViewModel) {
             installed.forEach { kind ->
                 val (body, action) = when (kind) {
                     LauncherKind.PRISM -> tr("Creates a new instance and installs the pack into it.", "Legt eine neue Instanz an und installiert das Pack hinein.") to vm::newPrismInstance
-                    LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip; import it in the app (Create Custom Profile → Import).", "Exportiert eine CurseForge-Zip; in der App importieren (Eigenes Profil → Importieren).") to { vm.newProfileIn(kind) }
-                    else -> tr("Exports an .mrpack; import it in the app as a new instance.", "Exportiert ein .mrpack; in der App als neue Instanz importieren.") to { vm.newProfileIn(kind) }
+                    LauncherKind.CURSEFORGE -> tr("Exports a CurseForge zip. Import it in the app with Create Custom Profile → Import.", "Exportiert eine CurseForge-Zip. Importiere sie in der App über Eigenes Profil → Importieren.") to { vm.newProfileIn(kind) }
+                    else -> tr("Exports an .mrpack. Import it in the app as a new instance.", "Exportiert ein .mrpack. Importiere es in der App als neue Instanz.") to { vm.newProfileIn(kind) }
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).clickable(onClick = action).padding(14.dp),
@@ -327,8 +328,8 @@ private fun BlockedDownloads(files: List<BlockedFile>, onOpenUrl: (String) -> Un
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    tr("Their authors don't allow downloads through other apps. Click download on each page; Visual Pakku picks the files up from your Downloads folder automatically.",
-                        "Die Autoren erlauben keine Downloads über andere Apps. Klicke auf jeder Seite auf Download; Visual Pakku holt die Dateien automatisch aus deinem Downloads-Ordner."),
+                    tr("Their authors don't allow downloads through other apps. Click Download on each page. Visual Pakku then takes the files from your Downloads folder.",
+                        "Die Autoren erlauben keine Downloads über andere Apps. Klicke auf jeder Seite auf Download. Visual Pakku holt die Dateien dann aus deinem Downloads-Ordner."),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted,
                 )
             }

@@ -40,6 +40,11 @@ data class CompatIssue(
     internal val key get() = Triple(kind, dependentProject, modId)
 }
 
+/** A version tried in the pack: the problems it solves and the ones it has (none: it fits). */
+data class VersionFit(val solves: List<CompatIssue>, val problems: List<CompatIssue>) {
+    val fits: Boolean get() = problems.isEmpty()
+}
+
 /**
  * The pack as jars, and the new jars of the available updates. [check] says which problems a set of
  * updates would bring that the pack doesn't have now.
@@ -119,6 +124,15 @@ class CompatReport(
     }
 
     companion object {
+        /** How [candidate] (another file of [projectId]) fares in [pack]: the problems around it that go away, and those it has. */
+        fun tryVersion(pack: List<PackMod>, projectId: String, candidate: PackMod): VersionFit {
+            fun around(world: List<PackMod>) = problems(world).filter { it.dependentProject == projectId || it.providerProject == projectId }
+            val before = around(pack)
+            val after = around(pack.map { if (it.projectId == projectId) candidate.copy(projectId = projectId) else it })
+            val keys = after.map { it.key }.toSet()
+            return VersionFit(before.filter { it.key !in keys }, after)
+        }
+
         private fun providers(world: List<PackMod>): Map<String, Pair<PackMod, String?>> = buildMap {
             for (m in world) for ((id, v) in m.provided) putIfAbsent(id, m to v)
             // a jar's own top-level mods win over bundled copies elsewhere

@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -72,6 +74,8 @@ fun TopBar(
     showSettings: Boolean = true,
     /** In Studio: the first crumb is Studio, not the library. */
     studio: Boolean = false,
+    /** The Debug button (only for a pack with a linked instance). */
+    debug: @Composable () -> Unit = {},
 ) {
     val extra = AppTheme.extra
     Row(
@@ -107,6 +111,7 @@ fun TopBar(
                 Spacer(Modifier.width(10.dp))
             }
         }
+        debug()
         update()
         accountLabel?.let { AccountChip(it) }
         if (showSettings) IconAction(Icons.Settings, tr("Settings", "Einstellungen"), extra.muted, onClick = onSettings)
@@ -243,6 +248,34 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, conten
                     .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) { content(tint) }
+        }
+    }
+}
+
+/**
+ * Debug, from anywhere in the pack: shows how the game is doing at a glance (running, crashed,
+ * a search for a broken mod going on) and opens the Debug screen.
+ */
+@Composable
+fun DebugChip(s: ModSwitcher, open: Boolean, onClick: () -> Unit) {
+    val extra = AppTheme.extra
+    val searching = s.bisect?.let { it.result == null } == true
+    val (dot, label) = when {
+        s.crashNotice -> extra.warning to tr("Crashed", "Abgestürzt")
+        searching -> MaterialTheme.colorScheme.primary to tr("In progress…", "In Arbeit …")
+        s.running -> androidx.compose.ui.graphics.Color(0xFF7BC96F) to tr("Running", "Läuft")
+        else -> null to tr("Debug", "Debug")
+    }
+    WithTooltip(tr("Debug ${s.instance.name}: the game, crashes, logs, finding a broken mod", "${s.instance.name} debuggen: Spiel, Abstürze, Logs, kaputte Mod finden")) {
+        BlockButton(onClick = onClick, variant = if (s.crashNotice) BlockVariant.Warning else BlockVariant.Secondary,
+            modifier = Modifier.padding(end = 10.dp).height(32.dp).testTag("debug-chip"), horizontalPadding = 10.dp) {
+            AppIcon(Icons.Bug, size = 15.dp)
+            Spacer(Modifier.width(7.dp))
+            if (dot != null && !s.crashNotice) {
+                Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = if (open) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }
     }
 }

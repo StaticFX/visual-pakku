@@ -53,12 +53,12 @@ fun describeIssue(i: CompatIssue, updated: Set<String>): String {
     val depIsUpdate = i.dependentProject in updated
     return when (i.kind) {
         CompatIssue.Kind.WRONG_VERSION ->
-            if (depIsUpdate) tr("$dep (the update) needs ${required(i)} ${describeRange(i.range)}; the pack has ${i.foundVersion}.",
-                "$dep (das Update) braucht ${required(i)} ${describeRange(i.range)}; im Pack ist ${i.foundVersion}.")
-            else tr("$dep needs ${required(i)} ${describeRange(i.range)}; the update brings ${i.foundVersion}.",
-                "$dep braucht ${required(i)} ${describeRange(i.range)}; das Update bringt ${i.foundVersion}.")
+            if (depIsUpdate) tr("$dep (the update) needs ${required(i)} ${describeRange(i.range)}. The pack has ${i.foundVersion}.",
+                "$dep (das Update) braucht ${required(i)} ${describeRange(i.range)}. Im Pack ist ${i.foundVersion}.")
+            else tr("$dep needs ${required(i)} ${describeRange(i.range)}. The update brings ${i.foundVersion}.",
+                "$dep braucht ${required(i)} ${describeRange(i.range)}. Das Update bringt ${i.foundVersion}.")
         CompatIssue.Kind.MISSING -> tr("$dep needs ${i.modId}, which isn't in the pack.", "$dep braucht ${i.modId}, das nicht im Pack ist.")
-        CompatIssue.Kind.INCOMPATIBLE -> tr("$dep doesn't work with ${required(i)} ${describeRange(i.range)}; the pack has ${i.foundVersion}.",
-            "$dep funktioniert nicht mit ${required(i)} ${describeRange(i.range)}; im Pack ist ${i.foundVersion}.")
+        CompatIssue.Kind.INCOMPATIBLE -> tr("$dep doesn't work with ${required(i)} ${describeRange(i.range)}. The pack has ${i.foundVersion}.",
+            "$dep funktioniert nicht mit ${required(i)} ${describeRange(i.range)}. Im Pack ist ${i.foundVersion}.")
     }
 }

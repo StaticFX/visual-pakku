@@ -46,6 +46,12 @@ object SyncDiff {
                 continue
             }
 
+            // switched off (in the launcher or for debugging): stays off, not downloaded again next to it
+            if (d.category != SyncCategory.CONFIG && files.exists(d.relPath + ".disabled")) {
+                changes += change(ChangeKind.UNCHANGED)
+                continue
+            }
+
             if (d.source is FileSource.Manual) {
                 changes += change(ChangeKind.MANUAL)
                 continue

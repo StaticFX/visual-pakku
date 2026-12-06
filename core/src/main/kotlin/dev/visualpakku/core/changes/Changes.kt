@@ -23,6 +23,10 @@ sealed interface Change {
     data class Remove(override val projectId: String, val name: String, val ids: Set<String>, override val key: String = "remove:$projectId") : Change
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("update")
     data class Update(override val projectId: String, val name: String, val toFile: String?, override val key: String = "update:$projectId") : Change
+    /** Use another file of the project (e.g. an older one that works with the pack), and pin it. */
+    @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("version")
+    data class SetVersion(override val projectId: String, val name: String, val fileIds: Map<String, String>, val fileName: String,
+                          override val key: String = "version:$projectId") : Change
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("side")
     data class SetSide(override val projectId: String, val name: String, val side: Side, override val key: String = "side:$projectId") : Change
     @kotlinx.serialization.Serializable @kotlinx.serialization.SerialName("pin")

@@ -37,6 +37,8 @@ data class HistoryEntry(
     /** Reachable from a remote branch, i.e. on GitHub. */
     val pushed: Boolean,
     val graph: GraphRow,
+    /** Part of the current branch (an ancestor of HEAD, or HEAD): it can be reset to. */
+    val onCurrentBranch: Boolean = false,
     val changes: CommitChanges,
 )
 
@@ -77,6 +79,13 @@ internal object PackHistory {
             for (c in w) { pushed += c.id.copy(); if (++n > 5000) break }
         }
 
+        val mine = HashSet<ObjectId>()
+        RevWalk(repo).use { w ->
+            w.markStart(w.parseCommit(head))
+            var n = 0
+            for (c in w) { mine += c.id.copy(); if (++n > 5000) break }
+        }
+
         val commits = RevWalk(repo).use { w ->
             w.sort(RevSort.TOPO, true)
             w.sort(RevSort.COMMIT_TIME_DESC, true)
@@ -99,6 +108,7 @@ internal object PackHistory {
                 isHead = c.id == head,
                 pushed = c.id in pushed,
                 graph = rows[i],
+                onCurrentBranch = c.id in mine,
                 changes = runCatching { changes(repo, c) }.getOrDefault(CommitChanges()),
             )
         }
@@ -178,6 +188,14 @@ internal object PackHistory {
         }
         for ((key, o) in before) if (key !in after) out += ProjectChange(ProjectChangeKind.REMOVED, o.name, before = o.file, entryId = key, slug = o.slug)
         return out.sortedWith(compareBy({ it.kind.ordinal }, { it.name.lowercase() }))
+    }
+
+    /** The mod file names in the pack at commit [id] (from its lockfile); null when there is no such commit. */
+    fun filesAt(git: Git, id: String): Set<String>? {
+        val repo = git.repository
+        val oid = repo.resolve(id) ?: return null
+        val c = RevWalk(repo).use { it.parseCommit(oid) }
+        return lockOf(repo, c).values.mapNotNull { it.file }.toSet()
     }
 
     private data class LockEntry(val name: String, val file: String?, val side: String?, val slug: String?)

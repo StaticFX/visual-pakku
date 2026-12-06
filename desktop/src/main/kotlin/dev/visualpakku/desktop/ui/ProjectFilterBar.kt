@@ -31,6 +31,7 @@ fun stateLabel(s: ProjectState): String = when (s) {
     ProjectState.SERVER_ONLY -> tr("Server only", "Nur Server")
     ProjectState.BOTH_SIDES -> tr("Client + server", "Client + Server")
     ProjectState.DEPENDENCY -> tr("Dependency", "Abhängigkeit")
+    ProjectState.SWITCHED_OFF -> tr("Off in the instance", "In der Instanz aus")
 }
 
 fun sortLabel(s: ProjectSort): String = when (s) {
@@ -41,9 +42,12 @@ fun sortLabel(s: ProjectSort): String = when (s) {
 
 private val filterOrigins = listOf(Origin.MODRINTH, Origin.CURSEFORGE, Origin.GITHUB, Origin.BROWSER_DOWNLOAD, Origin.LOCAL_FILE)
 
-/** "Filter" button with source and state checkboxes. */
+/**
+ * "Filter" button with source and state checkboxes. A click cycles: only these (✓), all but these (✕), off.
+ * [states] the states offered (e.g. without "Off in the instance" when no instance is linked).
+ */
 @Composable
-fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
+fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit, states: List<ProjectState> = ProjectState.entries - ProjectState.SWITCHED_OFF) {
     var open by remember { mutableStateOf(false) }
     Box {
         GhostDropdown(if (filter.activeCount > 0) tr("Filter · ${filter.activeCount}", "Filter · ${filter.activeCount}") else tr("Filter", "Filter"),
@@ -51,19 +55,17 @@ fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
         DropdownMenu(open, { open = false }) {
             MenuHeader(tr("Source", "Quelle"))
             filterOrigins.forEach { o ->
-                CheckItem(o in filter.origins, { OriginBadge(o) }) {
-                    onChange(filter.copy(origins = if (o in filter.origins) filter.origins - o else filter.origins + o))
-                }
+                CheckItem(o in filter.origins, o in filter.notOrigins, { OriginBadge(o) }) { onChange(filter.cycle(o)) }
             }
             MenuHeader(tr("State", "Zustand"))
-            ProjectState.entries.forEach { st ->
-                CheckItem(st in filter.states, { Text(stateLabel(st)) }) {
-                    onChange(filter.copy(states = if (st in filter.states) filter.states - st else filter.states + st))
-                }
+            states.forEach { st ->
+                CheckItem(st in filter.states, st in filter.notStates, { Text(stateLabel(st)) }) { onChange(filter.cycle(st)) }
             }
+            Text(tr("Click twice: all but these", "Zweimal klicken: alle außer diese"), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
             if (filter.activeCount > 0) DropdownMenuItem(
                 text = { Text(tr("Clear filters", "Filter zurücksetzen"), color = MaterialTheme.colorScheme.primary) },
-                onClick = { onChange(filter.copy(origins = emptySet(), states = emptySet())); open = false },
+                onClick = { onChange(filter.cleared()); open = false },
             )
         }
     }
@@ -102,18 +104,21 @@ fun ActiveFilters(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         filter.origins.forEach { o -> RemovableChip(originLabel(o)) { onChange(filter.copy(origins = filter.origins - o)) } }
         filter.states.forEach { s -> RemovableChip(stateLabel(s)) { onChange(filter.copy(states = filter.states - s)) } }
+        filter.notOrigins.forEach { o -> RemovableChip(tr("Not: ", "Nicht: ") + originLabel(o), not = true) { onChange(filter.copy(notOrigins = filter.notOrigins - o)) } }
+        filter.notStates.forEach { s -> RemovableChip(tr("Not: ", "Nicht: ") + stateLabel(s), not = true) { onChange(filter.copy(notStates = filter.notStates - s)) } }
     }
 }
 
 @Composable
-private fun RemovableChip(label: String, onRemove: () -> Unit) {
+private fun RemovableChip(label: String, not: Boolean = false, onRemove: () -> Unit) {
+    val color = if (not) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(
-        Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+        Modifier.clip(MaterialTheme.shapes.small).background(color.copy(alpha = 0.16f))
             .clickable(onClick = onRemove).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        AppIcon(Icons.X, MaterialTheme.colorScheme.primary, 12.dp)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+        AppIcon(Icons.X, color, 12.dp)
     }
 }
 
@@ -123,8 +128,16 @@ private fun MenuHeader(text: String) {
 }
 
 @Composable
-private fun CheckItem(checked: Boolean, label: @Composable () -> Unit, onToggle: () -> Unit) {
-    DropdownMenuItem(text = label, leadingIcon = { Checkbox(checked, null) }, onClick = onToggle)
+private fun CheckItem(checked: Boolean, excluded: Boolean, label: @Composable () -> Unit, onToggle: () -> Unit) {
+    DropdownMenuItem(text = label, onClick = onToggle, leadingIcon = {
+        // excluded: a red ✕ in the box instead of the tick
+        if (excluded) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(16.dp).clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                .border(1.dp, MaterialTheme.colorScheme.error, MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
+                AppIcon(Icons.X, MaterialTheme.colorScheme.error, 12.dp)
+            }
+        } else Checkbox(checked, null)
+    })
 }
 
 /** A flat dropdown trigger in the body font (toolbar filters), quieter than a block button. */

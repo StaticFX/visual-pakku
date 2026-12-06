@@ -279,8 +279,8 @@ internal fun StuckCommits(
                     "Du darfst in dieses Pack nichts hochladen. Behalte deine Versionen als eigene Variante, um wieder neue zu holen.")
                 GitProblem.CONFLICT -> tr("Getting them would change lines you changed too. Keep yours as a separate variant, or replace what's online with yours. Nothing was changed yet.",
                     "Sie zu holen würde Zeilen ändern, die du auch geändert hast. Behalte deine als eigene Variante oder ersetze, was online ist. Noch wurde nichts verändert.")
-                else -> tr("Someone uploaded in the meantime. Get those first; yours are uploaded right after. Nothing was changed yet.",
-                    "Inzwischen hat jemand hochgeladen. Hol das zuerst; deine werden direkt danach hochgeladen. Noch wurde nichts verändert.")
+                else -> tr("Someone else uploaded changes in the meantime. Get those first. Yours are uploaded right after. Nothing has been changed yet.",
+                    "Inzwischen hat jemand anderes Änderungen hochgeladen. Hol die zuerst. Deine werden direkt danach hochgeladen. Noch wurde nichts verändert.")
             },
             style = MaterialTheme.typography.bodySmall, color = extra.muted,
         )
@@ -322,6 +322,7 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
     if (mirrorOpen) OtherRemoteDialog(vm, current = null, asMirror = true) { mirrorOpen = false }
     if (branchOpen) NewBranchDialog(status, onCreate = { vm.createBranch(it); branchOpen = false }) { branchOpen = false }
     val history by vm.history.collectAsState()
+    var resetTarget by remember { mutableStateOf<dev.visualpakku.core.git.HistoryEntry?>(null) }
     var showHistory by remember(vm) { mutableStateOf(status.isClean) }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -335,8 +336,17 @@ private fun Repo(vm: GitViewModel, status: GitStatus, working: String?, session:
             if (h) tr("Versions", "Versionen") + (history?.size?.let { " $it" } ?: "")
             else tr("Unsaved", "Ungesichert") + status.changes.size.takeIf { it > 0 }?.let { " $it" }.orEmpty()
         }, { showHistory = it })
-        if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject, hostIsGitHub = vm.hostName == "GitHub")
+        if (showHistory) GitHistory(history, Modifier.weight(1f).fillMaxWidth(), onOpenProject = onOpenProject, hostIsGitHub = vm.hostName == "GitHub",
+            onResetTo = if (working == null) { e -> resetTarget = e } else null)
         else Unsaved(vm, status, session, busy, working, Modifier.weight(1f).fillMaxWidth())
+    }
+    resetTarget?.let { t ->
+        // the versions above it on this branch leave it
+        val later = history.orEmpty().takeWhile { it.id != t.id }.count { it.onCurrentBranch }
+        ResetToDialog(t, status, later, host = vm.hostName, canUpload = session != null || vm.worksWithoutLogin, onClose = { resetTarget = null }) { upload ->
+            resetTarget = null
+            vm.resetTo(t.id, t.subject, upload)
+        }
     }
     if (confirmReset) ResetDialog(status, linkedInstance, onClose = { confirmReset = false }, host = vm.hostName) { thenSync ->
         confirmReset = false
@@ -479,7 +489,7 @@ private fun BranchMenu(vm: GitViewModel, status: GitStatus, busy: Boolean, onNew
 private fun NewBranchDialog(status: GitStatus, onCreate: (String) -> Unit, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     Modal(onClose, width = 440.dp) {
-        DialogTitle(tr("New variant", "Neue Variante"), tr("Starts as a copy of ${status.branch}; you switch to it right away.", "Startet als Kopie von ${status.branch}; du wechselst direkt dorthin."))
+        DialogTitle(tr("New variant", "Neue Variante"), tr("Starts as a copy of ${status.branch}. You switch to it right away.", "Startet als Kopie von ${status.branch}. Du wechselst direkt dorthin."))
         TextInput(name, { name = it }, placeholder = tr("e.g. shader-test", "z. B. shader-test"))
         DialogButtons(tr("Create", "Anlegen"), { onCreate(name.trim()) }, onClose, enabled = name.isNotBlank())
     }
@@ -554,6 +564,41 @@ private fun Unsaved(vm: GitViewModel, status: GitStatus, session: GitHubSession?
 }
 
 /** "Reset to GitHub": what gets thrown away, what's kept, and optionally updating the launcher afterwards. */
+/** "Reset main to this version?": what leaves the branch (kept as a backup), what's thrown away, and online. */
+@Composable
+private fun ResetToDialog(
+    target: dev.visualpakku.core.git.HistoryEntry, status: GitStatus, later: Int, host: String, canUpload: Boolean,
+    onClose: () -> Unit, onReset: (upload: Boolean) -> Unit,
+) {
+    val extra = AppTheme.extra
+    val branch = status.branch ?: "main"
+    val online = status.remoteUrl != null && status.hasUpstream
+    Modal(onClose, width = 580.dp) {
+        DialogTitle(tr("Reset $branch to this version?", "$branch auf diese Version zurücksetzen?"), "${target.shortId} · ${target.subject}")
+        Column(Modifier.fillMaxWidth().slot().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("The pack's files become exactly what they were in this version.", "Die Dateien des Packs werden genau wie in dieser Version."),
+                style = MaterialTheme.typography.bodySmall)
+            if (later > 0) Text(trn(later, "1 later version leaves $branch. It's kept in a backup variant.",
+                "$later later versions leave $branch. They're kept in a backup variant.",
+                "1 spätere Version verlässt $branch. Sie bleibt in einer Backup-Variante erhalten.",
+                "$later spätere Versionen verlassen $branch. Sie bleiben in einer Backup-Variante erhalten."), style = MaterialTheme.typography.bodySmall)
+            val lost = status.changes.size
+            if (lost > 0) WarningText(trn(lost, "1 unsaved change is thrown away.", "$lost unsaved changes are thrown away.",
+                "1 nicht gesicherte Änderung wird verworfen.", "$lost nicht gesicherte Änderungen werden verworfen."), color = MaterialTheme.colorScheme.error)
+            if (online) Text(tr("Uploading overwrites $branch on $host with this version. Anyone else who has the later versions should reset too.",
+                "Hochladen überschreibt $branch auf $host mit dieser Version. Wer die späteren Versionen schon hat, sollte auch zurücksetzen."),
+                style = MaterialTheme.typography.bodySmall, color = extra.warning)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
+            if (online && canUpload) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = { onReset(false) }) { Text(tr("Only here", "Nur hier")) }
+                BlockButton(variant = BlockVariant.Danger, onClick = { onReset(true) }) { IconLabel(Icons.RotateCcw, tr("Reset and upload", "Zurücksetzen und hochladen")) }
+            } else BlockButton(variant = BlockVariant.Danger, onClick = { onReset(false) }) { IconLabel(Icons.RotateCcw, tr("Reset", "Zurücksetzen")) }
+        }
+    }
+}
+
 @Composable
 private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () -> Unit, host: String = "GitHub", onReset: (thenSync: Boolean) -> Unit) {
     val extra = AppTheme.extra
@@ -569,8 +614,8 @@ private fun ResetDialog(status: GitStatus, linkedInstance: String?, onClose: () 
                 "${status.ahead} saved versions that aren't on $host are kept as a backup variant.",
                 "1 gesicherte Version, die nicht auf $host ist, bleibt als Backup-Variante erhalten.",
                 "${status.ahead} gesicherte Versionen, die nicht auf $host sind, bleiben als Backup-Variante erhalten."), style = MaterialTheme.typography.bodySmall)
-            if (status.branch != null && status.branch !in setOf("main", "master")) Text(tr("Switches from ${status.branch} to main; ${status.branch} stays as it is.",
-                "Wechselt von ${status.branch} zu main; ${status.branch} bleibt wie er ist."), style = MaterialTheme.typography.bodySmall)
+            if (status.branch != null && status.branch !in setOf("main", "master")) Text(tr("Switches from ${status.branch} to main. ${status.branch} stays as it is.",
+                "Wechselt von ${status.branch} zu main. ${status.branch} bleibt, wie er ist."), style = MaterialTheme.typography.bodySmall)
             if (lost == 0 && status.ahead == 0) Text(tr("Nothing unsaved here: this just takes what's new on $host.",
                 "Hier ist nichts ungesichert: Das holt nur, was auf $host neu ist."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }

@@ -188,7 +188,7 @@ fun ReleaseDialog(actions: ReleaseActions, onDismiss: () -> Unit) {
                         tr("The version v$version is written into the pack, and modules update what shows it (e.g. crash reports)",
                             "Die Version v$version kommt ins Pack, und Module aktualisieren, was sie anzeigt (z. B. Absturzberichte)"),
                         tr("Everything is saved as a version and tagged v$version, with your notes", "Alles wird als Version gesichert und mit v$version und deinen Hinweisen markiert"),
-                        tr("The library gets exactly this version; you keep working in Studio", "Die Bibliothek bekommt genau diese Version; du arbeitest im Studio weiter"),
+                        tr("The library gets exactly this version. You can keep working in Studio", "Die Bibliothek bekommt genau diese Version. Du kannst im Studio weiterarbeiten"),
                     ).forEach { line ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 14.dp); Text(line, style = MaterialTheme.typography.bodySmall) }
                     }

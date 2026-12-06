@@ -29,6 +29,12 @@ sealed interface IssueFix {
     data class Download(val entryId: String, val url: String, override val label: String = tr("Download", "Herunterladen")) : IssueFix
     data class Inspect(val entryId: String, override val label: String = tr("Details", "Details")) : IssueFix
     data class SetSide(val entryId: String, val side: Side, override val label: String) : IssueFix
+    /** Pick another version of [entryId] (e.g. an older one that works with the pack). */
+    data class ChooseVersion(val entryId: String, override val label: String) : IssueFix
+    /** Apply the available update of [entryId] (it makes the problem go away). */
+    data class Update(val entryId: String, override val label: String) : IssueFix
+    /** Search Modrinth/CurseForge for [query] (a mod known only by its id, e.g. from a jar). */
+    data class Search(val query: String, override val label: String) : IssueFix
 }
 
 data class PackIssue(
@@ -206,7 +212,7 @@ object PackIssues {
         for (p in projects.filter { it.requiresManualDownload }) {
             issues += PackIssue(
                 IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, tr("${p.name} must be downloaded by hand", "${p.name} muss von Hand geladen werden"),
-                tr("Its author doesn't allow downloads through other apps. Download it on curseforge.com; Visual Pakku takes it from your Downloads folder.", "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf curseforge.com; Visual Pakku holt sie aus deinem Download-Ordner."),
+                tr("Its author doesn't allow downloads through other apps. Download it on curseforge.com. Visual Pakku then takes it from your Downloads folder.", "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf curseforge.com herunter. Visual Pakku holt sie dann aus deinem Download-Ordner."),
                 listOf(p.id), listOfNotNull(dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.let { IssueFix.Download(p.id, it.pageUrl) }, IssueFix.AddLocalFile()),
             )
         }
@@ -220,6 +226,78 @@ object PackIssues {
         }
 
         return issues.sortedWith(compareBy({ it.severity.ordinal }, { it.kind.ordinal }, { it.title.lowercase() }))
+    }
+
+    /**
+     * Problems the mod files themselves declare: a mod requires another mod that isn't in the pack, needs
+     * a different version of it, or can't run with one that is. Modrinth and CurseForge often list fewer
+     * dependencies than the jar does, so this catches what [analyze] can't. Missing mods that [graph]
+     * already reports are left out.
+     */
+    fun fromJars(
+        details: PackDetails, mods: List<dev.visualpakku.core.compat.PackMod>, graph: DependencyGraph?,
+        /** The jars of the available updates, by project: an update that fixes a problem is offered. */
+        updated: Map<String, dev.visualpakku.core.compat.PackMod> = emptyMap(),
+    ): List<PackIssue> {
+        val known = graph?.missingRequired.orEmpty().flatMap { (_, e) -> listOfNotNull(e.name, e.slug) }.map(::normalize).toSet()
+        val problems = dev.visualpakku.core.compat.CompatReport.problems(mods)
+        fun nameOf(id: String) = details.projectById(id)?.name ?: mods.firstOrNull { it.projectId == id }?.name ?: id
+        fun remove(id: String) = IssueFix.Remove(id, tr("Remove ${nameOf(id)}", "${nameOf(id)} entfernen"))
+        // the updates that make this problem go away on their own
+        fun updatesFixing(i: dev.visualpakku.core.compat.CompatIssue): List<IssueFix> =
+            listOfNotNull(i.providerProject, i.dependentProject).distinct().filter { it in updated }.filter { u ->
+                val world = mods.map { if (it.projectId == u) updated.getValue(u) else it }
+                dev.visualpakku.core.compat.CompatReport.problems(world).none { it.key == i.key }
+            }.map { IssueFix.Update(it, tr("Update ${nameOf(it)}", "${nameOf(it)} aktualisieren")) }
+        val out = mutableListOf<PackIssue>()
+        for ((modId, list) in problems.filter { it.kind == dev.visualpakku.core.compat.CompatIssue.Kind.MISSING }.groupBy { it.modId }) {
+            if (normalize(modId) in known) continue
+            val needers = list.map { it.dependentProject }.distinct()
+            out += PackIssue(
+                IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR,
+                tr("$modId is missing", "$modId fehlt"),
+                tr("${needers.joinToString(", ") { nameOf(it) }} can't start without it, so the game won't start. The mod file asks for it, even though Modrinth and CurseForge don't list it.",
+                    "${needers.joinToString(", ") { nameOf(it) }} startet nicht ohne diese Mod, darum startet das Spiel nicht. Die Mod-Datei verlangt sie, auch wenn Modrinth und CurseForge sie nicht aufführen."),
+                needers,
+                listOf(IssueFix.Search(modId.replace('_', ' ').replace('-', ' '), tr("Find $modId", "$modId suchen"))) + needers.map(::remove),
+                subject = "jar:$modId",
+            )
+        }
+        for (i in problems.filter { it.kind != dev.visualpakku.core.compat.CompatIssue.Kind.MISSING }) {
+            val provider = i.providerName ?: i.modId
+            val wrong = i.kind == dev.visualpakku.core.compat.CompatIssue.Kind.WRONG_VERSION
+            // another version of either mod may fit: an older Sodium, a newer addon
+            val versions = listOfNotNull(i.dependentProject, i.providerProject).distinct()
+                .filter { details.projectById(it)?.let { e -> !e.isLocal } == true }
+                .map { IssueFix.ChooseVersion(it, tr("Change ${nameOf(it)} version", "Version von ${nameOf(it)} ändern")) }
+            val fixes = updatesFixing(i) + versions + if (wrong) listOf(remove(i.dependentProject))
+                else listOfNotNull(i.providerProject?.let(::remove), remove(i.dependentProject))
+            out += PackIssue(
+                if (wrong) IssueKind.MISSING_DEPENDENCY else IssueKind.INCOMPATIBLE, IssueSeverity.ERROR,
+                if (wrong) tr("${i.dependentName} needs a different version of $provider", "${i.dependentName} braucht eine andere Version von $provider")
+                else tr("${i.dependentName} doesn't work with $provider", "${i.dependentName} funktioniert nicht mit $provider"),
+                if (wrong) tr("It needs ${i.modId} ${VersionText.of(i.range)}. The pack has ${i.foundVersion ?: "another version"}. The game won't start like this.",
+                    "Sie braucht ${i.modId} ${VersionText.of(i.range)}. Im Pack ist ${i.foundVersion ?: "eine andere Version"}. So startet das Spiel nicht.")
+                else tr("Its mod file says it can't run together with $provider. Keep only one of them.",
+                    "Ihre Mod-Datei sagt, dass sie nicht zusammen mit $provider läuft. Behalte nur eine der beiden."),
+                listOfNotNull(i.dependentProject, i.providerProject).distinct(),
+                fixes.distinctBy { it.label },
+                subject = "jar:${i.kind}:${i.modId}",
+            )
+        }
+        return out
+    }
+
+    /** Version requirements in words: "[1.2]" is "exactly 1.2", "[1.2,)" is "1.2 or newer". */
+    internal object VersionText {
+        fun of(range: String): String {
+            val r = range.trim()
+            Regex("""^\[([^,\]]+)]$""").find(r)?.let { return tr("version ${it.groupValues[1]} exactly", "genau in Version ${it.groupValues[1]}") }
+            Regex("""^\[([^,]+),\s*\)$""").find(r)?.let { return tr("${it.groupValues[1]} or newer", "${it.groupValues[1]} oder neuer") }
+            Regex("""^>=\s*(\S+)$""").find(r)?.let { return tr("${it.groupValues[1]} or newer", "${it.groupValues[1]} oder neuer") }
+            Regex("""^\[([^,]+),\s*([^,\]\)]+)\)$""").find(r)?.let { return tr("from ${it.groupValues[1]} up to before ${it.groupValues[2]}", "ab ${it.groupValues[1]} bis vor ${it.groupValues[2]}") }
+            return tr("in version $r", "in Version $r")
+        }
     }
 
     private fun normalize(name: String) = name.lowercase().filter { it.isLetterOrDigit() }

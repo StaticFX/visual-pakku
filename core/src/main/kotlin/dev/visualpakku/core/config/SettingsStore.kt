@@ -30,6 +30,8 @@ data class Settings(
     @SerialName("github_source") val githubSource: String? = null,
     /** The home page setup card (GitHub, CurseForge) was finished or skipped. */
     @SerialName("setup_dismissed") val setupDismissed: Boolean = false,
+    /** The Debug screen's "How it works" guide was closed. */
+    @SerialName("debug_guide_dismissed") val debugGuideDismissed: Boolean = false,
     /** UI language code ("en", "de"). */
     val language: String = "en",
     /** Look for a new Visual Pakku release at startup (at most about once a day). */
@@ -48,6 +50,28 @@ data class Settings(
     @SerialName("auto_check_mod_updates") val autoCheckModUpdates: Boolean = true,
     /** Git servers other than GitHub that have a token in the password store (just the host names; the tokens aren't here). */
     @SerialName("git_token_hosts") val gitTokenHosts: List<String> = emptyList(),
+    /**
+     * "My keybinds": the user's own set (action -> options.txt value, e.g. "key.jump" ->
+     * "key.keyboard.space"). Data only flows on request: imported into a pack, exported from one.
+     */
+    @SerialName("my_keybinds") val myKeybinds: Map<String, String> = emptyMap(),
+    /** The keyboard layout keys are drawn and named with ("DE", "US", …); null: the system's. */
+    @SerialName("keyboard_layout") val keyboardLayout: String? = null,
+    /** Pack id -> the keybinds set for that pack in Visual Pakku. */
+
+    @SerialName("pack_keybinds") val packKeybinds: Map<String, PackKeybinds> = emptyMap(),
+) {
+    /** What goes into [packId]'s game config: the keybinds set for the pack. */
+    fun keybindsFor(packId: String): Map<String, String> = packKeybinds[packId]?.own.orEmpty()
+}
+
+/**
+ * The keybinds set for one pack in Visual Pakku (by hand, or imported from My keybinds or another
+ * pack). They go into the pack's game config; everything else stays as the game has it.
+ */
+@Serializable
+data class PackKeybinds(
+    @SerialName("own") val own: Map<String, String> = emptyMap(),
 )
 
 /** How a pack's linked launcher instance is kept up to date (the instance's settings in the app). */

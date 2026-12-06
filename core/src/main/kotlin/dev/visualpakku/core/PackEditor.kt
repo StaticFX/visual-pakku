@@ -35,6 +35,14 @@ interface PackEditor {
     suspend fun projectInPakku(pack: PackId, projectId: String): Outcome<dev.visualpakku.core.model.ProjectInPakku> =
         Outcome.Failure(CoreError.Pakku("not supported"))
 
+    /** The files [projectId] could use instead, for the pack's Minecraft version and loader, newest first. */
+    suspend fun versionsOf(pack: PackId, projectId: String): Outcome<List<dev.visualpakku.core.model.ModVersion>> =
+        Outcome.Failure(CoreError.Pakku("not supported"))
+
+    /** Switches [projectId] to the file [fileIds] names (per platform) and pins it, so updates don't switch it back. */
+    suspend fun setVersion(pack: PackId, projectId: String, fileIds: Map<String, String>): Outcome<Unit> =
+        Outcome.Failure(CoreError.Pakku("not supported"))
+
     /** Writes a project's pakku.json settings (unset fields are removed). */
     suspend fun setProjectSettings(pack: PackId, projectId: String, settings: dev.visualpakku.core.model.ProjectSettings): Outcome<Unit> =
         Outcome.Failure(CoreError.Pakku("not supported"))

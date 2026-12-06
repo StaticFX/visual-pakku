@@ -198,13 +198,16 @@ private fun IssueCard(
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
             issue.fixes.filter { it !is IssueFix.Inspect }.forEachIndexed { i, fix ->
                 val (icon, label) = when (fix) {
-                    is IssueFix.Remove -> Icons.Trash2 to tr("Remove", "Entfernen")
+                    is IssueFix.Remove -> Icons.Trash2 to fix.label
                     is IssueFix.AddDependency -> Icons.Plus to tr("Add", "Hinzufügen")
                     is IssueFix.AddLocalFile -> Icons.FilePlus to tr("Add file", "Datei hinzufügen")
                     is IssueFix.Download -> Icons.Download to tr("Download", "Herunterladen")
                     is IssueFix.ViewProject -> Icons.Eye to tr("View", "Ansehen")
                     is IssueFix.Inspect -> Icons.ChevronRight to fix.label
                     is IssueFix.SetSide -> Icons.Monitor to fix.label
+                    is IssueFix.Search -> Icons.Search to tr("Find", "Suchen")
+                    is IssueFix.Update -> Icons.RefreshCw to fix.label
+                    is IssueFix.ChooseVersion -> Icons.ArrowRightLeft to fix.label
                 }
                 WithTooltip(fix.label) {
                     BlockButton(variant = if (i == 0) BlockVariant.Primary else BlockVariant.Secondary, onClick = { onFix(fix) }) { IconLabel(icon, label) }

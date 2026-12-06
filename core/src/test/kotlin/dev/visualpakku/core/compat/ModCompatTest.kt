@@ -152,4 +152,19 @@ class ModCompatTest {
         assertEquals("4.3.2", i.foundVersion)
         assertTrue(i.insideProvider)
     }
+
+    @Test
+    fun `trying another version, an older Sodium that works with Sable`() {
+        val sable = PackMod("sable", "Sable", listOf(ModInfo("sable", "2.0.5", emptyList(), bundled = listOf(ModInfo("veil", "4.3.2", emptyList())))))
+        fun sodium(v: String, breaksVeil: Boolean) = PackMod("sodium", "Sodium", listOf(ModInfo("sodium", v,
+            if (breaksVeil) listOf(ModDependency("veil", listOf("[0,)"), RangeSyntax.MAVEN, mandatory = false, incompatible = true)) else emptyList())))
+        val pack = listOf(sable, sodium("0.8.14-beta.3", breaksVeil = true))
+        val older = CompatReport.tryVersion(pack, "sodium", sodium("0.8.14-beta.2", breaksVeil = false))
+        assertTrue(older.fits)
+        assertEquals(listOf("veil"), older.solves.map { it.modId })
+        assertEquals("Sable", older.solves.single().providerName)
+        val same = CompatReport.tryVersion(pack, "sodium", sodium("0.8.15", breaksVeil = true))
+        assertFalse(same.fits)
+        assertTrue(same.solves.isEmpty())
+    }
 }

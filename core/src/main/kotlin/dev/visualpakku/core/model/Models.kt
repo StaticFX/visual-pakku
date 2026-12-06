@@ -159,8 +159,26 @@ data class RemovalPlan(
     val target: ProjectEntry,
     /** Projects that still need [target]; removing it may break them. */
     val requiredBy: List<ProjectEntry>,
-    /** Dependencies of [target] nothing else needs any more; suggested for removal. */
+    /** Dependencies of [target] nothing else needs any more, down the chain; suggested for removal. */
     val orphanedDependencies: List<ProjectEntry>,
+    /** Per orphaned dependency (by id): the names of the removed mods that needed it. */
+    val neededFor: Map<String, List<String>> = emptyMap(),
+    /** Dependencies that stay because other mods still need them, with those mods. */
+    val keptDependencies: List<Pair<ProjectEntry, List<ProjectEntry>>> = emptyList(),
+)
+
+/** One file of a project a pack can use instead of its current one (same Minecraft version and loader). */
+data class ModVersion(
+    /** The file's id per platform ("modrinth" to "lrsX3TMS"); the same file on each platform it's on. */
+    val fileIds: Map<String, String>,
+    val fileName: String,
+    /** "release", "beta" or "alpha". */
+    val releaseType: String,
+    /** ISO date, or null. */
+    val published: String?,
+    val url: String?,
+    val sha1: String?,
+    val isCurrent: Boolean,
 )
 
 // -- SEARCH & ADD --

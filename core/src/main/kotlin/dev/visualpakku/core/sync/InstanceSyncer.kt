@@ -56,6 +56,7 @@ import dev.visualpakku.core.launchers.InstanceLoader
 import dev.visualpakku.core.launchers.LauncherControl
 import dev.visualpakku.core.model.Loader
 import dev.visualpakku.core.net.Urls
+import dev.visualpakku.core.keybinds.KeybindSync
 
 /**
  * Syncs a pack into a launcher instance in two steps: [plan] computes the diff (nothing is written),
@@ -67,6 +68,8 @@ class InstanceSyncer(
     val manual: ManualDownloads? = null,
     /** Launchers on this computer (running?) and whether Minecraft runs from an instance. */
     private val launchers: LauncherControl? = null,
+    /** Pack id -> the keybinds to put into its instance after an update (the user's own, see KeybindSync). */
+    private val keybinds: (packId: String) -> Map<String, String> = { emptyMap() },
 ) {
     private class Pending(val pack: PackSummary, val instance: GameInstance, val desired: List<DesiredFile>, val plan: SyncPlan)
 
@@ -216,11 +219,18 @@ class InstanceSyncer(
         }
 
         writeManifest(gameDir, SyncManifest(p.pack.id.value, manifest))
+        // the user's keybinds on top of whatever options.txt the pack brought; the manifest keeps the
+        // pack's version, so the next comparison sees nothing new from the pack, not a conflict
+        val keys = runCatching { keybinds(p.pack.id.value) }.getOrDefault(emptyMap()).takeIf { it.isNotEmpty() }?.let { binds ->
+            runCatching { KeybindSync.apply(gameDir, binds, p.instance.loader, backupDir) }
+                .onFailure { CoreLog.caught(it); errors += tr("Keybinds: ", "Tasten: ") + (it.message ?: it.toString()) }
+                .getOrNull()?.also { if (it.wrote) backedUp = true }
+        }
         // the launcher installs the loader version on its next start
         p.plan.loader?.takeIf { it.canSet }?.let { l ->
             (InstanceLoader.set(p.instance, l.loader, l.to) as? Outcome.Failure)?.let { errors += it.error.message }
         }
-        Outcome.Ok(SyncResult(written, removed, skipped, backupDir.takeIf { backedUp }, errors))
+        Outcome.Ok(SyncResult(written, removed, skipped, backupDir.takeIf { backedUp }, errors, keys))
     }
 
     fun discard(token: String) { pending.remove(token) }
