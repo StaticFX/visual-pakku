@@ -123,7 +123,7 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit, modifier
     val color by animateColorAsState(if (current || hovered) MaterialTheme.colorScheme.onSurface else extra.muted, tween(Motion.SHORT))
     Row(
         modifier.clip(RoundedCornerShape(Radii.md)).hoverable(interaction).pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
+            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { AppIcon(it, color, 15.dp); Spacer(Modifier.width(8.dp)) }
@@ -240,7 +240,7 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, conten
                     .clip(shape).background(fill)
                     .drawBehind { if (raised) bevel(extra.bevelLight, extra.bevelDark, pressed, BlockMetrics.bevel.toPx()) }
                     .hoverable(interaction).pointerHoverIcon(PointerIcon.Hand)
-                    .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+                    .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) { content(tint) }
         }

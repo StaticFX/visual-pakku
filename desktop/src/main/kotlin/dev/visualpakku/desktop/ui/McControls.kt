@@ -11,6 +11,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -55,7 +60,10 @@ fun Checkbox(
 ) {
     Box(
         modifier.size(28.dp).then(if (onCheckedChange != null && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onCheckedChange(!checked) } else Modifier),
+            .triStateToggleable(
+                state = if (checked) ToggleableState.On else if (partial) ToggleableState.Indeterminate else ToggleableState.Off,
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = FocusRing, role = Role.Checkbox) { onCheckedChange(!checked) } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -80,7 +88,8 @@ fun RadioButton(
 ) {
     Box(
         modifier.size(28.dp).then(if (onClick != null && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onClick() } else Modifier),
+            .selectable(selected = selected, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = FocusRing, role = Role.RadioButton) { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(16.dp).slot(), contentAlignment = Alignment.Center) {
@@ -100,7 +109,8 @@ fun Switch(
         modifier.size(width = 38.dp, height = 20.dp).slot()
             .then(if (checked) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
             .then(if (onCheckedChange != null && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand)
-                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onCheckedChange(!checked) } else Modifier),
+                .toggleable(value = checked, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = FocusRing, role = Role.Switch) { onCheckedChange(it) } else Modifier),
     ) {
         Box(
             Modifier.offset(x = x, y = 2.dp).size(16.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(dev.visualpakku.desktop.theme.Radii.sm))

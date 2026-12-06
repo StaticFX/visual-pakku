@@ -228,7 +228,7 @@ private fun ContinueCard(item: PackListItem.Loaded, pending: Int, link: HomeLink
             .sharedContainer(MorphKeys.packCard(s.id.value), shape, enabled = morph)
             // a grass-tinted block, like main's "Continue" panel
             .cardSurface(interaction, shape, fill = continueFill, hoverFill = lerp(continueFill, Color.White, 0.04f))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = Spacing.xl, vertical = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
             MorphPackAvatar(s.id, s.name, 92.dp, Radii.lg, morph)
@@ -272,7 +272,7 @@ private fun PackCard(item: PackListItem, pending: Int, link: HomeLink?, updates:
         modifier.height(PackCardHeight).fillMaxWidth()
             .sharedContainer(MorphKeys.packCard(key), shape, enabled = morph)
             .cardSurface(interaction, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
         Column(Modifier.fillMaxSize().padding(start = Spacing.lg, end = Spacing.md, top = Spacing.lg, bottom = Spacing.sm)) {
             Row(verticalAlignment = Alignment.Top) {

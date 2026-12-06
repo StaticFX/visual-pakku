@@ -280,7 +280,7 @@ private fun ProjectCard(
                         menu = true
                     }
                 }
-                .clickable(interactionSource = interaction, indication = null) { (actions.onOpenPage ?: actions.onSelect)(project) }
+                .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button) { (actions.onOpenPage ?: actions.onSelect)(project) }
                 .alpha(if (busy) 0.6f else if (willRemove) 0.55f else 1f)
                 .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,

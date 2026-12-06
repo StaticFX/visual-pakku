@@ -907,7 +907,7 @@ private fun TabBar(selected: PackTab, counts: Map<PackTab, Int>, dots: Set<PackT
                             }
                             .hoverable(interaction)
                             .pointerHoverIcon(PointerIcon.Hand)
-                            .clickable(interactionSource = interaction, indication = null) { onSelect(tab) }
+                            .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -996,7 +996,7 @@ private fun Welcome(actions: PackScreenActions) {
 private fun WelcomeCard(icon: ImageVector, title: String, body: String, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier.height(150.dp).cardSurface(interaction).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(18.dp),
+        modifier.height(150.dp).cardSurface(interaction).clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppIcon(icon, MaterialTheme.colorScheme.primary, 22.dp)

@@ -1,6 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
 import androidx.compose.foundation.background
+import dev.visualpakku.desktop.ui.FocusRing
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -62,7 +63,7 @@ fun ItemSlot(id: String?, index: ItemIndex, recent: List<String>, onChange: (Str
         WithTooltip(id?.let { it + if (unknown) tr("\nNot in this pack", "\nNicht in diesem Pack") else "" } ?: tr("Click to put an item here", "Klicken, um ein Item hineinzulegen")) {
             Box(
                 Modifier.size(size).slot(focused = hovered || picking, border = if (unknown) extra.warning else null)
-                    .hoverable(interaction).clickable(interactionSource = interaction, indication = null) { picking = true }
+                    .hoverable(interaction).clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button) { picking = true }
                     .onPointerEvent(PointerEventType.Press) { e -> if (e.buttons.isSecondaryPressed) onChange(null) }
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,

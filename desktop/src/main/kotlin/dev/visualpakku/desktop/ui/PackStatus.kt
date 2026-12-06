@@ -118,6 +118,8 @@ class PackFlowActions(
     val onOpenUpdates: () -> Unit = {},
     val onLinkSources: () -> Unit = {},
     val onOpenInstanceFolder: () -> Unit = {},
+    /** The Debug screen: the game's state, crashes, logs, finding a broken mod; null hides it. */
+    val onDebug: (() -> Unit)? = null,
     val onInstallElsewhere: () -> Unit = {},
     /** Starts the game in the launcher; null hides the button. */
     val onPlay: (() -> Unit)? = null,
@@ -410,7 +412,7 @@ private fun CardTopButton(icon: ImageVector, tooltip: String, active: Boolean = 
             Modifier.size(24.dp).clip(RoundedCornerShape(Radii.sm))
                 .background(if (hovered || active) extra.cardHover else Color.Transparent)
                 .pointerHoverIcon(PointerIcon.Hand)
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+                .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { AppIcon(icon, if (hovered || active) MaterialTheme.colorScheme.onSurface else extra.muted, 15.dp) }
     }
