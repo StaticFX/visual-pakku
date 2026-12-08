@@ -41,7 +41,7 @@ class ShareLicenseTest {
 
     @Test fun `the wording quotes what the mod states`() {
         dev.visualpakku.core.i18n.CoreLanguage.german = false
-        assertEquals("According to its own information (license: All Rights Reserved), this mod doesn't allow sharing.",
+        assertEquals("This mod's license (All Rights Reserved) doesn't allow sharing.",
             ShareLicense.classify("All Rights Reserved").label)
         assertEquals("open license (MIT)", ShareLicense.classify("MIT").label)
     }

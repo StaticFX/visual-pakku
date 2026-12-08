@@ -114,7 +114,7 @@ class BisectClickTest {
         onNodeWithText("Start the game").performClick()
         check(launched == 1)
         running = true
-        waitUntil(timeoutMillis = 8000) { onAllNodesWithText("The game is running. Close it when you know.").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 8000) { onAllNodesWithText("The game is running. Close it once you know whether the problem is still there.").fetchSemanticsNodes().isNotEmpty() }
         onNode(hasText("Yes") and hasClickAction()).assertIsNotEnabled()
         Files.writeString(Files.createDirectories(game.resolve("crash-reports")).resolve("crash-2026-12-05_10.00.00-client.txt"), "boom")
         running = false
