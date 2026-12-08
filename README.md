@@ -27,10 +27,10 @@
   <img src="docs/screenshots/pack.png" alt="A pack with 348 mods in Visual Pakku" width="100%">
 </p>
 
-Visual Pakku is **not a launcher**. It's where you put a modpack together, from **Modrinth, CurseForge,
-GitHub and your own files, all in one pack**, and it works with the launcher you
+Visual Pakku is **not a launcher**. It's where you put a modpack together, from Modrinth, CurseForge,
+GitHub and your own files, all in one pack, and it works with the launcher you
 already use: Prism Launcher, the CurseForge app, the Modrinth App and GDLauncher. Packs stay plain Pakku
-files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the Pakku CLI and fit nicely into git.
+files (`pakku.json`, `pakku-lock.json`, configs), so they keep working with the Pakku CLI and can be versioned in git.
 
 <sub>Screenshots show the public modpacks <a href="https://modrinth.com/modpack/better-mc-fabric-bmc2">Better MC [FABRIC]</a>,
 <a href="https://modrinth.com/modpack/cobbleverse">COBBLEVERSE</a> and <a href="https://modrinth.com/modpack/vanilla-perfected">Vanilla Perfected</a>,
@@ -38,7 +38,7 @@ imported from Modrinth. They belong to their authors.</sub>
 
 ## Features
 
-### One pack, every source
+### Mixing sources in one pack
 
 A single pack can mix all of these:
 
@@ -57,10 +57,10 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
   <tr>
     <td width="50%" valign="top">
       <img src="docs/screenshots/home.png" alt="Your modpacks">
-      <h3>All your packs in one place</h3>
-      Create or import a pack in one place: instances from your launchers, <code>.mrpack</code> and CurseForge
+      <h3>The pack library</h3>
+      Create or import packs from instances of your launchers, <code>.mrpack</code> and CurseForge
       <code>.zip</code> files, modpacks from Modrinth and CurseForge, or packs from a Git repository. Each card shows
-      its launcher and loader, waiting updates and better sources, and plays the pack from here.
+      its launcher and loader, waiting updates and better sources, and has a Play button.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/configs.png" alt="The config editor">
@@ -78,7 +78,7 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/review.png" alt="Reviewing planned changes">
-      <h3>Change, review, apply</h3>
+      <h3>Planned changes</h3>
       Add mods, change their side, update them with a check that reads what the jars require, and edit configs.
       Everything lands in a change list first: review the exact file diff, apply it, save it as a version and update
       your launcher instance, step by step.
@@ -88,19 +88,19 @@ you have from CurseForge is satisfied. Filter the list by source to see where ev
     <td width="50%" valign="top">
       <img src="docs/screenshots/upload-check.png" alt="An upload stopped on mods that don't allow sharing">
       <h3>Licenses checked before you share</h3>
-      Before an upload, Visual Pakku reads the license each local mod states. Mods whose own information doesn't
+      Before an upload, Visual Pakku reads the license each local mod states. Mods whose license doesn't
       allow sharing don't go to public repositories: link them to Modrinth or CurseForge, or keep them on your
       computer only. See <a href="#mod-licenses-and-sharing">Mod licenses and sharing</a>.
     </td>
     <td width="50%" valign="top">
-      <h3>Better sources, found for you</h3>
+      <h3>Finding sources for local files</h3>
       Visual Pakku reads what each local jar says about itself and looks for it on Modrinth and CurseForge, Modrinth
       first. A banner tells you what it found; review every match, from where to where, before linking. Linked
       files get updates like any other mod.
       <h3>Checked before you open it</h3>
       Right after the start, every pack in your library is checked in the background: updates, better sources,
       problems and the linked instance. A pack shows the results the moment you open it, also after a restart.
-      <h3>Download by hand, made easy</h3>
+      <h3>Mods that block other apps</h3>
       Some authors block downloads through other apps. For those, a Download button opens the file on
       curseforge.com, and Visual Pakku picks it up from your Downloads folder.
     </td>
@@ -196,7 +196,7 @@ On the first start, a short guide walks you through the app. You can open it aga
 3. **Open a pack** (click it in the library or the left rail):
    - Add mods, change their side (client/server) or remove them. Right-click a mod for more.
    - Review the **planned changes** and apply them, then **Save version**.
-   - **Link instance…** keeps the instance you play in up to date; **Install in a launcher…** makes a new one.
+   - **Link an instance I already have…** keeps the instance you play in up to date; **Add to a launcher…** makes a new one.
 
 Packs are saved in `~/Visual Pakku` by default. You can change the folder in the guide.
 
@@ -261,7 +261,7 @@ under your own account. You are responsible for having the rights to everything 
 Before each upload, Visual Pakku reads the license each local jar declares (`mods.toml`,
 `neoforge.mods.toml`, `fabric.mod.json`) and, where known, CurseForge's "allow distribution" setting:
 
-- **Public repositories** (and servers where it can't tell): mods whose own information doesn't allow
+- **Public repositories** (and servers where it can't tell): mods whose license doesn't allow
   sharing aren't uploaded. You can link them to Modrinth or CurseForge instead, or keep them on your computer only.
 - **Private repositories**: you confirm once per repository and set of files that you have the right to share them.
 
@@ -381,7 +381,7 @@ tools/     Icon generator (tools/icons/make_icons.py builds the app icons from t
 - **Language**: English first. Every text is in `core/src/main/i18n/strings.en.properties` and
   `strings.de.properties`; the build turns them into one Kotlin object, `S`, and fails when a German text
   is missing or its placeholders don't match. German can be chosen in Settings and in the first-run guide.
-- **UI**: a subtle block-game theme.
+- **UI**: a block-game theme.
   - Headings use Monocraft and body text uses Inter.
   - Icons come from Lucide (as ImageVectors in `theme/Icons.kt`).
   - The licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
