@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,7 +35,7 @@ fun Footer(onOpenUrl: (String) -> Unit, update: String? = null, onUpdate: () -> 
                     .clickable { onOpenUrl(PakkuBootstrap.PAKKU_URL) }.padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tr("Powered by ", "Basiert auf "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                Text(S.powered, style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                 Text("Pakku ${PakkuBootstrap.PAKKU_VERSION}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
                 Spacer(Modifier.width(4.dp))
                 AppIcon(Icons.ExternalLink, extra.subtle, 11.dp)
@@ -47,7 +49,7 @@ fun Footer(onOpenUrl: (String) -> Unit, update: String? = null, onUpdate: () -> 
                 ) {
                     AppIcon(Icons.Sparkles, MaterialTheme.colorScheme.primary, 11.dp)
                     Spacer(Modifier.width(4.dp))
-                    Text(tr("Update to $v", "Update auf $v"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(S.updateV(v), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.width(8.dp))
             }

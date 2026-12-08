@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import dev.visualpakku.desktop.i18n.trn
@@ -103,20 +105,9 @@ fun InitialsAvatar(name: String, size: Dp = 40.dp, corner: Dp = 10.dp) {
     }
 }
 
-/** A small tag like an item label: square, neutral unless it carries a real state color. */
+/** A small tag in an exact [color] (a platform's, say); [Tag] with a [Tone] is the usual way. */
 @Composable
-fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
-    val shape = RoundedCornerShape(Radii.sm)
-    Box(
-        modifier
-            .clip(shape)
-            .background(color.copy(alpha = if (filled) 0.20f else 0.12f))
-            .border(1.dp, color.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(text, color = color, style = MaterialTheme.typography.labelSmall)
-    }
-}
+fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) = Tag(text, modifier = modifier, filled = filled, color = color)
 
 @Composable
 fun platformColor(platform: Platform): Color = when (platform) {
@@ -152,18 +143,18 @@ fun originLabel(origin: Origin): String = when (origin) {
     Origin.MODRINTH -> "Modrinth"
     Origin.CURSEFORGE -> "CurseForge"
     Origin.GITHUB -> "GitHub"
-    Origin.BROWSER_DOWNLOAD -> tr("CurseForge · browser", "CurseForge · Browser")
-    Origin.LOCAL_FILE -> tr("Local file", "Lokale Datei")
-    Origin.PACK_CONFIG -> tr("Config", "Config")
+    Origin.BROWSER_DOWNLOAD -> S.curseForgeBrowser
+    Origin.LOCAL_FILE -> S.localFile
+    Origin.PACK_CONFIG -> S.config
 }
 
 private fun originHelp(origin: Origin): String = when (origin) {
-    Origin.MODRINTH -> tr("Downloaded from Modrinth", "Wird von Modrinth geladen")
-    Origin.CURSEFORGE -> tr("Downloaded from CurseForge", "Wird von CurseForge geladen")
-    Origin.GITHUB -> tr("Downloaded from a GitHub release", "Wird aus einem GitHub-Release geladen")
-    Origin.BROWSER_DOWNLOAD -> tr("CurseForge file whose author blocks other apps: downloaded by you in the browser", "CurseForge-Datei, deren Autor andere Apps sperrt: von dir im Browser geladen")
-    Origin.LOCAL_FILE -> tr("A file stored in the pack itself", "Eine Datei, die im Pack selbst liegt")
-    Origin.PACK_CONFIG -> tr("Config or other file that comes with the pack", "Config oder andere Datei, die mit dem Pack kommt")
+    Origin.MODRINTH -> S.downloadedFrom
+    Origin.CURSEFORGE -> S.downloadedFromCurseForge
+    Origin.GITHUB -> S.downloadedFromGitHub
+    Origin.BROWSER_DOWNLOAD -> S.curseForgeFileWhose
+    Origin.LOCAL_FILE -> S.fileStored
+    Origin.PACK_CONFIG -> S.configOther
 }
 
 /** Where a file comes from (Modrinth, CurseForge, local, …). Same look everywhere mods are listed. */
@@ -200,9 +191,9 @@ fun SideChip(side: Side?) {
     when (side) {
         Side.CLIENT -> Pill("Client", extra.sideClient, filled = true)
         Side.SERVER -> Pill("Server", extra.sideServer, filled = true)
-        Side.BOTH -> Pill(tr("Client + server", "Client + Server"), extra.sideBoth)
-        null -> WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.", "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
-            Pill(tr("Side unknown", "Seite unbekannt"), extra.warning)
+        Side.BOTH -> Pill(S.clientServer, extra.sideBoth)
+        null -> WithTooltip(S.modPage) {
+            Pill(S.sideUnknown, extra.warning)
         }
     }
 }
@@ -397,10 +388,8 @@ fun BackLink(label: String, onClick: () -> Unit) =
 
 /**
  * The top line of a full-area screen: "← pack  Title  [context] ……… [actions]". One fixed height,
- * and every piece with text sits on the same baseline: the pixel title, the Inter link, chips and
- * buttons. Centering alone doesn't do it, the pixel font's glyphs sit lower in their box than Inter's.
- * Put `Modifier.alignByBaseline()` on what [context] and [actions] add (chips and buttons included:
- * they pass their label's baseline up); pieces without text (icons, dots) stay centred.
+ * everything centred on it. (On one baseline the big pixel title looked higher than the small link
+ * next to it; centred, they read as one line.)
  */
 @Composable
 fun ScreenHeader(
@@ -410,10 +399,11 @@ fun ScreenHeader(
 ) {
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextLink(backLabel, onBack, Icons.ArrowLeft, Modifier.alignByBaseline())
+        // centred, not on one baseline: the big pixel title would look higher than the link
+        TextLink(backLabel, onBack, Icons.ArrowLeft)
         // a carved groove between the way back and where you are
         Box(Modifier.padding(horizontal = 4.dp).width(2.dp).height(20.dp).background(AppTheme.extra.bevelDark))
-        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, modifier = Modifier.alignByBaseline())
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
         context()
         Spacer(Modifier.weight(1f))
         actions()
@@ -428,18 +418,22 @@ fun ScreenHeader(
 fun TextLink(
     label: String, onClick: () -> Unit, icon: ImageVector? = null,
     modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = MaterialTheme.colorScheme.primary,
+    /** Inside a line of small text (a header's facts): body-small, no fixed height, brightens on hover. */
+    inline: Boolean = false,
+    tooltip: String? = null,
 ) {
+    if (tooltip != null) { WithTooltip(tooltip) { TextLink(label, onClick, icon, modifier, enabled, color, inline, null) }; return }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val tint = if (enabled) color else AppTheme.extra.subtle
+    val tint = if (!enabled) AppTheme.extra.subtle else if (inline && hovered) MaterialTheme.colorScheme.onSurface else color
     Row(
-        modifier.height(36.dp).hoverable(interaction, enabled)
+        modifier.then(if (inline) Modifier else Modifier.height(36.dp)).hoverable(interaction, enabled)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .clickable(interactionSource = interaction, indication = FocusRing, enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { AppIcon(icon, tint, 16.dp); Spacer(Modifier.width(8.dp)) }
-        Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+        if (icon != null) { AppIcon(icon, tint, if (inline) 12.dp else 16.dp); Spacer(Modifier.width(if (inline) 4.dp else 8.dp)) }
+        Text(label, color = tint, style = if (inline) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelLarge, maxLines = 1,
             textDecoration = if (hovered && enabled) TextDecoration.Underline else null)
     }
 }

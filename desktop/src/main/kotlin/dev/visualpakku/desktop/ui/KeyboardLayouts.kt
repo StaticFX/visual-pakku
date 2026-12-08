@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,10 +28,10 @@ enum class KbLayout(val iso: Boolean, private val relabel: Map<String, String>, 
     ), typed = mapOf('&' to "1", 'é' to "2", '"' to "3", '\'' to "4", '(' to "5", '-' to "6", 'è' to "7", '_' to "8", 'ç' to "9", 'à' to "0"));
 
     val title: String get() = when (this) {
-        US -> tr("English (US)", "Englisch (US)")
-        UK -> tr("English (UK)", "Englisch (UK)")
-        DE -> tr("German (QWERTZ)", "Deutsch (QWERTZ)")
-        FR -> tr("French (AZERTY)", "Französisch (AZERTY)")
+        US -> S.englishUS
+        UK -> S.english
+        DE -> S.german
+        FR -> S.french
     }
 
     /** What the key at GLFW place [name] ("z", "semicolon") says on this layout; null: as on a US keyboard. */

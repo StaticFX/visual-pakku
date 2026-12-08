@@ -154,6 +154,8 @@ fun BlockButton(
     variant: BlockVariant = BlockVariant.Primary,
     /** Horizontal inner padding (narrow icon-only buttons use less). */
     horizontalPadding: Dp = 14.dp,
+    /** Two halves of a split button square off the sides where they meet. */
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radii.md),
     content: @Composable RowScope.() -> Unit,
 ) {
     val extra = AppTheme.extra
@@ -171,7 +173,6 @@ fun BlockButton(
         tween(Motion.SHORT),
     )
     val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, Motion.pressSpec())
-    val shape = RoundedCornerShape(Radii.md)
     Row(
         modifier
             .morphSource()

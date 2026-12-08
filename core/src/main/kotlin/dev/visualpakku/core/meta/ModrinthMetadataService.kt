@@ -10,7 +10,11 @@ import dev.visualpakku.core.model.ProjectMeta
 import dev.visualpakku.core.net.HttpJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -36,7 +40,8 @@ import kotlin.io.path.writeText
  * Fetches icons, human-readable version numbers and dependency lists from Modrinth in batches and
  * caches them in the app data dir. Version data never changes, so it is cached forever; project
  * data (icons, titles) may change and is refreshed once per app run.
- * CurseForge-only projects fall back to the required dependencies Pakku stores in the lockfile.
+ * CurseForge-only projects fall back to the required dependencies Pakku stores in the lockfile, and
+ * get their icon and version name from CurseForge's public pages (no API key).
  */
 class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
     @Serializable data class Dep(
@@ -52,12 +57,19 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
     )
     private val changelogs = HashMap<String, dev.visualpakku.core.model.VersionInfo>()
     @Serializable private data class CachedProject(val slug: String? = null, val title: String? = null, val icon: String? = null)
+    /** A CurseForge project's icon (from cfwidget) and when it was asked for. */
+    @Serializable private data class CfIcon(val url: String? = null, @SerialName("checked_at") val checkedAt: Long = 0)
     @Serializable private data class Disk(
         val versions: Map<String, String> = emptyMap(),
         val icons: Map<String, String?> = emptyMap(),
         val deps: Map<String, List<Dep>> = emptyMap(),
         val projects: Map<String, CachedProject> = emptyMap(),
+        /** CurseForge mod id -> icon, for projects not on Modrinth. */
+        @SerialName("cf_icons") val cfIcons: Map<String, CfIcon> = emptyMap(),
+        /** CurseForge file id -> its version as shown on curseforge.com. Files never change. */
+        @SerialName("cf_versions") val cfVersions: Map<String, String> = emptyMap(),
     )
+    @Serializable private data class CfWidget(val thumbnail: String? = null)
 
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
@@ -69,11 +81,18 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
         val d = load()
         fetchVersions(entries.mapNotNull { it.fileIds[Platform.MODRINTH] })
         fetchProjects(entries.mapNotNull { it.platformIds[Platform.MODRINTH] })
+        // not on Modrinth: CurseForge without a key (cfwidget for the icon, curseforge.com for the version)
+        val curseForgeOnly = entries.filter { Platform.MODRINTH !in it.platformIds && Platform.CURSEFORGE in it.platformIds }
+        fetchCurseForge(curseForgeOnly)
         val now = disk!!
         entries.associate { e ->
+            val cfId = e.platformIds[Platform.CURSEFORGE]
+            val cfFile = e.fileIds[Platform.CURSEFORGE]
             e.id to ProjectMeta(
-                iconUrl = e.platformIds[Platform.MODRINTH]?.let { now.projects[it]?.icon ?: now.icons[it] },
-                versionNumber = e.fileIds[Platform.MODRINTH]?.let { now.versions[it] },
+                iconUrl = e.platformIds[Platform.MODRINTH]?.let { now.projects[it]?.icon ?: now.icons[it] }
+                    ?: cfId?.let { now.cfIcons[it]?.url },
+                versionNumber = e.fileIds[Platform.MODRINTH]?.let { now.versions[it] }
+                    ?: cfFile?.let { now.cfVersions[it] },
             )
         }.also { if (now != d) save() }
     } }
@@ -186,6 +205,39 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
         }
     }
 
+    /**
+     * Icons and version names of projects only on CurseForge, without an API key. A few at a time:
+     * these are one request per project or file. Icons are asked again after [CF_ICON_MAX_AGE_MS].
+     */
+    private suspend fun fetchCurseForge(entries: List<ProjectEntry>) {
+        if (entries.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val icons = entries.mapNotNull { it.platformIds[Platform.CURSEFORGE] }.distinct()
+            .filter { id -> disk!!.cfIcons[id]?.let { now - it.checkedAt > CF_ICON_MAX_AGE_MS } ?: true }
+        val files = entries.mapNotNull { e -> e.platformIds[Platform.CURSEFORGE]?.let { p -> e.fileIds[Platform.CURSEFORGE]?.let { p to it } } }
+            .distinctBy { it.second }.filter { (_, f) -> f !in disk!!.cfVersions }
+        val gotIcons = parallelQuietly(icons) { id ->
+            id to CfIcon(HttpJson.getJson<CfWidget>("https://api.cfwidget.com/" + id.toLong()).thumbnail, now)
+        }
+        val gotVersions = parallelQuietly(files) { (projectId, fileId) ->
+            val f = dev.visualpakku.core.curseforge.CurseForgeWeb.file(projectId.toLong(), fileId.toLong())
+            fileId to f.displayName.ifBlank { f.fileName }.removeSuffix(".jar").removeSuffix(".zip")
+        }
+        disk = disk!!.copy(cfIcons = disk!!.cfIcons + gotIcons, cfVersions = disk!!.cfVersions + gotVersions)
+    }
+
+    /** [work] for every item, [CF_PARALLEL] at a time; items that fail are left out. */
+    private suspend fun <T, R> parallelQuietly(items: List<T>, work: suspend (T) -> R): List<R> = coroutineScope {
+        val gate = kotlinx.coroutines.sync.Semaphore(CF_PARALLEL)
+        items.map { item ->
+            async {
+                gate.withPermit {
+                    try { work(item) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     /** Metadata is cosmetic: network problems fall back to whatever is cached. */
     private suspend fun quietly(block: suspend () -> Unit) {
         try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
@@ -212,6 +264,11 @@ class ModrinthMetadataService(private val cacheDir: Path) : MetadataService {
     private suspend fun save() = withContext(Dispatchers.IO) {
         cacheDir.createDirectories()
         file.writeText(json.encodeToString(disk!!))
+    }
+
+    private companion object {
+        const val CF_ICON_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+        const val CF_PARALLEL = 6
     }
 
     private fun sha1(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

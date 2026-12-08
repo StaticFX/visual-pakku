@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
@@ -49,7 +51,7 @@ class ExportViewModel(
         if (_state.value is ExportState.Running) return
         _state.value = ExportState.Running(format)
         scope.launch {
-            val r = operations.track(tr("Exporting ${format.displayName}", "Exportiere ${format.displayName}")) {
+            val r = operations.track(S.exportingDisplayName(format.displayName)) {
                 exporter.export(pack.id, format, _targetDir.value) { p ->
                     _state.value.let { cur -> if (cur is ExportState.Running) _state.value = cur.copy(progress = p) }
                 }

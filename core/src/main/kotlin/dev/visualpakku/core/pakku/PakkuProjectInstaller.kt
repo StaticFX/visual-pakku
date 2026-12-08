@@ -1,13 +1,17 @@
 package dev.visualpakku.core.pakku
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
+import com.github.michaelbull.result.get
 import com.github.michaelbull.result.getOrElse
 import com.github.michaelbull.result.onFailure
 import com.github.michaelbull.result.onSuccess
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.ProjectInstaller
+import dev.visualpakku.core.curseforge.CurseForgeJoin
 import dev.visualpakku.core.model.AdditionPlan
 import dev.visualpakku.core.model.PackId
 import dev.visualpakku.core.model.PackTarget
@@ -43,6 +47,8 @@ class PakkuProjectInstaller(
         val projects: List<Project>,
         /** dependency pakkuId -> pakkuIds of projects that require it */
         val links: List<Pair<String, String>>,
+        /** A CurseForge source joins a project: a Modrinth-only pack then has to target both platforms. */
+        val targetBoth: Boolean = false,
     )
 
     private val pending = ConcurrentHashMap<String, Pending>()
@@ -54,8 +60,7 @@ class PakkuProjectInstaller(
             val target = PackTarget.entries.firstOrNull { it.serialName == packProvider.serialName }
             val keyless = !hasCurseForgeKey()
             if (keyless && target == PackTarget.CURSEFORGE) return@guarded Outcome.Failure(CoreError.Pakku(
-                tr("This pack only uses CurseForge, which needs a CurseForge API key (Settings).",
-                    "Dieses Pack nutzt nur CurseForge, dafür braucht es einen CurseForge-API-Key (Einstellungen).")))
+                S.packOnly))
             val modrinthOnly = keyless && target == PackTarget.MULTIPLATFORM
             val provider: teksturepako.pakku.api.platforms.Provider = if (modrinthOnly) teksturepako.pakku.api.platforms.Modrinth else packProvider
             val platforms = if (modrinthOnly) listOf(teksturepako.pakku.api.platforms.Modrinth)
@@ -63,10 +68,9 @@ class PakkuProjectInstaller(
 
             val gitHub = hit.slugs[Platform.GITHUB]?.takeIf { hit.slugs.size == 1 }
             val input = gitHub ?: (if (modrinthOnly) hit.slugs[Platform.MODRINTH] else inputFor(hit, target))
-                ?: return@guarded Outcome.Failure(CoreError.Pakku(
-                    if (modrinthOnly) tr("\"${hit.name}\" is only on CurseForge. Adding it needs a CurseForge API key (Settings).",
-                        "„${hit.name}“ gibt es nur auf CurseForge. Zum Hinzufügen braucht es einen CurseForge-API-Key (Einstellungen).")
-                    else tr("\"${hit.name}\" is not available on this pack's platform.", "„${hit.name}“ gibt es nicht auf der Plattform dieses Packs.")))
+                ?: return@guarded planCurseForgeJoin(pack, lock, sameAs(lock, hit), hit) ?: Outcome.Failure(CoreError.Pakku(
+                    if (modrinthOnly) S.onlyCurseForgeAdding(hit.name)
+                    else S.notAvailablePacksPlatform(hit.name)))
 
             val root = if (gitHub != null) {
                 // a release file from GitHub, exactly the one chosen (Pakku would take any asset of the release)
@@ -77,7 +81,7 @@ class PakkuProjectInstaller(
                     if (file != null) {
                         p.files.retainAll { it.fileName == file }
                         if (p.files.isEmpty()) return@guarded Outcome.Failure(CoreError.Pakku(
-                            tr("The release ${tag ?: ""} of $repo has no file \"$file\" anymore.", "Das Release ${tag ?: ""} von $repo hat keine Datei „$file“ mehr.")))
+                            S.releaseHas(tag ?: "", repo, file)))
                     } else p.files.firstOrNull()?.let { first -> p.files.retainAll { it == first } }
                 }
             } else provider.requestProjectWithFiles(
@@ -134,7 +138,7 @@ class PakkuProjectInstaller(
 
                 for (depResult in result.requestDependencies(provider, lock)) {
                     depResult
-                        .onFailure { warnings += tr("Dependency of ${PakkuMapper.preferredName(result)}: ${it.rawMessage}", "Abhängigkeit von ${PakkuMapper.preferredName(result)}: ${it.rawMessage}") }
+                        .onFailure { warnings += S.dependencyPakkuMapper(PakkuMapper.preferredName(result), it.rawMessage) }
                         .onSuccess { dep ->
                             val inPlan = toAdd.firstOrNull { it isAlmostTheSameAs dep }
                             val existing = lock.getProject(dep)
@@ -152,7 +156,15 @@ class PakkuProjectInstaller(
                 }
             }
 
+            // the pack has it from another platform only (a CurseForge hit for a Modrinth mod): Pakku would
+            // replace that entry with this one; link the CurseForge side to it instead
+            lock.getProject(root)?.takeIf { e -> e.slug.keys.none { it in root.slug } }
+                ?.let { e -> planCurseForgeJoin(pack, lock, e, hit)?.let { return@guarded it } }
+
             visit(root, parent = null)
+
+            // already in the pack from another platform: the CurseForge side of the hit can still be linked
+            if (rootAlreadyInstalled) planCurseForgeJoin(pack, lock, lock.getProject(root), hit)?.let { return@guarded it }
 
             val token = UUID.randomUUID().toString()
             pending[token] = Pending(pack, toAdd, links.distinct())
@@ -174,10 +186,11 @@ class PakkuProjectInstaller(
 
     override suspend fun applyAddition(pack: PackId, token: String): Outcome<Int> {
         val plan = pending.remove(token)?.takeIf { it.pack == pack }
-            ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please add it again.", "Vorschau ist veraltet. Bitte erneut hinzufügen.")))
+            ?: return Outcome.Failure(CoreError.Stale(S.previewOutdatedPlease))
         return guarded(pack) {
             val lock = LockFile.readToResult().getOrElse { return@guarded fail(it) }
             plan.projects.forEach { lock.addOrUpdate(it) }
+            if (plan.targetBoth && lock.getProjectProvider().get()?.serialName == "modrinth") lock.setTarget("multiplatform")
             for ((depId, parentId) in plan.links) {
                 lock.getProjectByPakkuId(parentId)?.pakkuLinks?.add(depId)
             }
@@ -190,6 +203,38 @@ class PakkuProjectInstaller(
 
     override fun discard(token: String) {
         pending.remove(token)
+    }
+
+    /** The project of the pack that [hit] is, found by a shared slug or the same name. */
+    private fun sameAs(lock: LockFile, hit: SearchHit): Project? {
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val slugs = hit.slugs.values.map(::norm).toSet()
+        return lock.getAllProjects().firstOrNull { p -> p.slug.values.any { norm(it) in slugs } }
+            ?: lock.getAllProjects().firstOrNull { p -> p.name.values.any { norm(it) == norm(hit.name) } }
+    }
+
+    /**
+     * [existing] is already in the pack but not from CurseForge, and [hit] is on CurseForge: plan
+     * linking that side to it, proven to be the same file (see [CurseForgeJoin]). Null when there's
+     * nothing to link; a plan that changes nothing, with the reason, when the file isn't found there.
+     */
+    private suspend fun planCurseForgeJoin(pack: PackId, lock: LockFile, existing: Project?, hit: SearchHit): Outcome<AdditionPlan>? {
+        if (existing == null || "curseforge" in existing.slug) return null
+        val cfSlug = hit.slugs[Platform.CURSEFORGE] ?: return null
+        val name = PakkuMapper.preferredName(existing)
+        val planned = PlannedProject(name, existing.files.firstOrNull()?.fileName, PakkuMapper.sideOf(existing.side),
+            existing.slug.keys.mapNotNull(PakkuMapper::platformOf).toSet())
+        fun plan(token: String, warnings: List<String>, linksTo: Platform?) = Outcome.Ok(AdditionPlan(
+            token = token, root = planned, dependencies = emptyList(), alreadyPresent = emptyList(),
+            warnings = warnings, rootAlreadyInstalled = true, linksTo = linksTo))
+        val side = when (val r = CurseForgeJoin.curseForgeSide(existing, cfSlug)) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failure -> return plan(UUID.randomUUID().toString(), listOf(S.cfJoinFailed(r.error.message)), null)
+        }
+        val merged = (existing + side).getOrElse { return plan(UUID.randomUUID().toString(), listOf(S.cfJoinFailed(it.rawMessage)), null) }
+        val token = UUID.randomUUID().toString()
+        pending[token] = Pending(pack, listOf(merged), emptyList(), targetBoth = true)
+        return plan(token, emptyList(), Platform.CURSEFORGE)
     }
 
     private fun inputFor(hit: SearchHit, target: PackTarget?): String? = when (target) {

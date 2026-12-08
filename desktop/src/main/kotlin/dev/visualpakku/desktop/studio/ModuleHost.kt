@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.studio
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.compat.VersionRanges
 import dev.visualpakku.core.model.PackDetails
 import dev.visualpakku.core.studio.StudioCatalog
@@ -21,20 +23,20 @@ import kotlin.io.path.writeText
 sealed interface ModuleLock {
     val text: String
     data class MissingMod(val options: List<ModRequirement>) : ModuleLock {
-        override val text get() = if (options.size == 1) tr("Needs ${options[0].name}", "Braucht ${options[0].name}")
-            else tr("Needs one of: ${options.joinToString { it.name }}", "Braucht eins von: ${options.joinToString { it.name }}")
+        override val text get() = if (options.size == 1) S.needsOptionsName(options[0].name)
+            else S.needsOne(options.joinToString { it.name })
     }
     data class WrongLoader(val allowed: Set<String>) : ModuleLock {
-        override val text get() = tr("Only for ${allowed.joinToString()}", "Nur für ${allowed.joinToString()}")
+        override val text get() = S.onlyAllowed(allowed.joinToString())
     }
     data class WrongMinecraft(val range: String) : ModuleLock {
-        override val text get() = tr("Only for Minecraft $range", "Nur für Minecraft $range")
+        override val text get() = S.onlyMinecraft(range)
     }
     data class NeedsModule(val id: String, val name: String) : ModuleLock {
-        override val text get() = tr("Needs the $name module", "Braucht das Modul $name")
+        override val text get() = S.needsModule(name)
     }
     data class IncompatibleApi(val apiVersion: String) : ModuleLock {
-        override val text get() = tr("Made for a newer Visual Pakku (API $apiVersion)", "Für ein neueres Visual Pakku gemacht (API $apiVersion)")
+        override val text get() = S.madeNewer(apiVersion)
     }
 }
 

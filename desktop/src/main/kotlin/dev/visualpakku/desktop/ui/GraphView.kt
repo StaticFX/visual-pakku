@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
@@ -55,7 +57,7 @@ import kotlin.math.roundToInt
 private enum class GraphMode {
     FOCUS, OVERVIEW;
 
-    val label: String get() = if (this == FOCUS) tr("Focus", "Fokus") else tr("Overview", "Übersicht")
+    val label: String get() = if (this == FOCUS) S.focus else S.overview
 }
 
 private data class GNode(val id: String, val name: String, val entryId: String?, val iconUrl: String?)
@@ -84,7 +86,7 @@ fun GraphView(
 ) {
     val extra = AppTheme.extra
     if (graph == null) {
-        CenteredMessage(tr("Loading dependencies …", "Lade Abhängigkeiten …"), icon = Icons.Layers)
+        CenteredMessage(S.loadingDependencies, icon = Icons.Layers)
         return
     }
     var mode by remember { mutableStateOf(if ((focus ?: selected) != null) GraphMode.FOCUS else GraphMode.OVERVIEW) }
@@ -117,10 +119,10 @@ fun GraphView(
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Segmented(GraphMode.entries, mode, { it.label }, { mode = it })
-            SearchField(query, { query = it }, tr("Search mod …", "Mod suchen …"), Modifier.width(220.dp), leadingIcon = Icons.Search)
+            SearchField(query, { query = it }, S.searchMod, Modifier.width(220.dp), leadingIcon = Icons.Search)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(showOptional, { showOptional = it }, Modifier.size(28.dp))
-                Text(tr("Optional", "Optionale"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(S.optional, style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             Spacer(Modifier.weight(1f))
             Legend()
@@ -131,7 +133,7 @@ fun GraphView(
         if (query.isNotBlank()) {
             val hits = nodes.filter { it.name.contains(query, ignoreCase = true) }.take(12)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (hits.isEmpty()) Text(tr("No match.", "Kein Treffer."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                if (hits.isEmpty()) Text(S.noMatchKein, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 hits.forEach { n -> NodeChip(n, null) { focusId = n.id; mode = GraphMode.FOCUS; query = ""; n.entryId?.let(onSelect) } }
             }
         }
@@ -150,7 +152,7 @@ fun GraphView(
                         edges.filter { it.type == DependencyType.INCOMPATIBLE && (it.from == center || it.to == center) }.flatMap { listOf(it.from, it.to) }
                     val summaryId = "summary:$center"
                     val visible = nodes.filter { it.id in keep } +
-                        if (collapse) listOf(GNode(summaryId, tr("Needed by ${dependents.size}", "Gebraucht von ${dependents.size}"), null, null)) else emptyList()
+                        if (collapse) listOf(GNode(summaryId, S.neededByBy(dependents.size), null, null)) else emptyList()
                     val shownEdges = edges.filter { it.from in keep && it.to in keep } +
                         if (collapse) listOf(GEdge(summaryId, center, DependencyType.REQUIRED)) else emptyList()
                     GraphCanvas(visible, shownEdges, FocusSize, selected = center, onSelect = { id ->
@@ -163,7 +165,7 @@ fun GraphView(
                 val hubs = remember(edges) { GraphSlices.hubs(edges.filter { it.type == DependencyType.REQUIRED }.map { it.from to it.to }) }
                 if (hubs.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
-                        Text(tr("Shared libraries", "Gemeinsame Bibliotheken"), style = MaterialTheme.typography.labelMedium, color = extra.muted)
+                        Text(S.shared, style = MaterialTheme.typography.labelMedium, color = extra.muted)
                         Spacer(Modifier.width(10.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             hubs.entries.sortedByDescending { it.value }.forEach { (id, count) ->
@@ -176,7 +178,7 @@ fun GraphView(
                 val linked = shownEdges.flatMap { listOf(it.from, it.to) }.toSet()
                 val visible = nodes.filter { it.id in linked }
                 if (visible.isEmpty()) {
-                    CenteredMessage(tr("No further connections", "Keine weiteren Verbindungen"), tr("All dependencies go through the libraries above.", "Alle Abhängigkeiten laufen über die Bibliotheken oben."), icon = Icons.Layers)
+                    CenteredMessage(S.noFurther, S.allDependencies, icon = Icons.Layers)
                 } else {
                     GraphCanvas(visible, shownEdges, OverviewSize, selected = selected, onSelect = { id ->
                         focusId = id; mode = GraphMode.FOCUS; byId[id]?.entryId?.let(onSelect)
@@ -191,7 +193,7 @@ fun GraphView(
 @Composable
 private fun FocusPicker(nodes: List<GNode>, dependents: Map<String, Int>, onPick: (GNode) -> Unit) {
     Column {
-        Text(tr("Pick a mod to see its dependencies.", "Wähle einen Mod, um seine Abhängigkeiten zu sehen."), color = AppTheme.extra.muted, modifier = Modifier.padding(bottom = 10.dp))
+        Text(S.pickMod, color = AppTheme.extra.muted, modifier = Modifier.padding(bottom = 10.dp))
         LazyVerticalGrid(GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(nodes.filter { it.entryId != null }.sortedWith(compareByDescending<GNode> { dependents[it.id] ?: 0 }.thenBy { it.name.lowercase() }), key = { it.id }) { n ->
                 NodeChip(n, dependents[n.id], Modifier.fillMaxWidth()) { onPick(n) }
@@ -316,7 +318,7 @@ private fun GraphCanvas(visibleNodes: List<GNode>, edges: List<GEdge>, size: Nod
                 )
             }
         }
-        IconAction(Icons.Search, tr("Fit to view", "Einpassen"), extra.muted, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) { fit() }
+        IconAction(Icons.Search, S.fitView, extra.muted, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) { fit() }
     }
 }
 
@@ -354,7 +356,7 @@ private fun GraphNode(n: GNode, size: NodeSize, selected: Boolean, dimmed: Boole
         Column(Modifier.weight(1f)) {
             Text(n.name, style = if (size.compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (missing && !size.compact) Text(tr("missing from pack", "fehlt im Pack"), style = MaterialTheme.typography.labelSmall, color = extra.warning)
+            if (missing && !size.compact) Text(S.missingFrom, style = MaterialTheme.typography.labelSmall, color = extra.warning)
         }
     }
 }
@@ -363,13 +365,13 @@ private fun GraphNode(n: GNode, size: NodeSize, selected: Boolean, dimmed: Boole
 private fun Legend() {
     val extra = AppTheme.extra
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        LegendItem(tr("required", "benötigt"), extra.subtle, dashed = false)
-        LegendItem(tr("optional", "optional"), extra.subtle, dashed = true)
-        LegendItem(tr("conflict", "Konflikt"), MaterialTheme.colorScheme.error, dashed = true)
+        LegendItem(S.required, extra.subtle, dashed = false)
+        LegendItem(S.optionalLower, extra.subtle, dashed = true)
+        LegendItem(S.conflictLower, MaterialTheme.colorScheme.error, dashed = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp).border(1.dp, extra.warning, RoundedCornerShape(3.dp)))
             Spacer(Modifier.width(6.dp))
-            Text(tr("missing", "fehlt"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(S.missingLower, style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
     }
 }

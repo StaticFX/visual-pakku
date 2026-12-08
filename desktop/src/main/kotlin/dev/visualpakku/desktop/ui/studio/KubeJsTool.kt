@@ -1,6 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
-import androidx.compose.foundation.background
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -31,7 +31,6 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,8 +46,8 @@ import kotlin.io.path.name
  */
 object KubeJsTool : StudioTool {
     override val id = "kubejs"
-    override val title get() = tr("Recipes & tags", "Rezepte & Tags")
-    override val subtitle get() = tr("Change recipes, edit tags, hide items. Saved as KubeJS scripts.", "Rezepte ändern, Tags bearbeiten, Items verstecken. Als KubeJS-Skripte gespeichert.")
+    override val title get() = S.recipesTags
+    override val subtitle get() = S.changeRecipes
     override val icon = Icons.Pickaxe
     override val fillsEditor = true
     val KUBEJS = ModRequirement("KubeJS", setOf("kubejs"), modrinth = "kubejs", curseforge = "kubejs")
@@ -67,12 +66,12 @@ object KubeJsTool : StudioTool {
     }
 
     private val TOOLS get() = listOf(
-        EditorTool("shaped", Icons.LayoutGrid, tr("Shaped recipe", "Geformtes Rezept")),
-        EditorTool("shapeless", Icons.Shuffle, tr("Shapeless recipe", "Formloses Rezept")),
-        EditorTool("replace", Icons.ArrowRightLeft, tr("Replace an ingredient", "Zutat ersetzen")),
-        EditorTool("remove", Icons.Minus, tr("Remove recipes", "Rezepte entfernen")),
-        EditorTool("tag", Icons.Tag, tr("Edit a tag", "Tag bearbeiten")),
-        EditorTool("hide", Icons.EyeOff, tr("Hide an item", "Item verstecken")),
+        EditorTool("shaped", Icons.LayoutGrid, S.shapedRecipe),
+        EditorTool("shapeless", Icons.Shuffle, S.shapelessRecipe),
+        EditorTool("replace", Icons.ArrowRightLeft, S.replaceIngredient),
+        EditorTool("remove", Icons.Minus, S.removeRecipes),
+        EditorTool("tag", Icons.Tag, S.editTag),
+        EditorTool("hide", Icons.EyeOff, S.hideItem),
     )
 
     @Composable
@@ -118,25 +117,25 @@ object KubeJsTool : StudioTool {
         fun commit() {
             val built = editing.build(kind ?: return) ?: return
             when (val s = sel) {
-                is Sel.Recipe -> (built as? RecipeRule)?.let { r -> if (rules.recipes[s.i] != r) save(rules.copy(recipes = rules.recipes.toMutableList().also { it[s.i] = r }), tr("Change a recipe", "Rezept ändern")) }
-                is Sel.Tag -> (built as? TagEdit)?.let { t -> if (rules.tags[s.i] != t) save(rules.copy(tags = rules.tags.toMutableList().also { it[s.i] = t }), tr("Change a tag", "Tag ändern")) }
-                is Sel.Hidden -> (built as? String)?.let { h -> if (rules.hidden[s.i] != h) save(rules.copy(hidden = rules.hidden.toMutableList().also { it[s.i] = h }), tr("Change a hidden item", "Verstecktes Item ändern")) }
+                is Sel.Recipe -> (built as? RecipeRule)?.let { r -> if (rules.recipes[s.i] != r) save(rules.copy(recipes = rules.recipes.toMutableList().also { it[s.i] = r }), S.changeRecipe) }
+                is Sel.Tag -> (built as? TagEdit)?.let { t -> if (rules.tags[s.i] != t) save(rules.copy(tags = rules.tags.toMutableList().also { it[s.i] = t }), S.changeTag) }
+                is Sel.Hidden -> (built as? String)?.let { h -> if (rules.hidden[s.i] != h) save(rules.copy(hidden = rules.hidden.toMutableList().also { it[s.i] = h }), S.changeHidden) }
                 else -> Unit
             }
         }
         fun add() {
             when (val built = draft.build(kind ?: return)) {
-                is RecipeRule -> { save(rules.copy(recipes = rules.recipes + built), tr("Add a recipe rule", "Rezept-Regel hinzufügen")); sel = Sel.Recipe(rules.recipes.size) }
-                is TagEdit -> { save(rules.copy(tags = rules.tags + built), tr("Edit a tag", "Tag bearbeiten")); sel = Sel.Tag(rules.tags.size) }
-                is String -> { save(rules.copy(hidden = (rules.hidden + built).distinct()), tr("Hide an item", "Item verstecken")); sel = Sel.Hidden(rules.hidden.size) }
+                is RecipeRule -> { save(rules.copy(recipes = rules.recipes + built), S.addRecipe); sel = Sel.Recipe(rules.recipes.size) }
+                is TagEdit -> { save(rules.copy(tags = rules.tags + built), S.editTag); sel = Sel.Tag(rules.tags.size) }
+                is String -> { save(rules.copy(hidden = (rules.hidden + built).distinct()), S.hideItem); sel = Sel.Hidden(rules.hidden.size) }
                 else -> Unit
             }
         }
         fun delete() {
             when (val s = sel) {
-                is Sel.Recipe -> save(rules.copy(recipes = rules.recipes.filterIndexed { j, _ -> j != s.i }), tr("Delete a recipe rule", "Rezept-Regel löschen"))
-                is Sel.Tag -> save(rules.copy(tags = rules.tags.filterIndexed { j, _ -> j != s.i }), tr("Delete a tag edit", "Tag-Änderung löschen"))
-                is Sel.Hidden -> save(rules.copy(hidden = rules.hidden.filterIndexed { j, _ -> j != s.i }), tr("Show an item again", "Item wieder zeigen"))
+                is Sel.Recipe -> save(rules.copy(recipes = rules.recipes.filterIndexed { j, _ -> j != s.i }), S.deleteRecipe)
+                is Sel.Tag -> save(rules.copy(tags = rules.tags.filterIndexed { j, _ -> j != s.i }), S.deleteTag)
+                is Sel.Hidden -> save(rules.copy(hidden = rules.hidden.filterIndexed { j, _ -> j != s.i }), S.showItem)
                 else -> Unit
             }
             sel = null
@@ -153,23 +152,23 @@ object KubeJsTool : StudioTool {
         EditorLayout(
             left = {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PanelSection(tr("Recipes", "Rezepte"), count = rules.recipes.size, actions = { IconAction(Icons.Plus, tr("New recipe", "Neues Rezept"), extra.muted) { startNew("shaped") } }) {
+                    PanelSection(S.recipes, count = rules.recipes.size, actions = { IconAction(Icons.Plus, S.newRecipe, extra.muted) { startNew("shaped") } }) {
                         rules.recipes.forEachIndexed { i, r ->
                             OutlinerRow(iconOf(r), describe(r), sel == Sel.Recipe(i), trailing = {
                                 if (unknownIn(r, index).isNotEmpty()) AppIcon(Icons.TriangleAlert, extra.warning, 12.dp)
                             }) { sel = Sel.Recipe(i); focus = null }
                         }
-                        if (rules.recipes.isEmpty()) EmptyRow(tr("No recipe changes yet", "Noch keine Rezept-Änderungen"))
+                        if (rules.recipes.isEmpty()) EmptyRow(S.noRecipeChanges)
                     }
-                    PanelSection(tr("Tags", "Tags"), count = rules.tags.size, actions = { IconAction(Icons.Plus, tr("Edit a tag", "Tag bearbeiten"), extra.muted) { startNew("tag") } }) {
+                    PanelSection(S.tags, count = rules.tags.size, actions = { IconAction(Icons.Plus, S.editTag, extra.muted) { startNew("tag") } }) {
                         rules.tags.forEachIndexed { i, t -> OutlinerRow(Icons.Tag, "#${t.tag}", sel == Sel.Tag(i)) { sel = Sel.Tag(i); focus = null } }
-                        if (rules.tags.isEmpty()) EmptyRow(tr("No tag changes", "Keine Tag-Änderungen"))
+                        if (rules.tags.isEmpty()) EmptyRow(S.noTag)
                     }
-                    PanelSection(tr("Hidden", "Versteckt"), count = rules.hidden.size, actions = { IconAction(Icons.Plus, tr("Hide an item", "Item verstecken"), extra.muted) { startNew("hide") } }) {
+                    PanelSection(S.hidden, count = rules.hidden.size, actions = { IconAction(Icons.Plus, S.hideItem, extra.muted) { startNew("hide") } }) {
                         rules.hidden.forEachIndexed { i, h -> OutlinerRow(Icons.EyeOff, itemLabel(h), sel == Sel.Hidden(i)) { sel = Sel.Hidden(i); focus = 0 } }
-                        if (rules.hidden.isEmpty()) EmptyRow(tr("Nothing hidden", "Nichts versteckt"))
+                        if (rules.hidden.isEmpty()) EmptyRow(S.nothingHidden)
                     }
-                    if (ownScripts.isNotEmpty()) PanelSection(tr("Your scripts", "Deine Skripte"), count = ownScripts.size) {
+                    if (ownScripts.isNotEmpty()) PanelSection(S.scripts, count = ownScripts.size) {
                         ownScripts.forEach { OutlinerRow(Icons.FileDiff, it.substringAfterLast('/'), false) {} }
                     }
                 }
@@ -177,31 +176,30 @@ object KubeJsTool : StudioTool {
             tools = TOOLS, activeTool = (sel as? Sel.New)?.tool, onTool = ::startNew,
             canvasBar = {
                 Text(when (val s = sel) {
-                    null -> tr("Recipes & tags", "Rezepte & Tags")
+                    null -> S.recipesTags
                     is Sel.New -> TOOLS.first { it.id == s.tool }.label
                     is Sel.Recipe -> rules.recipes.getOrNull(s.i)?.let(::describe) ?: ""
                     is Sel.Tag -> "#" + (rules.tags.getOrNull(s.i)?.tag ?: "")
-                    is Sel.Hidden -> tr("Hidden", "Versteckt") + " · " + (rules.hidden.getOrNull(s.i)?.let(::itemLabel) ?: "")
+                    is Sel.Hidden -> S.hidden + " · " + (rules.hidden.getOrNull(s.i)?.let(::itemLabel) ?: "")
                 }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(listOf("KubeJS ${if (version == KubeVersion.V6) "6" else "7"}", viewer.name.takeIf { viewer != RecipeViewer.NONE } ?: tr("no recipe viewer", "kein Rezept-Viewer"),
-                    if (index == ItemIndex.EMPTY) tr("reading items …", "lese Items …") else trn(index.items.size, "1 item", "${index.items.size} items", "1 Item", "${index.items.size} Items")).joinToString(" · "),
+                Text(listOf("KubeJS ${if (version == KubeVersion.V6) "6" else "7"}", viewer.name.takeIf { viewer != RecipeViewer.NONE } ?: S.noRecipe,
+                    if (index == ItemIndex.EMPTY) S.readingItems else S.itemsItems(index.items.size)).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = extra.subtle)
             },
             bottom = { ItemPalette(index, enabled = focus != null && kind != null) { place(it) } },
             right = {
-                PanelSection(tr("Properties", "Eigenschaften"), Modifier.weight(1f)) {
+                PanelSection(S.properties, Modifier.weight(1f)) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (kind == null) Text(tr("Select a rule on the left, or pick a tool to make a new one.", "Wähle links eine Regel oder ein Werkzeug für eine neue."),
+                        if (kind == null) Text(S.selectRule,
                             style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(10.dp))
                         else Properties(kind, editing, index, isNew = sel is Sel.New, onChange = { if (sel !is Sel.New) commit() }, onAdd = ::add, onDelete = ::delete)
-                        if (viewer == RecipeViewer.NONE && kind == "hide") Text(tr("The pack has no recipe viewer (JEI, REI or EMI), so hiding does nothing.",
-                            "Das Pack hat keinen Rezept-Viewer (JEI, REI oder EMI), Verstecken wirkt also nicht."), style = MaterialTheme.typography.bodySmall, color = extra.warning, modifier = Modifier.padding(10.dp))
+                        if (viewer == RecipeViewer.NONE && kind == "hide") Text(S.packHasNoRecipe, style = MaterialTheme.typography.bodySmall, color = extra.warning, modifier = Modifier.padding(10.dp))
                     }
                 }
             },
         ) {
-            if (kind == null) CanvasHint(tr("Recipes & tags", "Rezepte & Tags"),
-                tr("Pick a tool on the left to make a recipe, or select one in the list.", "Wähle links ein Werkzeug für ein Rezept oder eines aus der Liste."), Icons.Pickaxe)
+            if (kind == null) CanvasHint(S.recipesTags,
+                S.pickTool, Icons.Pickaxe)
             else Box(Modifier.align(Alignment.Center)) {
                 CanvasEditor(kind, editing, index, focus, onFocus = { focus = it }, onClear = { i -> editing.set(kind, i, null); if (sel !is Sel.New) commit() },
                     onChange = { if (sel !is Sel.New) commit() })
@@ -294,10 +292,12 @@ object KubeJsTool : StudioTool {
         val extra = AppTheme.extra
         @Composable fun slot(i: Int, id: String?, size: Dp = 64.dp, count: Int? = null) =
             CanvasSlot(id, index, focus == i, size, count, onClick = { onFocus(i) }, onClear = { onClear(i) })
+        // the canvas is centred: the label keeps its own width instead of filling the row
+        @Composable fun heading(text: String) = SectionLabel(text, Modifier.width(IntrinsicSize.Max))
         Column(Modifier.panel(extra.card, corner = 4.dp).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (kind) {
                 "shaped", "shapeless" -> {
-                    Text(if (kind == "shaped") tr("CRAFTING · SHAPED", "WERKBANK · GEFORMT") else tr("CRAFTING · SHAPELESS", "WERKBANK · FORMLOS"), style = PixelSection, color = extra.muted)
+                    heading(if (kind == "shaped") S.crafting else S.craftingShapeless)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (r in 0 until 3) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (c in 0 until 3) slot(r * 3 + c, d.slots[r * 3 + c]) }
@@ -306,44 +306,44 @@ object KubeJsTool : StudioTool {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             slot(9, d.result, 88.dp, d.count)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconAction(Icons.Minus, tr("Fewer", "Weniger"), enabled = d.count > 1) { d.count--; onChange() }
+                                IconAction(Icons.Minus, S.fewer, enabled = d.count > 1) { d.count--; onChange() }
                                 Text("× ${d.count}", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp), textAlign = TextAlign.Center)
-                                IconAction(Icons.Plus, tr("More", "Mehr"), enabled = d.count < 64) { d.count++; onChange() }
+                                IconAction(Icons.Plus, S.more, enabled = d.count < 64) { d.count++; onChange() }
                             }
                         }
                     }
                 }
                 "replace" -> {
-                    Text(if (d.outputs) tr("REPLACE IN RESULTS", "IN ERGEBNISSEN ERSETZEN") else tr("REPLACE IN INGREDIENTS", "IN ZUTATEN ERSETZEN"), style = PixelSection, color = extra.muted)
+                    heading(if (d.outputs) S.replaceResults else S.replaceIngredients)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         slot(0, d.result, 88.dp); AppIcon(Icons.ArrowRight, extra.muted, 30.dp); slot(1, d.to, 88.dp)
                     }
-                    Text(tr("In every recipe", "In jedem Rezept") + (d.mod.takeIf { it.isNotBlank() }?.let { tr(" of $it", " von $it") } ?: ""), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    Text(S.everyRecipe + (d.mod.takeIf { it.isNotBlank() }?.let { S.value(it) } ?: ""), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
                 "remove" -> {
-                    Text(tr("REMOVE RECIPES", "REZEPTE ENTFERNEN"), style = PixelSection, color = extra.muted)
+                    heading(S.removeRecipes)
                     if (d.filterBy == "output" || d.filterBy == "input") {
                         slot(0, d.result, 88.dp)
-                        Text(if (d.filterBy == "output") tr("Every recipe that makes this", "Jedes Rezept, das dies herstellt") else tr("Every recipe that uses this", "Jedes Rezept, das dies verwendet"),
+                        Text(if (d.filterBy == "output") S.everyRecipeMakes else S.everyRecipeUses,
                             style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    } else Text(if (d.filterBy == "mod") tr("Every recipe of the mod \"${d.text}\"", "Jedes Rezept des Mods „${d.text}“") else tr("The recipe ${d.text}", "Das Rezept ${d.text}"),
+                    } else Text(if (d.filterBy == "mod") S.everyRecipeMod(d.text) else S.recipeD(d.text),
                         color = extra.muted)
                 }
                 "tag" -> {
                     Text("#" + d.text.ifBlank { "…" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
-                    Text(if (d.adding) tr("ITEMS ADDED", "HINZUGEFÜGTE ITEMS") else tr("ITEMS TAKEN OUT", "ENTFERNTE ITEMS"), style = PixelSection, color = extra.muted)
+                    heading(if (d.adding) S.itemsAdded else S.itemsTaken)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         d.items.forEach { id -> CanvasSlot(id, index, false, 64.dp, null, onClick = {}, onClear = { d.items.remove(id); onChange() }) }
                         slot(1, null)
                     }
-                    if (d.clear) Text(tr("The tag is emptied first.", "Der Tag wird vorher geleert."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    if (d.clear) Text(S.tagEmptied, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
                 "hide" -> {
-                    Text(tr("HIDDEN IN THE RECIPE VIEWER", "IM REZEPT-VIEWER VERSTECKT"), style = PixelSection, color = extra.muted)
+                    heading(S.hiddenRecipe)
                     slot(0, d.result, 88.dp)
                 }
             }
-            Text(tr("Click a slot, then an item below. Right-click empties a slot.", "Klicke ein Feld, dann ein Item unten. Rechtsklick leert ein Feld."),
+            Text(S.clickSlot,
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle)
         }
     }
@@ -354,7 +354,7 @@ object KubeJsTool : StudioTool {
     private fun CanvasSlot(id: String?, index: ItemIndex, focused: Boolean, size: Dp, count: Int?, onClick: () -> Unit, onClear: () -> Unit) {
         val extra = AppTheme.extra
         val unknown = id != null && index != ItemIndex.EMPTY && !index.contains(id)
-        WithTooltip(id?.let { it + if (unknown) tr("\nNot in this pack", "\nNicht in diesem Pack") else "" } ?: tr("Empty: click, then pick an item below", "Leer: klicken, dann unten ein Item wählen")) {
+        WithTooltip(id?.let { it + if (unknown) S.notPackNichtDiesem else "" } ?: S.emptyClick) {
             Box(Modifier.size(size).slot(focused = focused, border = when { focused -> MaterialTheme.colorScheme.primary; unknown -> extra.warning; else -> null })
                 .clickable(onClick = onClick)
                 .onPointerEvent(PointerEventType.Press) { e -> if (e.buttons.isSecondaryPressed) onClear() }
@@ -373,37 +373,37 @@ object KubeJsTool : StudioTool {
         val extra = AppTheme.extra
         when (kind) {
             "shaped", "shapeless" -> {
-                PropertyRow(tr("Type", "Art")) { Text(if (kind == "shaped") tr("Shaped", "Geformt") else tr("Shapeless", "Formlos"), style = MaterialTheme.typography.bodySmall) }
-                PropertyRow(tr("Result", "Ergebnis")) { Text(d.result ?: "—", style = MaterialTheme.typography.bodySmall, maxLines = 2) }
-                PropertyRow(tr("Count", "Anzahl")) { TextInput("${d.count}", { v -> v.toIntOrNull()?.coerceIn(1, 64)?.let { d.count = it; onChange() } }, Modifier.width(70.dp)) }
-                PropertyRow(tr("Ingredients", "Zutaten")) { Text("${d.slots.count { it != null }}", style = MaterialTheme.typography.bodySmall) }
+                PropertyRow(S.typeArt) { Text(if (kind == "shaped") S.shaped else S.shapeless, style = MaterialTheme.typography.bodySmall) }
+                PropertyRow(S.result) { Text(d.result ?: "—", style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+                PropertyRow(S.count) { TextInput("${d.count}", { v -> v.toIntOrNull()?.coerceIn(1, 64)?.let { d.count = it; onChange() } }, Modifier.width(70.dp)) }
+                PropertyRow(S.ingredients) { Text("${d.slots.count { it != null }}", style = MaterialTheme.typography.bodySmall) }
             }
             "replace" -> {
-                PropertyRow(tr("Replace in", "Ersetzen in")) { Segmented(listOf(false, true), d.outputs, { if (it) tr("Results", "Ergebnissen") else tr("Ingredients", "Zutaten") }, { d.outputs = it; onChange() }) }
-                PropertyRow(tr("Only mod", "Nur Mod")) { TextInput(d.mod, { d.mod = it; onChange() }, Modifier.weight(1f), placeholder = tr("all mods", "alle Mods")) }
+                PropertyRow(S.replace) { Segmented(listOf(false, true), d.outputs, { if (it) S.results else S.ingredients }, { d.outputs = it; onChange() }) }
+                PropertyRow(S.onlyMod) { TextInput(d.mod, { d.mod = it; onChange() }, Modifier.weight(1f), placeholder = S.allModsLower) }
             }
             "remove" -> {
-                PropertyRow(tr("Match by", "Nach")) {
-                    Select(d.filterBy, listOf("output", "input", "mod", "id"), { when (it) { "output" -> tr("Result", "Ergebnis"); "input" -> tr("Ingredient", "Zutat"); "mod" -> tr("Mod", "Mod"); else -> tr("Recipe id", "Rezept-ID") } },
+                PropertyRow(S.match) {
+                    Select(d.filterBy, listOf("output", "input", "mod", "id"), { when (it) { "output" -> S.result; "input" -> S.ingredient; "mod" -> S.mod; else -> S.recipe } },
                         { d.filterBy = it; onChange() }, Modifier.weight(1f))
                 }
-                if (d.filterBy == "mod" || d.filterBy == "id") PropertyRow(if (d.filterBy == "mod") tr("Mod", "Mod") else tr("Recipe id", "Rezept-ID")) {
+                if (d.filterBy == "mod" || d.filterBy == "id") PropertyRow(if (d.filterBy == "mod") S.mod else S.recipe) {
                     TextInput(d.text, { d.text = it; onChange() }, Modifier.weight(1f), placeholder = if (d.filterBy == "mod") "create" else "minecraft:stick")
                 }
             }
             "tag" -> {
-                PropertyRow(tr("Tag", "Tag")) { TextInput(d.text, { d.text = it.removePrefix("#"); onChange() }, Modifier.weight(1f), placeholder = "c:ingots/copper") }
-                PropertyRow(tr("Items", "Items")) { Segmented(listOf(true, false), d.adding, { if (it) tr("Add", "Hinzufügen") else tr("Take out", "Entfernen") }, { d.adding = it; onChange() }) }
-                PropertyRow(tr("Empty first", "Erst leeren")) { Checkbox(d.clear, { d.clear = it; onChange() }, Modifier.size(28.dp)) }
+                PropertyRow(S.tag) { TextInput(d.text, { d.text = it.removePrefix("#"); onChange() }, Modifier.weight(1f), placeholder = "c:ingots/copper") }
+                PropertyRow(S.items) { Segmented(listOf(true, false), d.adding, { if (it) S.add else S.take }, { d.adding = it; onChange() }) }
+                PropertyRow(S.emptyFirst) { Checkbox(d.clear, { d.clear = it; onChange() }, Modifier.size(28.dp)) }
             }
-            "hide" -> PropertyRow(tr("Item", "Item")) { Text(d.result ?: "—", style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+            "hide" -> PropertyRow(S.item) { Text(d.result ?: "—", style = MaterialTheme.typography.bodySmall, maxLines = 2) }
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (isNew) BlockButton(enabled = d.build(kind) != null, onClick = onAdd) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
-            else BlockButton(variant = BlockVariant.Secondary, onClick = onDelete) { IconLabel(Icons.Trash2, tr("Delete", "Löschen")) }
+            if (isNew) BlockButton(enabled = d.build(kind) != null, onClick = onAdd) { IconLabel(Icons.Plus, S.add) }
+            else BlockButton(variant = BlockVariant.Secondary, onClick = onDelete) { IconLabel(Icons.Trash2, S.delete) }
         }
-        if (!isNew) Text(tr("Changes save right away.", "Änderungen werden sofort gespeichert."), style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 10.dp))
+        if (!isNew) Text(S.changesSave, style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 10.dp))
     }
 
     // -- item palette --
@@ -416,13 +416,13 @@ object KubeJsTool : StudioTool {
         val hits = remember(query, index) {
             if (query.isBlank()) index.items.asSequence().sortedWith(compareBy({ !it.startsWith("minecraft:") }, { it })).take(48).toList() else index.search(query, 48)
         }
-        PanelSection(tr("Items", "Items"), count = index.items.size.takeIf { it > 0 }, actions = {
-            SearchField(query, { query = it }, tr("Search items or #tags", "Items oder #Tags suchen"), Modifier.width(260.dp).height(26.dp), leadingIcon = Icons.Search)
+        PanelSection(S.items, count = index.items.size.takeIf { it > 0 }, actions = {
+            SearchField(query, { query = it }, S.searchItems, Modifier.width(260.dp).height(26.dp), leadingIcon = Icons.Search)
         }) {
             Box(Modifier.fillMaxWidth().height(132.dp).padding(8.dp)) {
                 when {
-                    index == ItemIndex.EMPTY -> Text(tr("Reading the pack's items …", "Lese die Items des Packs …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    hits.isEmpty() -> Text(tr("No items found. You can type a full id like mod:item.", "Keine Items gefunden. Du kannst eine volle ID wie mod:item eingeben."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    index == ItemIndex.EMPTY -> Text(S.readingPacks, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    hits.isEmpty() -> Text(S.noItems, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     else -> FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         hits.forEach { id ->
                             WithTooltip(id) {
@@ -453,16 +453,16 @@ object KubeJsTool : StudioTool {
     }
 
     private fun describe(r: RecipeRule): String = when (r) {
-        is RecipeRule.Remove -> tr("Remove", "Entfernen") + " · " + filterText(r.filter)
+        is RecipeRule.Remove -> S.remove + " · " + filterText(r.filter)
         is RecipeRule.Shaped -> "${r.count}× ${itemLabel(r.result)}"
         is RecipeRule.Shapeless -> "${r.count}× ${itemLabel(r.result)}"
         is RecipeRule.Replace -> "${itemLabel(r.from)} → ${itemLabel(r.to)}"
     }
 
     private fun filterText(f: RecipeFilter) = listOfNotNull(
-        f.output?.let(::itemLabel), f.input?.let { tr("uses ${itemLabel(it)}", "mit ${itemLabel(it)}") },
-        f.mod?.let { tr("mod $it", "Mod $it") }, f.id,
-    ).joinToString(", ").ifEmpty { tr("all", "alle") }
+        f.output?.let(::itemLabel), f.input?.let { S.uses(itemLabel(it)) },
+        f.mod?.let { S.modLower(it) }, f.id,
+    ).joinToString(", ").ifEmpty { S.allLower }
 
     private fun unknownIn(r: RecipeRule, index: ItemIndex): List<String> {
         if (index == ItemIndex.EMPTY) return emptyList()

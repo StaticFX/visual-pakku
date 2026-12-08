@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.visualpakku.core.config.CurseForgeKey
@@ -52,9 +54,9 @@ internal fun DialogButtons(
     destructive: Boolean = false,
     busy: Boolean = false,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
-        Spacer(Modifier.width(8.dp))
+    // the kit's footer with the usual pair: Cancel, then the action
+    DialogActions {
+        BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(S.cancel) }
         BlockButton(
             onClick = onConfirm, enabled = enabled && !busy,
             variant = if (destructive) BlockVariant.Danger else BlockVariant.Primary,
@@ -74,69 +76,67 @@ internal fun DialogButtons(
 fun NewPackDialog(vm: NewPackViewModel, window: Frame?, onDismiss: () -> Unit) {
     val f by vm.form.collectAsState()
     Modal(onDismiss, width = 560.dp) {
-        DialogTitle(tr("New pack", "Neues Pack"))
+        DialogTitle(S.newPack)
 
-        FieldLabel(tr("Name", "Name"))
-        TextInput(f.name, vm::setName, placeholder = tr("My modpack", "Mein Modpack"))
+        FieldLabel(S.name)
+        TextInput(f.name, vm::setName, placeholder = S.my)
 
-        FieldLabel(tr("Folder name", "Ordnername"))
-        TextInput(f.folderName, vm::setFolderName, placeholder = tr("folder-name", "ordner-name"))
-        FieldLabel(tr("Location", "Speicherort"))
+        FieldLabel(S.folderName)
+        TextInput(f.folderName, vm::setFolderName, placeholder = S.folderLower)
+        FieldLabel(S.location)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 f.parentDir.resolve(f.folderName.ifBlank { "…" }).toString(),
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
             )
-            TextButton(onClick = { FolderPicker.pick(tr("Choose location", "Speicherort wählen"), window, f.parentDir)?.let(vm::setParentDir) }) {
-                Text(tr("Change …", "Ändern …"))
-            }
+            TextLink(S.changeDotsAendern, { FolderPicker.pick(S.chooseLocation, window, f.parentDir)?.let(vm::setParentDir) })
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(tr("Minecraft version", "Minecraft-Version"))
+                FieldLabel(S.minecraftVersion)
                 McVersionSelect(f, vm)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(f.showSnapshots, vm::setShowSnapshots, Modifier.size(28.dp))
-                    Text(tr("Show snapshots", "Snapshots anzeigen"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+                    Text(S.showSnapshots, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(tr("Loader version", "Loader-Version"))
+                FieldLabel(S.loaderVersion)
                 when (val lv = f.loaderVersions) {
-                    Remote.Loading -> Select(null, emptyList<String>(), { it }, {}, placeholder = tr("Loading …", "Lädt …"), enabled = false)
+                    Remote.Loading -> Select(null, emptyList<String>(), { it }, {}, placeholder = S.loadingDots, enabled = false)
                     is Remote.Failed -> Text(lv.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     is Remote.Ready -> if (lv.value.isEmpty())
-                        Text(tr("No version for ${f.mcVersion}", "Keine Version für ${f.mcVersion}"), color = AppTheme.extra.warning, style = MaterialTheme.typography.bodySmall)
+                        Text(S.noVersion(f.mcVersion), color = AppTheme.extra.warning, style = MaterialTheme.typography.bodySmall)
                     else Select(f.loaderVersion, lv.value, { it }, vm::setLoaderVersion)
                 }
             }
         }
 
-        FieldLabel(tr("Loader", "Loader"))
+        FieldLabel(S.loader)
         Segmented(LoaderKind.entries, f.loader, { it.displayName }, vm::setLoader)
 
-        FieldLabel(tr("Platform", "Plattform"))
+        FieldLabel(S.platform)
         Segmented(
             PackTarget.entries, f.target, { it.displayName }, vm::setTarget,
             enabled = { !it.needsCurseForgeKey || f.hasCurseForgeKey },
         )
         if (!f.hasCurseForgeKey) {
             Text(
-                tr("CurseForge needs an API key (Settings). Without a key only Modrinth packs are possible.", "CurseForge braucht einen API-Key (Einstellungen). Ohne Key sind nur Modrinth-Packs möglich."),
+                S.curseForgeNeedsAPIKey,
                 style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle,
             )
         }
 
         f.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        DialogButtons(tr("Create", "Erstellen"), vm::submit, onDismiss, enabled = f.canSubmit, busy = f.submitting)
+        DialogButtons(S.create, vm::submit, onDismiss, enabled = f.canSubmit, busy = f.submitting)
     }
 }
 
 @Composable
 private fun McVersionSelect(f: NewPackForm, vm: NewPackViewModel) {
     when (val mc = f.mcVersions) {
-        Remote.Loading -> Select(null, emptyList<String>(), { it }, {}, placeholder = tr("Loading …", "Lädt …"), enabled = false)
+        Remote.Loading -> Select(null, emptyList<String>(), { it }, {}, placeholder = S.loadingDots, enabled = false)
         is Remote.Failed -> Text(mc.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         is Remote.Ready -> Select(f.mcVersion, f.visibleMcVersions.map { it.id }, { it }, vm::setMcVersion)
     }
@@ -150,20 +150,19 @@ fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss
     val deps = plan.orphanedDependencies
     var alsoRemove by remember(plan) { mutableStateOf(emptySet<String>()) }
     Modal(onDismiss, width = 560.dp) {
-        DialogTitle(tr("Remove ${plan.target.name}?", "${plan.target.name} entfernen?"))
+        DialogTitle(S.removeQuestion(plan.target.name))
         if (plan.target.isLocal) {
-            Text(tr("The file will be deleted from the pack folder.", "Die Datei wird aus dem Pack-Ordner gelöscht."), style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+            Text(S.fileWill, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
         }
         if (plan.requiredBy.isNotEmpty()) {
             WarningText(plan.requiredBy.joinToString(", ") { it.name }.let { names ->
-                trn(plan.requiredBy.size, "$names needs this mod. It won't start without it.", "$names need this mod. They won't start without it.",
-                    "$names braucht diese Mod. Ohne sie startet sie nicht.", "$names brauchen diese Mod. Ohne sie starten sie nicht.")
+                S.needMod(plan.requiredBy.size, names)
             })
         }
         if (deps.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(tr("Also remove the mods it needs?", "Auch die Mods entfernen, die sie braucht?"), style = MaterialTheme.typography.titleSmall)
-                Text(tr("No other mod in the pack needs these.", "Keine andere Mod im Pack braucht diese."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                Text(S.alsoRemove, style = MaterialTheme.typography.titleSmall)
+                Text(S.noOther, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.slot)) {
                 if (deps.size > 1) {
@@ -171,8 +170,8 @@ fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss
                     Row(Modifier.fillMaxWidth().clickable { alsoRemove = if (all) emptySet() else deps.map { it.id }.toSet() }.padding(horizontal = 6.dp)
                         .testTag("deps-all"), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(all, null, partial = alsoRemove.isNotEmpty() && !all)
-                        Text(tr("Select all", "Alle auswählen"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text(tr("${alsoRemove.size} of ${deps.size} selected", "${alsoRemove.size} von ${deps.size} ausgewählt"),
+                        Text(S.selectAll, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(S.alsoRemoveCount(alsoRemove.size, deps.size),
                             Modifier.padding(end = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     }
                     androidx.compose.material3.HorizontalDivider(color = extra.subtle.copy(alpha = 0.2f))
@@ -185,7 +184,7 @@ fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss
                             Text(dep.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // a dependency of a dependency: say which one needed it
                             plan.neededFor[dep.id]?.filter { it != plan.target.name }?.takeIf { it.isNotEmpty() }?.let { by ->
-                                Text(tr("Needed by ${by.joinToString()}", "Gebraucht von ${by.joinToString()}"), Modifier.padding(start = 10.dp, end = 6.dp),
+                                Text(S.neededByBy(by.joinToString()), Modifier.padding(start = 10.dp, end = 6.dp),
                                     style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -195,15 +194,14 @@ fun RemovalDialog(plan: RemovalPlan, onConfirm: (Set<String>) -> Unit, onDismiss
         }
         if (plan.keptDependencies.isNotEmpty()) {
             val shown = plan.keptDependencies.take(4).joinToString(", ") { (d, by) ->
-                d.name + (by.firstOrNull()?.let { tr(" (needed by ${it.name}${if (by.size > 1) " and ${by.size - 1} more" else ""})", " (gebraucht von ${it.name}${if (by.size > 1) " und ${by.size - 1} weiteren" else ""})") } ?: "")
+                d.name + (by.firstOrNull()?.let { S.neededByName(it.name, if (by.size > 1) " and ${by.size - 1} more" else "", if (by.size > 1) " und ${by.size - 1} weiteren" else "") } ?: "")
             }
             val more = plan.keptDependencies.size - 4
-            Text(tr("These stay because other mods need them: $shown${if (more > 0) ", and $more more" else ""}.",
-                "Diese bleiben, weil andere Mods sie brauchen: $shown${if (more > 0) " und $more weitere" else ""}."),
+            Text(S.theseStay(shown, if (more > 0) ", and $more more" else "", if (more > 0) " und $more weitere" else ""),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
         val n = alsoRemove.size + 1
-        DialogButtons(if (n == 1) tr("Remove", "Entfernen") else tr("Remove $n mods", "$n Mods entfernen"), { onConfirm(alsoRemove + plan.target.id) }, onDismiss, destructive = true)
+        DialogButtons(if (n == 1) S.remove else S.removeMods(n), { onConfirm(alsoRemove + plan.target.id) }, onDismiss, destructive = true)
     }
 }
 
@@ -218,20 +216,20 @@ fun AddLocalFileDialog(file: Path, onConfirm: (ProjectKind, Side) -> Unit, onDis
     val sideMatters = kind == ProjectKind.MOD || kind == ProjectKind.DATA_PACK
 
     Modal(onDismiss) {
-        DialogTitle(tr("Add local file", "Lokale Datei hinzufügen"), file.fileName.toString())
+        DialogTitle(S.addLocal, file.fileName.toString())
         Text(
-            tr("The file is copied into the pack folder.", "Die Datei wird in den Pack-Ordner kopiert."),
+            S.fileCopied,
             style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
         )
-        FieldLabel(tr("Type", "Typ"))
+        FieldLabel(S.type)
         Segmented(kinds, kind, ::kindLabel, { kind = it })
-        FieldLabel(tr("Side", "Seite"))
+        FieldLabel(S.side)
         Segmented(
             Side.entries, if (sideMatters) side else Side.CLIENT, ::sideLabel, { side = it },
             enabled = { sideMatters }, color = { sideColor(it) },
         )
-        if (!sideMatters) Text(tr("Resource packs and shaders only exist on the client.", "Resource Packs und Shader gibt es nur auf dem Client."), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
-        DialogButtons(tr("Add", "Hinzufügen"), { onConfirm(kind, side) }, onDismiss)
+        if (!sideMatters) Text(S.resourcePacksShaders, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+        DialogButtons(S.add, { onConfirm(kind, side) }, onDismiss)
     }
 }
 

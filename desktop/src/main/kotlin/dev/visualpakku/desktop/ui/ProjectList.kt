@@ -1,5 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
+import androidx.compose.ui.focus.onFocusChanged
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +51,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -67,7 +70,6 @@ import dev.visualpakku.desktop.i18n.I18n
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.state.CompatState
 import dev.visualpakku.desktop.state.Pending
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.theme.Radii
 import java.time.Instant
 import java.time.ZoneId
@@ -142,11 +144,11 @@ private fun sections(projects: List<ProjectEntry>, withUpdate: Set<String> = emp
     val deps = rest.filter { !it.isLocal && it.dependentIds.isNotEmpty() }
     val main = rest - local.toSet() - deps.toSet()
     return listOf(
-        Section(tr("Updates available", "Updates verfügbar"), updating),
-        Section(if (base != null) tr("Added by you", "Von dir hinzugefügt") else tr("Added", "Hinzugefügt"), main),
-        Section(tr("Dependencies", "Abhängigkeiten"), deps),
-        Section(tr("Local files", "Lokale Dateien"), local),
-        Section(tr("From ${base?.name}", "Aus ${base?.name}"), fromBase, fromBase = true),
+        Section(S.updatesAvailable, updating),
+        Section(if (base != null) S.addedBy else S.added, main),
+        Section(S.dependencies, deps),
+        Section(S.localFiles, local),
+        Section(S.fromBaseName(base?.name), fromBase, fromBase = true),
     ).filter { it.projects.isNotEmpty() }
 }
 
@@ -190,7 +192,7 @@ fun ProjectList(
         if (empty) item(key = "empty") { CenteredMessage(emptyText, icon = Icons.Package) }
         grouped.forEachIndexed { index, section ->
             if (grouped.size > 1 || index > 0) item(key = "section:${section.title}") {
-                Box(Modifier.animateItem()) { SectionHeader(section, first = false) }
+                Box(Modifier.animateItem()) { ProjectGroupLabel(section) }
             }
             items(section.projects, key = { it.id }) {
                 ProjectCard(it, details, updates[it.id], it.id in busy, actions, meta[it.id], Modifier.animateItem(), it.id == selected, pending,
@@ -200,10 +202,8 @@ fun ProjectList(
         // what the instance has beyond the pack
         if (instance != null && (instance.extra.isNotEmpty() || instance.removed.isNotEmpty())) {
             item(key = "section:launcher-only") {
-                Row(Modifier.padding(top = 14.dp, bottom = 2.dp, start = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("Only in ${instance.launcher}", "Nur in ${instance.launcher}").uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.warning)
-                    Text("${instance.extra.size + instance.removed.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
-                }
+                SectionLabel(S.onlyInstance(instance.launcher), Modifier.padding(top = 14.dp, bottom = 2.dp, start = 4.dp),
+                    count = instance.extra.size + instance.removed.size, color = AppTheme.extra.warning)
             }
             items(instance.extra, key = { "extra:$it" }) { LauncherOnlyRow(it, removed = false, instance) }
             items(instance.removed, key = { "removed:$it" }) { LauncherOnlyRow(it, removed = true, instance) }
@@ -214,16 +214,11 @@ fun ProjectList(
 }
 
 @Composable
-private fun SectionHeader(section: Section, first: Boolean) {
-    Row(
-        Modifier.padding(top = if (first) 0.dp else 18.dp, bottom = 6.dp, start = 4.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (section.fromBase) BaseMark(12.dp)
-        Text(section.title.uppercase(), style = PixelSection, color = if (section.fromBase) AppTheme.extra.base else AppTheme.extra.muted)
-        Text("${section.projects.size}", style = PixelSection, color = AppTheme.extra.subtle)
-    }
+private fun ProjectGroupLabel(section: Section) {
+    val padding = Modifier.padding(top = 18.dp, bottom = 6.dp, start = 4.dp)
+    // the base's group keeps its mark in front of the label
+    if (!section.fromBase) SectionLabel(section.title, padding, count = section.projects.size)
+    else SectionLabel(section.title, padding, count = section.projects.size, color = AppTheme.extra.base, leading = { BaseMark(12.dp) })
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -270,7 +265,11 @@ private fun ProjectCard(
     var menu by remember { mutableStateOf(false) }
     var menuX by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
-    Box(modifier.fillMaxWidth()) {
+    // the row's own buttons (pin, remove) show while it's pointed at or has the keyboard focus;
+    // at rest the list is just names, so it reads calmly
+    var focusWithin by remember { mutableStateOf(false) }
+    val actionsAlpha by animateFloatAsState(if (hovered || focusWithin || menu) 1f else 0f, tween(Motion.SHORT), label = "row-actions")
+    Box(modifier.fillMaxWidth().onFocusChanged { focusWithin = it.hasFocus }) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().morphSource().clip(RoundedCornerShape(Radii.md)).background(bg)
@@ -284,41 +283,38 @@ private fun ProjectCard(
                 }
                 .clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button) { (actions.onOpenPage ?: actions.onSelect)(project) }
                 .alpha(if (busy) 0.6f else if (willRemove) 0.55f else 1f)
-                .padding(start = 4.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // the gutter: a staged change, else the modpack's mark on what came from it
             val base = LocalBase.current
             if (glyph.isEmpty() && base != null && project.id in base.entryIds) Box(Modifier.width(16.dp)) {
-                BaseMark(11.dp, tr("From ${base.name}", "Aus ${base.name}"))
+                BaseMark(11.dp, S.fromBaseName(base.name))
             }
             else Text(glyph, color = glyphColor, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
             // on/off in the linked instance (debugging): a switched-off mod is drawn faded
             val switchedOff = project.kind == ProjectKind.MOD && project.fileName?.let { LocalModSwitcher.current?.isOn(it) } == false
             if (project.kind == ProjectKind.MOD) ModRowSwitch(project.fileName)
-            Box(Modifier.alpha(if (switchedOff) 0.45f else 1f)) { ProjectIcon(meta?.iconUrl, project.name, size = 36.dp, corner = Radii.md) }
+            Box(Modifier.alpha(if (switchedOff) 0.45f else 1f)) { ProjectIcon(meta?.iconUrl, project.name, size = 28.dp, corner = Radii.sm) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).alpha(if (switchedOff) 0.45f else 1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(project.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(project.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textDecoration = if (willRemove) TextDecoration.LineThrough else null,
                         modifier = Modifier.weight(1f, fill = false))
-                    Text(meta?.versionNumber ?: project.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                    project.releaseType?.takeIf { it != "release" }?.let { Pill(it, extra.muted) }
+                    Text(meta?.versionNumber ?: project.fileName ?: "", style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                    // a beta or alpha says so in words, not in a box
+                    project.releaseType?.takeIf { it != "release" }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warning) }
                     if (project.kind != ProjectKind.MOD) Text(kindLabel(project.kind), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    if (project.isLocal) Text(tr("local file", "lokale Datei"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    else if (details.summary.targets.size == 1) project.slugs.keys.firstOrNull()?.takeIf { it !in details.summary.targets }?.let { p ->
-                        WithTooltip(tr("From ${p.displayName}", "Von ${p.displayName}")) { PixelIcon(PixelIcons.of(p), 12.dp, color = extra.muted) }
-                    }
-                    if (project.pinned && actions.onPin == null) WithTooltip(tr("Version pinned: skipped by updates", "Version festgehalten: wird bei Updates übersprungen")) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
+                    if (project.pinned && actions.onPin == null) WithTooltip(S.versionPinned) { AppIcon(Icons.Pin, extra.muted, 12.dp) }
                     // only what differs from the usual: a side other than both, a state in the launcher
                     SideText(project, busy || willRemove, actions, pendingSide, showDefault = hovered)
                     if (instance != null) InstanceState(instance, instance.stateOf(project), willRemove, project)
                     addedAt?.let {
                         Text(
-                            if (it < 0) tr("new", "neu")
-                            else DateTimeFormatter.ofPattern(tr("MMM d, yyyy", "d. MMM yyyy"))
+                            if (it < 0) S.newLower
+                            else DateTimeFormatter.ofPattern(S.mMM)
                                 .withLocale(Locale.forLanguageTag(I18n.language.code))
                                 .format(Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault())),
                             style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1,
@@ -329,51 +325,75 @@ private fun ProjectCard(
                 if (source != null) SourceSuggestion(source, linking = project.id in pending.linking) { actions.onLinkSource(source) }
                 if (update != null && !willUpdate) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        tr("↑ ${update.newFile ?: "new version"}", "↑ ${update.newFile ?: "neue Version"}"),
+                        S.text3(update.newFile ?: "new version", update.newFile ?: "neue Version"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     UpdateFit(project.id)
                 }
                 if (project.blockedOnCurseForge && project.requiresManualDownload) Text(
-                    tr("Its author doesn't allow downloads through other apps: download it by hand", "Der Autor erlaubt keine Downloads über andere Apps: bitte von Hand laden"),
+                    S.authorDoesntAllowDownloads,
                     style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(10.dp))
-            if (problem) WithTooltip(tr("Your planned changes cause a problem here.", "Deine geplanten Änderungen verursachen hier ein Problem.")) {
+            // where it comes from, always in the same place: one pack, every source
+            SourceTags(project)
+            Spacer(Modifier.width(8.dp))
+            if (problem) WithTooltip(S.plannedChangesCause) {
                 AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
             }
             Spacer(Modifier.width(8.dp))
             // fixed slots, so rows stay aligned
             Box(Modifier.width(LocalUpdateSlot.current), contentAlignment = Alignment.CenterEnd) {
-                if (update != null && !willUpdate && !willRemove) WithTooltip(tr("Update to ${update.newFile ?: "the new version"}", "Auf ${update.newFile ?: "die neue Version"} aktualisieren")) {
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, tr("Update", "Aktualisieren")) }
+                if (update != null && !willUpdate && !willRemove) WithTooltip(S.updateUpdate(update.newFile ?: "the new version", update.newFile ?: "die neue Version")) {
+                    BlockButton(variant = BlockVariant.Secondary, enabled = !busy, onClick = { actions.onUpdate(project) }) { IconLabel(Icons.ArrowUp, S.update) }
                 }
             }
             Spacer(Modifier.width(4.dp))
             actions.onPin?.let { pin ->
-                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                // a pinned version keeps its pin in view; the button to pin one only shows with the row's others
+                Box(Modifier.size(32.dp).alpha(if (pending.pins[project.id] ?: project.pinned) 1f else actionsAlpha), contentAlignment = Alignment.Center) {
                     // a planned pin / unpin shows as if done, in the pending colour
                     val planned = pending.pins[project.id]
                     val pinned = planned ?: project.pinned
                     if (!willRemove) {
-                        if (pinned) IconAction(Icons.Pin, tr("Version pinned: skipped by updates. Click to unpin.",
-                            "Version festgehalten: wird bei Updates übersprungen. Klicken zum Lösen."), if (planned != null) extra.pending else extra.warning) { pin(project, false) }
-                        else IconAction(Icons.Pin, tr("Pin this version: updates skip it", "Diese Version festhalten: Updates überspringen sie"),
+                        if (pinned) IconAction(Icons.Pin, S.versionPinnedSkipped, if (planned != null) extra.pending else extra.warning) { pin(project, false) }
+                        else IconAction(Icons.Pin, S.pinVersionUpdates,
                             if (hovered) extra.muted else extra.subtle.copy(alpha = 0.6f)) { pin(project, true) }
                     }
                 }
             }
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                if (willRemove) IconAction(Icons.Undo2, tr("Keep (undo removal)", "Behalten (Entfernen rückgängig)"), extra.pending) { actions.onRemove(project) }
-                else if (!busy) IconAction(Icons.Trash2, tr("Remove", "Entfernen"), if (hovered) MaterialTheme.colorScheme.error else extra.subtle) { actions.onRemove(project) }
+            Box(Modifier.size(32.dp).alpha(if (willRemove) 1f else actionsAlpha), contentAlignment = Alignment.Center) {
+                if (willRemove) IconAction(Icons.Undo2, S.keepUndo, extra.pending) { actions.onRemove(project) }
+                else if (!busy) IconAction(Icons.Trash2, S.remove, if (hovered) MaterialTheme.colorScheme.error else extra.subtle) { actions.onRemove(project) }
             }
         }
         // rows are told apart by spacing and hover, not lines
         Spacer(Modifier.height(2.dp))
     }
     ProjectMenu(project, menu, menuX, actions) { menu = false }
+    }
+}
+
+/** Where a project comes from, as short tags: MR, CF, GH, or File for a local one. Both platforms: both tags. */
+@Composable
+private fun SourceTags(project: ProjectEntry) {
+    val extra = AppTheme.extra
+    val names = if (project.isLocal) S.fileComputer
+        else project.slugs.keys.joinToString(S.and) { it.displayName }
+    // where it comes from, as the platforms' own marks in their colours (a drive for a local file)
+    WithTooltip(S.fromNames(names)) {
+        Row(Modifier.width(72.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            if (project.isLocal) AppIcon(Icons.HardDrive, extra.muted, 16.dp)
+            else project.slugs.keys.sortedBy { it.ordinal }.forEach { p ->
+                when (p) {
+                    Platform.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 16.dp, color = extra.modrinth)
+                    Platform.CURSEFORGE -> PixelIcon(PixelIcons.CurseForge, 16.dp, color = extra.curseForge)
+                    Platform.GITHUB -> PixelIcon(PixelIcons.GitHub, 16.dp, color = extra.github)
+                }
+            }
+        }
     }
 }
 
@@ -385,23 +405,23 @@ private fun ProjectMenu(project: ProjectEntry, open: Boolean, x: Dp, actions: Pr
             DropdownMenuItem(text = { Text(label, color = color) }, leadingIcon = { AppIcon(icon, color, 16.dp) }, onClick = { onDismiss(); onClick() })
         val platforms = project.slugs.keys
         if (Platform.MODRINTH in platforms || Platform.CURSEFORGE in platforms)
-            item(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { actions.onOpenPage?.invoke(project) }
-        item(Icons.Settings, tr("Edit…", "Bearbeiten…")) { actions.onEdit(project) }
-        actions.onShowInGraph?.let { show -> item(Icons.Link2, tr("Show in dependency graph", "Im Abhängigkeitsgraph zeigen")) { show(project) } }
-        actions.onEditConfig?.takeIf { actions.hasConfig(project) }?.let { edit -> item(Icons.Settings, tr("Edit config", "Config bearbeiten")) { edit(project) } }
-        actions.onChooseVersion?.takeIf { !project.isLocal }?.let { choose -> item(Icons.ArrowRightLeft, tr("Change version…", "Version ändern…")) { choose(project) } }
+            item(Icons.ExternalLink, S.openPage) { actions.onOpenPage?.invoke(project) }
+        item(Icons.Settings, S.edit) { actions.onEdit(project) }
+        actions.onShowInGraph?.let { show -> item(Icons.Link2, S.showDependency) { show(project) } }
+        actions.onEditConfig?.takeIf { actions.hasConfig(project) }?.let { edit -> item(Icons.Settings, S.editConfig) { edit(project) } }
+        actions.onChooseVersion?.takeIf { !project.isLocal }?.let { choose -> item(Icons.ArrowRightLeft, S.changeVersionDots) { choose(project) } }
         actions.onPin?.takeIf { !project.isLocal }?.let { pin ->
-            if (project.pinned) item(Icons.PinOff, tr("Unpin this version", "Version freigeben")) { pin(project, false) }
-            else item(Icons.Pin, tr("Pin this version", "Diese Version festhalten")) { pin(project, true) }
+            if (project.pinned) item(Icons.PinOff, S.unpinVersion) { pin(project, false) }
+            else item(Icons.Pin, S.pinVersion) { pin(project, true) }
         }
         // sources: only while the project is missing one of the two platforms
         if (Platform.MODRINTH !in platforms || Platform.CURSEFORGE !in platforms) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            item(Icons.Search, tr("Find on external sources", "In externen Quellen suchen")) { actions.onFindSources(project) }
-            item(Icons.Link2, tr("Link to existing source…", "Mit bestehender Quelle verknüpfen…")) { actions.onLinkTo(project) }
+            item(Icons.Search, S.findExternal) { actions.onFindSources(project) }
+            item(Icons.Link2, S.linkExistingSource) { actions.onLinkTo(project) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        item(Icons.Trash2, tr("Remove", "Entfernen"), MaterialTheme.colorScheme.error) { actions.onRemove(project) }
+        item(Icons.Trash2, S.remove, MaterialTheme.colorScheme.error) { actions.onRemove(project) }
     }
 }
 
@@ -430,11 +450,11 @@ private fun UpdateFit(projectId: String) {
     val text = when {
         together -> {
             val others = issues.map { i -> if (i.fixedByAlsoUpdating == i.dependentProject) i.dependentName else i.providerName ?: i.modId }.distinct().joinToString()
-            tr("Update together with $others", "Zusammen mit $others aktualisieren")
+            S.updateTogetherOthers(others)
         }
-        issues.size == 1 && issues[0].dependentProject == projectId -> tr("Needs ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}", "Braucht ${issues[0].providerName ?: issues[0].modId} ${describeRange(issues[0].range)}")
-        issues.size == 1 -> tr("Breaks ${issues[0].dependentName}", "Bricht ${issues[0].dependentName}")
-        else -> trn(issues.size, "Breaks 1 mod", "Breaks ${issues.size} mods", "Bricht 1 Mod", "Bricht ${issues.size} Mods")
+        issues.size == 1 && issues[0].dependentProject == projectId -> S.needsIssues(issues[0].providerName ?: issues[0].modId, describeRange(issues[0].range))
+        issues.size == 1 -> S.breaks(issues[0].dependentName)
+        else -> S.breaksMods(issues.size)
     }
     val open = LocalOpenUpdates.current
     // one click to the update manager, with the update that fixes it already selected
@@ -458,7 +478,7 @@ private fun ColumnHeader(instance: InstanceColumn?) {
             .padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(tr("NAME", "NAME"), style = style, color = color, modifier = Modifier.weight(1f))
+        Text(S.name, style = style, color = color, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(LocalUpdateSlot.current + 36.dp))
     }
 }
@@ -473,21 +493,20 @@ private fun InstanceState(instance: InstanceColumn, kind: ChangeKind?, willRemov
         val (text, color, tip) = when (kind) {
             // installed is the normal case: say nothing
             ChangeKind.UNCHANGED -> return@Box
-            ChangeKind.NEW -> Triple(tr("Not installed", "Nicht installiert"), extra.muted, tr("Update the instance to install it.", "Aktualisiere die Instanz, um ihn zu installieren."))
-            ChangeKind.UPDATED -> Triple(tr("Other version", "Andere Version"), extra.muted, tr("The instance has a different version. Updating the instance replaces it.", "Die Instanz hat eine andere Version. Beim Aktualisieren wird sie ersetzt."))
-            ChangeKind.CONFLICT -> Triple(tr("Changed in the instance", "In der Instanz geändert"), extra.warning, tr("Changed by hand. Only replaced if you select it when updating.", "Von Hand geändert. Wird nur ersetzt, wenn du es beim Aktualisieren auswählst."))
-            ChangeKind.MANUAL -> Triple(tr("Download by hand", "Manuell laden"), extra.warning, tr("Its author doesn't allow downloads through other apps.", "Der Autor erlaubt keine Downloads über andere Apps."))
+            ChangeKind.NEW -> Triple(S.notInstalled, extra.muted, S.updateInstanceInstall)
+            ChangeKind.UPDATED -> Triple(S.otherVersion, extra.muted, S.instanceHas)
+            ChangeKind.CONFLICT -> Triple(S.changedInstance, extra.warning, S.changedByHand)
+            ChangeKind.MANUAL -> Triple(S.downloadBy, extra.warning, S.authorDoesnt)
             else -> Triple("–", extra.subtle, null)
         }
         // a CurseForge file to download by hand: the button takes you to its download page; the
         // instance update picks the file up from the Downloads folder
         val download = project?.takeIf { kind == ChangeKind.MANUAL }?.let { p -> dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.pageUrl }
         if (download != null) {
-            WithTooltip(tr("Its author doesn't allow downloads through other apps. Download it on CurseForge. When you update the instance, Visual Pakku takes it from your Downloads folder.",
-                "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf CurseForge herunter. Beim Aktualisieren der Instanz holt Visual Pakku sie aus deinem Download-Ordner.")) {
+            WithTooltip(S.authorDoesntAllowDownloadsThroughOtherApps) {
                 BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(download) }, modifier = Modifier.height(26.dp), horizontalPadding = 8.dp) {
                     PixelIcon(PixelIcons.CurseForge, 12.dp, color = extra.curseForge); Spacer(Modifier.width(6.dp))
-                    Text(tr("Download", "Herunterladen"), style = MaterialTheme.typography.labelMedium)
+                    Text(S.download, style = MaterialTheme.typography.labelMedium)
                 }
             }
             return@Box
@@ -528,18 +547,17 @@ private fun LauncherOnlyRow(path: String, removed: Boolean, instance: InstanceCo
             Box(Modifier.width(InstanceColumnWidth), contentAlignment = Alignment.CenterStart) {
                 val dupe = instance.duplicateOf[path]
                 when {
-                    removed -> Text(tr("Removed from the pack", "Aus dem Pack entfernt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
-                    dupe != null -> WithTooltip(tr("Another file in the instance contains the same mod ($dupe). Two copies usually crash the game: remove one.",
-                        "Eine andere Datei in der Instanz enthält denselben Mod ($dupe). Zwei Kopien bringen das Spiel meist zum Absturz: entferne eine.")) {
-                        Text(tr("Installed twice", "Doppelt installiert"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1,
+                    removed -> Text(S.removedFrom, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                    dupe != null -> WithTooltip(S.anotherFile(dupe)) {
+                        Text(S.installed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1,
                             modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = instance.onFixDuplicates))
                     }
-                    else -> Text(tr("Not in the pack", "Nicht im Pack"), style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1)
+                    else -> Text(S.notPackNicht, style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 1)
                 }
             }
             Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.CenterEnd) {
                 val isDupe = !removed && path in instance.duplicateOf
-                Text(when { removed -> tr("Delete on update", "Beim Aktualisieren löschen"); isDupe -> tr("Pick one…", "Eine wählen…"); else -> tr("Add or remove…", "Übernehmen oder löschen…") },
+                Text(when { removed -> S.deleteUpdate; isDupe -> S.pick; else -> S.addRemove },
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
                     modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = when { removed -> instance.onUpdate; isDupe -> instance.onFixDuplicates; else -> instance.onReview }).padding(horizontal = 6.dp, vertical = 4.dp))
             }
@@ -564,7 +582,7 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
         ) {
             if (!sideMatters) Unit
             else {
-                if (project.side == null) WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.", "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
+                if (project.side == null) WithTooltip(S.modPage) {
                     AppIcon(Icons.CircleHelp, extra.warning, 12.dp)
                 }
                 val now = project.side ?: Side.BOTH
@@ -573,7 +591,7 @@ private fun SideText(project: ProjectEntry, busy: Boolean, actions: ProjectActio
                     Text("→", style = MaterialTheme.typography.bodySmall, color = extra.pending)
                     Text(sideLabel(pendingSide), style = MaterialTheme.typography.bodySmall, color = sideColor(pendingSide), fontWeight = FontWeight.SemiBold)
                 // "both" is the default: only shown while pointing at the row (to change it)
-                } else if (now != Side.BOTH || project.side == null || showDefault) Pill(sideLabel(now), extra.muted)
+                } else if (now != Side.BOTH || project.side == null || showDefault) Text(sideLabel(now), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
         DropdownMenu(open, { open = false }) {
@@ -598,8 +616,7 @@ private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectAc
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (project.side == null) {
-            WithTooltip(tr("The mod page doesn't say client or server, so it also goes into the server pack.",
-                "Die Mod-Seite sagt nicht, ob Client oder Server, deshalb kommt der Mod auch ins Server-Pack.")) {
+            WithTooltip(S.modPage) {
                 AppIcon(Icons.CircleHelp, AppTheme.extra.warning, 16.dp)
             }
         }
@@ -616,16 +633,16 @@ private fun SideControl(project: ProjectEntry, busy: Boolean, actions: ProjectAc
 private fun dependencyLine(project: ProjectEntry, details: PackDetails): String? {
     if (project.dependentIds.isEmpty()) return null
     val names = project.dependentIds.mapNotNull { details.projectById(it)?.name }.sorted()
-    return tr("Needed by ", "Gebraucht von ") + names.joinToString(", ")
+    return S.neededBy + names.joinToString(", ")
 }
 
 fun kindLabel(kind: ProjectKind): String = when (kind) {
-    ProjectKind.MOD -> tr("Mod", "Mod")
-    ProjectKind.RESOURCE_PACK -> tr("Resource pack", "Resource Pack")
-    ProjectKind.DATA_PACK -> tr("Data pack", "Data Pack")
-    ProjectKind.SHADER -> tr("Shader", "Shader")
-    ProjectKind.WORLD -> tr("World", "Welt")
-    ProjectKind.MODPACK -> tr("Modpack", "Modpack")
+    ProjectKind.MOD -> S.mod
+    ProjectKind.RESOURCE_PACK -> S.resource
+    ProjectKind.DATA_PACK -> S.data
+    ProjectKind.SHADER -> S.shader
+    ProjectKind.WORLD -> S.world
+    ProjectKind.MODPACK -> S.modpack
 }
 
 /** "↳ Found on CurseForge: Example Mod  [Link]" under a card. */
@@ -642,16 +659,14 @@ private fun SourceSuggestion(f: ResyncFinding, linking: Boolean, onLink: () -> U
         Text(
             when (f) {
                 is ResyncFinding.LocalFileOnPlatform ->
-                    if (f.blocked) tr("On ${platform.displayName}: ${f.name} (download by hand)", "Auf ${platform.displayName}: ${f.name} (manueller Download)")
-                    else if (f.byName) tr("Same mod on ${platform.displayName}: ${f.name}", "Derselbe Mod auf ${platform.displayName}: ${f.name}")
-                    else tr("Found on ${platform.displayName}: ${f.name}", "Auf ${platform.displayName} gefunden: ${f.name}")
-                is ResyncFinding.AlsoOnPlatform -> tr("Also on ${platform.displayName}", "Auch auf ${platform.displayName}")
+                    if (f.blocked) S.platformDisplayName(platform.displayName, f.name)
+                    else if (f.byName) S.sameMod(platform.displayName, f.name)
+                    else S.foundPlatformDisplayName(platform.displayName, f.name)
+                is ResyncFinding.AlsoOnPlatform -> S.alsoPlatformDisplayName(platform.displayName)
             },
             style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (linking) Pill(tr("will be linked", "wird verknüpft"), extra.pending, filled = true)
-        else TextButton(onClick = onLink, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) {
-            Text(tr("Link", "Verknüpfen"), style = MaterialTheme.typography.labelMedium)
-        }
+        if (linking) Pill(S.will, extra.pending, filled = true)
+        else TextLink(S.link, onLink, inline = true)
     }
 }

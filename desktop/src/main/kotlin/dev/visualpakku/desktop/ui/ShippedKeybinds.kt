@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.instances.GameInstance
 import dev.visualpakku.core.keybinds.KeybindSync
 import dev.visualpakku.core.model.PackDetails
@@ -38,10 +40,9 @@ class ShippedKeybinds private constructor(
         }
         // YOSBR copies the whole options.txt: without the data version the game would throw it away
         if (location == DefaultsLocation.YOSBR && base.version == null) {
-            throw IllegalStateException(tr("Start the game from the linked instance once first: the pack's options file needs its version.",
-                "Starte das Spiel zuerst einmal aus der verknüpften Instanz: Die Options-Datei des Packs braucht ihre Version."))
+            throw IllegalStateException(S.startGameFromLinked)
         }
-        stage(files, trn(binds.size, "1 keybind → ${keys.where}", "${binds.size} keybinds → ${keys.where}", "1 Keybind → ${keys.where}", "${binds.size} Keybinds → ${keys.where}"),
+        stage(files, S.keybindsKeys(binds.size, keys.where),
             PackDefaults.overrideFor(location))
     }
 

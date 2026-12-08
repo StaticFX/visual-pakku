@@ -1,5 +1,6 @@
 package dev.visualpakku.desktop.e2e
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
+import dev.visualpakku.desktop.runScaledComposeUiTest
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.instances.GameInstance
 import dev.visualpakku.core.instances.LauncherKind
@@ -49,7 +51,7 @@ class DebugClickTest {
 
     @Volatile private var running = false
 
-    @Test fun `sees the game start and crash, names the cause, shows the log`() = runComposeUiTest {
+    @Test fun `sees the game start and crash, names the cause, shows the log`() = runScaledComposeUiTest {
         val dir = Files.createTempDirectory("pack")
         Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(dir.toFile())
         val details = runBlocking { (PakkuPackRepository().loadDetails(PackId.of(dir)) as Outcome.Ok).value }
@@ -77,7 +79,7 @@ class DebugClickTest {
             VisualPakkuTheme {
                 val switcher = rememberModSwitcher(inst, 0, gameRunning = { running }, launch = { true }) { toasts += it }
                 CompositionLocalProvider(LocalModSwitcher provides switcher) {
-                    switcher?.let { DebugScreen(it, details, {}, {}, {}, {}) }
+                    dev.visualpakku.desktop.InAppChrome(details) { switcher?.let { DebugScreen(it, details, {}, {}, {}, {}) } }
                 }
             }
         }
@@ -105,11 +107,11 @@ class DebugClickTest {
         waitUntil(timeoutMillis = 8000) { onAllNodesWithText("The game crashed. Likely cause: Reese's Sodium Options").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("debug-status").performScrollTo()
         shot(this, "debug-crash.png")
-        onNodeWithText("Turn off Reese's Sodium Options and test").performScrollTo().performClick()
+        onNodeWithText("Disable Reese's Sodium Options and test").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5000) { mods.resolve("reeses.jar.disabled").exists() }
-        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Reese's Sodium Options is turned off for testing").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Reese's Sodium Options is disabled for testing").fetchSemanticsNodes().isNotEmpty() }
         shot(this, "debug-turned-off.png")
-        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Turn back on").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Enable again").fetchSemanticsNodes().isNotEmpty() }
 
         // the log: only errors, then the crash report
         onNodeWithText("Errors 1").performScrollTo().performClick()
@@ -124,9 +126,9 @@ class DebugClickTest {
         assertTrue(onAllNodesWithText("Binary search").fetchSemanticsNodes().isNotEmpty())
     }
 
-    @Test fun `the top bar's debug button shows how the game is doing`() = runComposeUiTest {
+    @Test fun `the top bar's debug button only shows while a debug session is going on`() = runComposeUiTest {
         val game = Files.createTempDirectory("instance")
-        Files.createDirectories(game.resolve("mods"))
+        Files.createDirectories(game.resolve("mods")).resolve("testmod-1.0.jar").toFile().writeBytes(ByteArray(0))
         val inst = GameInstance(LauncherKind.GDLAUNCHER, "Test Instance", game, game)
         var sw: dev.visualpakku.desktop.ui.ModSwitcher? = null
         setContent {
@@ -139,15 +141,12 @@ class DebugClickTest {
                 }
             }
         }
-        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Debug").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5000) { sw?.complete == true }
+        // nothing going on: no debug button (the debugger lives on the Problems page)
+        assertTrue(onAllNodesWithTag("debug-chip").fetchSemanticsNodes().isEmpty())
+        runOnIdle { sw!!.set(listOf("testmod-1.0.jar"), false) { null } }
+        waitUntil(timeoutMillis = 8000) { onAllNodesWithText("1 mod disabled").fetchSemanticsNodes().isNotEmpty() }
         shot(this, "topbar-debug.png")
-        running = true
-        waitUntil(timeoutMillis = 8000) { onAllNodesWithText("Running").fetchSemanticsNodes().isNotEmpty() }
-        shot(this, "topbar-running.png")
-        running = false
-        sw!!.crashNotice = true
-        waitUntil(timeoutMillis = 8000) { onAllNodesWithText("Crashed").fetchSemanticsNodes().isNotEmpty() }
-        shot(this, "topbar-crashed.png")
     }
 
     @Test fun `the log follows its end, stops when scrolled up, and keeps the indentation`() = runComposeUiTest {

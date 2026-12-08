@@ -1,5 +1,7 @@
 package dev.visualpakku.core.changes
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.trn
 
 import dev.visualpakku.core.i18n.tr
@@ -59,8 +61,8 @@ class ChangesetRunner(
 
     suspend fun stage(pack: PackId, changes: List<Change>, onStep: suspend (List<Step>) -> Unit = {}): Outcome<StagedChangeset> = try {
         val steps = changes.map { Step(describe(it), StepState.PENDING) }.toMutableList()
-        steps.add(0, Step(tr("Copy the pack", "Pack kopieren"), StepState.PENDING))
-        steps.add(Step(tr("Compare the result", "Ergebnis vergleichen"), StepState.PENDING))
+        steps.add(0, Step(S.copyPack, StepState.PENDING))
+        steps.add(Step(S.compare, StepState.PENDING))
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
 
         set(0, StepState.RUNNING)
@@ -73,7 +75,7 @@ class ChangesetRunner(
         val unsafe = configs.firstOrNull { SafePaths.touchesGit(it) || SafePaths.inside(root, it) == null }
         if (unsafe != null) {
             set(0, StepState.FAILED, unsafe)
-            return Outcome.Failure(CoreError.Pakku(tr("Not inside the pack: $unsafe", "Nicht im Pack: $unsafe")))
+            return Outcome.Failure(CoreError.Pakku(S.notInside(unsafe)))
         }
         val baseline = withContext(Dispatchers.IO) { trackedFiles(root, configs).associateWith { hashOf(root.resolve(it)) } }
         val sandbox = withContext(Dispatchers.IO) { Files.createTempDirectory("visual-pakku-stage") }
@@ -94,9 +96,15 @@ class ChangesetRunner(
                         is Outcome.Failure -> plan
                         is Outcome.Ok -> {
                             warnings += plan.value.warnings
-                            if (plan.value.newProjectCount == 0) { installer.discard(plan.value.token); Outcome.Ok(tr("already in the pack", "schon im Pack")) }
+                            if (!plan.value.changesPack) { installer.discard(plan.value.token); Outcome.Ok(S.alreadyLower) }
                             else installer.applyAddition(sandboxId, plan.value.token).let {
-                                if (it is Outcome.Ok && plan.value.dependencies.isNotEmpty()) Outcome.Ok(trn(plan.value.dependencies.size, "+1 dependency", "+${plan.value.dependencies.size} dependencies", "+1 Abhängigkeit", "+${plan.value.dependencies.size} Abhängigkeiten")) else it
+                                val linksTo = plan.value.linksTo
+                                when {
+                                    it !is Outcome.Ok -> it
+                                    linksTo != null -> Outcome.Ok(S.linkedTo(linksTo.displayName))
+                                    plan.value.dependencies.isNotEmpty() -> Outcome.Ok(S.dependenciesAbhaengigkeiten(plan.value.dependencies.size))
+                                    else -> it
+                                }
                             }
                         }
                     }
@@ -136,9 +144,9 @@ class ChangesetRunner(
                     }
                 }
                 is Change.UpdateBase -> base?.applyTo(sandboxId, Path.of(change.archive), change.versionId, change.versionNumber, change.accepted)
-                    ?: Outcome.Failure(CoreError.Stale(tr("Modpack updates aren't available.", "Modpack-Updates sind nicht verfügbar.")))
+                    ?: Outcome.Failure(CoreError.Stale(S.modpackUpdates))
                 is Change.Resync -> resync?.apply(sandboxId, change.findingKey)
-                    ?: Outcome.Failure(CoreError.Stale(tr("Linking sources isn't available.", "Quellen verknüpfen ist nicht verfügbar.")))
+                    ?: Outcome.Failure(CoreError.Stale(S.linkingSources))
             }
             when (result) {
                 is Outcome.Ok -> set(i, StepState.DONE, result.value as? String)
@@ -148,8 +156,8 @@ class ChangesetRunner(
 
         val last = steps.lastIndex
         set(last, StepState.RUNNING)
-        val before = (repository.loadDetails(pack) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(tr("The pack could not be read.", "Das Pack konnte nicht gelesen werden.")))
-        val after = (repository.loadDetails(sandboxId) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(tr("The result could not be read.", "Das Ergebnis konnte nicht gelesen werden.")))
+        val before = (repository.loadDetails(pack) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(S.packCouldNot))
+        val after = (repository.loadDetails(sandboxId) as? Outcome.Ok)?.value ?: return Outcome.Failure(CoreError.Stale(S.resultCould))
         val (projects, info) = SemanticDiff.compute(before, after.copy(summary = after.summary.copy(id = before.summary.id)), explicitlyAdded)
         val files = withContext(Dispatchers.IO) {
             (trackedFiles(root, configs) + trackedFiles(sandbox, configs)).distinct().sorted().mapNotNull { rel ->
@@ -174,22 +182,22 @@ class ChangesetRunner(
 
     /** Moves the reviewed files into the pack, unless the pack changed since staging. */
     suspend fun apply(token: String, onStep: suspend (List<Step>) -> Unit = {}): Outcome<Unit> = withContext(Dispatchers.IO) {
-        val s = staged.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(tr("This review is outdated. Please review again.", "Diese Prüfung ist veraltet. Bitte erneut prüfen.")))
+        val s = staged.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(S.reviewOutdated))
         val root = s.pack.path
         val steps = mutableListOf(
-            Step(tr("Check that the pack wasn't changed meanwhile", "Prüfen, ob das Pack zwischendurch geändert wurde"), StepState.RUNNING),
-            Step(tr("Write the mod list and pack info", "Mod-Liste und Pack-Infos schreiben"), StepState.PENDING),
-            Step(tr("Write local files and configs", "Lokale Dateien und Configs schreiben"), StepState.PENDING),
-            Step(tr("Clean up the copy", "Kopie aufräumen"), StepState.PENDING),
+            Step(S.checkPack, StepState.RUNNING),
+            Step(S.writeMod, StepState.PENDING),
+            Step(S.writeLocal, StepState.PENDING),
+            Step(S.clean, StepState.PENDING),
         )
         suspend fun set(i: Int, state: StepState, detail: String? = null) { steps[i] = steps[i].copy(state = state, detail = detail); onStep(steps.toList()) }
         onStep(steps.toList())
 
         val current = trackedFiles(root, s.configs).associateWith { hashOf(root.resolve(it)) }
         if (current != s.baseline) {
-            set(0, StepState.FAILED, tr("files changed on disk", "Dateien auf der Festplatte geändert"))
+            set(0, StepState.FAILED, S.filesChangedDisk)
             s.dir.toFile().deleteRecursively()
-            return@withContext Outcome.Failure(CoreError.Stale(tr("The pack was changed outside of this review. Please review again.", "Das Pack wurde außerhalb dieser Prüfung geändert. Bitte erneut prüfen.")))
+            return@withContext Outcome.Failure(CoreError.Stale(S.packWas))
         }
         set(0, StepState.DONE)
 
@@ -215,7 +223,7 @@ class ChangesetRunner(
                 if (staged.exists()) replace(staged, dst) else Files.deleteIfExists(dst)
             }
             val written = stagedPakku.size + s.configs.size
-            set(2, StepState.DONE, trn(written, "1 file", "$written files", "1 Datei", "$written Dateien"))
+            set(2, StepState.DONE, S.filesDateien(written))
 
             set(3, StepState.RUNNING)
             s.dir.toFile().deleteRecursively()
@@ -231,24 +239,24 @@ class ChangesetRunner(
     }
 
     private fun describe(c: Change) = when (c) {
-        is Change.Add -> tr("Add ${c.hit.name} and its dependencies", "${c.hit.name} mit Abhängigkeiten hinzufügen")
-        is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen") + if (c.ids.size > 1) trn(c.ids.size - 1, " and 1 unused dependency", " and ${c.ids.size - 1} unused dependencies", " und 1 ungenutzte Abhängigkeit", " und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else ""
-        is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
-        is Change.SetVersion -> tr("Change ${c.name} to ${c.fileName}", "${c.name} auf ${c.fileName} ändern")
+        is Change.Add -> S.addDependencies(c.hit.name)
+        is Change.Remove -> S.removeCName(c.name) + if (c.ids.size > 1) S.unusedDependencies(c.ids.size - 1) else ""
+        is Change.Update -> S.updateCName(c.name)
+        is Change.SetVersion -> S.changeCName(c.name, c.fileName)
         is Change.SetSide -> when (c.side) {
-            Side.CLIENT -> tr("Set ${c.name} to client only", "${c.name} nur auf den Client")
-            Side.SERVER -> tr("Set ${c.name} to server only", "${c.name} nur auf den Server")
-            Side.BOTH -> tr("Set ${c.name} to client and server", "${c.name} auf Client und Server")
+            Side.CLIENT -> S.setClient(c.name)
+            Side.SERVER -> S.setServer(c.name)
+            Side.BOTH -> S.setClientServer(c.name)
         }
-        is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
-        is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
-        is Change.EditInfo -> tr("Update pack info", "Pack-Infos aktualisieren")
-        is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { l -> tr("$l ${c.from} → ${c.to}", "$l ${c.from} → ${c.to}") }
-        is Change.Settings -> tr("Change the settings of ${c.name}", "Einstellungen von ${c.name} ändern")
+        is Change.Pin -> if (c.pinned) S.pin(c.name) else S.unpin(c.name)
+        is Change.AddLocalFile -> S.addLocalFile(c.file.fileName)
+        is Change.EditInfo -> S.updatePack
+        is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { l -> S.lC(l, c.from, c.to) }
+        is Change.Settings -> S.changeSettings(c.name)
         is Change.Resync -> c.label
-        is Change.EditConfig -> tr("Edit ${c.relPath}", "${c.relPath} bearbeiten")
+        is Change.EditConfig -> S.editC(c.relPath)
         is Change.EditFiles -> c.label
-        is Change.UpdateBase -> tr("Update ${c.modpack} ${c.fromVersion} → ${c.versionNumber}", "${c.modpack} ${c.fromVersion} → ${c.versionNumber} aktualisieren")
+        is Change.UpdateBase -> S.updateCC2(c.modpack, c.fromVersion, c.versionNumber)
     }
 
     private fun copyTracked(from: Path, to: Path, configs: Set<String> = emptySet()) {

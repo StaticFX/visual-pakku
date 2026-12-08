@@ -26,7 +26,13 @@ data class BlockedFile(
  * the user opens the download pages, Visual Pakku finds the files in the Downloads folder,
  * verifies them and keeps a copy, so each file has to be downloaded only once.
  */
-class ManualDownloads(private val cacheDir: Path) {
+class ManualDownloads(
+    private val cacheDir: Path,
+    /** Where the browser saves downloads: the folder set in Settings, else ~/Downloads. */
+    private val downloadDirs: () -> List<Path> = ::defaultDownloadDirs,
+) {
+    /** The folders looked in for downloads right now (empty when none exists). */
+    fun watchedDirs(): List<Path> = downloadDirs()
 
     /** The verified copy of [file], if it was collected before. */
     fun cached(file: BlockedFile): Path? =
@@ -36,7 +42,7 @@ class ManualDownloads(private val cacheDir: Path) {
      * Looks for [files] in [dirs] (browsers may append " (1)" etc.), verifies them and copies them
      * into the cache. Returns the files that are available now.
      */
-    fun collect(files: List<BlockedFile>, dirs: List<Path> = defaultDownloadDirs()): Set<BlockedFile> {
+    fun collect(files: List<BlockedFile>, dirs: List<Path> = downloadDirs()): Set<BlockedFile> {
         val found = mutableSetOf<BlockedFile>()
         val candidates = dirs.filter { it.isDirectory() }.flatMap { d -> runCatching { d.listDirectoryEntries() }.getOrDefault(emptyList()) }
             .filter { it.isRegularFile() }
@@ -102,5 +108,10 @@ class ManualDownloads(private val cacheDir: Path) {
             val home = System.getProperty("user.home") ?: return emptyList()
             return listOf(Path.of(home, "Downloads")).filter { it.exists() }
         }
+
+        /** The folder the user chose in Settings ([custom]) if it still exists, else the default one. */
+        fun downloadDirs(custom: String?): List<Path> =
+            custom?.let { runCatching { Path.of(it) }.getOrNull() }?.takeIf { it.isDirectory() }?.let { listOf(it) }
+                ?: defaultDownloadDirs()
     }
 }

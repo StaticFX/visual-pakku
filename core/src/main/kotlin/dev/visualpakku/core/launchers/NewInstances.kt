@@ -1,5 +1,7 @@
 package dev.visualpakku.core.launchers
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
@@ -26,9 +28,9 @@ object NewInstances {
     /** [instancesDir]: where the instance folder goes; Prism's own instances folder when null. */
     fun prism(discovery: InstanceDiscovery, pack: PackSummary, name: String = pack.name, instancesDir: Path? = null): Outcome<GameInstance> {
         val instances = instancesDir?.also { it.createDirectories() } ?: discovery.prismInstancesFolder()
-            ?: return Outcome.Failure(CoreError.Io(tr("Prism's data folder wasn't found. Start Prism once, then try again.", "Prisms Datenordner wurde nicht gefunden. Prism einmal starten, dann erneut versuchen.")))
+            ?: return Outcome.Failure(CoreError.Io(S.prismsData))
         val mc = pack.mcVersions.firstOrNull()
-            ?: return Outcome.Failure(CoreError.Io(tr("The pack has no Minecraft version.", "Das Pack hat keine Minecraft-Version.")))
+            ?: return Outcome.Failure(CoreError.Io(S.packHasNoMinecraft))
         val folder = freeName(instances, name.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().ifBlank { "Pack" })
         val root = instances.resolve(folder).createDirectories()
         root.resolve("minecraft").createDirectories()
@@ -46,7 +48,7 @@ object NewInstances {
         }
         root.resolve("mmc-pack.json").writeText("""{"components":[${components.joinToString(",")}],"formatVersion":1}""")
         return discovery.inspect(root)?.let { Outcome.Ok(it) }
-            ?: Outcome.Failure(CoreError.Io(tr("The new instance couldn't be read back.", "Die neue Instanz konnte nicht gelesen werden.")))
+            ?: Outcome.Failure(CoreError.Io(S.newInstance))
     }
 
     /** No control characters (CR, LF, …) or Unicode line breaks: they would start a new key. */

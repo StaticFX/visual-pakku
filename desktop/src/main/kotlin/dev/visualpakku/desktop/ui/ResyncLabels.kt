@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,7 +26,7 @@ import dev.visualpakku.desktop.theme.Icons
 
 fun resyncLabel(f: ResyncFinding): String = when (f) {
     is ResyncFinding.LocalFileOnPlatform ->
-        if (f.byName) tr("Replace ${f.fileName} with ${f.name} from ${f.platforms.joinToString(" / ") { it.displayName }}", "${f.fileName} durch ${f.name} von ${f.platforms.joinToString(" / ") { it.displayName }} ersetzen")
-        else tr("Link ${f.fileName} to ${f.name}", "${f.fileName} mit ${f.name} verknüpfen")
-    is ResyncFinding.AlsoOnPlatform -> tr("Add ${f.platform.displayName} as a source for ${f.name}", "${f.platform.displayName} als Quelle für ${f.name} ergänzen")
+        if (f.byName) S.replaceFrom(f.fileName, f.name, f.platforms.joinToString(" / ") { it.displayName })
+        else S.linkF(f.fileName, f.name)
+    is ResyncFinding.AlsoOnPlatform -> S.addAsSource(f.platform.displayName, f.name)
 }

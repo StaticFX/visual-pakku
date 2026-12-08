@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,27 +51,26 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-            ScreenHeader(vm.pack.name, onClose, tr("Add mods", "Mods hinzufügen"), actions = {
-                vm.platforms.sortedBy { it.ordinal }.forEach { Box(Modifier.alignByBaseline()) { PlatformBadge(it) } }
+            ScreenHeader(vm.pack.name, onClose, S.addMods, actions = {
+                vm.platforms.sortedBy { it.ordinal }.forEach { Box { PlatformBadge(it) } }
                 onBrowseCurseForge?.let { browse ->
-                    Box(Modifier.alignByBaseline()) { WithTooltip(tr("Opens curseforge.com, filtered for this pack. Your downloads are added to the planned changes.",
-                        "Öffnet curseforge.com, passend zum Pack gefiltert. Deine Downloads kommen in die geplanten Änderungen.")) {
+                    Box { WithTooltip(S.opensCurseforge) {
                         BlockButton(variant = BlockVariant.Secondary, onClick = browse) {
                             PixelIcon(PixelIcons.CurseForge, 14.dp, color = AppTheme.extra.curseForge); Spacer(Modifier.width(8.dp))
-                            Text(tr("CurseForge in browser", "CurseForge im Browser"))
+                            Text(S.curseForgeBrowserCurseForge)
                         }
                     } }
                 }
             })
             if (vm.missingCurseForgeKey) {
                 WarningText(
-                    tr("This pack uses CurseForge, but no API key is set up. Only Modrinth is searched.", "Dieses Pack nutzt CurseForge, aber es ist kein API-Key eingerichtet. Es wird nur Modrinth durchsucht."),
+                    S.packUsesCurseForge,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
             Spacer(Modifier.height(16.dp))
 
-            SearchField(filters.text, vm::setText, tr("Search mods, resource packs, shaders …", "Mods, Resource Packs, Shader suchen …"), Modifier.fillMaxWidth().focusRequester(focus), leadingIcon = Icons.Search)
+            SearchField(filters.text, vm::setText, S.searchModsResource, Modifier.fillMaxWidth().focusRequester(focus), leadingIcon = Icons.Search)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Segmented(
@@ -78,41 +79,40 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
                 )
                 Select(
                     filters.category, listOf<String?>(null) + categories.map { it.id },
-                    { it?.let(::prettyCategory) ?: tr("All categories", "Alle Kategorien") }, vm::setCategory, Modifier.width(200.dp),
-                    placeholder = tr("All categories", "Alle Kategorien"),
+                    { it?.let(::prettyCategory) ?: S.allCategories }, vm::setCategory, Modifier.width(200.dp),
+                    placeholder = S.allCategories,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(filters.matchPack, vm::setMatchPack, Modifier.size(28.dp))
                     val loader = vm.pack.loaders.firstOrNull()?.displayName
                     Text(
-                        tr("Only ", "Nur ") + "${vm.pack.mcVersions.firstOrNull() ?: ""}${if (filters.kind == ProjectKind.MOD && loader != null) " · $loader" else ""}",
+                        S.only + "${vm.pack.mcVersions.firstOrNull() ?: ""}${if (filters.kind == ProjectKind.MOD && loader != null) " · $loader" else ""}",
                         style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted,
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { vm.setHideInstalled(!filters.hideInstalled) }.padding(end = 6.dp)) {
                     Checkbox(filters.hideInstalled, vm::setHideInstalled, Modifier.size(28.dp))
-                    Text(tr("Hide what's in the pack", "Bereits im Pack ausblenden"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
+                    Text(S.hideWhats, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
                 }
             }
             Spacer(Modifier.height(16.dp))
 
             when (val r = results) {
-                SearchResults.Loading -> CheckingState(tr("Searching …", "Suche …"))
-                is SearchResults.Error -> CenteredMessage(tr("Search failed", "Suche fehlgeschlagen"), r.message)
+                SearchResults.Loading -> CheckingState(S.searchingDots)
+                is SearchResults.Error -> CenteredMessage(S.searchFailed, r.message)
                 is SearchResults.Ready -> {
                     val shown = if (filters.hideInstalled) r.hits.filterNot { h -> h.slugs.values.any { it.lowercase() in installed } } else r.hits
                     val hidden = r.hits.size - shown.size
                     val more = r.hits.size < r.total
                     // everything loaded so far is in the pack: fetch the next page by itself
                     LaunchedEffect(shown.isEmpty(), r.hits.size) { if (shown.isEmpty() && more) vm.loadMore() }
-                    if (hidden > 0) Text(trn(hidden, "1 result already in the pack is hidden", "$hidden results already in the pack are hidden",
-                        "1 Treffer ist schon im Pack und ausgeblendet", "$hidden Treffer sind schon im Pack und ausgeblendet"),
+                    if (hidden > 0) Text(S.resultsAlready(hidden),
                         style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, modifier = Modifier.padding(bottom = 8.dp))
-                    if (r.hits.isEmpty()) CenteredMessage(tr("No matches", "Keine Treffer"), icon = Icons.Search)
-                    else if (shown.isEmpty() && (more || r.loadingMore)) LoadingState(tr("Looking for more …", "Suche weitere …"))
-                    else if (shown.isEmpty() && hidden > 0) CenteredMessage(tr("Everything found is already in the pack", "Alles Gefundene ist schon im Pack"),
-                        tr("Untick \"Hide what's in the pack\" to see it.", "Nimm den Haken bei „Bereits im Pack ausblenden“ raus, um es zu sehen."), icon = Icons.Check)
+                    if (r.hits.isEmpty()) CenteredMessage(S.noMatches, icon = Icons.Search)
+                    else if (shown.isEmpty() && (more || r.loadingMore)) LoadingState(S.lookingMore)
+                    else if (shown.isEmpty() && hidden > 0) CenteredMessage(S.everythingFound,
+                        S.untickHide, icon = Icons.Check)
                     else ResultList(vm, r, shown, installed, addition, checking, inCart, onOpen = { page = it })
                 }
             }
@@ -122,7 +122,8 @@ fun SearchScreen(vm: SearchViewModel, onClose: () -> Unit, inCart: (SearchHit) -
             val slug = hit.slugs[Platform.MODRINTH]
             if (slug != null) ModrinthPageModal(slug, hit.name, action = {
                 HitAction(hit, hit.slugs.values.any { it.lowercase() in installed }, vm.isAvailable(hit),
-                    adding = (addition as? AdditionState.Planning)?.hit == hit || (checking as? ConflictCheck.Checking)?.hit == hit, inCart = inCart(hit)) { vm.requestAdd(hit, planned = inCart(hit)) }
+                    adding = (addition as? AdditionState.Planning)?.hit == hit || (checking as? ConflictCheck.Checking)?.hit == hit, inCart = inCart(hit),
+                    linkable = vm.canLinkCurseForge(hit)) { vm.requestAdd(hit, planned = inCart(hit)) }
             }, onClose = { page = null })
         }
 
@@ -153,6 +154,7 @@ private fun ResultList(
                 val planned = inCart(hit)
                 HitCard(hit, isInstalled, vm.isAvailable(hit),
                     adding = (addition as? AdditionState.Planning)?.hit == hit || (checking as? ConflictCheck.Checking)?.hit == hit, inCart = planned,
+                    linkable = remember(hit.key, installed) { vm.canLinkCurseForge(hit) },
                     warnings = if (isInstalled) emptyList() else remember(hit.key, graphLoaded) { vm.quickConflicts(hit) },
                     onOpen = if (Platform.MODRINTH in hit.slugs) ({ onOpen(hit) }) else null) {
                     vm.requestAdd(hit, planned)
@@ -165,7 +167,7 @@ private fun ResultList(
 
 @Composable
 private fun HitCard(
-    hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false,
+    hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean = false, linkable: Boolean = false,
     warnings: List<AddConflict> = emptyList(), onOpen: (() -> Unit)? = null, onAdd: () -> Unit,
 ) {
     SearchResultCard(hit, onClick = onOpen) {
@@ -174,7 +176,7 @@ private fun HitCard(
             if (warnings.isNotEmpty()) WithTooltip(warnings.joinToString("\n") { it.title }) {
                 AppIcon(Icons.TriangleAlert, if (warnings.any { it.blocking }) MaterialTheme.colorScheme.error else AppTheme.extra.warning, 18.dp)
             }
-            HitAction(hit, installed, available, adding, inCart, onAdd)
+            HitAction(hit, installed, available, adding, inCart, linkable, onAdd)
         }
     }
 }
@@ -186,9 +188,9 @@ private fun ConflictDialog(hit: SearchHit, conflicts: List<AddConflict>, onAddAn
     val noVersion = conflicts.any { it.kind == AddConflict.Kind.NO_VERSION }
     Modal(onDismiss, width = 560.dp) {
         Text(
-            if (noVersion) tr("${hit.name} can't be added", "${hit.name} kann nicht hinzugefügt werden")
-            else if (conflicts.any { it.blocking }) tr("${hit.name} conflicts with your pack", "${hit.name} verträgt sich nicht mit deinem Pack")
-            else tr("Add ${hit.name}?", "${hit.name} hinzufügen?"),
+            if (noVersion) S.cantAdded(hit.name)
+            else if (conflicts.any { it.blocking }) S.conflictsPack(hit.name)
+            else S.addQuestion(hit.name),
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
         )
         conflicts.forEach { c ->
@@ -200,30 +202,36 @@ private fun ConflictDialog(hit: SearchHit, conflicts: List<AddConflict>, onAddAn
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            if (noVersion) BlockButton(onClick = onDismiss) { Text(tr("OK", "OK")) }
+        DialogActions {
+            if (noVersion) BlockButton(onClick = onDismiss) { Text(S.oK) }
             else {
-                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
+                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(S.cancel) }
                 BlockButton(variant = if (conflicts.any { it.blocking }) BlockVariant.Secondary else BlockVariant.Primary, onClick = onAddAnyway) {
-                    Text(tr("Add anyway", "Trotzdem hinzufügen"))
+                    Text(S.addAnyway)
                 }
             }
         }
     }
 }
 
-/** "Add", "Planned", "In pack" or "Not available": on a result and on its page. */
+/**
+ * "Add", "Planned", "In pack", "Link to CurseForge" or "Not available": on a result and on its page.
+ * [linkable]: the pack has this mod, but not from CurseForge; the button adds that source.
+ */
 @Composable
-private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean, onAdd: () -> Unit) {
+private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, adding: Boolean, inCart: Boolean, linkable: Boolean, onAdd: () -> Unit) {
     val extra = AppTheme.extra
     when {
-        installed -> Pill(tr("In pack", "Im Pack"), MaterialTheme.colorScheme.secondary, filled = true)
-        !available -> WithTooltip(tr("Not available on this pack's platform", "Nicht auf der Plattform dieses Packs verfügbar")) { Pill(tr("Not available", "Nicht verfügbar"), extra.muted) }
-        inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, tr("Planned", "Geplant")) }
+        installed && !linkable -> Pill(S.packIm, MaterialTheme.colorScheme.secondary, filled = true)
+        !available && !linkable -> WithTooltip(S.notAvailablePacks) { Pill(S.notAvailable, extra.muted) }
+        inCart -> BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Check, S.planned) }
         adding -> BlockButton(onClick = {}, enabled = false) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, LocalContentColor.current); Text(S.checkingDots) }
         }
-        else -> BlockButton(onClick = onAdd) { IconLabel(Icons.Plus, tr("Add", "Hinzufügen")) }
+        linkable -> WithTooltip(S.linkToCurseForgeHint) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onAdd) { IconLabel(Icons.Link2, S.linkToCurseForge) }
+        }
+        else -> BlockButton(onClick = onAdd) { IconLabel(Icons.Plus, S.add) }
     }
 }
 
@@ -231,30 +239,40 @@ private fun HitAction(hit: SearchHit, installed: Boolean, available: Boolean, ad
 fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val extra = AppTheme.extra
     Modal(onDismiss, width = 560.dp) {
+        val linksTo = plan.linksTo
         Text(
-            if (plan.rootAlreadyInstalled) tr("${plan.root.name} is already in the pack", "${plan.root.name} ist schon im Pack") else tr("Add ${plan.root.name}?", "${plan.root.name} hinzufügen?"),
+            when {
+                linksTo != null -> S.linkQuestion(plan.root.name, linksTo.displayName)
+                plan.rootAlreadyInstalled -> S.planAlready(plan.root.name)
+                else -> S.addQuestion(plan.root.name)
+            },
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
         )
+        if (linksTo != null) Text(S.linkExplain(linksTo.displayName), color = extra.muted)
+        if (linksTo == Platform.CURSEFORGE) CfWidgetNote()
         if (!plan.rootAlreadyInstalled) PlannedRow(plan.root)
 
         if (plan.dependencies.isNotEmpty()) {
-            FieldLabel(tr("Also added as dependencies (${plan.dependencies.size})", "Wird zusätzlich als Abhängigkeit hinzugefügt (${plan.dependencies.size})"))
+            SectionLabel(S.alsoAdded(plan.dependencies.size))
             Column(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 plan.dependencies.forEach { PlannedRow(it) }
             }
         }
         if (plan.alreadyPresent.isNotEmpty()) {
-            Text(tr("Already present: ", "Bereits vorhanden: ") + plan.alreadyPresent.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(S.alreadyPresent + plan.alreadyPresent.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         plan.warnings.forEach { WarningText(it) }
 
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(if (plan.newProjectCount == 0) tr("Close", "Schließen") else tr("Cancel", "Abbrechen")) }
-            if (plan.newProjectCount > 0) {
-                Spacer(Modifier.width(8.dp))
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(if (!plan.changesPack) S.close else S.cancel) }
+            if (plan.changesPack) {
                 BlockButton(onClick = onConfirm, enabled = !applying) {
                     if (applying) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                    Text(if (plan.newProjectCount == 1) tr("Add", "Hinzufügen") else tr("Add ${plan.newProjectCount} projects", "${plan.newProjectCount} Projekte hinzufügen"))
+                    Text(when {
+                        linksTo != null -> S.link
+                        plan.newProjectCount == 1 -> S.add
+                        else -> S.addProjects(plan.newProjectCount)
+                    })
                 }
             }
         }
@@ -265,16 +283,16 @@ fun AdditionDialog(plan: AdditionPlan, applying: Boolean, onConfirm: () -> Unit,
 private fun PlannedRow(p: PlannedProject) {
     val extra = AppTheme.extra
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().card().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(p.name, fontWeight = FontWeight.Medium)
             Text(
-                p.replacesFile?.let { tr("replaces $it → ${p.fileName}", "ersetzt $it → ${p.fileName}") } ?: (p.fileName ?: tr("No file", "Keine Datei")),
+                p.replacesFile?.let { S.replaces(it, p.fileName) } ?: (p.fileName ?: S.noFile),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (p.notRecommended) Text(tr("Versions differ between platforms", "Versionen unterscheiden sich zwischen den Plattformen"), style = MaterialTheme.typography.bodySmall, color = extra.warning)
+            if (p.notRecommended) Text(S.versionsDiffer, style = MaterialTheme.typography.bodySmall, color = extra.warning)
         }
         Spacer(Modifier.width(8.dp))
         SideChip(p.side)
@@ -284,7 +302,7 @@ private fun PlannedRow(p: PlannedProject) {
 internal fun prettyCategory(id: String) = id.replace('-', ' ').replaceFirstChar { it.uppercase() }
 
 internal fun formatDownloads(n: Long): String = when {
-    n >= 1_000_000 -> tr("%.1fM", "%.1f Mio.").format(n / 1_000_000.0)
-    n >= 1_000 -> tr("%.0fk", "%.0f Tsd.").format(n / 1_000.0)
+    n >= 1_000_000 -> S.n1fM.format(n / 1_000_000.0)
+    n >= 1_000 -> S.n0fk.format(n / 1_000.0)
     else -> n.toString()
 }

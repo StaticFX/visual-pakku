@@ -1,5 +1,7 @@
 package dev.visualpakku.core.share
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import java.nio.file.Files
 import java.nio.file.Path
@@ -153,8 +155,8 @@ class UploadGuard(
 
     companion object {
         fun stopMessage(a: Answer): String = when (a) {
-            Answer.LinkSources -> tr("Nothing was uploaded. Link those files to a source first.", "Nichts wurde hochgeladen. Verknüpfe diese Dateien zuerst mit einer Quelle.")
-            else -> tr("Nothing was uploaded.", "Nichts wurde hochgeladen.")
+            Answer.LinkSources -> S.nothingWasUploaded
+            else -> S.nothingWas
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
@@ -88,7 +90,7 @@ class GitHubAccount(
         secrets?.set(dev.visualpakku.desktop.SecretStore.GITHUB, token)
         settings.write(settings.read().copy(githubToken = if (secrets != null) null else token, githubLogin = user.login, githubUserId = user.id, githubSource = source.name))
         _session.value = GitHubSession(token, user.login, user.id, source)
-        events.toast(tr("Signed in as @${user.login}.", "Angemeldet als @${user.login}."))
+        events.toast(S.signedAs(user.login))
     }
 
     /** Device flow in the browser; needs the app's OAuth client id. */
@@ -126,7 +128,7 @@ class GitHubAccount(
             secrets?.remove(dev.visualpakku.desktop.SecretStore.GITHUB)
             settings.write(settings.read().copy(githubToken = null, githubLogin = null, githubUserId = null, githubSource = null))
             _session.value = null
-            events.toast(tr("Signed out of GitHub.", "Von GitHub abgemeldet."))
+            events.toast(S.signedOut)
         }
     }
 
@@ -153,7 +155,7 @@ class GitHubAccount(
             val list = settings.read().gitTokenHosts - host
             settings.write(settings.read().copy(gitTokenHosts = list))
             _hosts.value = list
-            events.toast(tr("Token for $host removed.", "Token für $host entfernt."))
+            events.toast(S.tokenRemoved(host))
         }
     }
 

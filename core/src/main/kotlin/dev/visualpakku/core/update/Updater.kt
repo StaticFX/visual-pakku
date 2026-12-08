@@ -1,5 +1,7 @@
 package dev.visualpakku.core.update
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -203,7 +205,7 @@ class Updater(
         val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
         if (response.statusCode() !in 200..299) {
             response.body().close()
-            throw UpdateException(tr("Download failed (HTTP ${response.statusCode()})", "Download fehlgeschlagen (HTTP ${response.statusCode()})"))
+            throw UpdateException(S.downloadFailedHTTP(response.statusCode()))
         }
         val total = asset.size.takeIf { it > 0 } ?: response.headers().firstValueAsLong("Content-Length").orElse(-1)
         try {
@@ -267,12 +269,12 @@ class Updater(
                 return InstallResult.RESTARTING
             }
             InstallKind.WINDOWS_MSI -> {
-                val exe = appPath ?: throw UpdateException(tr("Can't find the installed app.", "Die installierte App wurde nicht gefunden."))
+                val exe = appPath ?: throw UpdateException(S.cantFindInstalled)
                 detached("cmd", "/c", "start \"\" /wait msiexec /i \"$file\" /passive & start \"\" \"$exe\"")
                 return InstallResult.RESTARTING
             }
             InstallKind.LINUX_APPIMAGE -> {
-                val target = System.getenv("APPIMAGE") ?: throw UpdateException(tr("Can't find the AppImage.", "Das AppImage wurde nicht gefunden."))
+                val target = System.getenv("APPIMAGE") ?: throw UpdateException(S.cantFind)
                 val script = file.resolveSibling("install-update.sh").toFile()
                 script.writeText(APPIMAGE_SCRIPT); script.setExecutable(true)
                 detached("/usr/bin/nohup", "/bin/bash", script.path, pid.toString(), file.toString(), target)
@@ -281,7 +283,7 @@ class Updater(
             InstallKind.LINUX_DEB, InstallKind.LINUX_RPM -> {
                 ProcessBuilder("xdg-open", file.toString()).start(); return InstallResult.OPENED
             }
-            InstallKind.DEV -> throw UpdateException(tr("This copy runs from source code. Update it with git.", "Diese Kopie läuft aus dem Quellcode. Aktualisiere sie mit git."))
+            InstallKind.DEV -> throw UpdateException(S.copyRuns)
         }
     }
 
@@ -290,13 +292,13 @@ class Updater(
 
     /** Null if fine, else why not. */
     private fun verify(file: Path, asset: UpdateAsset): String? {
-        if (asset.size > 0 && file.fileSize() != asset.size) return tr("The download is incomplete. Please try again.", "Der Download ist unvollständig. Bitte erneut versuchen.")
+        if (asset.size > 0 && file.fileSize() != asset.size) return S.downloadIncomplete
         val expected = asset.sha256?.lowercase() ?: return null
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { s -> val buf = ByteArray(64 * 1024); while (true) { val n = s.read(buf); if (n < 0) break; digest.update(buf, 0, n) } }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
         return if (actual == expected) null
-        else tr("The download doesn't match its checksum and was discarded.", "Der Download passt nicht zur Prüfsumme und wurde verworfen.")
+        else S.downloadDoesnt
     }
 
     /** Body of a GET, or null on 404. */
@@ -307,9 +309,8 @@ class Updater(
         when (response.statusCode()) {
             in 200..299 -> response.body()
             404 -> null
-            403, 429 -> throw UpdateException(tr("GitHub is rate limiting update checks right now. Try again later.",
-                "GitHub begrenzt Update-Prüfungen gerade. Später erneut versuchen."))
-            else -> throw UpdateException(tr("Update check failed (HTTP ${response.statusCode()})", "Update-Prüfung fehlgeschlagen (HTTP ${response.statusCode()})"))
+            403, 429 -> throw UpdateException(S.gitHubRate)
+            else -> throw UpdateException(S.updateCheckFailed(response.statusCode()))
         }
     }
 

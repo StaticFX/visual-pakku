@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -155,7 +157,7 @@ class PackViewModel(
     fun setLoaderVersion(to: String) {
         val l = _loader.value ?: return
         if (to == l.version) { unstage("loader"); return }
-        stage(Change.SetLoader(l.loader, l.version, to), tr("${l.displayName} $to added to the planned changes.", "${l.displayName} $to zu den geplanten Änderungen hinzugefügt."))
+        stage(Change.SetLoader(l.loader, l.version, to), S.addedPlannedChanges(l.displayName, to))
     }
     private val _compat = MutableStateFlow<CompatState>(CompatState.Idle)
     val compat: StateFlow<CompatState> = _compat.asStateFlow()
@@ -360,7 +362,7 @@ class PackViewModel(
     fun useVersion(entry: ProjectEntry, version: dev.visualpakku.core.model.ModVersion) {
         _dialog.value = null
         stage(Change.SetVersion(entry.id, entry.name, version.fileIds, version.fileName),
-            tr("${entry.name} will use ${version.fileName}.", "${entry.name} nutzt dann ${version.fileName}."))
+            S.willUse(entry.name, version.fileName))
     }
 
     fun dismissDialog() {
@@ -372,7 +374,7 @@ class PackViewModel(
     fun addDependency(edge: DependencyEdge) {
         val slug = edge.slug ?: edge.platformId
         val hit = SearchHit(edge.platformId, edge.name, "", "", edge.iconUrl, 0, mapOf(edge.platform to slug), null, emptyList())
-        stage(Change.Add(hit, ProjectKind.MOD, key = "add:${edge.platformId}"), tr("${edge.name} added to the planned changes.", "${edge.name} zu den geplanten Änderungen hinzugefügt."))
+        stage(Change.Add(hit, ProjectKind.MOD, key = "add:${edge.platformId}"), S.addedPlanned(edge.name))
     }
 
     fun confirmAddition() { _dialog.value = null }
@@ -409,7 +411,7 @@ class PackViewModel(
         if (_updates.value == UpdatesState.Checking) return
         _updates.value = UpdatesState.Checking
         scope.launch {
-            val result = operations.track(tr("Checking for updates", "Suche nach Updates")) {
+            val result = operations.track(S.checkingUpdates) {
                 // a check the background already runs for this pack (or an automatic one): that one, no second
                 val shared = checks?.runningUpdates(id) ?: if (quiet) checks?.updatesFor(id) else null
                 shared?.await() ?: editor.checkUpdates(id) { warning -> events.toast(warning) }
@@ -421,7 +423,7 @@ class PackViewModel(
                     _updates.value = UpdatesState.Checked(result.value.associateBy { it.projectId }, now)
                     updateCache?.write(id, ModUpdateCache.Entry(now, result.value)); checks?.changed()
                     checkCompat(id, result.value)
-                    if (result.value.isEmpty() && !quiet) events.toast(tr("Everything is up to date.", "Alles aktuell."))
+                    if (result.value.isEmpty() && !quiet) events.toast(S.everythingUpDate)
                 }
                 is Outcome.Failure -> {
                     // keep what we knew; an automatic check fails silently (e.g. offline)
@@ -449,8 +451,7 @@ class PackViewModel(
         if (ids.isEmpty()) return
         val available = (_updates.value as? UpdatesState.Checked)?.available.orEmpty()
         ids.mapNotNull { available[it] }.forEach { u -> stage(Change.Update(u.projectId, u.name, u.newFile)) }
-        events.toast(trn(ids.size, "1 update added to the planned changes.", "${ids.size} updates added to the planned changes.",
-            "1 Update zu den geplanten Änderungen hinzugefügt.", "${ids.size} Updates zu den geplanten Änderungen hinzugefügt."))
+        events.toast(S.updatesAdded(ids.size))
         bumpLoaderFor(ids)
     }
 
@@ -468,19 +469,18 @@ class PackViewModel(
             val versions = l.versions ?: (catalog?.loaderVersions(kind, mc) as? Outcome.Ok)?.value ?: return@launch
             val names = tooOld.map { it.name }.distinct().joinToString()
             when (val to = LoaderNeeds.fitting(report.loaderNeeds(ids), versions)) {
-                null -> events.error(tr("No ${l.displayName} version fits all mods: $names need a version none of the others accept.",
-                    "Keine ${l.displayName}-Version passt zu allen Mods: $names brauchen eine Version, die die anderen nicht akzeptieren."))
+                null -> events.error(S.noVersionFits(l.displayName, names))
                 else -> stage(Change.SetLoader(l.loader, l.version, to),
-                    tr("${l.displayName} $to added too: $names need it.", "${l.displayName} $to auch hinzugefügt: $names brauchen es."))
+                    S.addedToo(l.displayName, to, names))
             }
         }
     }
 
     fun addLocalFile(file: Path, kind: ProjectKind, side: Side) =
-        stage(Change.AddLocalFile(file, kind, side), tr("${file.fileName} added to the planned changes.", "${file.fileName} zu den geplanten Änderungen hinzugefügt."))
+        stage(Change.AddLocalFile(file, kind, side), S.addedPlanned(file.fileName))
 
     fun updateInfo(name: String, version: String, author: String) =
-        stage(Change.EditInfo(name, version, author), tr("Pack info added to the planned changes.", "Pack-Infos zu den geplanten Änderungen hinzugefügt."))
+        stage(Change.EditInfo(name, version, author), S.packInfoAdded)
 
     /** Reload after the cart was applied; the update list keeps what still applies. */
     fun reloadAfterApply() { load(showSpinner = false); onSummaryChanged() }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -212,7 +214,7 @@ fun <T> Select(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = tr("Select …", "Auswählen …"),
+    placeholder: String = S.select,
     enabled: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -236,7 +238,7 @@ fun <T> Select(
             if (searchable) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 SearchField(
-                    query, { query = it }, tr("Search …", "Suchen …"),
+                    query, { query = it }, S.search,
                     Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth()
                         .focusRequester(focus)
                         .onPreviewKeyEvent { e ->
@@ -255,7 +257,7 @@ fun <T> Select(
                     DropdownMenuItem(text = { Text(label(item)) }, onClick = { open = false; onSelect(item) })
                 }
                 if (shown.isEmpty()) {
-                    Text(tr("No match", "Kein Treffer"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Text(S.noMatch, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                 }
             }
@@ -319,7 +321,7 @@ fun sideLabel(side: Side): String = when (side) {
     Side.CLIENT -> "Client"
     Side.SERVER -> "Server"
     // the same words as the side pill: "Both" alone doesn't say both of what
-    Side.BOTH -> tr("Client + server", "Client + Server")
+    Side.BOTH -> S.clientServer
 }
 
 /** Floating list of running operations, bottom-right. */

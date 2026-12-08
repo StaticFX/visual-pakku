@@ -1,5 +1,7 @@
 package dev.visualpakku.core.curseforge
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
@@ -54,15 +56,14 @@ object CurseForgeLink {
      * file id in the link, else by file name, else by size. Fails when none of its files is this one.
      */
     suspend fun projectFor(input: String, kind: ProjectKind, fileName: String, bytes: ByteArray): Outcome<Project> {
-        val target = parse(input) ?: return fail(tr("Paste the link to the project on curseforge.com.", "Füge den Link zum Projekt auf curseforge.com ein."))
+        val target = parse(input) ?: return fail(S.pasteLinkProject)
         val widget = runCatching {
             HttpJson.getJson<Widget>("https://api.cfwidget.com/minecraft/${CurseForgeBrowse.classSlug(kind)}/" + URLEncoder.encode(target.slug, Charsets.UTF_8))
-        }.getOrElse { return fail(tr("Couldn't find \"${target.slug}\" on CurseForge (${it.message}).", "„${target.slug}“ wurde auf CurseForge nicht gefunden (${it.message}).")) }
+        }.getOrElse { return fail(S.couldntFindCurseForge(target.slug, it.message)) }
         val file = widget.files.firstOrNull { target.fileId != null && it.id == target.fileId }
             ?: widget.files.firstOrNull { it.name == fileName }
             ?: widget.files.firstOrNull { it.filesize == bytes.size.toLong() && it.name.substringBeforeLast('.') .let { n -> fileName.startsWith(n.take(6)) } }
-            ?: return fail(tr("${widget.title} has no file \"$fileName\". Paste the link of the matching file page (…/files/<id>).",
-                "${widget.title} hat keine Datei „$fileName“. Füge den Link der passenden Dateiseite ein (…/files/<id>)."))
+            ?: return fail(S.hasNoFile(widget.title, fileName))
         val sha1 = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
         val loaderNames = setOf("forge", "neoforge", "fabric", "quilt")
         val tags = file.versions.map { it.lowercase() }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.animation.AnimatedVisibility
@@ -105,20 +107,20 @@ fun UpdatesScreen(
     var confirm by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     WizardScreen(
-        title = tr("Update mods", "Mods aktualisieren"),
+        title = S.updateMods,
         steps = emptyList(), step = 0, showSteps = false,
-        backLabel = details.summary.name, onBack = onClose, onCancel = onClose,
+        backLabel = details.summary.name, onBack = onClose, onCancel = null,
         actions = {
             BlockButton(variant = BlockVariant.Secondary, enabled = updates != UpdatesState.Checking, onClick = onCheck) {
-                IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) tr("Checking …", "Prüfe …") else tr("Check again", "Erneut prüfen"))
+                IconLabel(Icons.RefreshCw, if (updates == UpdatesState.Checking) S.checkingDots else S.checkAgain)
             }
         },
     ) {
         when {
             updates == UpdatesState.NotChecked || updates == UpdatesState.Checking ->
-                CheckingState(tr("Asking Modrinth and CurseForge for new versions …", "Frage Modrinth und CurseForge nach neuen Versionen …"))
+                CheckingState(S.asking)
             available.isEmpty() ->
-                CenteredMessage(tr("Everything is up to date", "Alles aktuell"), icon = Icons.Check)
+                CenteredMessage(S.everythingUp, icon = Icons.Check)
             else -> Column(Modifier.weight(1f).fillMaxWidth()) {
                 // everything the check found: the selection's conflicts plus those of the updates left out
                 val found = remember(issues, conflicting, report) {
@@ -156,15 +158,15 @@ fun UpdatesScreen(
                             when {
                                 on && mine.isNotEmpty() -> mine.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
                                 with != null -> NoticeLine(
-                                    tr("Needs ${with.joinToString { names[it] ?: it }} updated too", "Braucht auch das Update von ${with.joinToString { names[it] ?: it }}"),
-                                    if (on) tr("selected together", "zusammen ausgewählt") else tr("ticking it selects both", "Anhaken wählt beide aus"))
+                                    S.needsUpdated(with.joinToString { names[it] ?: it }),
+                                    if (on) S.selectedTogether else S.ticking)
                                 !on -> alone.forEach { i -> IssueLine(i, selected, names) { fix -> selected = selected + fix } }
                             }
                             // needs a newer loader: it's planned along with the update
                             report?.loaderTooOld(setOf(u.projectId))?.firstOrNull()?.let { need ->
                                 val l = report.loader?.let { Loader(it.first, it.second) }
-                                NoticeLine(tr("Needs ${l?.displayName ?: need.loader} ${need.range}, the pack has ${l?.version}", "Braucht ${l?.displayName ?: need.loader} ${need.range}, das Pack hat ${l?.version}"),
-                                    tr("a fitting version is planned along with it", "eine passende Version wird mit eingeplant"))
+                                NoticeLine(S.needsPack(l?.displayName ?: need.loader, need.range, l?.version),
+                                    S.fitting)
                             }
                         },
                     )
@@ -172,65 +174,61 @@ fun UpdatesScreen(
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (conflicting.isNotEmpty()) {
                         item(key = "h:conflicts") {
-                            SectionHeader(tr("Conflicts", "Konflikte"), conflicting, selected, { selected = it }, MaterialTheme.colorScheme.error,
-                                tr("Break other mods on their own: not selected", "Brechen allein schon andere Mods: nicht ausgewählt"), Modifier.animateItem())
+                            UpdateGroupLabel(S.conflicts, conflicting, selected, { selected = it }, MaterialTheme.colorScheme.error,
+                                S.breakOther, Modifier.animateItem())
                         }
                         items(conflicting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                     }
                     if (together.isNotEmpty()) {
                         item(key = "h:together") {
-                            SectionHeader(tr("Update together", "Zusammen aktualisieren"), together, selected, { selected = it }, extra.warning,
-                                tr("Need another update to fit: selected together", "Passen nur mit einem anderen Update: zusammen ausgewählt"),
+                            UpdateGroupLabel(S.updateTogether, together, selected, { selected = it }, extra.warning,
+                                S.needAnother,
                                 Modifier.animateItem().padding(top = if (conflicting.isNotEmpty()) 14.dp else 0.dp))
                         }
                         items(together, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                     }
                     item(key = "h:fits") {
-                        SectionHeader(
-                            if (report != null) tr("Fit", "Passen") else tr("Updates", "Updates"), fitting, selected, { selected = it }, extra.muted,
-                            if (report != null) tr("Fit the other mods", "Passen zu den anderen Mods") else null,
+                        UpdateGroupLabel(
+                            if (report != null) S.fit else S.updates, fitting, selected, { selected = it }, extra.muted,
+                            if (report != null) S.fitOther else null,
                             Modifier.animateItem().padding(top = if (conflicting.isNotEmpty() || together.isNotEmpty()) 14.dp else 0.dp),
                         ) {
                             BlockButton(variant = BlockVariant.Secondary, onClick = {
                                 val ids = fitting.map { it.projectId }.toSet()
                                 selected = selected - ids + fitting.filter { it.isStable }.map { it.projectId }
-                            }) { Text(tr("Only stable", "Nur stabile")) }
+                            }) { Text(S.onlyStable) }
                         }
                     }
                     items(fitting, key = { it.projectId }) { row(it, Modifier.animateItem()) }
                 }
                 if (pinned.isNotEmpty()) PinnedStrip(pinned, onPin)
                 WizardActions(start = {
-                    if (issues.isNotEmpty()) Text(tr("The conflicts come along as notices in the planned changes.", "Die Konflikte kommen als Hinweise mit in die geplanten Änderungen."),
+                    if (issues.isNotEmpty()) Text(S.conflictsCome,
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }) {
                     val conflicts = issues.isNotEmpty()
                     BlockButton(enabled = selected.isNotEmpty(), variant = if (conflicts) BlockVariant.Warning else BlockVariant.Primary, onClick = { if (conflicts) confirm = true else onApply(selected) }) {
                         IconLabel(if (conflicts) Icons.TriangleAlert else Icons.ArrowUp,
-                            trn(selected.size, "Update 1 mod", "Update ${selected.size} mods", "1 Mod aktualisieren", "${selected.size} Mods aktualisieren"))
+                            S.updateModsMods(selected.size))
                     }
                 }
             }
         }
     }
     if (confirm) Modal({ confirm = false }, width = 560.dp) {
-        Text(tr("Update despite the conflicts?", "Trotz der Konflikte aktualisieren?"), style = MaterialTheme.typography.titleLarge)
-        Text(trn(issues.size, "With this selection a mod won't load, so the game won't start:",
-            "With this selection ${issues.size} mods won't load, so the game won't start:",
-            "Mit dieser Auswahl lädt ein Mod nicht, das Spiel startet also nicht:",
-            "Mit dieser Auswahl laden ${issues.size} Mods nicht, das Spiel startet also nicht:"), color = extra.muted)
+        Text(S.updateDespite, style = MaterialTheme.typography.titleLarge)
+        Text(S.selectionMods(issues.size), color = extra.muted)
         Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             issues.forEach { WarningText(describeIssue(it, selected), color = MaterialTheme.colorScheme.error) }
         }
-        Text(tr("They come along as notices in the planned changes, nothing is applied yet.",
-            "Sie stehen als Hinweise in den geplanten Änderungen, angewendet wird noch nichts."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = false }) { Text(tr("Cancel", "Abbrechen")) }
+        Text(S.theyCome, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = false }) { Text(S.cancel) }
             if (safe.isNotEmpty() && safe != selected) BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = false; onApply(safe) }) {
-                Text(trn(safe.size, "Only the one that fits", "Only the ${safe.size} that fit", "Nur das passende", "Nur die ${safe.size} passenden"))
+                Text(S.onlyFit(safe.size))
             }
             BlockButton(variant = BlockVariant.Warning, onClick = { confirm = false; onApply(selected) }) {
-                IconLabel(Icons.TriangleAlert, tr("Update anyway", "Trotzdem aktualisieren"))
+                IconLabel(Icons.TriangleAlert, S.updateAnyway)
             }
         }
     }
@@ -265,39 +263,35 @@ private fun CompatBanner(
     var open by remember { mutableStateOf(false) }
     val box = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
     when {
-        compat is CompatState.Checking && !skipCheck -> Row(
-            box.background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(tr("Checking whether the updates fit the other mods …", "Prüfe, ob die Updates zu den anderen Mods passen …"), style = MaterialTheme.typography.bodyMedium)
-            if (compat.total > 0) LinearProgressIndicator({ compat.done / compat.total.toFloat() }, Modifier.weight(1f)) else LinearProgressIndicator(Modifier.weight(1f))
-            TextButton(onClick = onSkip) { Text(tr("Don't wait", "Nicht warten"), color = extra.muted) }
+        compat is CompatState.Checking && !skipCheck -> SurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(S.checkingWhether, style = MaterialTheme.typography.bodyMedium)
+                if (compat.total > 0) LinearProgressIndicator({ compat.done / compat.total.toFloat() }, Modifier.weight(1f)) else LinearProgressIndicator(Modifier.weight(1f))
+                TextLink(S.dont, onSkip, color = extra.muted)
+            }
         }
         compat is CompatState.Failed -> Row(box.background(extra.warning.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-            WarningText(tr("Couldn't check the mod files (${compat.message}). You can still update.", "Konnte die Mod-Dateien nicht prüfen (${compat.message}). Aktualisieren geht trotzdem."))
+            WarningText(S.couldntCheck(compat.message))
         }
         compat !is CompatState.Ready -> Unit
         issues.isEmpty() -> Row(box.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppIcon(Icons.Check, MaterialTheme.colorScheme.primary, 16.dp)
-            Text(tr("No conflicts: the selected updates fit the other mods.", "Keine Konflikte: Die ausgewählten Updates passen zu den anderen Mods."), color = MaterialTheme.colorScheme.primary)
-            if (together > 0) Text(trn(together, "1 of them needs another update and comes with it.", "$together of them need another update and come with it.",
-                "1 davon braucht ein anderes Update und kommt mit ihm.", "$together davon brauchen ein anderes Update und kommen mit ihm."),
+            Text(S.noConflicts, color = MaterialTheme.colorScheme.primary)
+            if (together > 0) Text(S.them(together),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         else -> Column(box.background(error.copy(alpha = 0.12f)).border(1.dp, error.copy(alpha = 0.6f), MaterialTheme.shapes.small)) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppIcon(Icons.TriangleAlert, error, 16.dp)
-                Text(trn(issues.size, "1 conflict found while checking the updates", "${issues.size} conflicts found while checking the updates",
-                    "1 Konflikt beim Prüfen der Updates gefunden", "${issues.size} Konflikte beim Prüfen der Updates gefunden"),
+                Text(S.conflictsFound(issues.size),
                     color = error, fontWeight = FontWeight.SemiBold)
-                Text(if (selectionFits) trn(issues.size, "The update isn't selected.", "Those updates aren't selected.", "Das Update ist nicht ausgewählt.", "Diese Updates sind nicht ausgewählt.")
-                    else tr("Selected updates are involved.", "Ausgewählte Updates sind betroffen."),
+                Text(if (selectionFits) S.those(issues.size)
+                    else S.selectedUpdates,
                     style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.weight(1f))
-                if (!selectionFits && safe != selected && safe.isNotEmpty()) TextButton(onClick = onSafe) {
-                    Text(trn(safe.size, "Keep only the one that fits", "Keep only the ${safe.size} that fit", "Nur das passende behalten", "Nur die ${safe.size} passenden behalten"))
-                }
+                if (!selectionFits && safe != selected && safe.isNotEmpty())
+                    TextLink(S.keepOnly(safe.size), onSafe)
                 // the whole row opens and closes the list; the chevron only shows which way
                 val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.MEDIUM))
                 Box(Modifier.graphicsLayer { rotationZ = turn }) { AppIcon(Icons.ChevronDown, error, 16.dp) }
@@ -309,8 +303,7 @@ private fun CompatBanner(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(i.causedBy.mapNotNull { names[it] }.joinToString(" + "), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                             IssueLine(i, selected, names, onAdd)
-                            if (i.fixedByAlsoUpdating == null) Text(tr("No update fixes this yet: leave it out or wait for a new version.",
-                                "Noch kein Update behebt das: Lass es weg oder warte auf eine neue Version."), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                            if (i.fixedByAlsoUpdating == null) Text(S.noUpdate, style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                         }
                     }
                 }
@@ -321,36 +314,31 @@ private fun CompatBanner(
 
 /** A list section: a checkbox for all of it, the name and count, a hint, and actions on the right. */
 @Composable
-private fun SectionHeader(
+private fun UpdateGroupLabel(
     title: String, updates: List<AvailableUpdate>, selected: Set<String>, onSelect: (Set<String>) -> Unit,
     color: Color, hint: String?, modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ids = updates.map { it.projectId }.toSet()
     val on = ids.count { it in selected }
-    Row(modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Checkbox(on == ids.size && ids.isNotEmpty(), { all -> onSelect(if (all) selected + ids else selected - ids) }, partial = on in 1 until ids.size)
-        Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
-        Text("${ids.size}", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
-        Box(Modifier.weight(1f)) { hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-        actions()
-    }
+    SectionLabel(title, modifier.padding(start = 10.dp, end = 4.dp, bottom = 2.dp), count = ids.size, color = color, hint = hint,
+        leading = { Checkbox(on == ids.size && ids.isNotEmpty(), { all -> onSelect(if (all) selected + ids else selected - ids) }, partial = on in 1 until ids.size) },
+        trailing = actions)
 }
 
 @Composable
 private fun PinnedStrip(pinned: List<ProjectEntry>, onPin: (String, Boolean) -> Unit) {
     val extra = AppTheme.extra
     Spacer(Modifier.height(10.dp))
-    Text(tr("PINNED", "FESTGEHALTEN") + "  ${pinned.size}", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+    SectionLabel(S.pinned, count = pinned.size)
     Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         pinned.take(6).forEach { p ->
-            Row(Modifier.clip(MaterialTheme.shapes.medium).background(extra.card).padding(start = 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.card().padding(start = 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(Icons.Pin, extra.muted, 13.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(p.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-                IconAction(Icons.PinOff, tr("Unpin: update again", "Freigeben: wieder aktualisieren")) { onPin(p.id, false) }
+                IconAction(Icons.PinOff, S.unpinUpdate) { onPin(p.id, false) }
             }
         }
         if (pinned.size > 6) Text("+${pinned.size - 6}", color = extra.subtle, modifier = Modifier.align(Alignment.CenterVertically))
@@ -365,7 +353,7 @@ internal fun IssueLine(i: CompatIssue, selected: Set<String>, names: Map<String,
         Text(describeIssue(i, selected), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f))
         val fix = i.fixedByAlsoUpdating?.takeIf { it !in selected && it in names }
         if (fix != null) BlockButton(variant = BlockVariant.Secondary, onClick = { onAdd(fix) }) {
-            IconLabel(Icons.Plus, tr("Also update ${names[fix]}", "${names[fix]} mitaktualisieren"))
+            IconLabel(Icons.Plus, S.also(names[fix]))
         }
     }
 }
@@ -414,14 +402,14 @@ private fun UpdateRow(
             }
             when (fit) {
                 FitState.CHECKING -> CheckingIndicator(14.dp)
-                FitState.BREAKS -> Pill(tr("Doesn't fit", "Passt nicht"), MaterialTheme.colorScheme.error)
-                FitState.BREAKS_ALONE -> Pill(tr("Doesn't fit alone", "Passt allein nicht"), extra.subtle)
-                FitState.FITS -> if (checked) Pill(tr("Fits", "Passt"), MaterialTheme.colorScheme.primary)
-                FitState.TOGETHER -> Pill(tr("Comes with another", "Kommt mit einem anderen"), extra.warning)
+                FitState.BREAKS -> Pill(S.doesnt, MaterialTheme.colorScheme.error)
+                FitState.BREAKS_ALONE -> Pill(S.doesntFit, extra.subtle)
+                FitState.FITS -> if (checked) Pill(S.fits, MaterialTheme.colorScheme.primary)
+                FitState.TOGETHER -> Pill(S.comes, extra.warning)
                 FitState.UNKNOWN -> Unit
             }
             Spacer(Modifier.width(4.dp))
-            IconAction(Icons.Pin, tr("Pin this version (no more updates)", "Diese Version festhalten (keine Updates mehr)"), enabled = !busy, onClick = onPin)
+            IconAction(Icons.Pin, S.pinVersionNo, enabled = !busy, onClick = onPin)
             AppIcon(if (expanded) Icons.ChevronDown else Icons.ChevronRight, extra.muted, 16.dp)
             Spacer(Modifier.width(6.dp))
         }
@@ -431,7 +419,7 @@ private fun UpdateRow(
                 val text = info?.changelog?.let(::plainChangelog)
                 SelectionContainer {
                     Text(
-                        text ?: if (u.newFileIds.containsKey(Platform.MODRINTH)) tr("No changelog provided.", "Kein Changelog angegeben.") else tr("Changelog only available on Modrinth.", "Changelog nur auf Modrinth verfügbar."),
+                        text ?: if (u.newFileIds.containsKey(Platform.MODRINTH)) S.noChangelog else S.changelog,
                         style = MaterialTheme.typography.bodySmall, color = if (text != null) MaterialTheme.colorScheme.onSurface else extra.subtle,
                         maxLines = 30, overflow = TextOverflow.Ellipsis,
                     )
@@ -455,10 +443,10 @@ private fun age(iso: String?): String? {
     val t = iso?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
     val d = Duration.between(t, Instant.now())
     return when {
-        d.toDays() >= 365 -> tr("${d.toDays() / 365} y ago", "vor ${d.toDays() / 365} J.")
-        d.toDays() >= 30 -> tr("${d.toDays() / 30} mo ago", "vor ${d.toDays() / 30} Mon.")
-        d.toDays() >= 1 -> tr("${d.toDays()} d ago", "vor ${d.toDays()} T.")
-        d.toHours() >= 1 -> tr("${d.toHours()} h ago", "vor ${d.toHours()} Std.")
-        else -> tr("just now", "gerade eben")
+        d.toDays() >= 365 -> S.yAgo(d.toDays() / 365)
+        d.toDays() >= 30 -> S.mo(d.toDays() / 30)
+        d.toDays() >= 1 -> S.dAgo(d.toDays())
+        d.toHours() >= 1 -> S.hAgo(d.toHours())
+        else -> S.just
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.base.BaseModpack
 import dev.visualpakku.core.base.BaseUpdate
@@ -58,7 +60,7 @@ class BaseUpdateViewModel(
         s.update?.takeIf { it.version.id == s.version.id }?.let { _state.update { it.copy(step = 1) }; return }
         _state.update { it.copy(step = 1, preparing = true, progress = 0f, error = null) }
         job = scope.launch {
-            val r = operations.track(tr("Preparing ${base.name} ${s.version.versionNumber}", "Bereite ${base.name} ${s.version.versionNumber} vor")) {
+            val r = operations.track(S.preparing(base.name, s.version.versionNumber)) {
                 updater.prepare(pack, s.version) { done, total -> if (total > 0) _state.update { it.copy(progress = done.toFloat() / total) } }
             }
             _state.update {

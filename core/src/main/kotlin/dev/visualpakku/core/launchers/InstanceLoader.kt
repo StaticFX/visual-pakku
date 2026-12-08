@@ -1,5 +1,7 @@
 package dev.visualpakku.core.launchers
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
@@ -69,8 +71,7 @@ object InstanceLoader {
         Outcome.Ok(Unit)
     }.getOrElse { e ->
         dev.visualpakku.core.CoreLog.caught(e)
-        Outcome.Failure(CoreError.Io(tr("Couldn't set the loader version of ${instance.name}: ${e.message}",
-            "Die Loader-Version von ${instance.name} ließ sich nicht setzen: ${e.message}")))
+        Outcome.Failure(CoreError.Io(S.couldntSetLoader(instance.name, e.message)))
     }
 
     private fun JsonObject.with(key: String, block: (JsonObject) -> JsonObject): JsonObject =

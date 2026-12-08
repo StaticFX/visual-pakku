@@ -1,6 +1,7 @@
 package dev.visualpakku.desktop.ui
 
-import androidx.compose.foundation.background
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.core.git.GitHubRepo
@@ -43,62 +43,59 @@ fun ShareDialog(
     var inviting by remember { mutableStateOf(false) }
     var inviteResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     val scope = rememberCoroutineScope()
-    val message = tr(
-        "Here's our modpack \"$packName\": $webUrl\nOpen Visual Pakku → Create / Import → Download from GitHub, paste the link.",
-        "Hier ist unser Modpack „$packName“: $webUrl\nIn Visual Pakku: Erstellen / Importieren → Von GitHub herunterladen, Link einfügen.",
-    )
+    val message = S.heres(packName, webUrl)
 
     Modal(onDismiss, width = 560.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
-            Text(tr("Share $packName", "$packName teilen"), style = MaterialTheme.typography.titleLarge)
+            Text(S.sharePackName(packName), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.weight(1f))
             when {
                 repo == null && signedIn -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                repo != null -> Pill(if (repo.isPrivate) tr("private", "privat") else tr("public", "öffentlich"), extra.muted)
+                repo != null -> Pill(if (repo.isPrivate) S.privateLower else S.publicLower, extra.muted)
             }
         }
 
         // the link
         Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().card().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SelectionContainer(Modifier.weight(1f)) { Text(webUrl, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
             BlockButton(variant = BlockVariant.Secondary, onClick = { copy(webUrl); copied = "link" }) {
-                IconLabel(if (copied == "link") Icons.Check else Icons.Link2, if (copied == "link") tr("Copied", "Kopiert") else tr("Copy link", "Link kopieren"))
+                IconLabel(if (copied == "link") Icons.Check else Icons.Link2, if (copied == "link") S.copied else S.copyLink)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BlockButton(onClick = { copy(message); copied = "message" }) {
-                IconLabel(if (copied == "message") Icons.Check else Icons.FileDiff, if (copied == "message") tr("Copied", "Kopiert") else tr("Copy message with how-to", "Nachricht mit Anleitung kopieren"))
+                IconLabel(if (copied == "message") Icons.Check else Icons.FileDiff, if (copied == "message") S.copied else S.copyMessage)
             }
-            BlockButton(variant = BlockVariant.Secondary, onClick = { onOpenUrl(webUrl) }) { IconLabel(Icons.ExternalLink, tr("Open on GitHub", "Auf GitHub öffnen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = { onOpenUrl(webUrl) }) { IconLabel(Icons.ExternalLink, S.openGitHubAuf) }
         }
         HorizontalDivider()
 
         // invite (private repos need it; for public ones it grants push access)
-        Text(tr("Invite to the repository", "Zum Repository einladen"), fontWeight = FontWeight.SemiBold)
+        Text(S.inviteRepository, fontWeight = FontWeight.SemiBold)
         if (!signedIn) {
-            Text(tr("Sign in with GitHub (Settings) to invite people.", "Mit GitHub anmelden (Einstellungen), um Leute einzuladen."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(S.signGitHubSettings, style = MaterialTheme.typography.bodySmall, color = extra.muted)
         } else {
             Text(
-                if (repo?.isPrivate == true) tr("The repository is private: your friends need an invitation to download it.", "Das Repository ist privat: Wer es herunterladen will, braucht eine Einladung.")
-                else tr("Invited people can also upload changes.", "Eingeladene können auch Änderungen hochladen."),
+                if (repo?.isPrivate == true) S.repositoryPrivate
+                else S.invited,
                 style = MaterialTheme.typography.bodySmall, color = extra.muted,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextInput(username, { username = it; inviteResult = null }, Modifier.weight(1f), placeholder = tr("GitHub username", "GitHub-Name"))
+                TextInput(username, { username = it; inviteResult = null }, Modifier.weight(1f), placeholder = S.gitHubUsername)
                 BlockButton(enabled = username.isNotBlank() && !inviting, onClick = {
                     inviting = true
                     scope.launch {
                         val error = onInvite(username)
-                        inviteResult = if (error == null) true to tr("Invitation sent to @${username.trim().removePrefix("@")}.", "Einladung an @${username.trim().removePrefix("@")} geschickt.") else false to error
+                        inviteResult = if (error == null) true to S.invitation(username.trim().removePrefix("@")) else false to error
                         if (error == null) username = ""
                         inviting = false
                     }
                 }) {
-                    if (inviting) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(tr("Invite", "Einladen"))
+                    if (inviting) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text(S.invite)
                 }
             }
             inviteResult?.let { (ok, text) ->
@@ -109,7 +106,7 @@ fun ShareDialog(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Close", "Schließen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(S.close) }
         }
     }
 }

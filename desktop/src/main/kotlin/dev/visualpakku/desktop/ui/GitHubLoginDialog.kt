@@ -1,16 +1,16 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,15 +32,15 @@ fun GitHubLoginDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
             PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.width(10.dp))
-            Text(tr("Sign in with GitHub", "Mit GitHub anmelden"), style = MaterialTheme.typography.titleLarge)
+            Text(S.signGitHub, style = MaterialTheme.typography.titleLarge)
         }
         when (state) {
             is LoginState.Choosing -> ChooseLogin(state, onUseExisting, onBrowserLogin, onRetry)
-            LoginState.Starting -> LoadingState(tr("Connecting to GitHub …", "Verbinde mit GitHub …"), Modifier.fillMaxWidth().height(120.dp))
+            LoginState.Starting -> LoadingState(S.connectingGitHub, Modifier.fillMaxWidth().height(120.dp))
             is LoginState.WaitingForUser -> {
-                Text(tr("Enter this code on GitHub and confirm access:", "Gib diesen Code auf GitHub ein und bestätige den Zugriff:"), color = AppTheme.extra.muted)
+                Text(S.enterCode, color = AppTheme.extra.muted)
                 Box(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(vertical = 18.dp),
+                    Modifier.fillMaxWidth().card().padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(state.code.userCode, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp,
@@ -49,25 +49,25 @@ fun GitHubLoginDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BlockButton(variant = BlockVariant.Secondary, onClick = {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(state.code.userCode), null)
-                    }) { IconLabel(Icons.Check, tr("Copy code", "Code kopieren")) }
+                    }) { IconLabel(Icons.Check, S.copy) }
                     BlockButton(onClick = { onOpen(state.code.verificationUri) }) {
-                        IconLabel(Icons.ChevronRight, tr("Open GitHub", "GitHub öffnen"))
+                        IconLabel(Icons.ChevronRight, S.openGitHub)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(tr("Waiting for confirmation …", "Warte auf Bestätigung …"), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+                    Text(S.waitingConfirmation, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                 }
             }
             is LoginState.Failed -> {
                 WarningText(state.message)
-                BlockButton(onClick = onRetry) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
+                BlockButton(onClick = onRetry) { IconLabel(Icons.RefreshCw, S.tryAgain) }
             }
             LoginState.Idle -> Unit
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onCancel) { Text(S.cancel) }
         }
     }
 }
@@ -77,45 +77,43 @@ internal fun ChooseLogin(state: LoginState.Choosing, onUse: (FoundAccount) -> Un
     val extra = AppTheme.extra
     val found = state.found
     if (found == null) {
-        CheckingState(tr("Looking for a GitHub login on this computer …", "Suche eine GitHub-Anmeldung auf diesem Computer …"), Modifier.fillMaxWidth().height(200.dp), compact = true)
+        CheckingState(S.lookingGitHub, Modifier.fillMaxWidth().height(200.dp), compact = true)
         return
     }
     if (found.isNotEmpty()) {
-        Text(tr("Found on this computer:", "Auf diesem Computer gefunden:"), color = extra.muted)
+        Text(S.foundComputer, color = extra.muted)
         found.forEach { a ->
             Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ProjectIcon(a.user.avatarUrl, a.user.login, 36.dp, 18.dp)
                 Column(Modifier.weight(1f)) {
                     Text("@" + a.user.login, fontWeight = FontWeight.SemiBold)
-                    Text(tr("from ${a.login.source.displayName}", "aus ${a.login.source.displayName}"),
+                    Text(S.from(a.login.source.displayName),
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                 }
-                BlockButton(onClick = { onUse(a) }) { Text(tr("Use", "Verwenden")) }
+                BlockButton(onClick = { onUse(a) }) { Text(S.use) }
             }
         }
     } else {
         Text(
-            tr("No GitHub login found on this computer.", "Keine GitHub-Anmeldung auf diesem Computer gefunden."),
+            S.noGitHub,
             fontWeight = FontWeight.SemiBold,
         )
         if (!state.browserAvailable) Text(
-            tr("Sign in once with the GitHub CLI (gh auth login) or push any repository with git over HTTPS, then try again.",
-                "Melde dich einmal mit der GitHub CLI an (gh auth login) oder pushe ein Repository mit git über HTTPS, dann erneut versuchen."),
+            S.signOnce,
             style = MaterialTheme.typography.bodySmall, color = extra.muted,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (state.browserAvailable) BlockButton(variant = if (found.isEmpty()) BlockVariant.Primary else BlockVariant.Secondary, onClick = onBrowser) {
-            IconLabel(Icons.ExternalLink, tr("Sign in in the browser", "Im Browser anmelden"))
+            IconLabel(Icons.ExternalLink, S.signBrowser)
         }
-        if (found.isEmpty()) BlockButton(variant = BlockVariant.Secondary, onClick = onRetry) { IconLabel(Icons.RefreshCw, tr("Search again", "Erneut suchen")) }
+        if (found.isEmpty()) BlockButton(variant = BlockVariant.Secondary, onClick = onRetry) { IconLabel(Icons.RefreshCw, S.searchAgain) }
     }
     Text(
-        tr("The sign-in stays on this computer.",
-            "Die Anmeldung bleibt auf diesem Computer."),
+        S.signStays,
         style = MaterialTheme.typography.bodySmall, color = extra.muted,
     )
 }

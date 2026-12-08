@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -40,15 +42,17 @@ import kotlinx.coroutines.launch
 fun ChangesButton(count: Int, onClick: () -> Unit) {
     val extra = AppTheme.extra
 
-    // -- shine sweep while there is something to apply --
-    val shine = rememberInfiniteTransition()
-    val sweep by shine.animateFloat(
-        initialValue = -0.6f, targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            keyframes { durationMillis = 3200; -0.6f at 0; 1.6f at 900 using FastOutSlowInEasing; 1.6f at 3200 },
-            RepeatMode.Restart,
-        ),
-    )
+    // -- shine sweep while there is something to apply: 0.9 s of light, then a real pause. The pause is a
+    // delay, not a held keyframe, so the window doesn't redraw 60 times a second for a button at rest --
+    val shine = remember { Animatable(1.6f) }
+    LaunchedEffect(count > 0) {
+        if (count <= 0) return@LaunchedEffect
+        while (true) {
+            shine.snapTo(-0.6f)
+            shine.animateTo(1.6f, tween(900, easing = FastOutSlowInEasing))
+            kotlinx.coroutines.delay(2300)
+        }
+    }
 
     // -- reaction when the count goes up --
     val badgeScale = remember { Animatable(1f) }
@@ -76,7 +80,7 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
             modifier = Modifier.drawWithContent {
                 drawContent()
                 if (count > 0) {
-                    val x = size.width * sweep
+                    val x = size.width * shine.value // read while drawing: the sweep redraws, it doesn't recompose
                     drawRect(
                         Brush.linearGradient(
                             listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
@@ -88,7 +92,7 @@ fun ChangesButton(count: Int, onClick: () -> Unit) {
         ) {
             Box(Modifier.graphicsLayer { rotationZ = swing.value }) { AppIcon(Icons.Pickaxe, size = 16.dp) }
             Spacer(Modifier.width(8.dp))
-            Text(tr("Planned", "Geplant"))
+            Text(S.planned)
             if (count > 0) {
                 Spacer(Modifier.width(8.dp))
                 Box(

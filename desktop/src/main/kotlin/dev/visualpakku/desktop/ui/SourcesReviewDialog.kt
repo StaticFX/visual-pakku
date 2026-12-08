@@ -1,6 +1,9 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +42,9 @@ fun moveOf(f: ResyncFinding): SourceMove = when (f) {
 
 /**
  * Before linking: every better source the background check found, grouped by direction
- * ("Local file → Modrinth", "CurseForge → CurseForge + Modrinth"), one row each with the project,
- * a tag when there's a catch and its page; ticked except the "other version" ones.
+ * ("Local file → Modrinth", "CurseForge → CurseForge + Modrinth", said once above each group), one
+ * slim row each with the project, a tag when there's a catch and its page; ticked except the
+ * "other version" ones.
  */
 @Composable
 fun SourcesReviewDialog(
@@ -57,53 +61,57 @@ fun SourcesReviewDialog(
         mutableStateOf(findings.filterNot { it is ResyncFinding.LocalFileOnPlatform && it.byName }.map { it.key }.toSet())
     }
     Modal(onClose, width = 640.dp) {
-        DialogTitle(tr("Better sources", "Bessere Quellen"))
-        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // same directions next to each other; each row says its own from → to
-            findings.sortedWith(compareBy({ moveOf(it).from.ordinal }, { moveOf(it).to.ordinal })).let { sorted ->
-                sorted.forEach { f ->
+        DialogTitle(S.better)
+        // grouped by move: the "from → to" says it once above its group, the rows are just the mods
+        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+            findings.groupBy { moveOf(it) }.entries.sortedWith(compareBy({ it.key.from.ordinal }, { it.key.to.ordinal })).forEachIndexed { gi, (move, group) ->
+                Row(Modifier.padding(start = 8.dp, top = if (gi == 0) 0.dp else 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MoveLine(move, null)
+                    Text("${group.size}", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                }
+                group.forEach { f ->
                     val on = f.key in picked
                     Row(
-                        Modifier.fillMaxWidth().slot(focused = on).clickable { picked = if (on) picked - f.key else picked + f.key }
-                            .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { picked = if (on) picked - f.key else picked + f.key }
+                            .padding(end = 4.dp).heightIn(min = 36.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Checkbox(on, { picked = if (it) picked + f.key else picked - f.key })
-                        Column(Modifier.weight(1f)) {
-                            Text(when (f) {
-                                is ResyncFinding.LocalFileOnPlatform -> f.name
-                                is ResyncFinding.AlsoOnPlatform -> f.foundName
-                            }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            MoveLine(moveOf(f), (f as? ResyncFinding.LocalFileOnPlatform)?.fileName)
+                        Checkbox(on, { picked = if (it) picked + f.key else picked - f.key }, Modifier.size(36.dp))
+                        Text(when (f) {
+                            is ResyncFinding.LocalFileOnPlatform -> f.name
+                            is ResyncFinding.AlsoOnPlatform -> f.foundName
+                        }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        (f as? ResyncFinding.LocalFileOnPlatform)?.fileName?.let {
+                            Text(it, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        Spacer(Modifier.weight(1f))
                         // the catch, if any, as a tag; the full sentence on hover
                         (f as? ResyncFinding.LocalFileOnPlatform)?.let { l ->
                             when {
-                                l.byName -> WithTooltip(tr("Your file isn't this exact file. Linking brings the newest version that fits the pack.",
-                                    "Deine Datei ist nicht genau diese. Verknüpfen bringt die neueste passende Version.")) {
-                                    Pill(tr("Other version", "Andere Version"), extra.warning)
+                                l.byName -> WithTooltip(S.fileIsnt) {
+                                    Pill(S.otherVersion, extra.warning)
                                 }
-                                l.blocked -> WithTooltip(tr("Its author doesn't allow downloads through other apps. Your copy is kept.",
-                                    "Der Autor erlaubt keine Downloads über andere Apps. Deine Kopie bleibt erhalten.")) {
-                                    Pill(tr("By hand", "Manuell"), extra.muted)
+                                l.blocked -> WithTooltip(S.authorDoesntAllow) {
+                                    Pill(S.by, extra.muted)
                                 }
-                                l.switchesTarget -> WithTooltip(tr("The pack becomes a Modrinth + CurseForge pack.", "Das Pack wird ein Modrinth- und CurseForge-Pack.")) {
-                                    Pill(tr("Adds CurseForge", "Mit CurseForge"), extra.muted)
+                                l.switchesTarget -> WithTooltip(S.packBecomesModrinth) {
+                                    Pill(S.adds, extra.muted)
                                 }
                             }
                         }
-                        pageOf(f)?.let { url -> IconAction(Icons.ExternalLink, tr("Open page", "Seite öffnen")) { openUrl(url) } }
+                        pageOf(f)?.let { url -> IconAction(Icons.ExternalLink, S.openPage, extra.subtle) { openUrl(url) } }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextLink(if (picked.size == findings.size) tr("Untick all", "Keine") else tr("Tick all", "Alle"),
+        DialogActions(leading = {
+            TextLink(if (picked.size == findings.size) S.untick else S.tick,
                 { picked = if (picked.size == findings.size) emptySet() else findings.map { it.key }.toSet() }, color = extra.muted)
-            Spacer(Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
+        }) {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(S.cancel) }
             BlockButton(enabled = picked.isNotEmpty(), onClick = { onLink(findings.filter { it.key in picked }) }) {
-                IconLabel(Icons.Link2, trn(picked.size, "Link 1", "Link ${picked.size}", "1 verknüpfen", "${picked.size} verknüpfen"))
+                IconLabel(Icons.Link2, S.linkVerknuepfen(picked.size))
             }
         }
     }
@@ -123,7 +131,7 @@ private fun MoveLine(move: SourceMove, fileName: String?) {
         SourceKind.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 12.dp, color = platformColor(Platform.MODRINTH))
     }
     fun label(kind: SourceKind) = when (kind) {
-        SourceKind.LOCAL -> tr("Local file", "Lokale Datei")
+        SourceKind.LOCAL -> S.localFile
         SourceKind.CURSEFORGE -> "CurseForge"
         SourceKind.MODRINTH -> "Modrinth"
     }

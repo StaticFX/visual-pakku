@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +80,7 @@ fun SettingsScreen(
     tokenHosts: List<String> = emptyList(), onRemoveToken: (String) -> Unit = {},
     // storage
     packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit,
+    downloads: DownloadsFolder? = null,
     // misc
     logsDir: Path?, onOpenLog: () -> Unit, onShowTour: () -> Unit,
     // keybinds
@@ -100,19 +103,20 @@ fun SettingsScreen(
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
-            Text(tr("Settings", "Einstellungen"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
+            Text(S.settings, fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
             Spacer(Modifier.weight(1f))
-            TextLink(tr("Close", "Schließen"), onClose, Icons.X)
+            TextLink(S.close, onClose, Icons.X)
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
-            Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RailTab(Icons.Settings, tr("General", "Allgemein"), tab == SettingsTab.GENERAL) { tab = SettingsTab.GENERAL }
-                RailTab(Icons.User, tr("Accounts", "Konten"), tab == SettingsTab.ACCOUNTS) { tab = SettingsTab.ACCOUNTS }
-                if (keybinds != null) RailTab(Icons.Keyboard, tr("Global keybinds", "Globale Keybinds"), tab == SettingsTab.KEYBINDS) { tab = SettingsTab.KEYBINDS }
-                RailTab(Icons.HardDrive, tr("Storage", "Speicher"), tab == SettingsTab.STORAGE) { tab = SettingsTab.STORAGE }
-                RailTab(Icons.Ellipsis, tr("Misc", "Sonstiges"), tab == SettingsTab.MISC) { tab = SettingsTab.MISC }
+            SurfaceCard(Modifier.width(232.dp).fillMaxHeight(), contentPadding = PaddingValues(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RailTab(Icons.Settings, S.general, tab == SettingsTab.GENERAL) { tab = SettingsTab.GENERAL }
+                    RailTab(Icons.User, S.accounts, tab == SettingsTab.ACCOUNTS) { tab = SettingsTab.ACCOUNTS }
+                    if (keybinds != null) RailTab(Icons.Keyboard, S.globalKeybinds, tab == SettingsTab.KEYBINDS) { tab = SettingsTab.KEYBINDS }
+                    RailTab(Icons.HardDrive, S.storage, tab == SettingsTab.STORAGE) { tab = SettingsTab.STORAGE }
+                    RailTab(Icons.Ellipsis, S.misc, tab == SettingsTab.MISC) { tab = SettingsTab.MISC }
+                }
             }
             Spacer(Modifier.width(28.dp))
             AnimatedContent(tab, Modifier.weight(1f).fillMaxHeight(),
@@ -126,7 +130,7 @@ fun SettingsScreen(
                                 OtherServersCard(tokenHosts, onRemoveToken)
                             }
                             SettingsTab.KEYBINDS -> keybinds?.let { KeybindsTab(it) }
-                            SettingsTab.STORAGE -> StorageTab(packDir, onPickPackDir, dataDir, caches, onReveal)
+                            SettingsTab.STORAGE -> StorageTab(packDir, onPickPackDir, dataDir, caches, onReveal, downloads)
                             SettingsTab.MISC -> MiscTab(logsDir, onOpenLog, onReveal, onShowTour, onOpenUrl)
                         }
                     }
@@ -161,16 +165,6 @@ private fun RailTab(icon: ImageVector, label: String, current: Boolean, onClick:
 @Composable
 private fun TabTitle(title: String, body: String? = null) = StepTitle(title, body)
 
-/** A group of settings on one card, with a small heading. */
-@Composable
-private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(AppTheme.extra.card).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        content()
-    }
-}
-
 /** One setting: what it is and what it does on the left, its control on the right. */
 @Composable
 private fun SettingRow(title: String, body: String? = null, control: @Composable RowScope.() -> Unit) {
@@ -199,36 +193,36 @@ private fun GeneralTab(
     onLanguage: (Language) -> Unit, autoModUpdates: Boolean, onAutoModUpdates: (Boolean) -> Unit,
     updateState: UpdateState, appAutoCheck: Boolean, onAppAutoCheck: (Boolean) -> Unit, onCheckApp: () -> Unit,
 ) {
-    TabTitle(tr("General", "Allgemein"))
-    SettingsCard(tr("Language", "Sprache")) {
-        SettingRow(tr("App language", "Sprache der App")) {
+    TabTitle(S.general)
+    SurfaceCard(title = S.language) {
+        SettingRow(S.appLanguage) {
             Segmented(Language.entries, I18n.language, { it.label }, { lang -> I18n.language = lang; onLanguage(lang) })
         }
     }
-    SettingsCard(tr("Mod updates", "Mod-Updates")) {
-        SettingRow(tr("Check for mod updates automatically", "Automatisch nach Mod-Updates suchen"),
-            tr("When you open a pack, at most every 6 hours.", "Beim Öffnen eines Packs, höchstens alle 6 Stunden.")) {
+    SurfaceCard(title = S.modUpdates) {
+        SettingRow(S.checkMod,
+            S.whenOpen) {
             Switch(autoModUpdates, onAutoModUpdates)
         }
     }
-    SettingsCard(tr("Visual Pakku updates", "Visual-Pakku-Updates")) {
-        SettingRow(tr("Version ${AppVersion.current}", "Version ${AppVersion.current}"), when (updateState) {
-            UpdateState.Checking -> tr("Checking…", "Prüfe…")
-            UpdateState.UpToDate -> tr("You're up to date.", "Du bist auf dem neuesten Stand.")
-            is UpdateState.Available -> tr("Version ${updateState.update.version} is available.", "Version ${updateState.update.version} ist verfügbar.")
-            is UpdateState.Downloading -> tr("Downloading ${updateState.update.version}…", "Lade ${updateState.update.version}…")
-            is UpdateState.Ready -> tr("${updateState.update.version} is ready to install.", "${updateState.update.version} ist bereit zur Installation.")
+    SurfaceCard(title = S.visual) {
+        SettingRow(S.versionAppVersion(AppVersion.current), when (updateState) {
+            UpdateState.Checking -> S.checking
+            UpdateState.UpToDate -> S.youreUp
+            is UpdateState.Available -> S.versionAvailable(updateState.update.version)
+            is UpdateState.Downloading -> S.downloadingUpdateStateDots(updateState.update.version)
+            is UpdateState.Ready -> S.readyInstall(updateState.update.version)
             is UpdateState.Failed -> updateState.message
             UpdateState.Idle -> null
         }) {
             BlockButton(onClick = onCheckApp, variant = BlockVariant.Secondary,
                 enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
-                if (updateState is UpdateState.Checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) }
-                else Text(tr("Check now", "Jetzt prüfen"))
+                if (updateState is UpdateState.Checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(S.checkingDots) }
+                else Text(S.check)
             }
         }
         CardDivider()
-        SettingRow(tr("Check for updates automatically", "Automatisch nach Updates suchen")) {
+        SettingRow(S.checkUpdatesAutomatically) {
             Switch(appAutoCheck, onAppAutoCheck)
         }
     }
@@ -252,20 +246,19 @@ class MyKeybindsUi(
 
 @Composable
 private fun KeybindsTab(k: MyKeybindsUi) {
-    TabTitle(tr("Global keybinds", "Globale Keybinds"), tr("Managed by Visual Pakku. Packs import and export them on their Keybinds tab.",
-        "Verwaltet von Visual Pakku. Packs importieren und exportieren sie auf ihrem Keybinds-Tab."))
-    SettingsCard(tr("Import", "Import")) {
-        SettingRow(tr("From an instance", "Aus einer Instanz"), tr("Reads its options.txt.", "Liest ihre options.txt.")) {
+    TabTitle(S.globalKeybinds, S.managedByVisual)
+    SurfaceCard(title = S.importImport) {
+        SettingRow(S.fromInstance, S.reads) {
             InstancePicker(k.instances, k.onImport, Modifier.width(260.dp), enabled = !k.busy)
         }
     }
     KeyboardEditor(
         k.binds.map { (a, v) -> BoundAction(a, v, KeySource.MINE) } + (k.known - k.binds.keys).map { BoundAction(it, null, KeySource.GAME) },
         onSet = k.onSet,
-        resetLabel = { b -> if (b.source == KeySource.MINE) tr("Remove from Global keybinds", "Aus globalen Keybinds entfernen") else null },
+        resetLabel = { b -> if (b.source == KeySource.MINE) S.removeFromGlobal else null },
         onReset = { b -> k.onRemove(b.action) },
     )
-    if (k.binds.isNotEmpty()) TextLink(tr("Clear Global keybinds", "Globale Keybinds leeren"), k.onClear, Icons.Trash2, color = AppTheme.extra.warning)
+    if (k.binds.isNotEmpty()) TextLink(S.clearGlobal, k.onClear, Icons.Trash2, color = AppTheme.extra.warning)
 }
 
 // -- ACCOUNTS --
@@ -277,26 +270,26 @@ private fun AccountsTab(
 ) {
     val extra = AppTheme.extra
     val green = MaterialTheme.colorScheme.primary
-    TabTitle(tr("Accounts", "Konten"), tr("Sign-ins and keys stay on this computer.", "Anmeldungen und Keys bleiben auf diesem Computer."))
+    TabTitle(S.accounts, S.signIns)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         AccountPanel(PixelIcons.GitHub, "GitHub",
-            tr("Back up your packs online and share them.", "Packs online sichern und teilen."),
-            status = githubLogin?.let { tr("Signed in as @$it", "Angemeldet als @$it") + (githubSource?.let { s -> tr(" via $s", " über $s") } ?: "") }) {
-            if (githubLogin != null) TextLink(tr("Sign out", "Abmelden"), onLogout)
-            else BlockButton(onClick = onLogin) { IconLabel(Icons.User, tr("Sign in with GitHub", "Mit GitHub anmelden")) }
+            S.backUp,
+            status = githubLogin?.let { S.signed(it) + (githubSource?.let { s -> S.via(s) } ?: "") }) {
+            if (githubLogin != null) TextLink(S.sign, onLogout)
+            else BlockButton(onClick = onLogin) { IconLabel(Icons.User, S.signGitHub) }
         }
         val keyStatus = when (config.keySource) {
             AppConfig.KeySource.NONE -> null
-            AppConfig.KeySource.SETTINGS -> tr("Key saved", "Key gespeichert")
-            AppConfig.KeySource.PAKKU_CLI -> tr("Using the Pakku CLI's key", "Nutzt den Key der Pakku CLI")
-            AppConfig.KeySource.ENVIRONMENT -> tr("Key from ${AppConfig.ENV_CURSEFORGE_KEY}", "Key aus ${AppConfig.ENV_CURSEFORGE_KEY}")
-            AppConfig.KeySource.FILE -> tr("Key from ${AppConfig.LOCAL_PROPERTIES}", "Key aus ${AppConfig.LOCAL_PROPERTIES}")
+            AppConfig.KeySource.SETTINGS -> S.keySaved
+            AppConfig.KeySource.PAKKU_CLI -> S.usingPakku
+            AppConfig.KeySource.ENVIRONMENT -> S.keyFrom(AppConfig.ENV_CURSEFORGE_KEY)
+            AppConfig.KeySource.FILE -> S.keyFrom(AppConfig.LOCAL_PROPERTIES)
         }
         AccountPanel(PixelIcons.CurseForge, "CurseForge",
-            tr("Needed to search and add CurseForge mods and modpacks. Without a key, only Modrinth is used.",
-                "Nötig, um CurseForge-Mods und -Modpacks zu suchen und hinzuzufügen. Ohne Key wird nur Modrinth genutzt."),
+            S.neededSearch,
             status = keyStatus) {
             CurseForgeKeyControl(config, currentKey, onSaveKey, onOpenUrl)
+            CfWidgetNote(Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -304,14 +297,14 @@ private fun AccountsTab(
 @Composable
 private fun RowScope.AccountPanel(icon: PixelArt, title: String, body: String, status: String?, action: @Composable ColumnScope.() -> Unit) {
     val extra = AppTheme.extra
-    Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SurfaceCard(Modifier.weight(1f).fillMaxHeight()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PixelSlot(48.dp) { PixelIcon(icon, 32.dp, color = MaterialTheme.colorScheme.onSurface) }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (status != null) AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 12.dp)
-                    Text(status ?: tr("Not connected", "Nicht verbunden"), style = MaterialTheme.typography.bodySmall,
+                    Text(status ?: S.notConnected, style = MaterialTheme.typography.bodySmall,
                         color = if (status != null) MaterialTheme.colorScheme.primary else extra.subtle)
                 }
             }
@@ -328,7 +321,7 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
     val extra = AppTheme.extra
     val editable = config.keySource in setOf(AppConfig.KeySource.NONE, AppConfig.KeySource.SETTINGS, AppConfig.KeySource.PAKKU_CLI)
     if (!editable) {
-        Text(tr("Set outside the app. Change it there.", "Außerhalb der App gesetzt. Ändere es dort."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        Text(S.setOutside, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         return
     }
     var key by remember { mutableStateOf(currentKey) }
@@ -339,7 +332,7 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextInput(key, { key = it; error = null; saved = false }, Modifier.weight(1f), secret = true,
-                placeholder = if (config.keySource == AppConfig.KeySource.PAKKU_CLI) tr("Using the Pakku CLI key", "Nutzt den Key der Pakku CLI") else tr("Paste API key", "API-Key einfügen"))
+                placeholder = if (config.keySource == AppConfig.KeySource.PAKKU_CLI) S.using else S.paste)
             BlockButton(variant = BlockVariant.Secondary, enabled = key.isNotBlank() && key.trim() != currentKey && !checking, onClick = {
                 checking = true
                 scope.launch {
@@ -347,13 +340,13 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
                     if (problem == null) { onSave(key.trim()); saved = true } else error = problem
                     checking = false
                 }
-            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) } else Text(tr("Check & save", "Prüfen & speichern")) }
+            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(S.checkingDots) } else Text(S.checkSave) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-        if (saved) Text(tr("The key works and is saved.", "Der Key funktioniert und ist gespeichert."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        if (saved) Text(S.keyWorks, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
-            if (config.keySource == AppConfig.KeySource.SETTINGS) TextLink(tr("Remove key", "Key entfernen"), {
+            TextLink(S.where, { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
+            if (config.keySource == AppConfig.KeySource.SETTINGS) TextLink(S.removeKey, {
                 scope.launch { onSave(""); key = ""; saved = false }
             }, color = extra.muted)
         }
@@ -364,22 +357,28 @@ private fun CurseForgeKeyControl(config: AppConfig, currentKey: String, onSave: 
 @Composable
 private fun OtherServersCard(hosts: List<String>, onRemove: (String) -> Unit) {
     val extra = AppTheme.extra
-    SettingsCard(tr("Other servers", "Andere Server")) {
-        Text(tr("Access tokens for servers other than GitHub, added from a pack's History tab. They're kept in your system's password store.",
-            "Zugriffstokens für andere Server als GitHub, hinzugefügt im Verlauf-Tab eines Packs. Sie liegen im Passwortspeicher deines Systems."),
+    SurfaceCard(title = S.otherServers) {
+        Text(S.accessTokens,
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        if (hosts.isEmpty()) Text(tr("No tokens saved.", "Keine Tokens gespeichert."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (hosts.isEmpty()) Text(S.noTokens, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         hosts.forEach { h ->
             CardDivider()
-            SettingRow(h, tr("Token saved", "Token gespeichert")) { TextLink(tr("Remove token", "Token entfernen"), { onRemove(h) }) }
+            SettingRow(h, S.token) { TextLink(S.removeToken, { onRemove(h) }) }
         }
     }
 }
 
 // -- STORAGE --
 
+/**
+ * The folder the browser saves downloads to: looked in for mods downloaded by hand from
+ * curseforge.com. [dir] is null when it doesn't exist; [custom] when the user picked it.
+ */
+data class DownloadsFolder(val dir: Path?, val custom: Boolean, val onPick: () -> Unit, val onReset: () -> Unit)
+
 @Composable
-private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit) {
+private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, caches: List<CacheDir>, onReveal: (Path) -> Unit,
+                       downloads: DownloadsFolder?) {
     val extra = AppTheme.extra
     val scope = rememberCoroutineScope()
     // sizes are measured off the UI thread; null while measuring
@@ -388,16 +387,25 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
     suspend fun measure(dir: Path) { sizes[dir] = withContext(Dispatchers.IO) { sizeOf(dir) } }
     LaunchedEffect(caches) { caches.forEach { sizes[it.dir] = null }; caches.forEach { measure(it.dir) } }
 
-    TabTitle(tr("Storage", "Speicher"))
-    SettingsCard(tr("Folders", "Ordner")) {
-        SettingRow(tr("New packs", "Neue Packs"), tr("Existing packs stay where they are.", "Bestehende Packs bleiben, wo sie sind.")) {
-            TextLink(tr("Open", "Öffnen"), { onReveal(packDir) })
-            TextLink(tr("Change…", "Ändern…"), onPickPackDir)
+    TabTitle(S.storage)
+    SurfaceCard(title = S.folders) {
+        SettingRow(S.newPacks, S.existing) {
+            TextLink(S.open, { onReveal(packDir) })
+            TextLink(S.changeDots, onPickPackDir)
         }
         PathText(packDir)
+        downloads?.let { d ->
+            CardDivider()
+            SettingRow(S.browserDownloads, S.browserDownloadsBody) {
+                d.dir?.let { dir -> TextLink(S.open, { onReveal(dir) }) }
+                TextLink(S.changeDots, d.onPick)
+                if (d.custom) TextLink(S.browserDownloadsReset, d.onReset, color = extra.muted)
+            }
+            d.dir?.let { PathText(it) } ?: WarningText(S.noDownloads)
+        }
         CardDivider()
-        SettingRow(tr("App data", "App-Daten")) {
-            TextLink(tr("Open", "Öffnen"), { onReveal(dataDir) })
+        SettingRow(S.app) {
+            TextLink(S.open, { onReveal(dataDir) })
         }
         PathText(dataDir)
     }
@@ -405,15 +413,9 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
     val measuring = caches.any { sizes[it.dir] == null }
     // which cache the pointer is on (in the bar or its row): the others step back
     var focusCache by remember { mutableStateOf<Int?>(null) }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(tr("Caches", "Caches"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(if (measuring) "…" else sizeLabel(total), fontFamily = Pixel, fontSize = 20.sp)
-        }
+    SurfaceCard(title = S.caches, trailing = { Text(if (measuring) "…" else sizeLabel(total), fontFamily = Pixel, fontSize = 20.sp) }) {
         CacheBar(caches.map { sizes[it.dir] ?: 0L }, focusCache) { focusCache = it }
-        Text(tr("Safe to clear. Visual Pakku downloads what it needs again.",
-            "Gefahrlos zu leeren. Visual Pakku lädt das Nötige neu herunter."),
+        Text(S.safeClear,
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
         caches.forEachIndexed { i, c ->
             CardDivider()
@@ -432,7 +434,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
                 }
                 Text(size?.let(::sizeLabel) ?: "…", style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     modifier = Modifier.widthIn(min = 64.dp), textAlign = TextAlign.End)
-                TextLink(tr("Clear", "Leeren"), {
+                TextLink(S.clear, {
                     clearing = c.dir
                     scope.launch {
                         withContext(Dispatchers.IO) { clearDir(c.dir); c.onClear() }
@@ -449,7 +451,7 @@ private fun StorageTab(packDir: Path, onPickPackDir: () -> Unit, dataDir: Path, 
                     caches.forEach { c -> clearing = c.dir; withContext(Dispatchers.IO) { clearDir(c.dir); c.onClear() }; measure(c.dir) }
                     clearing = null
                 }
-            }) { Text(tr("Clear all caches", "Alle Caches leeren")) }
+            }) { Text(S.clearAllCaches) }
         }
     }
 }
@@ -520,43 +522,42 @@ private fun sizeLabel(bytes: Long): String = when {
 @Composable
 private fun MiscTab(logsDir: Path?, onOpenLog: () -> Unit, onReveal: (Path) -> Unit, onShowTour: () -> Unit, onOpenUrl: (String) -> Unit) {
     val repo = "https://github.com/${dev.visualpakku.core.update.Updater.REPO}"
-    TabTitle(tr("Misc", "Sonstiges"))
-    SettingsCard(tr("Welcome", "Willkommen")) {
-        SettingRow(tr("Tour and instance import", "Tour und Instanz-Import")) {
-            BlockButton(onClick = onShowTour, variant = BlockVariant.Secondary) { IconLabel(Icons.Play, tr("Show again", "Erneut zeigen")) }
+    TabTitle(S.misc)
+    SurfaceCard(title = S.welcome) {
+        SettingRow(S.tour) {
+            BlockButton(onClick = onShowTour, variant = BlockVariant.Secondary) { IconLabel(Icons.Play, S.showAgain) }
         }
     }
-    if (logsDir != null) SettingsCard(tr("When something goes wrong", "Wenn etwas schiefgeht")) {
-        SettingRow(tr("Log files", "Log-Dateien"), tr("Attach the latest one when you report a problem.", "Hänge die neueste an, wenn du ein Problem meldest.")) {
-            TextLink(tr("Open log", "Log öffnen"), onOpenLog)
-            TextLink(tr("Open folder", "Ordner öffnen"), { onReveal(logsDir) })
+    if (logsDir != null) SurfaceCard(title = S.whenSomething) {
+        SettingRow(S.logFiles, S.attach) {
+            TextLink(S.openLog, onOpenLog)
+            TextLink(S.openFolder, { onReveal(logsDir) })
         }
         CardDivider()
-        SettingRow(tr("Report a problem", "Problem melden")) {
-            TextLink(tr("GitHub issues", "GitHub-Issues"), { onOpenUrl("$repo/issues") }, Icons.ExternalLink)
+        SettingRow(S.report) {
+            TextLink(S.gitHubIssues, { onOpenUrl("$repo/issues") }, Icons.ExternalLink)
         }
     }
-    SettingsCard(tr("About", "Über")) {
+    SurfaceCard(title = S.about) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AppLogoIcon(40.dp)
             Column(Modifier.weight(1f)) {
                 Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
-                Text(tr("Version ${AppVersion.current} · built on Pakku", "Version ${AppVersion.current} · baut auf Pakku auf"),
+                Text(S.versionBuilt(AppVersion.current),
                     style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            TextLink(tr("Source code", "Quellcode"), { onOpenUrl(repo) }, Icons.ExternalLink)
-            TextLink(tr("Release notes", "Versionshinweise"), { onOpenUrl(Updater.RELEASES_URL) }, Icons.ExternalLink)
-            TextLink(tr("License", "Lizenz"), { onOpenUrl("$repo/blob/main/LICENSE") }, Icons.ExternalLink)
-            TextLink(tr("Third-party notices", "Drittanbieter-Hinweise"), { onOpenUrl("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, Icons.ExternalLink)
+            TextLink(S.sourceCode, { onOpenUrl(repo) }, Icons.ExternalLink)
+            TextLink(S.releaseNotes, { onOpenUrl(Updater.RELEASES_URL) }, Icons.ExternalLink)
+            TextLink(S.license, { onOpenUrl("$repo/blob/main/LICENSE") }, Icons.ExternalLink)
+            TextLink(S.third, { onOpenUrl("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, Icons.ExternalLink)
         }
         // what an upload checks, and that it's the user's call
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tr("You're responsible for the mods you upload. The license check is an aid, not a guarantee.",
-                "Du bist für die Mods verantwortlich, die du hochlädst. Die Lizenzprüfung ist eine Hilfe, keine Garantie."),
+            Text(S.youreResponsible,
                 style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted, modifier = Modifier.weight(1f, fill = false))
-            TextLink(tr("Mod licenses and sharing", "Mod-Lizenzen und Teilen"), { onOpenUrl("$repo#mod-licenses-and-sharing") }, Icons.ExternalLink)
+            TextLink(S.modLicenses, { onOpenUrl("$repo#mod-licenses-and-sharing") }, Icons.ExternalLink)
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,39 +32,61 @@ fun LinkProjectDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Modal(onClose, width = 540.dp) {
-        Text(tr("Link ${project.name} to a project", "${project.name} mit einem Projekt verknüpfen"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("Then it gets updates and dependencies from there, and other launchers can download it.",
-            "Dann bekommt der Mod Updates und Abhängigkeiten von dort, und andere Launcher können ihn herunterladen."), color = extra.muted)
+        Text(S.linkProject(project.name), style = MaterialTheme.typography.titleLarge)
+        Text(S.thenGets, color = extra.muted)
         Segmented(listOf(Platform.MODRINTH, Platform.CURSEFORGE), platform, { it.displayName }, onSelect = { platform = it; error = null })
-        // without a key, CurseForge works for files the pack already has (the file shows which version it is)
-        val needsKey = platform == Platform.CURSEFORGE && !hasCurseForgeKey && !project.isLocal
-        if (needsKey) {
-            WarningText(tr("CurseForge only shares project data with an API key (Settings). Without one, download the mod on curseforge.com: Visual Pakku picks up the file.",
-                "CurseForge gibt Projektdaten nur mit API-Key heraus (Einstellungen). Ohne Key lade den Mod auf curseforge.com herunter: Visual Pakku übernimmt die Datei."))
-        } else {
-            TextInput(input, { input = it; error = null }, Modifier.fillMaxWidth(),
-                placeholder = if (platform == Platform.MODRINTH) "https://modrinth.com/mod/sodium" else "https://www.curseforge.com/minecraft/mc-mods/jei")
-            Text(
-                if (platform == Platform.CURSEFORGE && !hasCurseForgeKey) tr("The project page link. If the file isn't found by its name, paste the link of its file page (…/files/<id>).",
-                    "Der Link zur Projektseite. Wird die Datei nicht über ihren Namen gefunden, füge den Link ihrer Dateiseite ein (…/files/<id>).")
-                else tr("A link to the project page, or its ID.", "Ein Link zur Projektseite oder ihre ID."),
-                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        // without a key, CurseForge is checked against the pack's own file (it shows which version it is)
+        val keyless = platform == Platform.CURSEFORGE && !hasCurseForgeKey
+        // a pasted page link names its platform: the tab follows it (a CurseForge link on the
+        // Modrinth tab would be looked for on Modrinth and not be found)
+        TextInput(input, { input = it; error = null; platformOfLink(it)?.let { pl -> platform = pl } }, Modifier.fillMaxWidth(),
+            placeholder = if (platform == Platform.MODRINTH) "https://modrinth.com/mod/sodium" else "https://www.curseforge.com/minecraft/mc-mods/jei")
+        Text(
+            if (keyless) S.projectPage else S.linkProjectPage,
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (keyless) {
+            CfWidgetNote()
+            TextLink(S.findCurseforge, { onFindOnCurseForge(); onClose() }, Icons.ExternalLink)
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
-            if (needsKey) BlockButton(onClick = { onFindOnCurseForge(); onClose() }) { IconLabel(Icons.ExternalLink, tr("Find on curseforge.com", "Auf curseforge.com suchen")) }
-            else BlockButton(enabled = input.isNotBlank() && !busy, onClick = {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(S.cancel) }
+            BlockButton(enabled = input.isNotBlank() && !busy, onClick = {
                 busy = true
                 scope.launch {
-                    error = onLookup(platform, input)
+                    error = onLookup(platformOfLink(input) ?: platform, input)
                     busy = false
                     if (error == null) onClose()
                 }
             }) {
                 if (busy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                else IconLabel(Icons.Link2, tr("Find and link", "Suchen und verknüpfen"))
+                else IconLabel(Icons.Link2, S.findLink)
             }
         }
+    }
+}
+
+/**
+ * Says openly that CurseForge is looked up through cfwidget.com (see CurseForgeLink) and what is
+ * sent there. Shown wherever a CurseForge link is made that way.
+ */
+@Composable
+internal fun CfWidgetNote(modifier: Modifier = Modifier) {
+    val openUrl = LocalOpenUrl.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(S.cfWidgetNote, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, modifier = Modifier.weight(1f, fill = false))
+        TextLink(S.openPage, { openUrl(CF_WIDGET_URL) }, Icons.ExternalLink, inline = true)
+    }
+}
+
+internal const val CF_WIDGET_URL = "https://www.cfwidget.com/"
+
+/** The platform a pasted page link is on, or null for a slug, id or other text. */
+internal fun platformOfLink(input: String): Platform? {
+    val t = input.trim().lowercase()
+    return when {
+        "curseforge.com/" in t || "forgecdn.net/" in t -> Platform.CURSEFORGE
+        "modrinth.com/" in t -> Platform.MODRINTH
+        else -> null
     }
 }

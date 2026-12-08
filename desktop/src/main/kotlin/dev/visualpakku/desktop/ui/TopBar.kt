@@ -1,9 +1,13 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import dev.visualpakku.desktop.i18n.trn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -55,7 +59,7 @@ import dev.visualpakku.desktop.theme.pixelCount
 
 /**
  * The header above every screen: where you are (Library › pack, in the pixel face), then the
- * planned changes, the app update, the account and settings. A stone strip with a hard bottom edge.
+ * planned changes and the app update (the account sits at the bottom of the rail). A stone strip with a hard bottom edge.
  */
 @Composable
 fun TopBar(
@@ -76,6 +80,10 @@ fun TopBar(
     studio: Boolean = false,
     /** The Debug button (only for a pack with a linked instance). */
     debug: @Composable () -> Unit = {},
+    /** Starts the pack's linked instance; null when it has none. */
+    play: (() -> Unit)? = null,
+    /** The game is running right now: the Play button says so instead. */
+    playing: Boolean = false,
 ) {
     val extra = AppTheme.extra
     Row(
@@ -91,8 +99,8 @@ fun TopBar(
             .padding(start = Spacing.xl - 6.dp, end = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (studio) Crumb(tr("Studio", "Studio"), current = packName == null, icon = Icons.Sparkles, onClick = onHome)
-        else Crumb(tr("Library", "Bibliothek"), current = packName == null, icon = Icons.House, onClick = onHome)
+        if (studio) Crumb(S.studio, current = packName == null, icon = Icons.Sparkles, onClick = onHome)
+        else Crumb(S.library, current = packName == null, icon = Icons.House, onClick = onHome)
         AnimatedVisibility(packName != null,
             enter = fadeIn(tween(Motion.MEDIUM)) + expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized)),
             exit = fadeOut(tween(Motion.SHORT)) + shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))) {
@@ -107,14 +115,22 @@ fun TopBar(
             enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
             exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChangesButton(changesCount, onChanges)
+                ChangesButton(changesCount, onClick = onChanges)
                 Spacer(Modifier.width(10.dp))
             }
         }
         debug()
         update()
         accountLabel?.let { AccountChip(it) }
-        if (showSettings) IconAction(Icons.Settings, tr("Settings", "Einstellungen"), extra.muted, onClick = onSettings)
+        if (showSettings) IconAction(Icons.Settings, S.settings, extra.muted, onClick = onSettings)
+        AnimatedVisibility(packName != null && play != null,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)) {
+            // the main action whenever the pack has a game to start; rightmost (Debug before it keeps its gap)
+            BlockButton(onClick = { play?.invoke() }, enabled = !playing, modifier = Modifier.testTag("top-play")) {
+                IconLabel(Icons.Play, if (playing) S.running else S.playSpielen)
+            }
+        }
     }
 }
 
@@ -150,7 +166,7 @@ private fun AccountChip(login: String) {
 
 /**
  * The navigation rail on the left: the logo, the library, the most recent packs as their icons
- * (one click switches), and settings at the bottom. A stone column with a hard right
+ * (one click switches), and the account and settings at the bottom. A stone column with a hard right
  * edge; places are little blocks, the open one raised with a grass-green marker that slides in from the edge.
  */
 @Composable
@@ -165,6 +181,8 @@ fun NavRail(
     studio: Boolean = false,
     onStudio: (() -> Unit)? = null,
     studioProjects: Set<String> = emptySet(),
+    /** The signed-in GitHub login: shown as a little block above settings (opens settings). */
+    account: String? = null,
 ) {
     val extra = AppTheme.extra
     Column(
@@ -180,12 +198,12 @@ fun NavRail(
         // the logo leads home by itself (LocalGoHome)
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
         Spacer(Modifier.height(Spacing.md))
-        RailItem(tr("Library", "Bibliothek"), active = selected == null && !studio, onClick = onHome) { tint ->
+        RailItem(S.library, active = selected == null && !studio, onClick = onHome) { tint ->
             AppIcon(Icons.House, tint, 20.dp)
         }
         onStudio?.let { open ->
             // the maker's side: its own area
-            RailItem(tr("Studio", "Studio"), active = studio && selected == null, onClick = open) { tint ->
+            RailItem(S.studio, active = studio && selected == null, onClick = open) { tint ->
                 AppIcon(Icons.Sparkles, if (studio) AppTheme.extra.base else tint, 20.dp)
             }
         }
@@ -215,7 +233,14 @@ fun NavRail(
             }
         }
         Spacer(Modifier.height(Spacing.sm))
-        RailItem(tr("Settings", "Einstellungen"), active = false, onClick = onSettings) { tint -> AppIcon(Icons.Settings, tint, 19.dp) }
+        account?.let { login ->
+            RailItem(S.signed(login), active = false, onClick = onSettings) { _ ->
+                Box(Modifier.size(26.dp).panel(extra.accentSoft, corner = Radii.sm), contentAlignment = Alignment.Center) {
+                    Text(login.take(1).uppercase(), style = pixelCount(12.sp), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        RailItem(S.settings, active = false, onClick = onSettings) { tint -> AppIcon(Icons.Settings, tint, 19.dp) }
     }
 }
 
@@ -260,22 +285,34 @@ private fun RailItem(label: String, active: Boolean, onClick: () -> Unit, conten
 fun DebugChip(s: ModSwitcher, open: Boolean, onClick: () -> Unit) {
     val extra = AppTheme.extra
     val searching = s.bisect?.let { it.result == null } == true
-    val (dot, label) = when {
-        s.crashNotice -> extra.warning to tr("Crashed", "Abgestürzt")
-        searching -> MaterialTheme.colorScheme.primary to tr("In progress…", "In Arbeit …")
-        s.running -> androidx.compose.ui.graphics.Color(0xFF7BC96F) to tr("Running", "Läuft")
-        else -> null to tr("Debug", "Debug")
+    val label = when {
+        searching -> S.searching
+        s.bisect != null -> S.searchDone
+        else -> S.modsDisabled(s.offHere)
     }
-    WithTooltip(tr("Debug ${s.instance.name}: the game, crashes, logs, finding a broken mod", "${s.instance.name} debuggen: Spiel, Abstürze, Logs, kaputte Mod finden")) {
-        BlockButton(onClick = onClick, variant = if (s.crashNotice) BlockVariant.Warning else BlockVariant.Secondary,
-            modifier = Modifier.padding(end = 10.dp).height(32.dp).testTag("debug-chip"), horizontalPadding = 10.dp) {
-            AppIcon(Icons.Bug, size = 15.dp)
-            Spacer(Modifier.width(7.dp))
-            if (dot != null && !s.crashNotice) {
-                Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
-                Spacer(Modifier.width(6.dp))
+    // only while a debug session is going on (a search, or mods disabled for testing): it slides in, its dot pulses,
+    // and the bug gives a little wiggle now and then; otherwise the debugger lives on the Problems page
+    AnimatedVisibility(s.sessionActive, enter = fadeIn(tween(Motion.MEDIUM)) + expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized), expandFrom = Alignment.End),
+        exit = fadeOut(tween(Motion.SHORT)) + shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate), shrinkTowards = Alignment.End)) {
+        // a pulse and a wiggle every few seconds, with real pauses in between (no frames while resting)
+        val pulseA = remember { androidx.compose.animation.core.Animatable(1f) }
+        val wiggleA = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (true) {
+                pulseA.animateTo(0.35f, tween(450)); pulseA.animateTo(1f, tween(450))
+                wiggleA.animateTo(-12f, tween(120)); wiggleA.animateTo(10f, tween(120)); wiggleA.animateTo(-6f, tween(120)); wiggleA.animateTo(0f, tween(120))
+                kotlinx.coroutines.delay(2400)
             }
-            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = if (open) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        }
+        WithTooltip(S.debugging(s.instance.name)) {
+            DebugSessionButton(s, onClick, Modifier.padding(end = 10.dp)) {
+                Box(Modifier.graphicsLayer { rotationZ = wiggleA.value }) { AppIcon(Icons.Bug, size = 16.dp) }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(7.dp).graphicsLayer { alpha = pulseA.value }.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary))
+                Spacer(Modifier.width(6.dp))
+                Text(label, maxLines = 1, softWrap = false, textDecoration = if (open) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+            }
         }
     }
+    EndSessionDialog(s)
 }

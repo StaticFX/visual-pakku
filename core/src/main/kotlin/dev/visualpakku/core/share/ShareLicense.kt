@@ -1,5 +1,7 @@
 package dev.visualpakku.core.share
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 /**
@@ -12,7 +14,7 @@ sealed interface Sharing {
     val label: String
 
     data class OpenLicense(val license: String) : Sharing {
-        override val label: String get() = tr("open license ($license)", "offene Lizenz ($license)")
+        override val label: String get() = S.openLicense(license)
     }
 
     data class NotShareable(
@@ -22,17 +24,14 @@ sealed interface Sharing {
         val optedOut: Boolean = false,
     ) : Sharing {
         override val label: String get() = when {
-            optedOut -> tr("According to CurseForge, its author doesn't allow sharing it outside CurseForge.",
-                "Laut CurseForge erlaubt der Autor nicht, die Datei außerhalb von CurseForge zu teilen.")
-            license == null -> tr("According to its own information (no license given), this mod doesn't allow sharing.",
-                "Laut eigenen Angaben (keine Lizenz angegeben) erlaubt dieser Mod kein Teilen.")
-            else -> tr("According to its own information (license: $license), this mod doesn't allow sharing.",
-                "Laut eigenen Angaben (Lizenz: $license) erlaubt dieser Mod kein Teilen.")
+            optedOut -> S.according
+            license == null -> S.accordingOwn
+            else -> S.accordingOwnInformation(license)
         }
         /** Short form for lists: "All Rights Reserved", "no license", "opted out on CurseForge". */
         val short: String get() = when {
-            optedOut -> tr("opted out on CurseForge", "auf CurseForge gesperrt")
-            license == null -> tr("no license given", "keine Lizenz angegeben")
+            optedOut -> S.opted
+            license == null -> S.noLicense
             else -> license
         }
     }

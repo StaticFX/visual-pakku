@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,51 +22,50 @@ import dev.visualpakku.core.model.Origin
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 
 fun stateLabel(s: ProjectState): String = when (s) {
-    ProjectState.UPDATE_AVAILABLE -> tr("Update available", "Update verfügbar")
-    ProjectState.PENDING_CHANGE -> tr("Pending change", "Vorgemerkte Änderung")
-    ProjectState.PROBLEM -> tr("Has a problem", "Hat ein Problem")
-    ProjectState.PINNED -> tr("Pinned", "Festgehalten")
-    ProjectState.CLIENT_ONLY -> tr("Client only", "Nur Client")
-    ProjectState.SERVER_ONLY -> tr("Server only", "Nur Server")
-    ProjectState.BOTH_SIDES -> tr("Client + server", "Client + Server")
-    ProjectState.DEPENDENCY -> tr("Dependency", "Abhängigkeit")
-    ProjectState.SWITCHED_OFF -> tr("Off in the instance", "In der Instanz aus")
+    ProjectState.UPDATE_AVAILABLE -> S.updateAvailable
+    ProjectState.PENDING_CHANGE -> S.pending
+    ProjectState.PROBLEM -> S.hasProblem
+    ProjectState.PINNED -> S.pinned
+    ProjectState.CLIENT_ONLY -> S.clientOnly
+    ProjectState.SERVER_ONLY -> S.serverOnly
+    ProjectState.BOTH_SIDES -> S.clientServer
+    ProjectState.DEPENDENCY -> S.dependency
+    ProjectState.SWITCHED_OFF -> S.disabledInstance
 }
 
 fun sortLabel(s: ProjectSort): String = when (s) {
-    ProjectSort.NAME -> tr("Name", "Name")
-    ProjectSort.ADDED_NEWEST -> tr("Recently added", "Zuletzt hinzugefügt")
-    ProjectSort.ADDED_OLDEST -> tr("Added first", "Zuerst hinzugefügt")
+    ProjectSort.NAME -> S.name
+    ProjectSort.ADDED_NEWEST -> S.recently
+    ProjectSort.ADDED_OLDEST -> S.addedFirst
 }
 
 private val filterOrigins = listOf(Origin.MODRINTH, Origin.CURSEFORGE, Origin.GITHUB, Origin.BROWSER_DOWNLOAD, Origin.LOCAL_FILE)
 
 /**
  * "Filter" button with source and state checkboxes. A click cycles: only these (✓), all but these (✕), off.
- * [states] the states offered (e.g. without "Off in the instance" when no instance is linked).
+ * [states] the states offered (e.g. without "Disabled in the instance" when no instance is linked).
  */
 @Composable
 fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit, states: List<ProjectState> = ProjectState.entries - ProjectState.SWITCHED_OFF) {
     var open by remember { mutableStateOf(false) }
     Box {
-        GhostDropdown(if (filter.activeCount > 0) tr("Filter · ${filter.activeCount}", "Filter · ${filter.activeCount}") else tr("Filter", "Filter"),
+        GhostDropdown(if (filter.activeCount > 0) S.filterFilter(filter.activeCount) else S.filter,
             active = filter.activeCount > 0) { open = true }
         DropdownMenu(open, { open = false }) {
-            MenuHeader(tr("Source", "Quelle"))
+            SectionLabel(S.sourceQuelle, MenuHeaderPadding)
             filterOrigins.forEach { o ->
                 CheckItem(o in filter.origins, o in filter.notOrigins, { OriginBadge(o) }) { onChange(filter.cycle(o)) }
             }
-            MenuHeader(tr("State", "Zustand"))
+            SectionLabel(S.state, MenuHeaderPadding)
             states.forEach { st ->
                 CheckItem(st in filter.states, st in filter.notStates, { Text(stateLabel(st)) }) { onChange(filter.cycle(st)) }
             }
-            Text(tr("Click twice: all but these", "Zweimal klicken: alle außer diese"), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            Text(S.clickTwice, Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
             if (filter.activeCount > 0) DropdownMenuItem(
-                text = { Text(tr("Clear filters", "Filter zurücksetzen"), color = MaterialTheme.colorScheme.primary) },
+                text = { Text(S.clearFilters, color = MaterialTheme.colorScheme.primary) },
                 onClick = { onChange(filter.cleared()); open = false },
             )
         }
@@ -76,7 +77,7 @@ fun FilterMenu(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit, states:
 fun SortMenu(sort: ProjectSort, hasDates: Boolean, onChange: (ProjectSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        GhostDropdown(tr("Sort: ", "Sortieren: ") + sortLabel(sort)) { open = true }
+        GhostDropdown(S.sort + sortLabel(sort)) { open = true }
         DropdownMenu(open, { open = false }) {
             ProjectSort.entries.forEach { s ->
                 val enabled = s == ProjectSort.NAME || hasDates
@@ -84,7 +85,7 @@ fun SortMenu(sort: ProjectSort, hasDates: Boolean, onChange: (ProjectSort) -> Un
                     text = {
                         Column {
                             Text(sortLabel(s))
-                            if (!enabled) Text(tr("Needs saved versions (the dates come from the history)", "Braucht gesicherte Versionen (die Daten kommen aus dem Verlauf)"),
+                            if (!enabled) Text(S.needsSaved,
                                 style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
                         }
                     },
@@ -104,8 +105,8 @@ fun ActiveFilters(filter: ProjectFilter, onChange: (ProjectFilter) -> Unit) {
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         filter.origins.forEach { o -> RemovableChip(originLabel(o)) { onChange(filter.copy(origins = filter.origins - o)) } }
         filter.states.forEach { s -> RemovableChip(stateLabel(s)) { onChange(filter.copy(states = filter.states - s)) } }
-        filter.notOrigins.forEach { o -> RemovableChip(tr("Not: ", "Nicht: ") + originLabel(o), not = true) { onChange(filter.copy(notOrigins = filter.notOrigins - o)) } }
-        filter.notStates.forEach { s -> RemovableChip(tr("Not: ", "Nicht: ") + stateLabel(s), not = true) { onChange(filter.copy(notStates = filter.notStates - s)) } }
+        filter.notOrigins.forEach { o -> RemovableChip(S.not + originLabel(o), not = true) { onChange(filter.copy(notOrigins = filter.notOrigins - o)) } }
+        filter.notStates.forEach { s -> RemovableChip(S.not + stateLabel(s), not = true) { onChange(filter.copy(notStates = filter.notStates - s)) } }
     }
 }
 
@@ -122,10 +123,8 @@ private fun RemovableChip(label: String, not: Boolean = false, onRemove: () -> U
     }
 }
 
-@Composable
-private fun MenuHeader(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp), style = PixelSection, color = AppTheme.extra.muted)
-}
+// lines a menu's group label up with its items
+private val MenuHeaderPadding = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)
 
 @Composable
 private fun CheckItem(checked: Boolean, excluded: Boolean, label: @Composable () -> Unit, onToggle: () -> Unit) {

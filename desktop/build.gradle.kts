@@ -9,6 +9,11 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        // build lambdas and string templates as plain classes at compile time; by default the JVM spins
+        // them up on first use, on the UI thread, which made opening a pack stall for half a second
+        freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class", "-Xstring-concat=inline")
+    }
 }
 
 dependencies {
@@ -85,7 +90,15 @@ tasks.test {
     // one JVM per test class: an ImageComposeScene test (screenshots) leaves Compose's global snapshot
     // notifications broken for later runComposeUiTest tests, so state set off the UI thread never recomposes
     forkEvery = 1
-    systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    // macOS: test JVMs (GradleWorkerMain) must not show a Dock icon or take focus from other apps
+    systemProperty("apple.awt.UIElement", "true")
+    systemProperty("java.awt.headless", "true")
+    // -PscreenshotScale=2 renders the screenshots at 2x into build/screenshots-2x (for trailers and the README)
+    val shotScale = providers.gradleProperty("screenshotScale").orNull
+    shotScale?.let { systemProperty("screenshotScale", it) }
+    // -PscreenshotChrome=1: screens that tests render on their own get the app's rail and top bar
+    providers.gradleProperty("screenshotChrome").orNull?.let { systemProperty("screenshotChrome", it) }
+    systemProperty("screenshotDir", layout.buildDirectory.dir(if (shotScale == null) "screenshots" else "screenshots-${shotScale}x").get().asFile.absolutePath)
     systemProperty("coreFixturesDir", rootProject.file("core/src/test/resources/packs").absolutePath)
     systemProperty("samplesDir", rootProject.file("samples").absolutePath)
     systemProperty("readmeShotsDir", rootProject.file("docs/screenshots").absolutePath)

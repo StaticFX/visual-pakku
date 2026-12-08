@@ -1,5 +1,7 @@
 package dev.visualpakku.core.base
 
+import dev.visualpakku.core.i18n.S
+
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
@@ -101,10 +103,10 @@ object ModpackArchive {
         try {
             PakkuSession.withPack(workDir) {
                 val model = importModpackModel(archive).getOrElse {
-                    return@withPack Outcome.Failure(CoreError.Pakku(tr("Not a modpack file: ${it.rawMessage}", "Keine Modpack-Datei: ${it.rawMessage}")))
+                    return@withPack Outcome.Failure(CoreError.Pakku(S.notModpack(it.rawMessage)))
                 }
                 if (model is CfModpackModel && !hasCurseForgeKey) return@withPack Outcome.Failure(CoreError.Pakku(
-                    tr("Updating a CurseForge modpack needs a CurseForge API key (Settings).", "Ein CurseForge-Modpack zu aktualisieren braucht einen CurseForge-API-Key (Einstellungen).")))
+                    S.updatingCurseForge))
                 val lock = model.toLockFile()
                 val loaders = lock.getLoadersWithVersions().toMap().mapKeys { (k, _) -> k.lowercase().removeSuffix("-loader") }
                 lock.setLoaders(loaders)

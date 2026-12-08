@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import dev.visualpakku.desktop.runScaledComposeUiTest
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.debug.ModBisect
 import dev.visualpakku.core.instances.GameInstance
@@ -58,7 +59,7 @@ class BisectClickTest {
 
     @Volatile private var running = false
 
-    @Test fun `halve, see the game start and crash, answer, and find the culprit`() = runComposeUiTest {
+    @Test fun `halve, see the game start and crash, answer, and find the culprit`() = runScaledComposeUiTest {
         val dir = Files.createTempDirectory("pack")
         Path.of(System.getProperty("samplesDir"), "demo-pack").toFile().copyRecursively(dir.toFile())
         val details = runBlocking { (PakkuPackRepository().loadDetails(PackId.of(dir)) as Outcome.Ok).value }
@@ -77,7 +78,7 @@ class BisectClickTest {
                 val switcher = rememberModSwitcher(inst, 0, gameRunning = { running }, launch = { launched++; true }) { toasts += it }
                 sw = switcher
                 CompositionLocalProvider(LocalModSwitcher provides switcher) {
-                    switcher?.let { dev.visualpakku.desktop.ui.DebugScreen(it, details, {}, {}, {}, {}) }
+                    dev.visualpakku.desktop.InAppChrome(details) { switcher?.let { dev.visualpakku.desktop.ui.DebugScreen(it, details, {}, {}, {}, {}) } }
                 }
             }
         }
@@ -137,8 +138,8 @@ class BisectClickTest {
         (files - culprit).forEach { assertTrue(mods.resolve(it).exists(), "$it back on") }
         shot(this, "bisect-found.png")
 
-        onNodeWithText("Keep it turned off").performClick()
-        waitUntil(timeoutMillis = 5000) { toasts.any { it.contains("stays turned off") } }
+        onNodeWithText("Keep it disabled").performClick()
+        waitUntil(timeoutMillis = 5000) { toasts.any { it.contains("stays disabled") } }
         check(toasts.any { it.startsWith("Minecraft crashed") }) { "the crash during the search was noticed: $toasts" }
         assertNull(ModBisect.load(game))
         assertTrue(mods.resolve("$culprit.disabled").exists())

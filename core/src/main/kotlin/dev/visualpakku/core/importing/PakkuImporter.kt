@@ -1,5 +1,7 @@
 package dev.visualpakku.core.importing
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import com.github.michaelbull.result.getOrElse
@@ -32,6 +34,11 @@ import teksturepako.pakku.api.platforms.CurseForge
 import teksturepako.pakku.api.platforms.Modrinth
 import teksturepako.pakku.api.platforms.Platform
 import teksturepako.pakku.api.projects.Project
+import teksturepako.pakku.api.projects.ProjectFile
+import teksturepako.pakku.api.projects.ProjectSide
+import teksturepako.pakku.api.projects.ProjectType
+import teksturepako.pakku.api.data.generatePakkuId
+import kotlinx.datetime.Instant
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -79,6 +86,11 @@ class PakkuImporter(
             val localFiles: List<Path>,
             /** Keyless CurseForge import: downloaded files only CurseForge has, and the temp dir to clean up. */
             val curseForgeOnly: Map<Path, BlockedFile> = emptyMap(),
+            /**
+             * The same files as CurseForge projects, kept in the pack whether or not the user has
+             * downloaded them yet: a file still missing then shows up in Problems as a download to do.
+             */
+            val curseForgeProjects: Map<Path, Project> = emptyMap(),
             val tempDir: Path? = null,
         ) : Extra
         /** File import: extract overrides from the archive. */
@@ -92,10 +104,10 @@ class PakkuImporter(
     // -- ANALYZE: LAUNCHER INSTANCE --
 
     suspend fun analyzeInstance(instance: GameInstance, target: PackTarget): Outcome<ImportPreview> = guarded(instance.gameDir) {
-        if (target.needsCurseForgeKey && !hasCurseForgeKey()) return@guarded fail(tr("CurseForge needs an API key.", "Für CurseForge wird ein API-Key benötigt."))
+        if (target.needsCurseForgeKey && !hasCurseForgeKey()) return@guarded fail(S.curseForgeNeeds)
         val warnings = mutableListOf<String>()
-        val mc = instance.mcVersion ?: return@guarded fail(tr("The instance's Minecraft version is unknown.", "Die Minecraft-Version der Instanz ist unbekannt."))
-        if (instance.loader == null) warnings += tr("No mod loader detected.", "Kein Mod-Loader erkannt.")
+        val mc = instance.mcVersion ?: return@guarded fail(S.instancesMinecraft)
+        if (instance.loader == null) warnings += S.noMod
 
         val lock = LockFile().apply {
             setTarget(target.serialName)
@@ -119,7 +131,7 @@ class PakkuImporter(
         val unknown = candidates.filter { Hashing.sha1(it) !in knownHashes }
         val disabled = instance.gameDir.resolve("mods").takeIf { it.isDirectory() }
             ?.listDirectoryEntries()?.count { it.name.endsWith(".disabled") } ?: 0
-        if (disabled > 0) warnings += tr("$disabled turned-off mods are not imported.", "$disabled ausgeschaltete Mods werden nicht übernommen.")
+        if (disabled > 0) warnings += S.turnedOff(disabled)
 
         val folders = FOLDER_CANDIDATES.mapNotNull { name ->
             val d = instance.gameDir.resolve(name)
@@ -151,10 +163,10 @@ class PakkuImporter(
 
     private suspend fun analyzeArchive(file: Path): Outcome<ImportPreview> = guarded(file.parent) {
         val model: ModpackModel = importModpackModel(file).getOrElse {
-            return@guarded fail(tr("Not a .mrpack or CurseForge modpack file: ${it.rawMessage}", "Keine .mrpack- oder CurseForge-Modpack-Datei: ${it.rawMessage}"))
+            return@guarded fail(S.notMrpack(it.rawMessage))
         }
         if (model is CfModpackModel && !hasCurseForgeKey()) {
-            return@guarded fail(tr("CurseForge modpacks can only be imported with an API key (Settings).", "CurseForge-Modpacks lassen sich nur mit API-Key importieren (Einstellungen)."))
+            return@guarded fail(S.curseForgeModpacks)
         }
         val lock = model.toLockFile().apply { setLoaders(normalizeLoaders(getLoadersWithVersions().toMap())) }
         val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it.rawMessage) }
@@ -167,7 +179,7 @@ class PakkuImporter(
             else -> Quad(file.nameWithoutExtension, "", projects.size, "overrides")
         }
         val warnings = buildList {
-            if (projects.size < expected) add(tr("${expected - projects.size} of $expected files were not found on the platform and are missing from the pack.", "${expected - projects.size} von $expected Dateien wurden auf der Plattform nicht gefunden und fehlen im Pack."))
+            if (projects.size < expected) add(S.filesWere(expected - projects.size, expected))
         }
         val overrideFiles = ZipFile(file.toFile()).use { zip ->
             zip.entries().toList().count { !it.isDirectory && OVERRIDE_PREFIXES(overridesDir).any { p -> it.name.startsWith(p) } }
@@ -190,10 +202,10 @@ class PakkuImporter(
     // -- IMPORT --
 
     suspend fun import(request: ImportRequest): Outcome<PackId> {
-        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please try again.", "Vorschau ist veraltet. Bitte erneut versuchen.")))
+        val p = pending[request.token] ?: return Outcome.Failure(CoreError.Stale(S.previewOutdated))
         val dir = request.parentDir.resolve(request.folderName).toAbsolutePath().normalize()
         if (dir.exists() && dir.listDirectoryEntries().isNotEmpty()) {
-            return Outcome.Failure(CoreError.Io(tr("The folder \"$dir\" is not empty.", "Der Ordner \"$dir\" ist nicht leer.")))
+            return Outcome.Failure(CoreError.Io(S.folderNot(dir)))
         }
         return guarded(dir) {
             dir.createDirectories()
@@ -212,10 +224,14 @@ class PakkuImporter(
                         overrides += folder
                     }
                     for (src in extra.localFiles) {
-                        // Only-on-CurseForge files: the automatic download, or what the user got in the browser.
-                        val f = extra.curseForgeOnly[src]?.let { blocked ->
-                            if (request.curseForgeAutomatic) src else manual?.cached(blocked)
-                        } ?: src.takeIf { it !in extra.curseForgeOnly } ?: continue
+                        // Only-on-CurseForge files are CurseForge projects in the pack. Their file goes to the
+                        // download cache: the automatic download if the user chose it, else what they got in
+                        // the browser (already cached). A file not downloaded yet stays a download to do.
+                        if (src in extra.curseForgeOnly) {
+                            if (request.curseForgeAutomatic) runCatching { manual?.keep(src) }.onFailure { CoreLog.caught(it) }
+                            continue
+                        }
+                        val f = src
                         val kind = when (src.parent.name) {
                             "resourcepacks" -> ProjectKind.RESOURCE_PACK
                             "shaderpacks" -> ProjectKind.SHADER
@@ -246,8 +262,11 @@ class PakkuImporter(
             config.addOverrides(overrides.ifEmpty { setOf("config") })
 
             val lock = p.lock
-            p.projects.forEach { lock.add(it) }
-            p.projects.forEach { lock.linkProjectToDependents(it) }
+            val cfProjects = (p.extra as? Extra.FromInstance)?.curseForgeProjects?.values.orEmpty()
+            // CurseForge projects next to Modrinth ones: the pack targets both, so exports to either list them
+            if (cfProjects.isNotEmpty() && lock.getProjectProvider().getOrElse { null }?.serialName == "modrinth") lock.setTarget("multiplatform")
+            (p.projects + cfProjects).forEach { lock.add(it) }
+            (p.projects + cfProjects).forEach { lock.linkProjectToDependents(it) }
             lock.write()?.let { return@guarded fail(it.rawMessage) }
             config.write()?.let { return@guarded fail(it.rawMessage) }
             pending.remove(request.token)
@@ -274,6 +293,39 @@ class PakkuImporter(
     }
 
     private val lenientJson = Json { ignoreUnknownKeys = true }
+
+    /**
+     * A file only CurseForge has, as a CurseForge project of the pack. Marked as not shared with
+     * other apps (keyless, it can't be asked whether the author allows that), so it's downloaded in
+     * the browser or taken from the download cache, never fetched behind the author's back.
+     */
+    private fun curseForgeProject(projectId: Long, fileId: Long, info: CurseForgeWeb.FileInfo,
+                                  page: CurseForgeWeb.ProjectInfo?, sha1: String, size: Long): Project {
+        val tags = info.gameVersions.map { it.lowercase() }
+        val loaderNames = setOf("forge", "neoforge", "fabric", "quilt")
+        return Project(
+            pakkuId = generatePakkuId(),
+            type = if (info.fileName.endsWith(".jar")) ProjectType.MOD else ProjectType.RESOURCE_PACK,
+            side = when {
+                "client" in tags && "server" !in tags -> ProjectSide.CLIENT
+                "server" in tags && "client" !in tags -> ProjectSide.SERVER
+                else -> ProjectSide.BOTH
+            },
+            slug = mutableMapOf("curseforge" to (page?.slug ?: projectId.toString())),
+            name = mutableMapOf("curseforge" to (page?.title?.ifBlank { null } ?: info.displayName.ifBlank { info.fileName.substringBeforeLast('.') })),
+            id = mutableMapOf("curseforge" to projectId.toString()),
+            redistributable = false,
+            files = mutableSetOf(ProjectFile(
+                type = "curseforge", fileName = info.fileName,
+                mcVersions = info.gameVersions.filter { it.firstOrNull()?.isDigit() == true }.toMutableList(),
+                loaders = tags.filter { it in loaderNames }.toMutableList(),
+                releaseType = info.releaseTypeName, url = CurseForgeCdn.fileUrl(fileId, info.fileName),
+                id = fileId.toString(), parentId = projectId.toString(),
+                hashes = mutableMapOf("sha1" to sha1), size = size.toInt(),
+                datePublished = info.dateCreated?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.DISTANT_PAST,
+            )),
+        )
+    }
 
     private fun readCurseForgeManifest(file: Path): CfManifest? = runCatching {
         ZipFile(file.toFile()).use { zip ->
@@ -305,6 +357,7 @@ class PakkuImporter(
                 }
             }
             val downloaded = ConcurrentHashMap<Path, BlockedFile>()
+            val projects = ConcurrentHashMap<Path, Project>()
             val limiter = Semaphore(6)
             coroutineScope {
                 manifest.files.map { f ->
@@ -313,19 +366,24 @@ class PakkuImporter(
                             try {
                                 val info = CurseForgeWeb.file(f.projectID, f.fileID)
                                 // the name comes from curseforge.com: one plain file name, or it could point anywhere
-                                require(dev.visualpakku.core.local.SafePaths.isSingleName(info.fileName)) { tr("invalid file name ${info.fileName}", "ungültiger Dateiname ${info.fileName}") }
+                                require(dev.visualpakku.core.local.SafePaths.isSingleName(info.fileName)) { S.invalidFile(info.fileName) }
                                 val dir = tmp.resolve(if (info.fileName.endsWith(".jar")) "mods" else "resourcepacks").createDirectories()
                                 val target = dir.resolve(info.fileName)
                                 HttpJson.download(CurseForgeCdn.fileUrl(f.fileID, info.fileName), target)
+                                // the manifest only knows the id: page, slug and title come from cfwidget
+                                val project = CurseForgeWeb.project(f.projectID)
+                                val sha1 = Hashing.sha1(target)
                                 downloaded[target] = BlockedFile(
-                                    info.fileName.removeSuffix(".jar"), info.fileName,
-                                    CurseForgeWeb.projectPage(f.projectID),
-                                    Hashing.sha1(target), Files.size(target),
+                                    project?.title?.ifBlank { null } ?: info.fileName.removeSuffix(".jar"), info.fileName,
+                                    // else the file's download on curseforge.com (it goes straight to the file)
+                                    project?.page ?: CurseForgeCdn.directDownload(f.projectID.toString(), f.fileID.toString()),
+                                    sha1, Files.size(target),
                                 )
+                                projects[target] = curseForgeProject(f.projectID, f.fileID, info, project, sha1, Files.size(target))
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Throwable) { CoreLog.caught(e)
-                                synchronized(warnings) { warnings += tr("CurseForge file ${f.fileID} could not be loaded: ${e.message}", "CurseForge-Datei ${f.fileID} konnte nicht geladen werden: ${e.message}") }
+                                synchronized(warnings) { warnings += S.curseForgeFile(f.fileID, e.message) }
                             }
                         }
                     }
@@ -343,7 +401,8 @@ class PakkuImporter(
             val p = pending.getValue(preview.token)
             val extra = p.extra as Extra.FromInstance
             val cfOnly = extra.localFiles.filter { downloaded.containsKey(it) }.associateWith { downloaded.getValue(it) }
-            pending[preview.token] = Pending(p.lock, p.projects, manifest.version.ifBlank { "1.0.0" }, extra.copy(curseForgeOnly = cfOnly, tempDir = tmp))
+            pending[preview.token] = Pending(p.lock, p.projects, manifest.version.ifBlank { "1.0.0" },
+                extra.copy(curseForgeOnly = cfOnly, curseForgeProjects = cfOnly.keys.mapNotNull { k -> projects[k]?.let { k to it } }.toMap(), tempDir = tmp))
             return Outcome.Ok(preview.copy(
                 sourceLabel = file.name, suggestedName = manifest.name.ifBlank { file.nameWithoutExtension },
                 version = manifest.version.ifBlank { "1.0.0" },

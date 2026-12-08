@@ -1,10 +1,10 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,31 +42,28 @@ import dev.visualpakku.desktop.theme.Pixel
 internal fun InstanceChooser(vm: InstanceCheckViewModel, instances: List<GameInstance>?, window: java.awt.Frame?) {
     val extra = AppTheme.extra
     Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (instances == null) CheckingState(tr("Looking for instances …", "Suche Instanzen …"), Modifier.fillMaxWidth().height(200.dp), compact = true) else {
+        if (instances == null) CheckingState(S.lookingInstances, Modifier.fillMaxWidth().height(200.dp), compact = true) else {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(instances, key = { it.root.toString() }) { inst ->
-                    Row(
-                        Modifier.fillMaxWidth().hoverScale(1.006f).clip(MaterialTheme.shapes.medium).background(extra.card)
-                            .clickable { vm.check(inst) }.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        LocalImageIcon(inst.iconPath, inst.name, 32.dp, 8.dp)
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(inst.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                if (vm.isLinked(inst)) Pill(tr("linked", "verknüpft"), MaterialTheme.colorScheme.primary)
+                    SurfaceCard(onClick = { vm.check(inst) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LocalImageIcon(inst.iconPath, inst.name, 32.dp, 8.dp)
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(inst.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    if (vm.isLinked(inst)) Pill(S.linked, MaterialTheme.colorScheme.primary)
+                                }
+                                Text(listOfNotNull(inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let { dev.visualpakku.core.model.Loader(it, "").displayName }).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                             }
-                            Text(listOfNotNull(inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let { dev.visualpakku.core.model.Loader(it, "").displayName }).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                            LauncherChip(inst.launcher)
+                            AppIcon(Icons.ChevronRight, extra.muted)
                         }
-                        LauncherChip(inst.launcher)
-                        AppIcon(Icons.ChevronRight, extra.muted)
                     }
                 }
             }
-            TextButton(onClick = { FolderPicker.pick(tr("Instance or .minecraft folder", "Instanz- oder .minecraft-Ordner"), window)?.let(vm::checkFolder) }) {
-                IconLabel(Icons.FolderOpen, tr("Another folder (e.g. a friend's instance) …", "Anderer Ordner (z. B. die Instanz eines Freundes) …"))
-            }
+            TextLink(S.anotherFolder,
+                { FolderPicker.pick(S.instanceMinecraft, window)?.let(vm::checkFolder) }, icon = Icons.FolderOpen)
         }
     }
 }

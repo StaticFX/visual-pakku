@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.sp
 /*
  * Visual Pakku's design tokens, in its own "subtle Minecraft" look: neutral deepslate greys, grass
  * green as the one accent, ore colours for status, bevelled blocks with a hard 1dp edge, inset
- * "slots" for inputs, near-square corners, and a pixel face (Monocraft) for headings, tabs and
- * labels while body text stays Inter. No Mojang assets. Screens take colours, radii, spacing,
+ * "slots" for inputs, near-square corners, and a pixel face (Monocraft) only for page and pack
+ * titles (and the wordmark): one loud face, used rarely, so it leads. Everything else is Inter. No Mojang assets. Screens take colours, radii, spacing,
  * block metrics and type from here; nothing else should hardcode them.
  */
 
@@ -228,22 +228,25 @@ val Inter = FontFamily(
     Font("fonts/inter-700.ttf", FontWeight.Bold),
 )
 
-/** Pixel font for headings, titles, tabs, rail and section labels, and the primary button. Body text stays Inter. */
+/** Pixel font for page and pack titles only (via the headline and display styles). */
 val Pixel = FontFamily(
     Font("fonts/monocraft-regular.ttf", FontWeight.Normal),
     Font("fonts/monocraft-bold.ttf", FontWeight.Bold),
 )
 
-/** The pixel face as a label: primary buttons, tabs, breadcrumbs. */
-// same line height as labelLarge, so pixel and Inter buttons are the same height
-val PixelLabel: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+/**
+ * The label of primary buttons, tabs and breadcrumbs. It used to be the pixel face; now it's Inter
+ * semibold, so the pixel face stays for titles and leads there. (Name kept: it's used everywhere.)
+ */
+// same line height as labelLarge, so every button is the same height
+val PixelLabel: TextStyle get() = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
 
-/** Small pixel caps for section headers ("ALL PACKS", "UPDATES AVAILABLE"). */
-val PixelSection: TextStyle get() = TextStyle(fontFamily = Pixel, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp)
+/** Section headers ("All packs", "Updates available"): small, semibold, quiet. */
+val PixelSection: TextStyle get() = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp)
 
 /**
- * Pixel digits for small count badges: the line is exactly as tall as the glyphs and trimmed, so a
- * number sits in the middle of its badge (PixelLabel's taller button line would push it down).
+ * Digits for small count badges: the line is exactly as tall as the glyphs and trimmed, so a
+ * number sits in the middle of its badge.
  */
 fun pixelCount(size: androidx.compose.ui.unit.TextUnit = 11.sp): TextStyle = PixelLabel.copy(
     fontSize = size, lineHeight = size,

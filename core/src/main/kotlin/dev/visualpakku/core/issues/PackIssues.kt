@@ -1,5 +1,7 @@
 package dev.visualpakku.core.issues
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import dev.visualpakku.core.i18n.trn
 
@@ -20,19 +22,21 @@ enum class IssueKind {
 /** One-click fixes the UI can offer. */
 sealed interface IssueFix {
     val label: String
-    data class Remove(val entryId: String, override val label: String) : IssueFix
-    data class AddDependency(val edge: DependencyEdge, override val label: String) : IssueFix
+    /** Why pick this one, and what else it changes (shown under the choice); null: nothing worth saying. */
+    val why: String? get() = null
+    data class Remove(val entryId: String, override val label: String, override val why: String? = null) : IssueFix
+    data class AddDependency(val edge: DependencyEdge, override val label: String, override val why: String? = null) : IssueFix
     /** Show the project (e.g. a missing dependency) in the search, without adding it. */
     data class ViewProject(val edge: DependencyEdge, override val label: String) : IssueFix
-    data class AddLocalFile(override val label: String = tr("Add file …", "Datei hinzufügen …")) : IssueFix
+    data class AddLocalFile(override val label: String = S.addDots) : IssueFix
     /** Opens the file's download on curseforge.com; the Downloads folder is watched for it. */
-    data class Download(val entryId: String, val url: String, override val label: String = tr("Download", "Herunterladen")) : IssueFix
-    data class Inspect(val entryId: String, override val label: String = tr("Details", "Details")) : IssueFix
-    data class SetSide(val entryId: String, val side: Side, override val label: String) : IssueFix
+    data class Download(val entryId: String, val url: String, override val label: String = S.download) : IssueFix
+    data class Inspect(val entryId: String, override val label: String = S.details) : IssueFix
+    data class SetSide(val entryId: String, val side: Side, override val label: String, override val why: String? = null) : IssueFix
     /** Pick another version of [entryId] (e.g. an older one that works with the pack). */
     data class ChooseVersion(val entryId: String, override val label: String) : IssueFix
     /** Apply the available update of [entryId] (it makes the problem go away). */
-    data class Update(val entryId: String, override val label: String) : IssueFix
+    data class Update(val entryId: String, override val label: String, override val why: String? = null) : IssueFix
     /** Search Modrinth/CurseForge for [query] (a mod known only by its id, e.g. from a jar). */
     data class Search(val query: String, override val label: String) : IssueFix
 }
@@ -75,6 +79,19 @@ object PackIssues {
         val projects = details.projects
         val loader = details.summary.loaders.firstOrNull()?.name?.lowercase()
         val mc = details.summary.mcVersions.firstOrNull()
+        // the mods that need [id] to start: what removing it takes down too
+        fun needers(id: String): List<String> = graph?.dependentsOf(id).orEmpty()
+            .filter { it.second == DependencyType.REQUIRED && it.first != id }.mapNotNull { details.projectById(it.first)?.name }.distinct()
+        fun removeWhy(id: String, keeps: String?): String {
+            val n = needers(id)
+            val needs = when {
+                n.isEmpty() -> S.nothingElse
+                else -> S.needWont(n.size, n.first(), n.take(3).joinToString(", "), if (n.size > 3) S.dependentsCount(n.size - 3) else "")
+            }
+            return listOfNotNull(keeps, needs).joinToString(" ")
+        }
+        fun updates(p: ProjectEntry) = if (p.isLocal) S.localFileDoesnt
+            else S.fromGets(p.slugs.keys.joinToString(" and ") { it.name.lowercase().replaceFirstChar(Char::uppercase) }, p.slugs.keys.joinToString(" und ") { it.name.lowercase().replaceFirstChar(Char::uppercase) })
 
         // -- duplicates --
         val reported = mutableSetOf<Set<String>>()
@@ -84,20 +101,25 @@ object PackIssues {
             // Prefer keeping the platform project over a local copy.
             val (keep, drop) = if (a.isLocal && !b.isLocal) b to a else if (b.isLocal && !a.isLocal) a to b else a to b
             issues += PackIssue(
-                IssueKind.DUPLICATE, severity, tr("${drop.name} is a duplicate", "${drop.name} ist doppelt"), "$why " + tr("Both would be loaded, which often crashes the game on start.", "Beide würden geladen, das führt oft zum Absturz beim Start."),
+                IssueKind.DUPLICATE, severity, S.duplicate(drop.name), "$why " + S.bothWould,
                 listOf(keep.id, drop.id),
-                listOf(IssueFix.Remove(drop.id, tr("Remove ${drop.name}", "${drop.name} entfernen")), IssueFix.Remove(keep.id, tr("Remove ${keep.name}", "${keep.name} entfernen"))),
+                listOf(
+                    IssueFix.Remove(drop.id, S.removeCName(drop.name),
+                        removeWhy(drop.id, if (keep.isLocal != drop.isLocal) S.keeps(updates(keep)) else null)),
+                    IssueFix.Remove(keep.id, S.removeCName(keep.name),
+                        removeWhy(keep.id, if (keep.isLocal != drop.isLocal) S.keepsCopy(updates(drop)) else null)),
+                ),
             )
         }
         val mods = projects.filter { it.kind == ProjectKind.MOD }
         for ((i, a) in mods.withIndex()) for (b in mods.drop(i + 1)) {
             when {
-                a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, tr("Identical files.", "Identische Dateien."), IssueSeverity.ERROR)
-                a.fileName != null && a.fileName == b.fileName -> duplicate(a, b, tr("Same file name \"${a.fileName}\".", "Gleicher Dateiname „${a.fileName}“."), IssueSeverity.ERROR)
-                !a.isLocal && !b.isLocal && normalize(a.name) == normalize(b.name) -> duplicate(a, b, tr("Two projects with the same name.", "Zwei Projekte mit demselben Namen."), IssueSeverity.WARNING)
+                a.fileSha1 != null && a.fileSha1 == b.fileSha1 -> duplicate(a, b, S.identical, IssueSeverity.ERROR)
+                a.fileName != null && a.fileName == b.fileName -> duplicate(a, b, S.sameFile(a.fileName), IssueSeverity.ERROR)
+                !a.isLocal && !b.isLocal && normalize(a.name) == normalize(b.name) -> duplicate(a, b, S.two, IssueSeverity.WARNING)
                 a.isLocal && b.isLocal && a.localFile?.modIds.orEmpty().map(::normalize).any { it in b.localFile?.modIds.orEmpty().map(::normalize) } -> {
                     val id = a.localFile!!.modIds.first { normalize(it) in b.localFile!!.modIds.map(::normalize) }
-                    duplicate(a, b, tr("Both local files contain the mod \"$id\".", "Beide lokalen Dateien enthalten den Mod „$id“."), IssueSeverity.ERROR)
+                    duplicate(a, b, S.bothLocal(id), IssueSeverity.ERROR)
                 }
                 a.isLocal != b.isLocal -> {
                     // A local jar that declares the same mod id as a platform project's slug is the same mod.
@@ -105,7 +127,7 @@ object PackIssues {
                     val ids = local.localFile?.modIds.orEmpty().map(::normalize).toSet()
                     val slugs = platform.slugs.values.map(::normalize).toSet()
                     if (ids.any { it in slugs }) {
-                        duplicate(platform, local, tr("The local file \"${local.fileName}\" contains the same mod (${ids.first { it in slugs }}).", "Die lokale Datei „${local.fileName}“ enthält denselben Mod (${ids.first { it in slugs }})."), IssueSeverity.ERROR)
+                        duplicate(platform, local, S.localFileContains(local.fileName, ids.first { it in slugs }), IssueSeverity.ERROR)
                     }
                 }
             }
@@ -116,11 +138,12 @@ object PackIssues {
             for ((fromId, edge) in g.missingRequired.distinctBy { it.second.platformId }) {
                 val needers = g.missingRequired.filter { it.second.platformId == edge.platformId }.mapNotNull { details.projectById(it.first)?.name }
                 issues += PackIssue(
-                    IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR, tr("${edge.name} is missing", "${edge.name} fehlt"),
-                    tr("Required by ${needers.distinct().joinToString(", ")}. The game won't start without it.", "Benötigt von ${needers.distinct().joinToString(", ")}. Ohne diese Abhängigkeit startet das Spiel nicht."),
+                    IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR, S.modId(edge.name),
+                    S.requiredBy(needers.distinct().joinToString(", ")),
                     listOf(fromId), listOf(
-                        IssueFix.AddDependency(edge, tr("Add ${edge.name}", "${edge.name} hinzufügen")),
-                        IssueFix.ViewProject(edge, tr("View", "Ansehen")),
+                        IssueFix.AddDependency(edge, S.addEdgeName(edge.name),
+                            S.fromVersion(edge.platform.name.lowercase().replaceFirstChar(Char::uppercase))),
+                        IssueFix.ViewProject(edge, S.view),
                     ),
                     subject = edge.platformId,
                 )
@@ -131,10 +154,13 @@ object PackIssues {
                 val key = setOf(fromId, other)
                 if (!reported.add(key)) continue
                 issues += PackIssue(
-                    IssueKind.INCOMPATIBLE, IssueSeverity.ERROR, tr("${from.name} is incompatible with ${edge.name}", "${from.name} verträgt sich nicht mit ${edge.name}"),
-                    tr("${from.name} declares ${edge.name} as incompatible.", "${from.name} erklärt ${edge.name} als inkompatibel."),
+                    IssueKind.INCOMPATIBLE, IssueSeverity.ERROR, S.fromName(from.name, edge.name),
+                    S.declares(from.name, edge.name),
                     listOf(fromId, other),
-                    listOf(IssueFix.Remove(other, tr("Remove ${edge.name}", "${edge.name} entfernen")), IssueFix.Remove(fromId, tr("Remove ${from.name}", "${from.name} entfernen"))),
+                    // recommended first: the one fewer mods depend on
+                    listOf(IssueFix.Remove(other, S.removeCName(edge.name), removeWhy(other, null)),
+                        IssueFix.Remove(fromId, S.removeCName(from.name), removeWhy(fromId, null)))
+                        .sortedBy { needers(it.entryId).size },
                 )
             }
         }
@@ -161,28 +187,26 @@ object PackIssues {
             }
             for ((key, dependents) in missing) {
                 val dep = details.projectById(key.first) ?: continue
-                val where = if (key.second) tr("server", "Server") else tr("client", "Client")
+                val where = if (key.second) S.server else S.client
                 val ds = when (effective(dep)) {
-                    Side.SERVER -> tr("server", "Server")
-                    Side.CLIENT -> tr("client", "Client")
-                    Side.BOTH -> tr("client and server", "Client und Server")
+                    Side.SERVER -> S.server
+                    Side.CLIENT -> S.client
+                    Side.BOTH -> S.clientLower
                 }
                 val names = dependents.take(3).joinToString(", ") { it.name } +
-                    if (dependents.size > 3) tr(" and ${dependents.size - 3} more", " und ${dependents.size - 3} weitere") else ""
+                    if (dependents.size > 3) S.dependentsCount(dependents.size - 3) else ""
                 issues += PackIssue(
                     // Platform metadata doesn't say on which side a dependency is needed, so this is a warning.
                     IssueKind.SIDE_MISMATCH, IssueSeverity.WARNING,
-                    tr("${dep.name} is missing on the $where", "${dep.name} fehlt auf dem $where"),
-                    trn(dependents.size,
-                        "$names needs ${dep.name} on the $where, but it is set to $ds only. The $where might not start.",
-                        "$names need ${dep.name} on the $where, but it is set to $ds only. The $where might not start.",
-                        "$names braucht ${dep.name} auf dem $where, es ist aber nur auf $ds gestellt. Der $where startet evtl. nicht.",
-                        "$names brauchen ${dep.name} auf dem $where, es ist aber nur auf $ds gestellt. Der $where startet evtl. nicht."),
+                    S.depName(dep.name, where),
+                    S.needBut(dependents.size, names, dep.name, where, ds),
                     listOf(dep.id) + dependents.map { it.id },
                     buildList {
-                        add(IssueFix.SetSide(dep.id, both, tr("Put ${dep.name} on client and server", "${dep.name} auf Client und Server stellen")))
+                        add(IssueFix.SetSide(dep.id, both, S.putClient(dep.name),
+                            S.worksEvery))
                         dependents.singleOrNull()?.let { from ->
-                            add(IssueFix.SetSide(from.id, effective(dep), tr("Set ${from.name} to $ds", "${from.name} auf $ds stellen")))
+                            add(IssueFix.SetSide(from.id, effective(dep), S.setFromName(from.name, ds),
+                                S.onlyRight(from.name, where)))
                         }
                     },
                     subject = if (key.second) "server" else "client",
@@ -194,16 +218,16 @@ object PackIssues {
         for (p in mods.filter { !it.isLocal }) {
             if (loader != null && p.fileLoaders.isNotEmpty() && loader !in p.fileLoaders) {
                 issues += PackIssue(
-                    IssueKind.WRONG_LOADER, IssueSeverity.ERROR, tr("${p.name} is for ${p.fileLoaders.joinToString("/")}", "${p.name} ist für ${p.fileLoaders.joinToString("/")}"),
-                    tr("The pack uses $loader, the file \"${p.fileName}\" isn't built for it.", "Das Pack nutzt $loader, die Datei „${p.fileName}“ ist nicht dafür gebaut."),
-                    listOf(p.id), listOf(IssueFix.Remove(p.id, tr("Remove", "Entfernen")), IssueFix.Inspect(p.id)),
+                    IssueKind.WRONG_LOADER, IssueSeverity.ERROR, S.pName(p.name, p.fileLoaders.joinToString("/")),
+                    S.packUses(loader, p.fileName),
+                    listOf(p.id), listOf(IssueFix.Remove(p.id, S.remove, removeWhy(p.id, null)), IssueFix.Inspect(p.id)),
                 )
             }
             if (mc != null && p.fileMcVersions.isNotEmpty() && mc !in p.fileMcVersions) {
                 issues += PackIssue(
-                    IssueKind.WRONG_MC_VERSION, IssueSeverity.WARNING, tr("${p.name} isn't marked for Minecraft $mc", "${p.name} ist nicht für Minecraft $mc markiert"),
-                    tr("The file lists ${p.fileMcVersions.takeLast(4).joinToString(", ")}. It might still work, but often doesn't.", "Die Datei nennt ${p.fileMcVersions.takeLast(4).joinToString(", ")}. Läuft vielleicht trotzdem, oft aber nicht."),
-                    listOf(p.id), listOf(IssueFix.Inspect(p.id), IssueFix.Remove(p.id, tr("Remove", "Entfernen"))),
+                    IssueKind.WRONG_MC_VERSION, IssueSeverity.WARNING, S.isntMarked(p.name, mc),
+                    S.fileLists(p.fileMcVersions.takeLast(4).joinToString(", ")),
+                    listOf(p.id), listOf(IssueFix.Inspect(p.id), IssueFix.Remove(p.id, S.remove)),
                 )
             }
         }
@@ -211,16 +235,16 @@ object PackIssues {
         // -- downloads / sides --
         for (p in projects.filter { it.requiresManualDownload }) {
             issues += PackIssue(
-                IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, tr("${p.name} must be downloaded by hand", "${p.name} muss von Hand geladen werden"),
-                tr("Its author doesn't allow downloads through other apps. Download it on curseforge.com. Visual Pakku then takes it from your Downloads folder.", "Der Autor erlaubt keine Downloads über andere Apps. Lade sie auf curseforge.com herunter. Visual Pakku holt sie dann aus deinem Download-Ordner."),
+                IssueKind.MANUAL_DOWNLOAD, IssueSeverity.WARNING, S.must(p.name),
+                S.authorDoesntAllowDownloadsThroughOther,
                 listOf(p.id), listOfNotNull(dev.visualpakku.core.curseforge.ManualDownloads.forProject(p)?.let { IssueFix.Download(p.id, it.pageUrl) }, IssueFix.AddLocalFile()),
             )
         }
         val unknownSide = mods.filter { it.side == null && !it.isLocal }
         if (unknownSide.isNotEmpty()) {
             issues += PackIssue(
-                IssueKind.UNKNOWN_SIDE, IssueSeverity.INFO, trn(unknownSide.size, "1 mod without a side", "${unknownSide.size} mods without a side", "1 Mod ohne Seitenangabe", "${unknownSide.size} Mods ohne Seitenangabe"),
-                tr("They also end up in the server pack. If one is client-only, set it to \"Client\": ", "Sie landen auch im Server-Pack. Falls ein reiner Client-Mod dabei ist, auf „Client“ stellen: ") + "${unknownSide.take(6).joinToString(", ") { it.name }}${if (unknownSide.size > 6) " …" else ""}",
+                IssueKind.UNKNOWN_SIDE, IssueSeverity.INFO, S.modsWithout(unknownSide.size),
+                S.theyAlso + "${unknownSide.take(6).joinToString(", ") { it.name }}${if (unknownSide.size > 6) " …" else ""}",
                 unknownSide.map { it.id }, unknownSide.take(3).map { IssueFix.Inspect(it.id, it.name) },
             )
         }
@@ -242,24 +266,32 @@ object PackIssues {
         val known = graph?.missingRequired.orEmpty().flatMap { (_, e) -> listOfNotNull(e.name, e.slug) }.map(::normalize).toSet()
         val problems = dev.visualpakku.core.compat.CompatReport.problems(mods)
         fun nameOf(id: String) = details.projectById(id)?.name ?: mods.firstOrNull { it.projectId == id }?.name ?: id
-        fun remove(id: String) = IssueFix.Remove(id, tr("Remove ${nameOf(id)}", "${nameOf(id)} entfernen"))
+        fun remove(id: String): IssueFix.Remove {
+            // what removing it takes down too: the mods whose files need it
+            val n = problems.filter { it.kind != dev.visualpakku.core.compat.CompatIssue.Kind.INCOMPATIBLE && it.providerProject == id && it.dependentProject != id }.mapNotNull { it.dependentProject }.distinct().map(::nameOf) +
+                graph?.dependentsOf(id).orEmpty().filter { it.second == DependencyType.REQUIRED && it.first != id }.map { nameOf(it.first) }
+            val needs = n.distinct()
+            return IssueFix.Remove(id, S.removeCName(nameOf(id)),
+                if (needs.isEmpty()) S.nothingElse
+                else S.need(needs.size, needs.first(), needs.take(3).joinToString(", ")))
+        }
         // the updates that make this problem go away on their own
         fun updatesFixing(i: dev.visualpakku.core.compat.CompatIssue): List<IssueFix> =
             listOfNotNull(i.providerProject, i.dependentProject).distinct().filter { it in updated }.filter { u ->
                 val world = mods.map { if (it.projectId == u) updated.getValue(u) else it }
                 dev.visualpakku.core.compat.CompatReport.problems(world).none { it.key == i.key }
-            }.map { IssueFix.Update(it, tr("Update ${nameOf(it)}", "${nameOf(it)} aktualisieren")) }
+            }.map { IssueFix.Update(it, S.updateCName(nameOf(it)),
+                S.newVersionFixes) }
         val out = mutableListOf<PackIssue>()
         for ((modId, list) in problems.filter { it.kind == dev.visualpakku.core.compat.CompatIssue.Kind.MISSING }.groupBy { it.modId }) {
             if (normalize(modId) in known) continue
             val needers = list.map { it.dependentProject }.distinct()
             out += PackIssue(
                 IssueKind.MISSING_DEPENDENCY, IssueSeverity.ERROR,
-                tr("$modId is missing", "$modId fehlt"),
-                tr("${needers.joinToString(", ") { nameOf(it) }} can't start without it, so the game won't start. The mod file asks for it, even though Modrinth and CurseForge don't list it.",
-                    "${needers.joinToString(", ") { nameOf(it) }} startet nicht ohne diese Mod, darum startet das Spiel nicht. Die Mod-Datei verlangt sie, auch wenn Modrinth und CurseForge sie nicht aufführen."),
+                S.modId(modId),
+                S.cantStart(needers.joinToString(", ") { nameOf(it) }),
                 needers,
-                listOf(IssueFix.Search(modId.replace('_', ' ').replace('-', ' '), tr("Find $modId", "$modId suchen"))) + needers.map(::remove),
+                listOf(IssueFix.Search(modId.replace('_', ' ').replace('-', ' '), S.findModId(modId))) + needers.map(::remove),
                 subject = "jar:$modId",
             )
         }
@@ -269,17 +301,15 @@ object PackIssues {
             // another version of either mod may fit: an older Sodium, a newer addon
             val versions = listOfNotNull(i.dependentProject, i.providerProject).distinct()
                 .filter { details.projectById(it)?.let { e -> !e.isLocal } == true }
-                .map { IssueFix.ChooseVersion(it, tr("Change ${nameOf(it)} version", "Version von ${nameOf(it)} ändern")) }
+                .map { IssueFix.ChooseVersion(it, S.changeNameOf(nameOf(it))) }
             val fixes = updatesFixing(i) + versions + if (wrong) listOf(remove(i.dependentProject))
                 else listOfNotNull(i.providerProject?.let(::remove), remove(i.dependentProject))
             out += PackIssue(
                 if (wrong) IssueKind.MISSING_DEPENDENCY else IssueKind.INCOMPATIBLE, IssueSeverity.ERROR,
-                if (wrong) tr("${i.dependentName} needs a different version of $provider", "${i.dependentName} braucht eine andere Version von $provider")
-                else tr("${i.dependentName} doesn't work with $provider", "${i.dependentName} funktioniert nicht mit $provider"),
-                if (wrong) tr("It needs ${i.modId} ${VersionText.of(i.range)}. The pack has ${i.foundVersion ?: "another version"}. The game won't start like this.",
-                    "Sie braucht ${i.modId} ${VersionText.of(i.range)}. Im Pack ist ${i.foundVersion ?: "eine andere Version"}. So startet das Spiel nicht.")
-                else tr("Its mod file says it can't run together with $provider. Keep only one of them.",
-                    "Ihre Mod-Datei sagt, dass sie nicht zusammen mit $provider läuft. Behalte nur eine der beiden."),
+                if (wrong) S.iNeeds(i.dependentName, provider)
+                else S.iDoesnt(i.dependentName, provider),
+                if (wrong) S.needsPackHas(i.modId, VersionText.of(i.range), i.foundVersion ?: "another version", i.foundVersion ?: "eine andere Version")
+                else S.modFile(provider),
                 listOfNotNull(i.dependentProject, i.providerProject).distinct(),
                 fixes.distinctBy { it.label },
                 subject = "jar:${i.kind}:${i.modId}",
@@ -292,11 +322,11 @@ object PackIssues {
     internal object VersionText {
         fun of(range: String): String {
             val r = range.trim()
-            Regex("""^\[([^,\]]+)]$""").find(r)?.let { return tr("version ${it.groupValues[1]} exactly", "genau in Version ${it.groupValues[1]}") }
-            Regex("""^\[([^,]+),\s*\)$""").find(r)?.let { return tr("${it.groupValues[1]} or newer", "${it.groupValues[1]} oder neuer") }
-            Regex("""^>=\s*(\S+)$""").find(r)?.let { return tr("${it.groupValues[1]} or newer", "${it.groupValues[1]} oder neuer") }
-            Regex("""^\[([^,]+),\s*([^,\]\)]+)\)$""").find(r)?.let { return tr("from ${it.groupValues[1]} up to before ${it.groupValues[2]}", "ab ${it.groupValues[1]} bis vor ${it.groupValues[2]}") }
-            return tr("in version $r", "in Version $r")
+            Regex("""^\[([^,\]]+)]$""").find(r)?.let { return S.versionExactly(it.groupValues[1]) }
+            Regex("""^\[([^,]+),\s*\)$""").find(r)?.let { return S.groupValuesNewer(it.groupValues[1]) }
+            Regex("""^>=\s*(\S+)$""").find(r)?.let { return S.groupValuesNewer(it.groupValues[1]) }
+            Regex("""^\[([^,]+),\s*([^,\]\)]+)\)$""").find(r)?.let { return S.fromUp(it.groupValues[1], it.groupValues[2]) }
+            return S.versionLower(r)
         }
     }
 

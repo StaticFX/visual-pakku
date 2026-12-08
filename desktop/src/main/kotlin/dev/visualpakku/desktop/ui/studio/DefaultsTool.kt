@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -23,7 +25,6 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,20 +38,20 @@ import java.nio.file.Files
  */
 object DefaultsTool : StudioTool {
     override val id = "defaults"
-    override val title get() = tr("Defaults & keys", "Standards & Tasten")
-    override val subtitle get() = tr("The settings and keys players start with, without overwriting their own.", "Die Einstellungen und Tasten, mit denen Spieler starten, ohne ihre eigenen zu überschreiben.")
+    override val title get() = S.defaults
+    override val subtitle get() = S.settingsKeys
     override val icon = Icons.Settings
     override val requirements = emptyList<dev.visualpakku.core.studio.ModRequirement>()
     override val showsMissingItself = true
 
     private val common = listOf(
-        "renderDistance" to tr("Render distance", "Sichtweite"),
-        "simulationDistance" to tr("Simulation distance", "Simulationsdistanz"),
-        "guiScale" to tr("GUI scale (0 = auto)", "GUI-Größe (0 = auto)"),
-        "maxFps" to tr("Max FPS", "Max. FPS"),
-        "fov" to tr("FOV (0 = 70°, 1 = 110°)", "Sichtfeld (0 = 70°, 1 = 110°)"),
-        "graphicsMode" to tr("Graphics (0 fast, 1 fancy, 2 fabulous)", "Grafik (0 schnell, 1 schön, 2 fabelhaft)"),
-        "lang" to tr("Language", "Sprache"),
+        "renderDistance" to S.render,
+        "simulationDistance" to S.simulation,
+        "guiScale" to S.gUI,
+        "maxFps" to S.max,
+        "fov" to S.fOV,
+        "graphicsMode" to S.graphics,
+        "lang" to S.language,
     )
 
     @Composable
@@ -71,39 +72,36 @@ object DefaultsTool : StudioTool {
         val targetMod = if (target == DefaultsLocation.YOSBR) PackDefaults.YOSBR_MOD else PackDefaults.DEFAULT_OPTIONS_MOD
 
         fun stage(location: DefaultsLocation, options: OptionsTxt) = ctx.stage(Change.EditFiles(
-            tool = id, label = tr("Edit the default options", "Standard-Optionen bearbeiten"),
+            tool = id, label = S.editDefault,
             files = PackDefaults.files(location, options), overrides = mapOf(PackDefaults.overrideFor(location)),
         ))
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
-                active == null -> Notice(Icons.Info, extra.muted, tr("This pack ships no default options", "Dieses Pack liefert keine Standard-Optionen"),
-                    tr("Players start with Minecraft's own defaults. Take the options from your instance to give them yours.",
-                        "Spieler starten mit den Standards von Minecraft. Übernimm die Optionen aus deiner Instanz, um ihnen deine mitzugeben.")) {
+                active == null -> Notice(Icons.Info, extra.muted, S.packShips,
+                    S.playersStart) {
                     ctx.instanceDir?.resolve("options.txt")?.takeIf { Files.isRegularFile(it) }?.let { file ->
                         BlockButton(onClick = {
                             if (!has(targetMod)) scope.launch { ctx.addMod(targetMod) }
                             stage(target, OptionsTxt.parse(Files.readString(file)))
-                        }) { IconLabel(Icons.FolderInput, tr("Take from the linked instance", "Aus der verknüpften Instanz übernehmen")) }
+                        }) { IconLabel(Icons.FolderInput, S.takeFrom) }
                     }
                 }
                 !active.location.respectsPlayers -> Notice(Icons.TriangleAlert, extra.warning,
-                    tr("Your pack replaces players' settings on every update", "Dein Pack ersetzt bei jedem Update die Einstellungen der Spieler"),
-                    tr("options.txt in the pack's root is copied over the player's own file each time the pack updates: their keybinds, video settings and resource packs are reset. With ${targetMod.name} the defaults are used only when a player starts the pack the first time.",
-                        "options.txt im Pack-Hauptordner wird bei jedem Update über die Datei des Spielers kopiert: Tasten, Grafik und Ressourcenpakete werden zurückgesetzt. Mit ${targetMod.name} gelten die Standards nur beim ersten Start.")) {
+                    S.packReplaces,
+                    S.optionsTxtPacks(targetMod.name)) {
                     BlockButton(onClick = {
                         if (!has(targetMod)) scope.launch { ctx.addMod(targetMod) }
                         ctx.stage(Change.EditFiles(
-                            tool = id, label = tr("Keep players' settings (${targetMod.name})", "Einstellungen der Spieler behalten (${targetMod.name})"),
+                            tool = id, label = S.keepPlayers(targetMod.name),
                             files = PackDefaults.move(active, target), overrides = mapOf(PackDefaults.overrideFor(target)),
-                            dropOverrides = listOf("options.txt"), summary = tr("options.txt → ${target.optionsPath}", "options.txt → ${target.optionsPath}"),
+                            dropOverrides = listOf("options.txt"), summary = S.optionsTxt(target.optionsPath),
                         ))
-                    }) { IconLabel(Icons.ArrowRight, if (has(targetMod)) tr("Move to ${targetMod.name}", "Zu ${targetMod.name} verschieben") else tr("Add ${targetMod.name} and move", "${targetMod.name} hinzufügen und verschieben")) }
+                    }) { IconLabel(Icons.ArrowRight, if (has(targetMod)) S.moveTargetModName(targetMod.name) else S.addMove(targetMod.name)) }
                 }
                 else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
-                    Text(tr("Players keep their own settings: these defaults apply only on a player's first start (${active.location.optionsPath}).",
-                        "Spieler behalten ihre Einstellungen: Diese Standards gelten nur beim ersten Start (${active.location.optionsPath})."),
+                    Text(S.playersKeep(active.location.optionsPath),
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
@@ -115,35 +113,32 @@ object DefaultsTool : StudioTool {
     private fun Editor(d: PackDefaults, onChange: (OptionsTxt) -> Unit) {
         val extra = AppTheme.extra
         fun edit(f: (OptionsTxt) -> Unit) = onChange(d.options.copy().also(f))
-        Section(tr("Settings", "Einstellungen")) {
+        Section(S.settings) {
             common.forEach { (key, label) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))
                     var v by remember(d) { mutableStateOf(d.options[key] ?: "") }
-                    TextInput(v, { v = it; if (it.isNotBlank()) edit { o -> o[key] = it.trim() } }, Modifier.width(200.dp), placeholder = tr("Minecraft default", "Standard von Minecraft"))
+                    TextInput(v, { v = it; if (it.isNotBlank()) edit { o -> o[key] = it.trim() } }, Modifier.width(200.dp), placeholder = S.minecraftDefault)
                 }
             }
         }
         val packs = d.options.resourcePacks
-        if (packs.isNotEmpty()) Section(tr("Resource packs (top wins)", "Ressourcenpakete (oben gewinnt)")) {
+        if (packs.isNotEmpty()) Section(S.resourcePacks) {
             // options.txt lists them bottom-up: the last is on top
             packs.asReversed().forEachIndexed { i, p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(p.removePrefix("file/"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val idx = packs.size - 1 - i
-                    IconAction(Icons.ChevronUp, tr("Up", "Hoch"), enabled = idx < packs.lastIndex) { edit { o -> o.resourcePacks = packs.toMutableList().also { l -> l.add(idx + 1, l.removeAt(idx)) } } }
-                    IconAction(Icons.ChevronDown, tr("Down", "Runter"), enabled = idx > 0) { edit { o -> o.resourcePacks = packs.toMutableList().also { l -> l.add(idx - 1, l.removeAt(idx)) } } }
+                    IconAction(Icons.ChevronUp, S.up, enabled = idx < packs.lastIndex) { edit { o -> o.resourcePacks = packs.toMutableList().also { l -> l.add(idx + 1, l.removeAt(idx)) } } }
+                    IconAction(Icons.ChevronDown, S.down, enabled = idx > 0) { edit { o -> o.resourcePacks = packs.toMutableList().also { l -> l.add(idx - 1, l.removeAt(idx)) } } }
                 }
             }
         }
         val binds = d.options.keybinds
         val conflicts = Keybinds.conflicts(binds)
         val clashing = conflicts.flatMap { it.actions }.toSet()
-        if (binds.isNotEmpty()) Section(tr("Keybinds", "Tasten") + "  " + binds.size) {
-            if (conflicts.isNotEmpty()) Text(trn(conflicts.size, "1 key is used for more than one action (some mods only use keys in certain screens, so not every one is a real problem).",
-                "${conflicts.size} keys are used for more than one action (some mods only use keys in certain screens, so not every one is a real problem).",
-                "1 Taste ist mehrfach belegt (manche Mods nutzen Tasten nur in bestimmten Menüs, nicht jede Doppelung ist ein Problem).",
-                "${conflicts.size} Tasten sind mehrfach belegt (manche Mods nutzen Tasten nur in bestimmten Menüs, nicht jede Doppelung ist ein Problem)."),
+        if (binds.isNotEmpty()) Section(S.keybindsTasten, count = binds.size) {
+            if (conflicts.isNotEmpty()) Text(S.keysUsed(conflicts.size),
                 style = MaterialTheme.typography.bodySmall, color = extra.warning, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
             binds.entries.sortedWith(compareBy({ it.key !in clashing }, { it.key })).forEach { (action, key) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,9 +153,9 @@ object DefaultsTool : StudioTool {
     }
 
     @Composable
-    private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    private fun Section(title: String, count: Int? = null, content: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.fillMaxWidth().panel().padding(vertical = 8.dp)) {
-            Text(title.uppercase(), style = PixelSection, color = AppTheme.extra.muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            SectionLabel(title, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), count = count)
             content()
         }
     }

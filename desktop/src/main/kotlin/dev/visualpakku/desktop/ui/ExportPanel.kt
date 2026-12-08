@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.trn
 
 import dev.visualpakku.desktop.i18n.tr
@@ -34,10 +36,10 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
 
     Column(Modifier.centered(760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FieldLabel(tr("Target folder", "Zielordner"))
+            FieldLabel(S.target)
             Spacer(Modifier.width(10.dp))
             Text(dir.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            TextButton(onClick = { FolderPicker.pick(tr("Choose target folder", "Zielordner wählen"), window, dir)?.let(vm::setTargetDir) }) { Text(tr("Change …", "Ändern …")) }
+            TextLink(S.changeDotsAendern, { FolderPicker.pick(S.chooseTarget, window, dir)?.let(vm::setTargetDir) })
         }
 
         ExportFormat.entries.forEach { format ->
@@ -48,7 +50,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(format.displayName, fontWeight = FontWeight.SemiBold, color = if (available) MaterialTheme.colorScheme.onSurface else extra.subtle)
                     Text(
-                        if (available) format.description else (vm.pack.target?.displayName ?: "").let { t -> tr("Not available for a $t pack.", "Nicht verfügbar für ein $t-Pack.") },
+                        if (available) format.description else (vm.pack.target?.displayName ?: "").let { t -> S.notAvailablePack(t) },
                         style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     )
                 }
@@ -57,7 +59,7 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                     variant = BlockVariant.Secondary) {
                     if (running) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     if (!running) { AppIcon(Icons.Download); Spacer(Modifier.width(8.dp)) }
-                    Text(if (running) tr("Exporting …", "Exportiere …") else tr("Export", "Exportieren"))
+                    Text(if (running) S.exporting else S.export)
                 }
             }
             // live: what it's doing right now, and how far along it is
@@ -70,12 +72,12 @@ fun ExportPanel(vm: ExportViewModel, window: Frame?, onReveal: (Path) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(Icons.Check, MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.width(8.dp))
-                    Text(tr("${s.result.file.fileName} exported", "${s.result.file.fileName} exportiert"), color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onReveal(s.result.file.parent) }) { Text(tr("Open folder", "Ordner öffnen")) }
+                    Text(S.exported(s.result.file.fileName), color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+                    TextLink(S.openFolder, { onReveal(s.result.file.parent) })
                 }
                 s.result.warnings.forEach { WarningText(it) }
             }
-            is ExportState.Failed -> Text(tr("Export failed: ${s.message}", "Export fehlgeschlagen: ${s.message}"), color = MaterialTheme.colorScheme.error)
+            is ExportState.Failed -> Text(S.exportFailed(s.message), color = MaterialTheme.colorScheme.error)
             else -> Unit
         }
     }
@@ -92,17 +94,17 @@ private fun ExportProgressBar(p: ExportProgress?) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (p?.phase) {
-                    null, ExportProgress.Phase.READING -> tr("Reading the pack …", "Lese das Pack …")
+                    null, ExportProgress.Phase.READING -> S.readingPack
                     ExportProgress.Phase.DOWNLOADING ->
-                        p.current?.let { tr("Downloading $it", "Lade $it") } ?: tr("Downloading files …", "Lade Dateien …")
-                    ExportProgress.Phase.PACKING -> tr("Packing the file …", "Packe die Datei …")
-                    ExportProgress.Phase.COPYING -> tr("Copying it to the target folder …", "Kopiere sie in den Zielordner …")
+                        p.current?.let { S.downloadingValue(it) } ?: S.downloadingFiles
+                    ExportProgress.Phase.PACKING -> S.packingFile
+                    ExportProgress.Phase.COPYING -> S.copyingTarget
                 },
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (p != null && p.total > 0 && p.phase == ExportProgress.Phase.DOWNLOADING)
-                Text(tr("${p.done} of ${p.total}", "${p.done} von ${p.total}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                Text(S.pP2(p.done, p.total), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
     }
 }

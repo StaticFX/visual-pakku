@@ -79,6 +79,69 @@ class ScreenshotTest {
     }
 
     @Test
+    fun `pack slots`() {
+        val details = demoWithLocalFile()
+        val flow = PackFlowState(instanceName = "Demo", launcher = dev.visualpakku.core.instances.LauncherKind.PRISM, notInGame = 6,
+            instanceMc = "1.21.1", instanceLoader = "Fabric 0.16.14", tracked = true, hasRemote = true, notShared = 2,
+            errors = 2, warnings = 1, updates = 1)
+        val actions = PackFlowActions(onPlay = {}, onDebug = {})
+        listOf("PROBLEMS" to "slot-problems.png", "PLAY" to "slot-play.png", "GIT" to "slot-share.png").forEach { (tab, file) ->
+            render(file, details) {
+                PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = tab,
+                    selection = PackSelection(issues = emptyList(), flow = flow, flowActions = actions))
+            }
+        }
+        render("slot-play-unlinked.png", details) {
+            PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), noActions, initialTab = "PLAY",
+                selection = PackSelection(issues = emptyList(), flow = PackFlowState()))
+        }
+    }
+
+    @Test
+    fun `problems with fix choices`() {
+        val details = demoWithLocalFile()
+        val ps = details.projects
+        val a = ps[0]; val b = ps[1]; val c = ps[2]
+        val edge = dev.visualpakku.core.model.DependencyEdge(dev.visualpakku.core.model.DependencyType.REQUIRED, "Cloth Config", "9s6osm5g", Platform.MODRINTH, "cloth-config", null, null)
+        val issues = listOf(
+            dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.DUPLICATE, dev.visualpakku.core.issues.IssueSeverity.ERROR,
+                "${a.name} and ${b.name} do the same job", "Both replace the game's renderer. With both installed the game crashes on start.",
+                listOf(a.id, b.id), listOf(dev.visualpakku.core.issues.IssueFix.Remove(b.id, "Keep ${a.name}"), dev.visualpakku.core.issues.IssueFix.Remove(a.id, "Keep ${b.name}"))),
+            dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.MISSING_DEPENDENCY, dev.visualpakku.core.issues.IssueSeverity.ERROR,
+                "${c.name} needs Cloth Config, which isn't in the pack", "Without it, the game stops while loading mods.",
+                listOf(c.id), listOf(dev.visualpakku.core.issues.IssueFix.AddDependency(edge, "Add Cloth Config"), dev.visualpakku.core.issues.IssueFix.Remove(c.id, "Remove ${c.name}"))),
+            dev.visualpakku.core.issues.PackIssue(dev.visualpakku.core.issues.IssueKind.SIDE_MISMATCH, dev.visualpakku.core.issues.IssueSeverity.WARNING,
+                "${b.name} only works on the client", "It's set to run on the server too, where it does nothing.",
+                listOf(b.id), listOf(dev.visualpakku.core.issues.IssueFix.SetSide(b.id, Side.CLIENT, "Client only"))),
+        )
+        render("problems.png", details, height = 980) { IssuesScreen(details, issues, emptyMap(), {}, {}, {}, embedded = false) }
+        render("problems-planned.png", details, height = 980) {
+            IssuesScreen(details, issues, emptyMap(), {}, {}, {}, planned = setOf("add:9s6osm5g"))
+        }
+    }
+
+    /** The UI kit on one page (kit.png): every shared component in its variants. */
+    @Test
+    fun `ui kit gallery`() {
+        render("kit.png", demoWithLocalFile(), height = 1500) { dev.visualpakku.desktop.ui.KitGallery() }
+    }
+
+    @Test
+    fun `library cards`() {
+        val details = demoWithLocalFile()
+        val other = load(Path.of(System.getProperty("coreFixturesDir")).resolve("multiplatform"))
+        val list = PackListState.Success(listOf(
+            PackListItem.Loaded(details.summary, lastOpened = System.currentTimeMillis() - 2 * 3_600_000L),
+            PackListItem.Loaded(other.summary, lastOpened = System.currentTimeMillis() - 26 * 3_600_000L),
+        ))
+        render("library.png", details, home = true) {
+            HomeScreen(list, mapOf(details.summary.id to 3), {}, {}, {},
+                links = mapOf(other.summary.id to HomeLink(dev.visualpakku.core.instances.LauncherKind.PRISM, "Multi", null)),
+                onPlay = {}, updateCounts = mapOf(details.summary.id to 12))
+        }
+    }
+
+    @Test
     fun `main screen with updates and local file`() {
         val details = demoWithLocalFile()
         val sodium = details.projects.first { it.slugs[Platform.MODRINTH] == "sodium" }
@@ -495,15 +558,15 @@ class ScreenshotTest {
 
     private fun render(fileName: String, details: PackDetails, home: Boolean = false, changesCount: Int = 0,
                        topBarUpdate: @Composable () -> Unit = {}, height: Int = 860, width: Int = 1320, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
+        val scale = System.getProperty("screenshotScale")?.toFloat() ?: 1f
+        val scene = ImageComposeScene(width = (width * scale).toInt(), height = (height * scale).toInt(), density = Density(scale)) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMetadata provides metadata) {
             VisualPakkuTheme {
                 Row(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
-                    NavRail(PackListState.Success(listOf(PackListItem.Loaded(details.summary, lastOpened = 0L))), if (home) null else details.summary.id, {}, {}, {})
+                    NavRail(PackListState.Success(listOf(PackListItem.Loaded(details.summary, lastOpened = 0L))), if (home) null else details.summary.id, {}, {}, {}, account = "devin")
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
-                        TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, "devin", update = topBarUpdate, showSettings = false)
+                        TopBar(if (home) null else details.summary.name, changesCount, {}, {}, {}, {}, null, update = topBarUpdate, showSettings = false)
                         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                        Footer(onOpenUrl = {})
                     }
                 }
             }

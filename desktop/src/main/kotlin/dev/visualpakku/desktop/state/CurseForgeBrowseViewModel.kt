@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.changes.Change
 import dev.visualpakku.core.curseforge.CurseForgeBrowse
 import dev.visualpakku.core.curseforge.DownloadIdentifier
@@ -88,7 +90,7 @@ class CurseForgeBrowseViewModel(
         val name = file.name
         set(name, BrowseState.Checking)
         val mod = runCatching { DownloadIdentifier.identify(file) }.getOrElse {
-            set(name, BrowseState.Failed(it.message ?: tr("Couldn't read the file", "Datei konnte nicht gelesen werden"))); return
+            set(name, BrowseState.Failed(it.message ?: S.couldnt)); return
         }
         // keep our own copy: the change copies it into the pack only when applied
         val copy = runCatching {
@@ -99,9 +101,7 @@ class CurseForgeBrowseViewModel(
 
         existing(staged)?.let { set(name, BrowseState.AlreadyInPack(staged, it)); return }
         if (staged.kind == ProjectKind.MOD && !DownloadIdentifier.fitsLoader(staged.loaders, loader?.name)) {
-            set(name, BrowseState.NeedsDecision(staged, tr(
-                "Made for ${staged.loaders.joinToString { loaderName(it) }}, this pack uses ${loader?.displayName}.",
-                "Für ${staged.loaders.joinToString { loaderName(it) }} gemacht, dieses Pack nutzt ${loader?.displayName}.")))
+            set(name, BrowseState.NeedsDecision(staged, S.madePack(staged.loaders.joinToString { loaderName(it) }, loader?.displayName)))
             return
         }
         add(name, staged)
@@ -115,14 +115,13 @@ class CurseForgeBrowseViewModel(
             (resync!!.prepareCurseForgeDownload(mod.file, slug, mod.curseForge?.fileId, mod.kind) as? dev.visualpakku.core.Outcome.Ok)?.value
         }
         val change = when {
-            cf != null -> Change.Resync(cf, tr("Add ${mod.file.name} from CurseForge", "${mod.file.name} von CurseForge hinzufügen"))
+            cf != null -> Change.Resync(cf, S.addModFrom(mod.file.name))
             useModrinth -> Change.Add(mod.modrinth!!, mod.kind)
             else -> Change.AddLocalFile(mod.file, mod.kind, mod.side)
         }
         changes.add(pack.id, change)
         val warning = mcVersion?.takeIf { mod.modrinthGameVersions.isNotEmpty() && it !in mod.modrinthGameVersions }?.let {
-            tr("This file is for Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}. The newest version for $it is added instead.",
-                "Diese Datei ist für Minecraft ${mod.modrinthGameVersions.takeLast(2).joinToString()}. Stattdessen wird die neueste Version für $it hinzugefügt.")
+            S.fileMinecraft(mod.modrinthGameVersions.takeLast(2).joinToString(), it)
         }
         set(name, BrowseState.Added(mod, change.key, useModrinth && cf == null, warning, asCurseForge = cf != null))
     }

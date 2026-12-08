@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.importing.ImportPreview
@@ -135,7 +137,7 @@ class ImportViewModel(
         val t = input.trim()
         val other = t.takeIf { (it.startsWith("https://") || it.startsWith("http://") || GitCli.isSsh(it)) && GitHubClient.fullNameOf(it) == null }
         val url = other ?: GitHubClient.cloneUrlOf(t)
-            ?: return tr("That doesn't look like a repository link.", "Das sieht nicht nach einem Repository-Link aus.")
+            ?: return S.doesntLook
         val full = GitHubClient.fullNameOf(url) ?: url.removeSuffix("/").removeSuffix(".git").substringAfterLast(':').let { p ->
             p.split('/').takeLast(2).joinToString("/") }
         cloneRepo(GitHubRepo(full, url, url.removeSuffix(".git"), false, null))
@@ -149,15 +151,15 @@ class ImportViewModel(
         val folder = repo.fullName.substringAfterLast('/').removeSuffix(".git")
             .replace(Regex("[^A-Za-z0-9 _-]+"), "-").trim('-', ' ').ifEmpty { "pack" }
         val target = defaultParentDir.resolve(folder)
-        go(ImportStep.Analyzing(tr("Downloading ${repo.fullName} …", "Lade ${repo.fullName} herunter …")))
+        go(ImportStep.Analyzing(S.downloadingDots(repo.fullName)))
         scope.launch {
             if (Files.exists(target)) {
-                _step.value = ImportStep.Failed(tr("\"$target\" already exists.", "\"$target\" existiert bereits.")); return@launch
+                _step.value = ImportStep.Failed(S.targetAlready(target)); return@launch
             }
-            when (val r = operations.track(tr("Downloading ${repo.fullName}", "Lade ${repo.fullName} herunter")) { g.clone(repo.cloneUrl, target, s?.token) }) {
+            when (val r = operations.track(S.downloading(repo.fullName)) { g.clone(repo.cloneUrl, target, s?.token) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(r.error.message)
                 is Outcome.Ok -> if (Files.exists(target.resolve("pakku-lock.json"))) onImported(PackId.of(target))
-                else _step.value = ImportStep.Failed(tr("${repo.fullName} was downloaded to $target, but it isn't a Pakku pack (no pakku-lock.json).", "${repo.fullName} wurde nach $target heruntergeladen, ist aber kein Pakku-Pack (keine pakku-lock.json)."))
+                else _step.value = ImportStep.Failed(S.wasDownloaded(repo.fullName, target))
             }
         }
     }
@@ -220,12 +222,12 @@ class ImportViewModel(
             slug = hit.slugs[version.platform], name = hit.name, iconUrl = hit.iconUrl,
             versionId = version.id, versionNumber = version.versionNumber,
         )
-        val label = tr("Downloading ${hit.name} ${version.versionNumber} …", "Lade ${hit.name} ${version.versionNumber} …")
+        val label = S.downloadingVmDots(hit.name, version.versionNumber)
         go(ImportStep.Analyzing(label))
         scope.launch {
             when (val d = operations.track(label.removeSuffix(" …")) { browser.download(version) }) {
                 is Outcome.Failure -> _step.value = ImportStep.Failed(d.error.message)
-                is Outcome.Ok -> analyze(tr("Reading ${version.fileName} …", "Lese ${version.fileName} …")) { importer.analyzeFile(d.value) }
+                is Outcome.Ok -> analyze(S.readingDots(version.fileName)) { importer.analyzeFile(d.value) }
             }
         }
     }
@@ -233,16 +235,16 @@ class ImportViewModel(
     fun pickInstanceFolder(dir: Path) {
         scope.launch {
             withContext(Dispatchers.IO) { discovery.inspect(dir) }?.let(::analyzeInstance)
-                ?: run { _step.value = ImportStep.Failed(tr("\"$dir\" is not a folder.", "\"$dir\" ist kein Ordner.")) }
+                ?: run { _step.value = ImportStep.Failed(S.notFolder(dir)) }
         }
     }
 
     fun analyzeInstance(instance: GameInstance) {
         modpackSource = null
-        analyze(tr("Detecting mods in ${instance.name} …", "Erkenne Mods in ${instance.name} …")) { importer.analyzeInstance(instance, _target.value) }
+        analyze(S.detectingMods(instance.name)) { importer.analyzeInstance(instance, _target.value) }
     }
 
-    fun analyzeFile(file: Path) { modpackSource = null; analyze(tr("Reading ${file.fileName} …", "Lese ${file.fileName} …")) { importer.analyzeFile(file) } }
+    fun analyzeFile(file: Path) { modpackSource = null; analyze(S.readingDots(file.fileName)) { importer.analyzeFile(file) } }
 
     private fun analyze(label: String, block: suspend () -> Outcome<ImportPreview>) {
         go(ImportStep.Analyzing(label))
@@ -299,7 +301,7 @@ class ImportViewModel(
         if (p.importing || p.name.isBlank() || p.folderName.isBlank()) return
         _step.value = p.copy(importing = true, error = null)
         scope.launch {
-            val r = operations.track(tr("Importing ${p.name}", "Importiere ${p.name}")) {
+            val r = operations.track(S.importingPName(p.name)) {
                 importer.import(ImportRequest(p.preview.token, p.parentDir, p.folderName.trim(), p.name.trim(), p.folders, p.curseForgeAutomatic, base = modpackSource))
             }
             when (r) {

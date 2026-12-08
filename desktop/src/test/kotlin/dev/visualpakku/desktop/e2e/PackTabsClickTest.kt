@@ -32,7 +32,8 @@ class PackTabsClickTest {
         setContent { VisualPakkuTheme { PackScreen(PackState.Success(details), UpdatesState.NotChecked, emptySet(), actions) } }
         waitForIdle()
         for (tab in listOf("Configs", "Mods", "Keybinds", "Configs", "Keybinds", "Mods")) {
-            onAllNodesWithText(tab).onFirstClickable(tab).performClick()
+            // the Mods view's label carries its count ("Mods 13")
+            onAllNodesWithText(tab, substring = tab == "Mods").onFirstClickable(tab).performClick()
             mainClock.advanceTimeBy(2_000)
             waitForIdle()
             if (tab == "Keybinds") check(onAllNodesWithText("KEYS-TAB-CONTENT").fetchSemanticsNodes().isNotEmpty()) { "Keybinds tab didn't open" }

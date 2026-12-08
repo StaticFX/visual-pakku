@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.export.ExportFormat
@@ -128,7 +130,7 @@ class LauncherExportViewModel(
         val kind = s.launcher ?: return
         val folder = s.targetFolder ?: return
         if (s.run is ExportRun.Working) return
-        _state.update { it.copy(step = 2, run = ExportRun.Working(tr("Starting …", "Starte …"))) }
+        _state.update { it.copy(step = 2, run = ExportRun.Working(S.starting)) }
         scope.launch {
             val result = if (kind == LauncherKind.PRISM) intoPrism(s.name.trim().ifBlank { pack.name }, s.keepLinked, folder) else asFile(kind, folder)
             _state.update { it.copy(step = if (result is ExportRun.Failed) 2 else 3, run = result) }
@@ -136,13 +138,13 @@ class LauncherExportViewModel(
     }
 
     private suspend fun intoPrism(name: String, link: Boolean, folder: Path): ExportRun {
-        working(tr("Creating the Prism instance …", "Lege die Prism-Instanz an …"))
+        working(S.creatingPrismInstance)
         val inst = when (val r = withContext(Dispatchers.IO) { NewInstances.prism(discovery, pack, name, folder) }) {
             is Outcome.Ok -> r.value
             is Outcome.Failure -> return ExportRun.Failed(r.error.message)
         }
         if (link) settings.write(settings.read().let { it.copy(syncTargets = it.syncTargets + (pack.id.value to inst.root.toString())) })
-        working(tr("Working out the files …", "Ermittle die Dateien …"))
+        working(S.working)
         val syncConfigs = settings.read().instanceOptions[pack.id.value]?.syncConfigs ?: true
         val plan = when (val r = syncer.plan(pack, inst, syncConfigs)) {
             is Outcome.Ok -> r.value
@@ -150,10 +152,10 @@ class LauncherExportViewModel(
         }
         plan.blockedReason?.let { syncer.discard(plan.token); return ExportRun.Failed(it) }
         val manual = plan.changes.count { it.kind == ChangeKind.MANUAL }
-        working(tr("Installing the pack …", "Installiere das Pack …"), 0f)
-        val applied = operations.track(tr("Installing ${pack.name} in Prism", "Installiere ${pack.name} in Prism")) {
+        working(S.installing, 0f)
+        val applied = operations.track(S.installingPrism(pack.name)) {
             syncer.apply(plan.token) { done, total ->
-                if (total > 0) working(tr("Installing the pack …", "Installiere das Pack …"), done.toFloat() / total)
+                if (total > 0) working(S.installing, done.toFloat() / total)
             }
         }
         return when (applied) {
@@ -165,8 +167,8 @@ class LauncherExportViewModel(
     private suspend fun asFile(kind: LauncherKind, folder: Path): ExportRun {
         val before = withContext(Dispatchers.IO) { discovery.discover().filter { it.launcher == kind }.map { it.root }.toSet() }
         val format = if (kind == LauncherKind.CURSEFORGE) ExportFormat.CURSEFORGE else ExportFormat.MODRINTH
-        working(tr("Exporting ${format.displayName} …", "Exportiere ${format.displayName} …"), 0f)
-        val r = operations.track(tr("Exporting for ${kind.displayName}", "Exportiere für ${kind.displayName}")) {
+        working(S.exportingDots(format.displayName), 0f)
+        val r = operations.track(S.exportingKindDisplayName(kind.displayName)) {
             exporter.export(pack.id, format, folder) { p -> working(phaseLabel(p), p.fraction) }
         }
         return when (r) {
@@ -204,10 +206,10 @@ class LauncherExportViewModel(
     private fun working(label: String, fraction: Float? = null) = _state.update { it.copy(run = ExportRun.Working(label, fraction)) }
 
     private fun phaseLabel(p: ExportProgress) = when (p.phase) {
-        ExportProgress.Phase.READING -> tr("Reading the pack …", "Lese das Pack …")
-        ExportProgress.Phase.DOWNLOADING -> if (p.total > 0) tr("Downloading files ${p.done} / ${p.total} …", "Lade Dateien ${p.done} / ${p.total} …") else tr("Downloading files …", "Lade Dateien …")
-        ExportProgress.Phase.PACKING -> tr("Packing …", "Packe …")
-        ExportProgress.Phase.COPYING -> tr("Copying …", "Kopiere …")
+        ExportProgress.Phase.READING -> S.readingPack
+        ExportProgress.Phase.DOWNLOADING -> if (p.total > 0) S.downloadingFilesDots(p.done, p.total) else S.downloadingFiles
+        ExportProgress.Phase.PACKING -> S.packing
+        ExportProgress.Phase.COPYING -> S.copying
     }
 
     companion object {

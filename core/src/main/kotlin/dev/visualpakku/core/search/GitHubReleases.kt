@@ -1,5 +1,7 @@
 package dev.visualpakku.core.search
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
@@ -63,11 +65,10 @@ class GitHubReleases(private val token: () -> String? = { null }) {
     /** "owner/repo", a github.com link (also to a release), with an optional "@tag". */
     suspend fun lookup(input: String): Outcome<Pair<GitHubProject, String?>> {
         val ref = parse(input) ?: return Outcome.Failure(CoreError.Network(
-            tr("That isn't a GitHub repository. Paste its link or write owner/repository.",
-                "Das ist kein GitHub-Repository. Füge den Link ein oder schreibe besitzer/repository.")))
+            S.isntGitHub))
         return try {
             val repo = json.decodeFromString<Repo>(get("/repos/${ref.first}") ?: return Outcome.Failure(CoreError.Network(
-                tr("There's no public repository ${ref.first} on GitHub.", "Auf GitHub gibt es kein öffentliches Repository ${ref.first}."))))
+                S.theres(ref.first))))
             val releases = json.decodeFromString<List<Release>>(get("/repos/${repo.fullName}/releases?per_page=30") ?: "[]")
                 .filter { !it.draft }
                 .map { r -> GitHubRelease(r.tag, r.name?.takeIf { it.isNotBlank() } ?: r.tag, r.prerelease, r.publishedAt,
@@ -92,9 +93,8 @@ class GitHubReleases(private val token: () -> String? = { null }) {
         when (res.statusCode()) {
             in 200..299 -> res.body()
             404 -> null
-            403, 429 -> error(tr("GitHub is limiting requests right now. Sign in to GitHub (Settings → Accounts) or try again later.",
-                "GitHub begrenzt Anfragen gerade. Melde dich bei GitHub an (Einstellungen → Konten) oder versuche es später."))
-            else -> error(tr("GitHub responded with HTTP ${res.statusCode()}", "GitHub antwortet mit HTTP ${res.statusCode()}"))
+            403, 429 -> error(S.gitHubLimiting)
+            else -> error(S.gitHubResponded(res.statusCode()))
         }
     }
 

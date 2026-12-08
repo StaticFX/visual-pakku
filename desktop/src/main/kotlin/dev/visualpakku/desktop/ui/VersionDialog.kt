@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,11 +28,11 @@ private fun describe(i: CompatIssue, projectId: String): String {
     val other = i.providerName ?: i.modId
     val own = i.dependentProject == projectId
     return when (i.kind) {
-        CompatIssue.Kind.MISSING -> tr("Needs ${i.modId}, which isn't in the pack", "Braucht ${i.modId}, die nicht im Pack ist")
-        CompatIssue.Kind.WRONG_VERSION -> if (own) tr("Needs a different version of $other", "Braucht eine andere Version von $other")
-            else tr("${i.dependentName} needs a different version of it", "${i.dependentName} braucht eine andere Version davon")
-        CompatIssue.Kind.INCOMPATIBLE -> if (own) tr("Doesn't work with $other", "Funktioniert nicht mit $other")
-            else tr("${i.dependentName} doesn't work with it", "${i.dependentName} funktioniert nicht damit")
+        CompatIssue.Kind.MISSING -> S.needsWhich(i.modId)
+        CompatIssue.Kind.WRONG_VERSION -> if (own) S.needsDifferentVersion(other)
+            else S.needsDifferent(i.dependentName)
+        CompatIssue.Kind.INCOMPATIBLE -> if (own) S.doesntWorkOther(other)
+            else S.doesntWork(i.dependentName)
     }
 }
 
@@ -47,12 +48,12 @@ fun ChooseVersionDialog(choice: VersionChoice, onUse: (ModVersion) -> Unit, onDi
     val suggestion = versions?.firstOrNull { !it.isCurrent && choice.fits[it.fileName]?.fits == true }?.fileName
     LaunchedEffect(suggestion) { if (!touched && suggestion != null) picked = suggestion }
     Modal(onDismiss, width = 640.dp) {
-        DialogTitle(tr("Change the version of $name", "Version von $name ändern"),
-            tr("Visual Pakku checks the newest versions against the other mods in your pack.", "Visual Pakku prüft die neuesten Versionen gegen die anderen Mods in deinem Pack."))
+        DialogTitle(S.changeVersionName(name),
+            S.visualPakkuChecks)
         when {
             choice.error != null -> Text(choice.error!!, style = MaterialTheme.typography.bodyMedium, color = extra.warning)
-            versions == null -> Text(tr("Loading versions …", "Versionen werden geladen …"), style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
-            versions.isEmpty() -> Text(tr("There are no other versions for this Minecraft version and loader.", "Für diese Minecraft-Version und diesen Loader gibt es keine anderen Versionen."),
+            versions == null -> Text(S.loadingVersions, style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
+            versions.isEmpty() -> Text(S.there,
                 style = MaterialTheme.typography.bodyMedium, color = extra.subtle)
             else -> Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(MaterialTheme.shapes.medium).background(extra.slot).verticalScroll(rememberScrollState())) {
                 versions.forEachIndexed { i, v ->
@@ -64,9 +65,8 @@ fun ChooseVersionDialog(choice: VersionChoice, onUse: (ModVersion) -> Unit, onDi
                         Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(v.fileName, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (v.releaseType != "release") Text(if (v.releaseType == "beta") tr("Beta", "Beta") else tr("Alpha", "Alpha"),
-                                    style = MaterialTheme.typography.labelSmall, color = extra.warning)
-                                if (v.isCurrent) Text(tr("In the pack now", "Jetzt im Pack"), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                                if (v.releaseType != "release") Tag(if (v.releaseType == "beta") S.beta else S.alpha, Tone.WARNING)
+                                if (v.isCurrent) Tag(S.packNow)
                             }
                             FitLine(fit, checking, choice.entry.id, v.isCurrent)
                         }
@@ -75,13 +75,12 @@ fun ChooseVersionDialog(choice: VersionChoice, onUse: (ModVersion) -> Unit, onDi
                 }
             }
         }
-        Text(tr("$name stays on the version you pick. Updates won't change it until you unpin it.",
-            "$name bleibt auf der gewählten Version. Updates ändern sie nicht, bis du sie wieder freigibst."),
+        Text(S.staysVersion(name),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(S.cancel) }
             val v = versions?.firstOrNull { it.fileName == picked }
-            BlockButton(enabled = v != null, onClick = { v?.let(onUse) }) { Text(tr("Use this version", "Diese Version nutzen")) }
+            BlockButton(enabled = v != null, onClick = { v?.let(onUse) }) { Text(S.useVersion) }
         }
     }
 }
@@ -91,13 +90,12 @@ private fun FitLine(fit: VersionFit?, checking: Boolean, projectId: String, curr
     val extra = AppTheme.extra
     val (text, color) = when {
         fit != null && fit.fits && fit.solves.isNotEmpty() ->
-            tr("Works with your pack. Fixes: ${fit.solves.joinToString { describe(it, projectId).replaceFirstChar(Char::lowercase) }}",
-                "Passt zu deinem Pack. Behebt: ${fit.solves.joinToString { describe(it, projectId) }}") to Color(0xFF7BC96F)
-        fit != null && fit.fits -> tr("Works with your pack", "Passt zu deinem Pack") to Color(0xFF7BC96F)
-        fit != null -> (describe(fit.problems.first(), projectId) + if (fit.problems.size > 1) tr(" (and ${fit.problems.size - 1} more)", " (und ${fit.problems.size - 1} weitere)") else "") to extra.warning
-        checking -> tr("Checking …", "Wird geprüft …") to extra.subtle
+            S.worksPack(fit.solves.joinToString { describe(it, projectId).replaceFirstChar(Char::lowercase) }, fit.solves.joinToString { describe(it, projectId) }) to MaterialTheme.colorScheme.primary
+        fit != null && fit.fits -> S.works to MaterialTheme.colorScheme.primary
+        fit != null -> (describe(fit.problems.first(), projectId) + if (fit.problems.size > 1) S.fitCount(fit.problems.size - 1) else "") to extra.warning
+        checking -> S.checkingDotsWird to extra.subtle
         current -> "" to extra.subtle
-        else -> tr("Not checked", "Nicht geprüft") to extra.subtle
+        else -> S.notChecked to extra.subtle
     }
     if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

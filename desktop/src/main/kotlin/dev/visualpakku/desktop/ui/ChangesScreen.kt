@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.AnimatedContent
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloat
@@ -63,7 +65,6 @@ import dev.visualpakku.core.issues.IssueFix
 import dev.visualpakku.core.issues.IssueSeverity
 import dev.visualpakku.core.model.Loader
 import dev.visualpakku.core.model.Origin
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.theme.Radii
 import kotlin.math.cos
 import kotlin.math.floor
@@ -116,17 +117,17 @@ fun ChangesScreen(
     }
     // the same chrome as the other wizards: back to the pack, title, where you are; actions at the bottom
     WizardScreen(
-        tr("Planned changes", "Geplante Änderungen"),
-        listOf(tr("Changes", "Änderungen"), tr("Review", "Prüfen"), tr("Apply", "Anwenden"), tr("Save", "Sichern"), tr("Update instance", "Instanz aktualisieren")),
+        S.plannedChanges,
+        listOf(S.changes, S.review, S.apply, S.saveSichern, S.updateInstance),
         stage, details.summary.name, onBack = onClose, onCancel = null,
     ) {
         AnimatedContent(review::class, transitionSpec = { with(Motion) { fadeThrough(1) } }, modifier = Modifier.weight(1f)) { _ ->
             when (val r = review) {
                 ReviewState.Closed -> Cart(changes, onRemove, onClear, onReview, issueDelta, onFix, details, updateNotices)
-                is ReviewState.Staging -> LiveSteps(tr("Trying out your changes …", "Probiere deine Änderungen aus …"),
-                    tr("They run on a copy first. Nothing is written to your pack yet.", "Sie laufen erst auf einer Kopie. In dein Pack wird noch nichts geschrieben."), r.steps)
+                is ReviewState.Staging -> LiveSteps(S.trying,
+                    S.theyRun, r.steps)
                 is ReviewState.Ready -> Review(r.staged.diff, r.staged.warnings.filterNot(::isKeyNoise), onBackToCart, onApply, issueDelta, updateNotices)
-                is ReviewState.Applying -> LiveSteps(tr("Applying changes …", "Wende Änderungen an …"), null, r.steps)
+                is ReviewState.Applying -> LiveSteps(S.applying, null, r.steps)
                 is ReviewState.Failed -> Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WarningText(r.message, color = MaterialTheme.colorScheme.error)
@@ -147,37 +148,36 @@ private fun Cart(changes: List<Change>, onRemove: (String) -> Unit, onClear: () 
                  details: PackDetails? = null, updateNotices: List<String> = emptyList()) {
     val extra = AppTheme.extra
     if (changes.isEmpty()) {
-        CenteredMessage(tr("Nothing planned yet", "Noch nichts geplant"), icon = Icons.ShoppingBasket)
+        CenteredMessage(S.nothingPlanned, icon = Icons.ShoppingBasket)
         return
     }
     WizardActions(start = {
-        Text(trn(changes.size, "1 change selected", "${changes.size} changes selected", "1 Änderung ausgewählt", "${changes.size} Änderungen ausgewählt"),
+        Text(S.changesSelected(changes.size),
             color = extra.muted)
-        TextLink(tr("Clear all", "Alle verwerfen"), onClear, color = extra.muted)
+        TextLink(S.clearAll, onClear, color = extra.muted)
     }) {
-        BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, tr("Review", "Prüfen")) }
+        BlockButton(onClick = onReview) { IconLabel(Icons.FileDiff, S.review) }
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (updateNotices.isNotEmpty()) Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().slot(focused = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("Notices", "Hinweise").uppercase(), style = PixelSection, color = extra.muted)
+            SectionLabel(S.notices)
             updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
         }
         IssueDeltaList(issueDelta, onFix)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(changes, key = { it.key }) { c ->
-                Row(
-                    Modifier.fillMaxWidth().animateItem().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val (icon, color) = changeStyle(c)
-                    AppIcon(icon, color, 16.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(changeTitle(c), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        changeDetail(c)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                SurfaceCard(Modifier.animateItem(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val (icon, color) = changeStyle(c)
+                        AppIcon(icon, color, 16.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(changeTitle(c), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            changeDetail(c)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                        details?.let { changeOrigins(c, it) }?.takeIf { it.isNotEmpty() }?.let { Box(Modifier.padding(horizontal = 8.dp)) { OriginBadges(it) } }
+                        IconAction(Icons.Undo2, S.removeFromChanges) { onRemove(c.key) }
                     }
-                    details?.let { changeOrigins(c, it) }?.takeIf { it.isNotEmpty() }?.let { Box(Modifier.padding(horizontal = 8.dp)) { OriginBadges(it) } }
-                    IconAction(Icons.Undo2, tr("Remove from changes", "Aus den Änderungen nehmen")) { onRemove(c.key) }
                 }
             }
         }
@@ -212,32 +212,31 @@ private fun changeStyle(c: Change) = when (c) {
 fun changeLabel(c: Change): String = changeTitle(c)
 
 private fun changeTitle(c: Change) = when (c) {
-    is Change.Add -> tr("Add ${c.hit.name}", "${c.hit.name} hinzufügen")
-    is Change.Remove -> tr("Remove ${c.name}", "${c.name} entfernen")
-    is Change.Update -> tr("Update ${c.name}", "${c.name} aktualisieren")
-    is Change.SetVersion -> tr("Change ${c.name} version", "Version von ${c.name} ändern")
-    is Change.SetSide -> tr("${c.name}: ${sideLabel(c.side)}", "${c.name}: ${sideLabel(c.side)}")
-    is Change.Pin -> if (c.pinned) tr("Pin ${c.name}", "${c.name} festhalten") else tr("Unpin ${c.name}", "${c.name} freigeben")
-    is Change.AddLocalFile -> tr("Add local file ${c.file.fileName}", "Lokale Datei ${c.file.fileName} hinzufügen")
-    is Change.EditInfo -> tr("Pack info: ${c.name} ${c.version}", "Pack-Infos: ${c.name} ${c.version}")
-    is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { tr("$it ${c.to}", "$it ${c.to}") }
+    is Change.Add -> S.addEdgeName(c.hit.name)
+    is Change.Remove -> S.removeCName(c.name)
+    is Change.Update -> S.updateCName(c.name)
+    is Change.SetVersion -> S.changeNameOf(c.name)
+    is Change.SetSide -> S.cName(c.name, sideLabel(c.side))
+    is Change.Pin -> if (c.pinned) S.pin(c.name) else S.unpin(c.name)
+    is Change.AddLocalFile -> S.addLocalFile(c.file.fileName)
+    is Change.EditInfo -> S.packInfoCName(c.name, c.version)
+    is Change.SetLoader -> Loader(c.loader, c.to).displayName.let { S.valueC(it, c.to) }
     is Change.Resync -> c.label
-    is Change.Settings -> tr("Settings of ${c.name}", "Einstellungen von ${c.name}")
-    is Change.EditConfig -> tr("Edit ${c.relPath.substringAfter('/')}", "${c.relPath.substringAfter('/')} bearbeiten")
-    is Change.UpdateBase -> tr("Update ${c.modpack} to ${c.versionNumber}", "${c.modpack} auf ${c.versionNumber} aktualisieren")
+    is Change.Settings -> S.settingsCName(c.name)
+    is Change.EditConfig -> S.editC(c.relPath.substringAfter('/'))
+    is Change.UpdateBase -> S.updateC(c.modpack, c.versionNumber)
     is Change.EditFiles -> c.label
 }
 
 private fun changeDetail(c: Change): String? = when (c) {
-    is Change.Add -> tr("Dependencies are added during review", "Abhängigkeiten kommen beim Prüfen dazu")
-    is Change.Remove -> if (c.ids.size > 1) trn(c.ids.size - 1, "and 1 unused dependency", "and ${c.ids.size - 1} unused dependencies",
-        "und 1 ungenutzte Abhängigkeit", "und ${c.ids.size - 1} ungenutzte Abhängigkeiten") else null
+    is Change.Add -> S.dependenciesAdded
+    is Change.Remove -> if (c.ids.size > 1) S.unused(c.ids.size - 1) else null
     is Change.Update -> c.toFile
     is Change.SetVersion -> c.fileName
-    is Change.SetLoader -> tr("from ${c.from}. The linked instance gets it when you update it.", "von ${c.from}. Die verknüpfte Instanz bekommt sie beim nächsten Aktualisieren.")
-    is Change.EditConfig -> trn(c.options, "1 option changed", "${c.options} options changed", "1 Option geändert", "${c.options} Optionen geändert")
-    is Change.EditFiles -> c.summary ?: trn(c.files.size, "1 file", "${c.files.size} files", "1 Datei", "${c.files.size} Dateien")
-    is Change.UpdateBase -> tr("from ${c.fromVersion} · ", "von ${c.fromVersion} · ") + trn(c.accepted.size, "1 change taken", "${c.accepted.size} changes taken", "1 Änderung übernommen", "${c.accepted.size} Änderungen übernommen")
+    is Change.SetLoader -> S.fromLinked(c.from)
+    is Change.EditConfig -> S.optionsChanged(c.options)
+    is Change.EditFiles -> c.summary ?: S.filesDateien(c.files.size)
+    is Change.UpdateBase -> S.fromLower(c.fromVersion) + S.changesTaken(c.accepted.size)
     else -> null
 }
 
@@ -298,34 +297,37 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
         Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (updateNotices.isNotEmpty() || problems.isNotEmpty() || warnings.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().slot(focused = risky).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Notices", "Hinweise").uppercase(), style = PixelSection, color = extra.muted)
+                    SectionLabel(S.notices)
                     updateNotices.forEach { WarningText(it, color = MaterialTheme.colorScheme.error) }
                     problems.forEach { issue ->
-                        WarningText(tr("New problem: ", "Neues Problem: ") + issue.title,
+                        WarningText(S.newProblem + issue.title,
                             color = if (issue.severity == IssueSeverity.ERROR) MaterialTheme.colorScheme.error else extra.warning)
                     }
                     warnings.forEach { WarningText(it) }
                 }
             }
             issueDelta?.resolved?.takeIf { it.isNotEmpty() }?.let {
-                Text(trn(it.size, "Fixes 1 problem", "Fixes ${it.size} problems", "Behebt 1 Problem", "Behebt ${it.size} Probleme"),
+                Text(S.fixes(it.size),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            if (diff.isEmpty) Text(tr("These changes don't modify anything.", "Diese Änderungen verändern nichts."), color = extra.muted)
-            Text(trn(diff.projects.size + diff.info.size, "1 change", "${diff.projects.size + diff.info.size} changes", "1 Änderung", "${diff.projects.size + diff.info.size} Änderungen").uppercase(),
-                style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+            if (diff.isEmpty) Text(S.theseChanges, color = extra.muted)
+            SectionLabel(S.changesAenderungen(diff.projects.size + diff.info.size),
+                Modifier.padding(top = 4.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(diff.info, key = { "info:" + it.first }) { (field, a, b) ->
                     SummaryRow(Icons.Settings, extra.muted, field, "${a.ifBlank { "—" }} → ${b.ifBlank { "—" }}")
                 }
-                items(diff.projects, key = { it.kind.name + it.name }) { SummaryRow(it) }
+                items(diff.projects, key = { it.kind.name + it.name }) { c ->
+                    val (icon, color, label) = summaryStyle(c)
+                    SummaryRow(icon, color, c.name, label)
+                }
             }
         }
     }
     // the files Pakku will write, line by line
     val files = @Composable { m: Modifier ->
         Column(m) {
-            Text(tr("File changes", "Dateiänderungen").uppercase(), style = PixelSection, color = extra.muted)
+            SectionLabel(S.fileChanges)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 diff.files.forEach { f ->
@@ -339,7 +341,7 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
                         Spacer(Modifier.width(6.dp))
                         if (f.added > 0) Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         if (f.removed > 0) Text(" −${f.removed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        if (f.hunks.isEmpty()) Text(if (f.isNew) tr(" new", " neu") else tr(" changed", " geändert"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                        if (f.hunks.isEmpty()) Text(if (f.isNew) S.newNeu else S.changed, style = MaterialTheme.typography.labelSmall, color = extra.muted)
                     }
                 }
             }
@@ -365,43 +367,42 @@ private fun Review(diff: ChangesetDiff, warnings: List<String>, onBack: () -> Un
         }
         WizardActions(onBack, start = {
             // narrow windows: one at a time
-            if (!sideBySide && diff.files.isNotEmpty()) TextLink(if (showFiles) tr("Show the summary", "Zusammenfassung zeigen") else tr("Show file changes", "Dateiänderungen zeigen"),
+            if (!sideBySide && diff.files.isNotEmpty()) TextLink(if (showFiles) S.showSummary else S.showFileChanges,
                 { showFiles = !showFiles })
         }) {
             if (risky)
                 BlockButton(variant = if (issueDelta?.introducesErrors == true || updateNotices.isNotEmpty()) BlockVariant.Danger else BlockVariant.Primary, onClick = onApply, enabled = !diff.isEmpty) {
-                    IconLabel(Icons.TriangleAlert, tr("Apply anyway", "Trotzdem anwenden"))
+                    IconLabel(Icons.TriangleAlert, S.applyAnyway)
                 }
-            else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, tr("Apply", "Anwenden")) }
+            else BlockButton(onClick = onApply, enabled = !diff.isEmpty) { IconLabel(Icons.Check, S.apply) }
         }
     }
 }
 
+/** A project change's icon, colour and what happened to it. */
 @Composable
-private fun SummaryRow(c: ProjectChange) {
+private fun summaryStyle(c: ProjectChange): Triple<ImageVector, Color, String> {
     val extra = AppTheme.extra
-    val (icon, color, label) = when (c.kind) {
-        ProjectChangeKind.ADDED -> Triple(Icons.Plus, MaterialTheme.colorScheme.primary, if (c.asDependency) tr("added as dependency", "als Abhängigkeit") else tr("added", "hinzugefügt"))
-        ProjectChangeKind.REMOVED -> Triple(Icons.Trash2, MaterialTheme.colorScheme.error, tr("removed", "entfernt"))
+    return when (c.kind) {
+        ProjectChangeKind.ADDED -> Triple(Icons.Plus, MaterialTheme.colorScheme.primary, if (c.asDependency) S.addedAs else S.addedLower)
+        ProjectChangeKind.REMOVED -> Triple(Icons.Trash2, MaterialTheme.colorScheme.error, S.removedLower)
         ProjectChangeKind.UPDATED -> Triple(Icons.ArrowUp, MaterialTheme.colorScheme.secondary, "${c.before} → ${c.after}")
         ProjectChangeKind.SIDE_CHANGED -> Triple(Icons.Layers, extra.sideBoth, "${c.before?.lowercase() ?: "?"} → ${c.after?.lowercase()}")
-        ProjectChangeKind.PINNED -> Triple(Icons.Pin, extra.muted, tr("pinned", "festgehalten"))
-        ProjectChangeKind.UNPINNED -> Triple(Icons.PinOff, extra.muted, tr("unpinned", "freigegeben"))
+        ProjectChangeKind.PINNED -> Triple(Icons.Pin, extra.muted, S.pinnedLower)
+        ProjectChangeKind.UNPINNED -> Triple(Icons.PinOff, extra.muted, S.unpinned)
     }
-    SummaryRow(icon, color, c.name, label)
 }
 
 @Composable
 private fun SummaryRow(icon: ImageVector, color: Color, title: String, detail: String) {
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(AppTheme.extra.card).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(icon, color, 15.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SurfaceCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(icon, color, 15.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -412,7 +413,7 @@ private fun FileDiffView(file: FileDiff, modifier: Modifier) {
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     Box(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface)) {
         if (file.hunks.isEmpty()) {
-            Text(tr("Binary file", "Binärdatei") + ": ${file.path}", color = extra.muted, modifier = Modifier.padding(16.dp))
+            Text(S.binary + ": ${file.path}", color = extra.muted, modifier = Modifier.padding(16.dp))
             return@Box
         }
         SelectionContainer {
@@ -465,24 +466,24 @@ private fun Done(
     Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).centered(720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SuccessBadge(appear.value)
+            SuccessCheck(appear.value)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.rise(0.12f)) {
-                Text(tr("Changes applied", "Änderungen angewendet"), style = MaterialTheme.typography.headlineSmall)
+                Text(S.changesApplied, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(
-                        d.projects.count { it.kind == ProjectChangeKind.ADDED }.takeIf { it > 0 }?.let { tr("$it added", "$it hinzugefügt") },
-                        d.projects.count { it.kind == ProjectChangeKind.REMOVED }.takeIf { it > 0 }?.let { tr("$it removed", "$it entfernt") },
-                        d.projects.count { it.kind == ProjectChangeKind.UPDATED }.takeIf { it > 0 }?.let { tr("$it updated", "$it aktualisiert") },
+                        d.projects.count { it.kind == ProjectChangeKind.ADDED }.takeIf { it > 0 }?.let { S.valueAdded(it) },
+                        d.projects.count { it.kind == ProjectChangeKind.REMOVED }.takeIf { it > 0 }?.let { S.valueRemoved(it) },
+                        d.projects.count { it.kind == ProjectChangeKind.UPDATED }.takeIf { it > 0 }?.let { S.valueUpdated(it) },
                         d.projects.count { it.kind !in setOf(ProjectChangeKind.ADDED, ProjectChangeKind.REMOVED, ProjectChangeKind.UPDATED) }
-                            .takeIf { it > 0 }?.let { trn(it, "1 setting", "$it settings", "1 Einstellung", "$it Einstellungen") },
-                    ).joinToString(" · ").ifEmpty { tr("Pack info updated", "Pack-Infos aktualisiert") },
+                            .takeIf { it > 0 }?.let { S.settingsEinstellungen(it) },
+                    ).joinToString(" · ").ifEmpty { S.packInfo },
                     color = extra.muted,
                 )
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(tr("NEXT", "ALS NÄCHSTES"), style = PixelSection, color = extra.subtle, modifier = Modifier.rise(0.22f))
+        SectionLabel(S.next, Modifier.rise(0.22f))
 
         // one step at a time: save it as a version, then bring it into the game
         AnimatedContent(instanceStep, Modifier.rise(0.3f), transitionSpec = { with(Motion) { fadeThrough(1) } }) { inInstance ->
@@ -491,7 +492,7 @@ private fun Done(
         }
     }
     WizardActions {
-        BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, tr("Done", "Fertig")) }
+        BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { IconLabel(Icons.Check, S.done) }
     }
     }
 }
@@ -500,17 +501,16 @@ private fun Done(
 @Composable
 internal fun UpdateInstanceCard(instanceName: String?, launcher: LauncherKind?, onSync: () -> Unit) {
     val extra = AppTheme.extra
-    NextCard(Icons.Download, tr("Update instance", "Instanz aktualisieren"), done = false) {
+    NextCard(Icons.Download, S.updateInstance, done = false) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             launcher?.let { LauncherLogo(it, 28.dp) }
             Text(
-                if (instanceName != null) tr("$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} doesn't have these changes yet.",
-                    "$instanceName${launcher?.let { " in ${it.displayName}" } ?: ""} hat diese Änderungen noch nicht.")
-                else tr("No instance is linked yet. Pick one to play these changes.", "Noch keine Instanz verknüpft. Wähle eine, um mit diesen Änderungen zu spielen."),
+                if (instanceName != null) S.doesntHave(instanceName, launcher?.let { " in ${it.displayName}" } ?: "")
+                else S.noInstanceLinked,
                 color = extra.muted, modifier = Modifier.weight(1f),
             )
             BlockButton(onClick = onSync) {
-                IconLabel(Icons.Download, if (instanceName != null) tr("Update instance", "Instanz aktualisieren") else tr("Choose instance", "Instanz wählen"))
+                IconLabel(Icons.Download, if (instanceName != null) S.updateInstance else S.chooseInstance)
             }
         }
     }
@@ -529,41 +529,39 @@ private fun SaveCard(
     val git = r.git ?: return
     val saving = r.committing != null && !r.committed
     val saved = r.committed && !r.uploadRejected
-    NextCard(Icons.GitCommitHorizontal, tr("Save as a version", "Als Version sichern"), done = saved) {
+    NextCard(Icons.GitCommitHorizontal, S.saveAsVersion, done = saved) {
         when {
             saving || saved -> SaveProgress(saving = saving, saved = saved, label = r.committing
-                ?: if (r.pushed) tr("Saved and uploaded.", "Gesichert und hochgeladen.") else tr("Saved.", "Gesichert."))
+                ?: if (r.pushed) S.savedUploaded else S.savedGesichert)
             r.committed && r.uploadRejected -> {
-                Text(tr("Saved here, but not uploaded: someone uploaded newer versions in the meantime.",
-                    "Hier gesichert, aber nicht hochgeladen: Jemand hat inzwischen neuere Versionen hochgeladen."), color = extra.warning)
-                Text(tr("Get those first. Yours are uploaded right after.", "Hol die zuerst. Deine werden direkt danach hochgeladen."),
+                Text(S.savedHere, color = extra.warning)
+                Text(S.getThose,
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, tr("Get the new versions, then upload", "Neue Versionen holen, dann hochladen")) }
+                    BlockButton(enabled = r.committing == null, onClick = onGetNewThenUpload) { IconLabel(Icons.RefreshCw, S.getNew) }
                     r.committing?.let {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     }
                     Spacer(Modifier.weight(1f))
-                    TextLink(tr("Skip", "Überspringen"), onSkip, color = extra.muted)
+                    TextLink(S.skip, onSkip, color = extra.muted)
                 }
-                Text(tr("If they change the same lines, the History tab lets you keep yours separately or overwrite what's online.",
-                    "Ändern sie dieselben Zeilen, kannst du im Verlauf-Tab deine getrennt behalten oder online überschreiben."),
+                Text(S.ifThey,
                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
             else -> {
-                TextInput(r.commitMessage, onCommitMessage, placeholder = tr("What changed?", "Was hat sich geändert?"))
+                TextInput(r.commitMessage, onCommitMessage, placeholder = S.whatChanged)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     // one button: saving also uploads when the pack is online and you're signed in
                     val upload = canPush && git.remoteUrl != null
                     BlockButton(enabled = r.commitMessage.isNotBlank(), onClick = { onCommit(upload) }) {
-                        IconLabel(Icons.Check, tr("Save version", "Version sichern"))
+                        IconLabel(Icons.Check, S.saveVersion)
                     }
-                    if (upload) TextLink(tr("Save without uploading", "Ohne Hochladen sichern"), { onCommit(false) }, enabled = r.commitMessage.isNotBlank())
+                    if (upload) TextLink(S.saveWithout, { onCommit(false) }, enabled = r.commitMessage.isNotBlank())
                     Spacer(Modifier.weight(1f))
-                    TextLink(tr("Skip", "Überspringen"), onSkip, color = extra.muted)
+                    TextLink(S.skip, onSkip, color = extra.muted)
                 }
-                if (!canPush) Text(tr("Sign in with GitHub in Settings to upload versions.", "Zum Hochladen in den Einstellungen mit GitHub anmelden."),
+                if (!canPush) Text(S.signGitHubSettingsUpload,
                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
         }
@@ -602,7 +600,7 @@ internal fun SaveProgress(saving: Boolean, saved: Boolean, label: String) {
     } else null
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(40.dp)) {
-            if (saved) SuccessBadge(check.value, Modifier.size(40.dp))
+            if (saved) SuccessCheck(check.value, Modifier.size(40.dp))
             Text(label, color = if (saved) green else AppTheme.extra.muted, style = MaterialTheme.typography.bodyLarge)
         }
         Canvas(Modifier.fillMaxWidth().height(34.dp)) {
@@ -661,7 +659,7 @@ internal fun NextCard(icon: ImageVector, title: String, done: Boolean, modifier:
  * draws itself, and little pixel squares burst outward and fade, like experience orbs. [t] runs 0→1.
  */
 @Composable
-private fun SuccessBadge(t: Float, modifier: Modifier = Modifier.size(56.dp)) {
+private fun SuccessCheck(t: Float, modifier: Modifier = Modifier.size(56.dp)) {
     val green = MaterialTheme.colorScheme.primary
     val gold = AppTheme.extra.pending
     val pop = remember { Animatable(0.3f) }

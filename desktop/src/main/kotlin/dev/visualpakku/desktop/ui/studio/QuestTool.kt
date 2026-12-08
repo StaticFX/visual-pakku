@@ -1,9 +1,10 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -42,7 +41,6 @@ import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.i18n.trn
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.ui.*
 import java.nio.file.Files
 import kotlin.io.path.isRegularFile
@@ -55,8 +53,8 @@ import kotlin.math.roundToInt
  */
 object QuestTool : StudioTool {
     override val id = "ftbquests"
-    override val title get() = tr("Quests", "Quests")
-    override val subtitle get() = tr("Your FTB Quests book: chapters, quests and how they lead into each other.", "Dein FTB-Quests-Buch: Kapitel, Quests und wie sie aufeinander aufbauen.")
+    override val title get() = S.quests
+    override val subtitle get() = S.fTB
     override val icon = Icons.ListChecks
     override val fillsEditor = true
     // FTB's mods are on CurseForge only
@@ -76,9 +74,8 @@ object QuestTool : StudioTool {
         val book = remember(paths, ctx.staged) { QuestBook.read(paths, ctx.effectiveText) }
         if (book == null) {
             EditorLayout {
-                CanvasHint(tr("No quest book yet", "Noch kein Quest-Buch"),
-                    tr("Start the game once with FTB Quests and open the quest book in edit mode. Then edit it here.",
-                        "Starte das Spiel einmal mit FTB Quests und öffne das Quest-Buch im Bearbeitungsmodus. Danach hier bearbeiten."), Icons.ListChecks)
+                CanvasHint(S.noQuest,
+                    S.startGameOnce, Icons.ListChecks)
             }
             return
         }
@@ -86,9 +83,9 @@ object QuestTool : StudioTool {
         fun commit(files: Map<String, String>) {
             if (files.isEmpty()) return
             ctx.stage(Change.EditFiles(
-                tool = id, label = tr("Edit the quest book", "Quest-Buch bearbeiten"),
+                tool = id, label = S.editQuest,
                 files = (ctx.staged?.files.orEmpty() + files), overrides = mapOf("config" to OverrideScope.COMMON),
-                summary = trn((ctx.staged?.files.orEmpty() + files).size, "1 quest file", "${(ctx.staged?.files.orEmpty() + files).size} quest files", "1 Quest-Datei", "${(ctx.staged?.files.orEmpty() + files).size} Quest-Dateien"),
+                summary = S.questFiles((ctx.staged?.files.orEmpty() + files).size),
             ))
         }
         var chapterId by remember(book.chapters.map { it.id }) { mutableStateOf(book.chapters.firstOrNull()?.id) }
@@ -100,7 +97,7 @@ object QuestTool : StudioTool {
         var tool by remember { mutableStateOf("select") }
         EditorLayout(
             left = {
-                PanelSection(tr("Chapters", "Kapitel"), Modifier.weight(1f), count = book.chapters.size) {
+                PanelSection(S.chapters, Modifier.weight(1f), count = book.chapters.size) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                         book.chapters.forEach { c ->
                             OutlinerRow(Icons.ListChecks, c.label, c.id == chapterId, trailing = {
@@ -111,22 +108,22 @@ object QuestTool : StudioTool {
                 }
             },
             tools = listOf(
-                EditorTool("select", Icons.MousePointer, tr("Select and move", "Auswählen und verschieben")),
-                EditorTool("link", Icons.Link2, tr("Link: click a quest to make it need the selected one", "Verknüpfen: Klicke eine Quest, damit sie die gewählte braucht")),
-                EditorTool("add", Icons.Plus, tr("Add a quest", "Quest hinzufügen")),
+                EditorTool("select", Icons.MousePointer, S.selectMove),
+                EditorTool("link", Icons.Link2, S.linkClick),
+                EditorTool("add", Icons.Plus, S.addQuest),
             ),
             activeTool = tool,
             onTool = { t -> if (t == "add") { if (chapter != null) adding = true } else tool = t },
             canvasBar = {
                 Text(chapter?.label ?: "", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                Text(if (tool == "link") tr("Click a quest: it needs the selected one (click again to undo)", "Klicke eine Quest: Sie braucht die gewählte (nochmal klicken hebt es auf)")
-                    else tr("Drag to move · scroll to zoom · Shift-click to link", "Ziehen zum Verschieben · Scrollen zum Zoomen · Umschalt-Klick zum Verknüpfen"),
+                Text(if (tool == "link") S.clickQuest
+                    else S.drag,
                     style = MaterialTheme.typography.labelSmall, color = extra.subtle)
             },
             right = {
-                PanelSection(tr("Quest", "Quest"), Modifier.weight(1f)) {
+                PanelSection(S.quest, Modifier.weight(1f)) {
                     val q = selected?.let(book::quest)
-                    if (q == null) Text(tr("Select a quest on the map.", "Wähle eine Quest auf der Karte."), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(10.dp))
+                    if (q == null) Text(S.selectQuest, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(10.dp))
                     else Inspector(q, book, Modifier.fillMaxSize(),
                         onText = { t, sub -> commit(book.setText(q.id, t, sub)) },
                         onRemoveDependency = { d -> commit(book.setDependency(q.id, d, add = false)) },
@@ -139,7 +136,7 @@ object QuestTool : StudioTool {
                 onSelect = { selected = it },
                 onToggleDependency = { q, dep -> commit(book.setDependency(q, dep, add = dep !in (book.quest(q)?.dependencies ?: emptyList()))) },
                 onMove = { q, x, y -> commit(book.move(q, x, y)) })
-            else CanvasHint(tr("No chapter", "Kein Kapitel"), tr("This quest book has no chapters yet.", "Dieses Quest-Buch hat noch keine Kapitel."))
+            else CanvasHint(S.noChapter, S.questBook)
         }
         if (adding && chapter != null) AddQuestDialog(index, { adding = false }) { title, item, count, reward ->
             // to the right of what's there, on the same row as the selected quest
@@ -225,7 +222,7 @@ object QuestTool : StudioTool {
                     }
                 }
             }
-            if (chapter.quests.isEmpty()) Text(tr("No quests in this chapter yet.", "Noch keine Quests in diesem Kapitel."), color = extra.subtle, modifier = Modifier.align(Alignment.Center))
+            if (chapter.quests.isEmpty()) Text(S.noQuests, color = extra.subtle, modifier = Modifier.align(Alignment.Center))
         }
     }
 
@@ -238,34 +235,34 @@ object QuestTool : StudioTool {
         Column(modifier.padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(q.id, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-            FieldLabel(tr("Title", "Titel")); TextInput(title, { title = it })
-            FieldLabel(tr("Subtitle", "Untertitel")); TextInput(subtitle, { subtitle = it })
+            FieldLabel(S.title); TextInput(title, { title = it })
+            FieldLabel(S.subtitle); TextInput(subtitle, { subtitle = it })
             BlockButton(variant = BlockVariant.Secondary, enabled = title != q.title.orEmpty() || subtitle != q.subtitle.orEmpty(), onClick = { onText(title, subtitle) }) {
-                Text(tr("Save texts", "Texte übernehmen"))
+                Text(S.saveTexts)
             }
-            Text(tr("&-colour codes like &a work as in FTB Quests.", "&-Farbcodes wie &a funktionieren wie in FTB Quests."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            Text(S.colour, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             HorizontalDivider(color = extra.hairline)
-            FieldLabel(tr("Tasks", "Aufgaben"))
+            FieldLabel(S.tasks)
             q.tasks.forEach { t -> Text("${t.type}${t.item?.let { ": ${t.count ?: 1}× $it" } ?: ""}", style = MaterialTheme.typography.bodySmall) }
             if (q.tasks.isEmpty()) Text("—", color = extra.subtle)
-            FieldLabel(tr("Rewards", "Belohnungen"))
+            FieldLabel(S.rewards)
             q.rewards.forEach { r -> Text("${r.type}${r.item?.let { ": ${r.count ?: 1}× $it" } ?: ""}", style = MaterialTheme.typography.bodySmall) }
             if (q.rewards.isEmpty()) Text("—", color = extra.subtle)
             HorizontalDivider(color = extra.hairline)
-            FieldLabel(tr("Needs first", "Braucht zuerst"))
+            FieldLabel(S.needsFirst)
             q.dependencies.forEach { d ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(book.quest(d)?.label ?: d, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    IconAction(Icons.X, tr("Doesn't need it", "Braucht sie nicht"), extra.subtle) { onRemoveDependency(d) }
+                    IconAction(Icons.X, S.doesntNeed, extra.subtle) { onRemoveDependency(d) }
                 }
             }
-            if (q.dependencies.isEmpty()) Text(tr("Nothing: it's open from the start.", "Nichts: Sie ist von Anfang an offen."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            if (q.dependencies.isEmpty()) Text(S.nothingOpen, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             Spacer(Modifier.height(6.dp))
-            BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = true }) { IconLabel(Icons.Trash2, tr("Delete quest", "Quest löschen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = { confirm = true }) { IconLabel(Icons.Trash2, S.deleteQuest) }
         }
         if (confirm) Modal({ confirm = false }, width = 440.dp) {
-            DialogTitle(tr("Delete \"${q.label}\"?", "„${q.label}“ löschen?"), tr("Quests that need it won't anymore. Players who finished it keep their rewards.", "Quests, die sie brauchen, tun es dann nicht mehr. Spieler, die sie erledigt haben, behalten ihre Belohnungen."))
-            DialogButtons(tr("Delete", "Löschen"), { confirm = false; onDelete() }, { confirm = false }, destructive = true)
+            DialogTitle(S.deleteQuestion(q.label), S.questsNeed)
+            DialogButtons(S.delete, { confirm = false; onDelete() }, { confirm = false }, destructive = true)
         }
     }
 
@@ -276,15 +273,15 @@ object QuestTool : StudioTool {
         var count by remember { mutableStateOf("1") }
         var reward by remember { mutableStateOf("") }
         Modal(onDismiss, width = 520.dp) {
-            DialogTitle(tr("New quest", "Neue Quest"), tr("A quest to get an item. If a quest is selected, the new one needs it first.", "Eine Quest, ein Item zu besorgen. Ist eine Quest gewählt, braucht die neue sie zuerst."))
-            FieldLabel(tr("Title", "Titel")); TextInput(title, { title = it }, placeholder = tr("Get some wood", "Besorge Holz"))
-            FieldLabel(tr("Item to get", "Zu besorgendes Item"))
+            DialogTitle(S.newQuest, S.questGet)
+            FieldLabel(S.title); TextInput(title, { title = it }, placeholder = S.getSome)
+            FieldLabel(S.itemGet)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ItemPicker(item, { item = it }, index, Modifier.weight(1f))
                 TextInput(count, { count = it.filter(Char::isDigit) }, Modifier.width(80.dp), placeholder = "1")
             }
-            FieldLabel(tr("Reward item (optional)", "Belohnungs-Item (optional)")); ItemPicker(reward, { reward = it }, index, Modifier.fillMaxWidth(), placeholder = "")
-            DialogButtons(tr("Add", "Hinzufügen"), {
+            FieldLabel(S.reward); ItemPicker(reward, { reward = it }, index, Modifier.fillMaxWidth(), placeholder = "")
+            DialogButtons(S.add, {
                 if (item.contains(':')) onAdd(title.trim(), item.trim(), count.toLongOrNull()?.coerceAtLeast(1) ?: 1, reward.trim().ifBlank { null })
             }, onDismiss)
         }

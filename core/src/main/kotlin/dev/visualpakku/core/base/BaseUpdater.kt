@@ -1,5 +1,7 @@
 package dev.visualpakku.core.base
 
+import dev.visualpakku.core.i18n.S
+
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
@@ -53,7 +55,7 @@ class BaseUpdater(
 
     /** Downloads [version] and works out what it changes for the pack. */
     suspend fun prepare(pack: PackId, version: ModpackVersion, onProgress: suspend (Long, Long) -> Unit = { _, _ -> }): Outcome<BaseUpdate> {
-        val base = read(pack) ?: return Outcome.Failure(CoreError.Stale(tr("This pack isn't based on a modpack.", "Dieses Pack basiert auf keinem Modpack.")))
+        val base = read(pack) ?: return Outcome.Failure(CoreError.Stale(S.packIsntBased))
         val archive = when (val d = browser.download(version, cacheDir.resolve(base.projectId), onProgress)) {
             is Outcome.Failure -> return d
             is Outcome.Ok -> d.value
@@ -68,10 +70,7 @@ class BaseUpdater(
         }
         val plan = withContext(Dispatchers.IO) { BaseMerge.plan(base, sideOf(contents, version), details) { hashIn(pack.path, it) } }
         val warnings = buildList {
-            if (contents.missing > 0) add(trn(contents.missing, "1 file of the new version wasn't found on the platform and is left out.",
-                "${contents.missing} files of the new version weren't found on the platform and are left out.",
-                "1 Datei der neuen Version wurde auf der Plattform nicht gefunden und fehlt.",
-                "${contents.missing} Dateien der neuen Version wurden auf der Plattform nicht gefunden und fehlen."))
+            if (contents.missing > 0) add(S.filesNew(contents.missing))
         }
         return Outcome.Ok(BaseUpdate(version, archive, plan, warnings))
     }
@@ -81,8 +80,8 @@ class BaseUpdater(
      * new version the base. Returns a short summary for the progress log.
      */
     suspend fun applyTo(pack: PackId, archive: Path, versionId: String, versionNumber: String, accepted: Set<String>): Outcome<String> {
-        val base = read(pack) ?: return Outcome.Failure(CoreError.Stale(tr("This pack isn't based on a modpack.", "Dieses Pack basiert auf keinem Modpack.")))
-        if (!archive.isRegularFile()) return Outcome.Failure(CoreError.Stale(tr("The downloaded modpack is gone. Prepare the update again.", "Das geladene Modpack ist weg. Bereite das Update erneut vor.")))
+        val base = read(pack) ?: return Outcome.Failure(CoreError.Stale(S.packIsntBased))
+        if (!archive.isRegularFile()) return Outcome.Failure(CoreError.Stale(S.downloadedModpack))
         val contents = when (val c = ModpackArchive.read(archive, hasCurseForgeKey())) {
             is Outcome.Failure -> return c
             is Outcome.Ok -> c.value
@@ -149,9 +148,9 @@ class BaseUpdater(
             ))
         }
         return Outcome.Ok(listOfNotNull(
-            projects.takeIf { it > 0 }?.let { trn(it, "1 mod", "$it mods", "1 Mod", "$it Mods") },
-            files.takeIf { it > 0 }?.let { trn(it, "1 file", "$it files", "1 Datei", "$it Dateien") },
-        ).joinToString(", ").ifEmpty { tr("new base version", "neue Basis-Version") })
+            projects.takeIf { it > 0 }?.let { S.modsMods(it) },
+            files.takeIf { it > 0 }?.let { S.filesDateien(it) },
+        ).joinToString(", ").ifEmpty { S.newBase })
     }
 
     /**

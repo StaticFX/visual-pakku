@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.core.issues.IssueDelta
@@ -42,14 +43,13 @@ fun IssueDeltaBanner(delta: IssueDelta?, onShow: () -> Unit, modifier: Modifier 
             AppIcon(Icons.TriangleAlert, color, 18.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    trn(introduced.size, "Your changes would cause 1 problem", "Your changes would cause ${introduced.size} problems",
-                        "Deine Änderungen würden 1 Problem verursachen", "Deine Änderungen würden ${introduced.size} Probleme verursachen"),
+                    S.changesWould(introduced.size),
                     fontWeight = FontWeight.SemiBold, color = color,
                 )
-                Text(introduced.first().title + if (introduced.size > 1) tr(" and more", " und mehr") else "",
+                Text(introduced.first().title + if (introduced.size > 1) S.moreUnd else "",
                     style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
             }
-            BlockButton(variant = BlockVariant.Secondary, onClick = onShow) { IconLabel(Icons.ChevronRight, tr("Show", "Anzeigen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onShow) { IconLabel(Icons.ChevronRight, S.show) }
         }
     }
 }
@@ -61,19 +61,18 @@ fun IssueDeltaList(delta: IssueDelta?, onFix: (IssueFix) -> Unit, modifier: Modi
     val extra = AppTheme.extra
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (delta.introduced.isNotEmpty()) {
-            Text(tr("NEW PROBLEMS", "NEUE PROBLEME"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            SectionLabel(S.newProblems)
             delta.introduced.sortedBy { it.severity }.forEach { IssueRow(it, onFix) }
         }
         if (delta.resolved.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text(tr("FIXED BY THESE CHANGES", "DADURCH BEHOBEN"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            SectionLabel(S.fixed)
             delta.resolved.forEach { issue ->
-                Row(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
-                    Text(issue.title, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                SurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 16.dp)
+                        Text(issue.title, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                    }
                 }
             }
         }
@@ -83,11 +82,8 @@ fun IssueDeltaList(delta: IssueDelta?, onFix: (IssueFix) -> Unit, modifier: Modi
 @Composable
 private fun IssueRow(issue: PackIssue, onFix: (IssueFix) -> Unit) {
     val color = severityColor(issue.severity)
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card)
-            .border(1.dp, color.copy(alpha = 0.45f), MaterialTheme.shapes.medium).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    SurfaceCard(Modifier.border(1.dp, color.copy(alpha = 0.45f), MaterialTheme.shapes.large), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AppIcon(if (issue.severity == IssueSeverity.ERROR) Icons.CircleX else Icons.TriangleAlert, color, 18.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(issue.title, fontWeight = FontWeight.SemiBold)
@@ -96,5 +92,6 @@ private fun IssueRow(issue: PackIssue, onFix: (IssueFix) -> Unit) {
         issue.fixes.filter { it is IssueFix.SetSide || it is IssueFix.AddDependency }.take(2).forEachIndexed { i, fix ->
             BlockButton(variant = if (i == 0) BlockVariant.Primary else BlockVariant.Secondary, onClick = { onFix(fix) }) { Text(fix.label) }
         }
+    }
     }
 }

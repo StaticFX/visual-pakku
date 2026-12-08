@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.visualpakku.core.Outcome
@@ -111,15 +113,15 @@ class OnboardingViewModel(
         scope.launch {
             val created = mutableListOf<PackId>()
             for (instance in chosen) {
-                set(instance, InstanceImport.Working(tr("Detecting mods …", "Erkenne Mods …")))
-                val preview = when (val r = operations.track(tr("Analyzing ${instance.name}", "Analysiere ${instance.name}")) { importer.analyzeInstance(instance, PackTarget.MODRINTH) }) {
+                set(instance, InstanceImport.Working(S.detecting))
+                val preview = when (val r = operations.track(S.analyzing(instance.name)) { importer.analyzeInstance(instance, PackTarget.MODRINTH) }) {
                     is Outcome.Ok -> r.value
                     is Outcome.Failure -> { set(instance, InstanceImport.Failed(r.error.message)); continue }
                 }
-                set(instance, InstanceImport.Working(tr("Creating pack …", "Erstelle Pack …")))
+                set(instance, InstanceImport.Working(S.creating))
                 val folder = withContext(Dispatchers.IO) { freeFolder(NewPackViewModel.folderNameFor(instance.name).ifBlank { "pack" }) }
                 val request = ImportRequest(preview.token, _packDir.value, folder, instance.name, preview.folders.filter { it.selectedByDefault }.map { it.name }.toSet())
-                when (val r = operations.track(tr("Importing ${instance.name}", "Importiere ${instance.name}")) { importer.import(request) }) {
+                when (val r = operations.track(S.importingPName(instance.name)) { importer.import(request) }) {
                     is Outcome.Ok -> { created += r.value; set(instance, InstanceImport.Done(r.value, preview.recognized.size, preview.localFiles.size, instance.name)) }
                     is Outcome.Failure -> set(instance, InstanceImport.Failed(r.error.message))
                 }

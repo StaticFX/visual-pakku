@@ -1,17 +1,15 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,7 +21,6 @@ import dev.visualpakku.core.studio.ModRequirement
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.ui.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -135,7 +132,7 @@ const val MODULES_PAGE = "__modules"
 @Composable
 fun StudioPage(id: String, host: StudioHost) {
     if (id == MODULES_PAGE) { ModulesPage(host); return }
-    if (id == RELEASES_PAGE) { host.releases?.let { ReleasesPage(it) } ?: LoadingState(tr("Reading the releases …", "Lese die Veröffentlichungen …")); return }
+    if (id == RELEASES_PAGE) { host.releases?.let { ReleasesPage(it) } ?: LoadingState(S.readingReleases); return }
     val extra = AppTheme.extra
     val entry = host.entries.firstOrNull { it.id == id } ?: return
     val d = entry.module.descriptor
@@ -145,8 +142,8 @@ fun StudioPage(id: String, host: StudioHost) {
             Text(d.description, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (host.staged(id)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppIcon(Icons.Clock, extra.pending, 14.dp)
-                TextLink(tr("In your planned changes", "In deinen geplanten Änderungen"), host.showChanges)
-                TextLink(tr("Discard", "Verwerfen"), { host.unstage(id) }, color = extra.muted)
+                TextLink(S.plannedChangesDeinen, host.showChanges)
+                TextLink(S.discard, { host.unstage(id) }, color = extra.muted)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -184,19 +181,19 @@ fun LockedModuleCard(entry: dev.visualpakku.desktop.studio.ModuleEntry, host: St
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(56.dp).slot(border = extra.base.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) { AppIcon(Icons.Lock, extra.base, 28.dp) }
-        Text(tr("${entry.module.descriptor.name} can't be used yet", "${entry.module.descriptor.name} kann noch nicht genutzt werden"),
+        Text(S.cantUsed(entry.module.descriptor.name),
             style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         entry.locks.forEach { lock ->
             when (lock) {
                 is dev.visualpakku.desktop.studio.ModuleLock.MissingMod -> {
                     Text(lock.text, color = extra.muted)
                     lock.options.forEachIndexed { i, r -> AddModButton(dev.visualpakku.desktop.studio.ModuleRules.core(r), host.onAddMod, primary = i == 0) }
-                    Text(tr("Then apply the planned changes: the module unlocks.", "Dann die geplanten Änderungen übernehmen: Das Modul wird freigeschaltet."),
+                    Text(S.thenApply,
                         style = MaterialTheme.typography.bodySmall, color = extra.subtle, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 is dev.visualpakku.desktop.studio.ModuleLock.NeedsModule -> {
                     Text(lock.text, color = extra.muted)
-                    if (host.entries.any { it.id == lock.id }) BlockButton(onClick = { host.onToggle(lock.id, true) }) { IconLabel(Icons.Check, tr("Turn on ${lock.name}", "${lock.name} einschalten")) }
+                    if (host.entries.any { it.id == lock.id }) BlockButton(onClick = { host.onToggle(lock.id, true) }) { IconLabel(Icons.Check, S.enable(lock.name)) }
                 }
                 else -> Text(lock.text, color = extra.warning, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
@@ -212,21 +209,20 @@ fun ModulesPage(host: StudioHost) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppIcon(Icons.Sparkles, extra.base, 20.dp)
             Column(Modifier.weight(1f)) {
-                Text(tr("Modules", "Module"), style = MaterialTheme.typography.titleLarge)
-                Text(tr("Turn on the modules this project uses. They're saved with the pack, for everyone working on it.",
-                    "Schalte die Module ein, die dieses Projekt nutzt. Sie werden mit dem Pack gespeichert, für alle, die daran arbeiten."),
+                Text(S.modules, style = MaterialTheme.typography.titleLarge)
+                Text(S.turnModules,
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
         host.entries.forEach { e ->
             val d = e.module.descriptor
-            Row(Modifier.fillMaxWidth().panel().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SurfaceCard { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(40.dp).slot(), contentAlignment = Alignment.Center) { AppIcon(e.module.icon ?: Icons.Box, if (e.enabled) extra.base else extra.subtle, 20.dp) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(d.name, fontWeight = FontWeight.SemiBold)
                         Text("v${d.version}" + if (d.author.isNotBlank()) " · ${d.author}" else "", style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                        if (e.builtIn) Pill(tr("Built in", "Eingebaut"), extra.muted)
+                        if (e.builtIn) Tag(S.built)
                     }
                     Text(d.description, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     if (!(e.enabled && e.locks.isNotEmpty())) requirementsText(d.requires)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
@@ -234,21 +230,20 @@ fun ModulesPage(host: StudioHost) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(e.enabled, { on -> host.onToggle(e.id, on) }, Modifier.size(28.dp))
-                    Text(tr("On", "An"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Text(S.enabled, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
-            }
+            } }
         }
-        Text(tr("More modules: put a module's .jar into Visual Pakku's modules folder (Settings → Storage) and restart.",
-            "Weitere Module: Lege die .jar eines Moduls in den Modul-Ordner von Visual Pakku (Einstellungen → Speicher) und starte neu."),
+        Text(S.moreModules,
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
 
 private fun requirementsText(r: dev.visualpakku.studio.api.Requirements): String? = listOfNotNull(
-    r.mods.takeIf { it.isNotEmpty() }?.let { tr("Needs ", "Braucht ") + it.joinToString(tr(" or ", " oder ")) { m -> m.name } },
-    r.loaders.takeIf { it.isNotEmpty() }?.let { tr("for ", "für ") + it.joinToString() },
+    r.mods.takeIf { it.isNotEmpty() }?.let { S.needs + it.joinToString(S.or) { m -> m.name } },
+    r.loaders.takeIf { it.isNotEmpty() }?.let { S.forText + it.joinToString() },
     r.minecraft?.let { "Minecraft $it" },
-    r.modules.takeIf { it.isNotEmpty() }?.let { tr("with module ", "mit Modul ") + it.joinToString() },
+    r.modules.takeIf { it.isNotEmpty() }?.let { S.module + it.joinToString() },
 ).joinToString(" · ").ifEmpty { null }
 
 /**
@@ -266,24 +261,24 @@ fun AddModButton(req: ModRequirement, add: suspend (ModRequirement) -> AddModRes
         when (val st = state) {
             AddModResult.Added -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppIcon(Icons.Clock, extra.pending, 14.dp)
-                Text(tr("${req.name} is in your planned changes", "${req.name} ist in deinen geplanten Änderungen"), style = MaterialTheme.typography.bodySmall, color = extra.pending)
+                Text(S.reqName(req.name), style = MaterialTheme.typography.bodySmall, color = extra.pending)
             }
             else -> BlockButton(variant = if (primary) BlockVariant.Primary else BlockVariant.Secondary, enabled = !busy, onClick = {
                 busy = true
                 scope.launch { state = add(req); busy = false }
             }) {
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Looking …", "Suche …"))
-                } else IconLabel(Icons.Plus, if (compact) tr("Add mod", "Mod hinzufügen") else tr("Add ${req.name}", "${req.name} hinzufügen"))
+                    CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(S.looking)
+                } else IconLabel(Icons.Plus, if (compact) S.addMod else S.addEdgeName(req.name))
             }
         }
         when (val st = state) {
             is AddModResult.NotFound -> Text(st.message, style = MaterialTheme.typography.bodySmall, color = extra.warning,
                 textAlign = if (compact) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Center)
             is AddModResult.NeedsCurseForgeKey -> Column(horizontalAlignment = if (compact) Alignment.End else Alignment.CenterHorizontally) {
-                Text(tr("${req.name} is only on CurseForge, which needs an API key (Settings).", "${req.name} gibt es nur auf CurseForge, dafür braucht es einen API-Key (Einstellungen)."),
+                Text(S.onlyCurseForge(req.name),
                     style = MaterialTheme.typography.bodySmall, color = extra.warning, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TextLink(tr("Open it on curseforge.com", "Auf curseforge.com öffnen"), { openUrl(st.url) }, Icons.ExternalLink)
+                TextLink(S.openCurseforgeCom, { openUrl(st.url) }, Icons.ExternalLink)
             }
             else -> Unit
         }

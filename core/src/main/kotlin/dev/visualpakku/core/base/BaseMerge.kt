@@ -1,5 +1,7 @@
 package dev.visualpakku.core.base
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import dev.visualpakku.core.model.Loader
 import dev.visualpakku.core.model.PackDetails
@@ -38,11 +40,11 @@ data class BaseItem(
     /** What the user's choice keeps, in words, when there's a conflict. */
     val conflictText: String? get() = when (conflict) {
         null -> null
-        Conflict.YOU_CHANGED_VERSION -> tr("You use another version (${from ?: "?"}).", "Du nutzt eine andere Version (${from ?: "?"}).")
-        Conflict.YOU_HAVE_IT -> tr("You added it yourself already (${from ?: "?"}).", "Du hast es schon selbst hinzugefügt (${from ?: "?"}).")
-        Conflict.YOU_REMOVED -> tr("You removed it from your pack.", "Du hast es aus deinem Pack entfernt.")
-        Conflict.YOU_EDITED -> tr("You edited this file too.", "Du hast diese Datei auch bearbeitet.")
-        Conflict.YOU_CHANGED_SETTING -> tr("You set ${from ?: "another"} yourself.", "Du hast selbst ${from ?: "etwas anderes"} eingestellt.")
+        Conflict.YOU_CHANGED_VERSION -> S.useAnotherVersion(from ?: "?")
+        Conflict.YOU_HAVE_IT -> S.addedYourself(from ?: "?")
+        Conflict.YOU_REMOVED -> S.removedFromPack
+        Conflict.YOU_EDITED -> S.edited
+        Conflict.YOU_CHANGED_SETTING -> S.setYourself(from ?: "another", from ?: "etwas anderes")
     }
 }
 

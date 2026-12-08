@@ -1,5 +1,7 @@
 package dev.visualpakku.core.git
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import dev.visualpakku.core.CoreError
@@ -85,12 +87,12 @@ class GitHubClient(private val clientId: () -> String?) {
                 r.accessToken != null -> return@net Outcome.Ok(r.accessToken)
                 r.error == "authorization_pending" -> Unit
                 r.error == "slow_down" -> interval = r.interval ?: (interval + 5)
-                r.error == "access_denied" -> return@net Outcome.Failure(CoreError.Pakku(tr("GitHub sign-in was denied.", "Anmeldung auf GitHub abgelehnt.")))
+                r.error == "access_denied" -> return@net Outcome.Failure(CoreError.Pakku(S.gitHubSign))
                 r.error == "expired_token" -> break
                 else -> return@net Outcome.Failure(CoreError.Pakku("GitHub: ${r.error}"))
             }
         }
-        Outcome.Failure(CoreError.Pakku(tr("The code expired. Please sign in again.", "Der Code ist abgelaufen. Bitte erneut anmelden.")))
+        Outcome.Failure(CoreError.Pakku(S.code))
     }
 
     suspend fun user(token: String): Outcome<GitHubUser> = net {
@@ -125,7 +127,7 @@ class GitHubClient(private val clientId: () -> String?) {
     /** Invites a GitHub user to the repository with write access (they get an email/notification). */
     suspend fun invite(token: String, fullName: String, username: String): Outcome<Unit> = net {
         val user = username.trim().removePrefix("@")
-        require(user.matches(Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))) { tr("\"$username\" isn't a valid GitHub username.", "\"$username\" ist kein gültiger GitHub-Name.") }
+        require(user.matches(Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))) { S.isntValidGitHub(username) }
         api("PUT", "/repos/$fullName/collaborators/$user", token, """{"permission":"push"}""")
         Outcome.Ok(Unit)
     }
@@ -155,9 +157,9 @@ class GitHubClient(private val clientId: () -> String?) {
         val res = http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).await()
         when (res.statusCode()) {
             in 200..299 -> res.body()
-            401 -> throw IllegalStateException(tr("GitHub sign-in is invalid or expired. Please sign in again.", "GitHub-Anmeldung ungültig oder abgelaufen. Bitte neu anmelden."))
-            422 -> throw IllegalStateException(tr("GitHub rejected the request (e.g. the repository name already exists).", "GitHub hat die Anfrage abgelehnt (z. B. Repository-Name existiert schon)."))
-            else -> throw IllegalStateException(tr("GitHub responded with HTTP ${res.statusCode()}", "GitHub antwortet mit HTTP ${res.statusCode()}"))
+            401 -> throw IllegalStateException(S.gitHubSignInvalid)
+            422 -> throw IllegalStateException(S.gitHubRejected)
+            else -> throw IllegalStateException(S.gitHubResponded(res.statusCode()))
         }
     }
 
@@ -184,6 +186,6 @@ class GitHubClient(private val clientId: () -> String?) {
         }
 
         val NO_CLIENT_ID: String
-            get() = tr("GitHub sign-in needs the client ID of a GitHub OAuth App (see README).", "Für den GitHub-Login fehlt die Client-ID einer GitHub OAuth App (siehe README).")
+            get() = S.gitHubSignNeeds
     }
 }

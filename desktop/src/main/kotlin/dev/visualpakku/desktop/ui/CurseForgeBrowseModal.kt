@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -54,27 +56,27 @@ fun CurseForgeBrowseModal(vm: CurseForgeBrowseViewModel, onReview: () -> Unit, o
 
     Modal(onClose, width = 560.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Add from CurseForge", "Von CurseForge hinzufügen"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+            Text(S.addFromCurseForge, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconAction(Icons.X, S.close, onClick = onClose)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KindMenu(kind, vm::setKind)
             TextInput(query, { query = it }, Modifier.weight(1f).onPreviewKeyEvent { e ->
                 if (e.key == androidx.compose.ui.input.key.Key.Enter && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { vm.openCurseForge(query); true } else false
-            }, placeholder = tr("Search on CurseForge", "Auf CurseForge suchen"))
+            }, placeholder = S.searchCurseForge)
             BlockButton(variant = if (added > 0) BlockVariant.Secondary else BlockVariant.Primary, onClick = { vm.openCurseForge(query) }) {
-                Text(tr("Open", "Öffnen")); Spacer(Modifier.width(6.dp)); AppIcon(Icons.ExternalLink, size = 14.dp)
+                Text(S.open); Spacer(Modifier.width(6.dp)); AppIcon(Icons.ExternalLink, size = 14.dp)
             }
         }
         val context = listOfNotNull(vm.mcVersion?.let { "Minecraft $it" }, vm.loader?.takeIf { kind == ProjectKind.MOD }?.displayName).joinToString(" · ")
-        WithTooltip(tr("Watching ${vm.watchedDirs.joinToString()}", "Beobachte ${vm.watchedDirs.joinToString()}")) {
-            Text(tr("For $context. Downloads appear here.", "Für $context. Downloads erscheinen hier."),
+        WithTooltip(S.watching(vm.watchedDirs.joinToString())) {
+            Text(S.downloadsAppear(context),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
-        if (vm.watchedDirs.isEmpty()) WarningText(tr("No Downloads folder found.", "Kein Download-Ordner gefunden."))
+        if (vm.watchedDirs.isEmpty()) WarningText(S.noDownloads)
 
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        if (items.isEmpty()) Text(tr("Nothing downloaded yet.", "Noch nichts heruntergeladen."), color = extra.subtle, style = MaterialTheme.typography.bodyMedium,
+        if (items.isEmpty()) Text(S.nothingDownloaded, color = extra.subtle, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(vertical = 10.dp))
         else LazyColumn(Modifier.heightIn(max = 320.dp)) {
             items(items, key = { it.fileName }) { item -> DownloadRow(item, vm, Modifier.animateItem()) }
@@ -83,8 +85,8 @@ fun CurseForgeBrowseModal(vm: CurseForgeBrowseViewModel, onReview: () -> Unit, o
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Close", "Schließen")) }
-            if (added > 0) BlockButton(onClick = onReview) { Text(tr("Review ($added)", "Prüfen ($added)")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(S.close) }
+            if (added > 0) BlockButton(onClick = onReview) { Text(S.reviewAdded(added)) }
         }
     }
 }
@@ -128,25 +130,25 @@ private fun DownloadRow(item: BrowseItem, vm: CurseForgeBrowseViewModel, modifie
         Column(Modifier.weight(1f)) {
             Text(mod?.modrinth?.name ?: item.fileName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val (text, color) = when (s) {
-                BrowseState.Checking -> tr("Checking …", "Prüfe …") to extra.muted
+                BrowseState.Checking -> S.checkingDots to extra.muted
                 is BrowseState.Added -> (when {
-                    s.asCurseForge -> tr("Added from CurseForge", "Von CurseForge hinzugefügt")
-                    s.asModrinth -> tr("Added, with its dependencies", "Hinzugefügt, mit Abhängigkeiten")
-                    else -> tr("Added as a local file", "Als lokale Datei hinzugefügt")
+                    s.asCurseForge -> S.addedFrom
+                    s.asModrinth -> S.addedDependencies
+                    else -> S.addedAsLocal
                 }) to extra.muted
                 is BrowseState.NeedsDecision -> s.reason to extra.warning
-                is BrowseState.AlreadyInPack -> tr("Already in the pack", "Schon im Pack") to extra.muted
-                is BrowseState.Undone -> tr("Not added", "Nicht hinzugefügt") to extra.subtle
+                is BrowseState.AlreadyInPack -> S.alreadyPack to extra.muted
+                is BrowseState.Undone -> S.notAdded to extra.subtle
                 is BrowseState.Failed -> s.message to MaterialTheme.colorScheme.error
             }
             Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             (s as? BrowseState.Added)?.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 2) }
         }
-        mod?.curseForge?.pageUrl?.let { page -> IconAction(Icons.ExternalLink, tr("Open on CurseForge", "Auf CurseForge öffnen")) { openUrl(page) } }
+        mod?.curseForge?.pageUrl?.let { page -> IconAction(Icons.ExternalLink, S.openCurseForgeAuf) { openUrl(page) } }
         when (s) {
-            is BrowseState.Added -> TextButton(onClick = { vm.undo(item) }) { Text(tr("Undo", "Rückgängig")) }
-            is BrowseState.NeedsDecision -> TextButton(onClick = { vm.addAnyway(item) }) { Text(tr("Add anyway", "Trotzdem hinzufügen")) }
-            is BrowseState.Undone -> TextButton(onClick = { vm.addAnyway(item) }) { Text(tr("Add", "Hinzufügen")) }
+            is BrowseState.Added -> TextLink(S.undo, { vm.undo(item) }, color = AppTheme.extra.muted)
+            is BrowseState.NeedsDecision -> TextLink(S.addAnyway, { vm.addAnyway(item) })
+            is BrowseState.Undone -> TextLink(S.add, { vm.addAnyway(item) })
             else -> Unit
         }
     }

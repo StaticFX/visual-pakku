@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,9 +54,8 @@ data class BoundAction(val action: String, val value: String?, val source: KeySo
 /** What putting keybinds into an instance did, in one or two lines; null when there's nothing to say. */
 fun keybindSummary(r: KeybindSync.Report): String? = r.skipped ?: buildList {
     val n = r.changed.size
-    if (n > 0) add(trn(n, "1 keybind written to the game config.", "$n keybinds written to the game config.", "1 Keybind in die Spiel-Config geschrieben.", "$n Keybinds in die Spiel-Config geschrieben."))
-    if (r.conflicts.isNotEmpty()) add(trn(r.conflicts.size, "1 key is now bound twice.", "${r.conflicts.size} keys are now bound twice.",
-        "1 Taste ist jetzt doppelt belegt.", "${r.conflicts.size} Tasten sind jetzt doppelt belegt."))
+    if (n > 0) add(S.keybindsWrittenGame(n))
+    if (r.conflicts.isNotEmpty()) add(S.keys(r.conflicts.size))
 }.takeIf { it.isNotEmpty() }?.joinToString(" ")
 
 /** "Shift + G", "Middle Click", "—". */
@@ -67,17 +68,17 @@ fun keyValueLabel(value: String): String {
 // -- names --
 
 private val vanilla: Map<String, () -> String> = mapOf(
-    "key.forward" to { tr("Walk forward", "Vorwärts") }, "key.back" to { tr("Walk back", "Rückwärts") },
-    "key.left" to { tr("Strafe left", "Links") }, "key.right" to { tr("Strafe right", "Rechts") },
-    "key.jump" to { tr("Jump", "Springen") }, "key.sneak" to { tr("Sneak", "Schleichen") }, "key.sprint" to { tr("Sprint", "Sprinten") },
-    "key.inventory" to { tr("Inventory", "Inventar") }, "key.swapOffhand" to { tr("Swap hands", "Hände tauschen") },
-    "key.drop" to { tr("Drop item", "Fallen lassen") }, "key.use" to { tr("Use item", "Benutzen") }, "key.attack" to { tr("Attack", "Angreifen") },
-    "key.pickItem" to { tr("Pick block", "Block auswählen") }, "key.chat" to { tr("Chat", "Chat") }, "key.playerlist" to { tr("Player list", "Spielerliste") },
-    "key.command" to { tr("Command", "Befehl") }, "key.socialInteractions" to { tr("Social", "Soziales") },
-    "key.screenshot" to { tr("Screenshot", "Screenshot") }, "key.togglePerspective" to { tr("Perspective", "Perspektive") },
-    "key.smoothCamera" to { tr("Cinematic camera", "Filmische Kamera") }, "key.fullscreen" to { tr("Fullscreen", "Vollbild") },
-    "key.spectatorOutlines" to { tr("Highlight players", "Spieler hervorheben") }, "key.advancements" to { tr("Advancements", "Fortschritte") },
-    "key.saveToolbarActivator" to { tr("Save hotbar", "Leiste speichern") }, "key.loadToolbarActivator" to { tr("Load hotbar", "Leiste laden") },
+    "key.forward" to { S.walkForward }, "key.back" to { S.walk },
+    "key.left" to { S.strafe }, "key.right" to { S.strafeRight },
+    "key.jump" to { S.jump }, "key.sneak" to { S.sneak }, "key.sprint" to { S.sprint },
+    "key.inventory" to { S.inventory }, "key.swapOffhand" to { S.swap },
+    "key.drop" to { S.drop }, "key.use" to { S.useItem }, "key.attack" to { S.attack },
+    "key.pickItem" to { S.pickBlock }, "key.chat" to { S.chat }, "key.playerlist" to { S.player },
+    "key.command" to { S.command }, "key.socialInteractions" to { S.social },
+    "key.screenshot" to { S.screenshot }, "key.togglePerspective" to { S.perspective },
+    "key.smoothCamera" to { S.cinematic }, "key.fullscreen" to { S.fullscreen },
+    "key.spectatorOutlines" to { S.highlight }, "key.advancements" to { S.advancements },
+    "key.saveToolbarActivator" to { S.saveHotbar }, "key.loadToolbarActivator" to { S.load },
 )
 
 private fun isVanilla(action: String) = action in vanilla || Regex("key\\.hotbar\\.\\d").matches(action)
@@ -85,13 +86,13 @@ private fun isVanilla(action: String) = action in vanilla || Regex("key\\.hotbar
 /** The action as people know it: "Jump", "Hotbar 3", "Map" (for a mod's key, without the mod's name). */
 fun actionName(action: String): String {
     vanilla[action]?.let { return it() }
-    Regex("key\\.hotbar\\.(\\d)").matchEntire(action)?.let { return tr("Hotbar ", "Leiste ") + it.groupValues[1] }
+    Regex("key\\.hotbar\\.(\\d)").matchEntire(action)?.let { return S.hotbar + it.groupValues[1] }
     return Keybinds.actionLabel(action).substringAfter(": ")
 }
 
 /** "Minecraft" or the mod's name as its key names it ("Journeymap"). */
 fun actionGroup(action: String): String =
-    if (isVanilla(action)) "Minecraft" else Keybinds.actionLabel(action).let { if (it.contains(": ")) it.substringBefore(": ") else tr("Other", "Andere") }
+    if (isVanilla(action)) "Minecraft" else Keybinds.actionLabel(action).let { if (it.contains(": ")) it.substringBefore(": ") else S.other }
 
 private fun fullName(action: String) = fullActionName(action)
 
@@ -131,7 +132,7 @@ private fun capsFor(layout: KbLayout): List<Cap> = buildList {
         row(y1 + 2, 0f, k("caps.lock", "Caps", 1.75f), *"asdfghjkl".map { k("$it") }.toTypedArray(), k("semicolon", ";"), k("apostrophe", "'"), k("enter", "Enter", 2.25f))
         row(y1 + 3, 0f, k("left.shift", "Shift", 2.25f), *"zxcvbnm".map { k("$it") }.toTypedArray(), k("comma", ","), k("period", "."), k("slash", "/"), k("right.shift", "Shift", 2.75f))
     }
-    row(y1 + 4, 0f, k("left.control", "Ctrl", 1.25f), k("left.win", win, 1.25f), k("left.alt", alt, 1.25f), k("space", tr("Space", "Leertaste"), 6.25f),
+    row(y1 + 4, 0f, k("left.control", "Ctrl", 1.25f), k("left.win", win, 1.25f), k("left.alt", alt, 1.25f), k("space", S.space, 6.25f),
         k("right.alt", alt, 1.25f), k("right.win", win, 1.25f), k("menu", "Menu", 1.25f), k("right.control", "Ctrl", 1.25f))
     val nx = 15.4f
     row(0f, nx, k("print.screen", "Prt"), k("scroll.lock", "Scr"), k("pause", "Pse"))
@@ -142,9 +143,9 @@ private fun capsFor(layout: KbLayout): List<Cap> = buildList {
 }
 private const val BOARD_W = 18.4f
 private const val BOARD_H = 6.25f
-private val mouse = listOf("key.mouse.left" to { tr("Left click", "Linksklick") }, "key.mouse.right" to { tr("Right click", "Rechtsklick") },
-    "key.mouse.middle" to { tr("Middle click", "Mittelklick") }, "key.mouse.4" to { tr("Mouse 4 (back)", "Maus 4 (zurück)") },
-    "key.mouse.5" to { tr("Mouse 5 (forward)", "Maus 5 (vor)") })
+private val mouse = listOf("key.mouse.left" to { S.left }, "key.mouse.right" to { S.right },
+    "key.mouse.middle" to { S.middle }, "key.mouse.4" to { S.mouse4 },
+    "key.mouse.5" to { S.mouse5 })
 private fun onBoard(caps: List<Cap>): Set<String> = caps.map { it.key }.toSet() + mouse.map { it.first }
 
 @Composable
@@ -255,9 +256,9 @@ fun KeyboardEditor(
         else Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
             .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppIcon(Icons.Keyboard, MaterialTheme.colorScheme.primary, 16.dp)
-            Text(tr("Press a key for ", "Taste drücken für ") + fullName(picking!!), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            TextLink(tr("No key", "Keine Taste"), { onSet(picking!!, Keybinds.UNBOUND); picking = null })
-            TextLink(tr("Cancel", "Abbrechen"), { picking = null })
+            Text(S.pressKey + fullName(picking!!), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            TextLink(S.noKey, { onSet(picking!!, Keybinds.UNBOUND); picking = null })
+            TextLink(S.cancel, { picking = null })
         }
 
         // keyboard and mouse
@@ -275,7 +276,7 @@ fun KeyboardEditor(
                     }
                 }
                 Column(Modifier.width(mouseW), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    Text(tr("Mouse", "Maus"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    SectionLabel(S.mouse)
                     mouse.forEach { (k, label) ->
                         KeyCap(label(), byKey[k].orEmpty(), selectedKey == k, picking != null && byAction[picking!!]?.key == k, picking != null,
                             mouseW, unit - gap, k in differKeys) { assign(k) }
@@ -286,7 +287,7 @@ fun KeyboardEditor(
         // bound keys the drawing doesn't have (the number pad, F13+, …)
         val others = byKey.keys.filter { it !in onBoard(caps) }.sorted()
         if (others.isNotEmpty()) @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("Off-board:", "Außerhalb:"), style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+            Text(S.off, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
             others.forEach { k -> KeyCap(KeyboardLayouts.keyLabel(k), byKey.getValue(k), selectedKey == k, false, false, 120.dp, 36.dp, k in differKeys) { assign(k) } }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -306,12 +307,12 @@ private fun LayoutPicker() {
         Row(Modifier.clip(MaterialTheme.shapes.small).pointerHoverIcon(PointerIcon.Hand).clickable { open = true }.padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(Icons.Keyboard, extra.muted, 14.dp)
-            Text(KeyboardLayouts.active.title + if (KeyboardLayouts.chosen == null) tr(" (system)", " (System)") else "",
+            Text(KeyboardLayouts.active.title + if (KeyboardLayouts.chosen == null) S.system else "",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
             AppIcon(Icons.ChevronDown, extra.muted, 12.dp)
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Like the system (${KeyboardLayouts.detected.title})", "Wie das System (${KeyboardLayouts.detected.title})")) },
+            androidx.compose.material3.DropdownMenuItem(text = { Text(S.like(KeyboardLayouts.detected.title)) },
                 leadingIcon = { if (KeyboardLayouts.chosen == null) AppIcon(Icons.Check, size = 14.dp) else Spacer(Modifier.width(14.dp)) },
                 onClick = { open = false; KeyboardLayouts.choose(null) })
             KbLayout.entries.forEach { l ->
@@ -332,25 +333,13 @@ private fun Legend(compareName: String?) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = extra.muted)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        swatch(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), tr("Bound", "Belegt"))
-        swatch(extra.warning.copy(alpha = 0.6f), tr("Conflict", "Konflikt"))
+        swatch(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), S.bound)
+        swatch(extra.warning.copy(alpha = 0.6f), S.conflict)
         if (compareName != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(PackOnlyColor))
             Text("≠ $compareName", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
     }
-}
-
-@Composable
-private fun SourceBadge(source: KeySource) {
-    val extra = AppTheme.extra
-    val (text, color) = when (source) {
-        KeySource.MINE -> tr("global", "global") to MaterialTheme.colorScheme.primary
-        KeySource.PACK -> tr("this pack", "dieses Pack") to PackOnlyColor
-        KeySource.GAME -> tr("game", "Spiel") to extra.subtle
-    }
-    Text(text, Modifier.clip(MaterialTheme.shapes.small).background(color.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 1.dp),
-        fontSize = 10.sp, color = color)
 }
 
 /** Which actions the list shows. */
@@ -375,19 +364,19 @@ private fun ActionList(actions: List<BoundAction>, picking: String?, modifier: M
     val forceOpen = query.isNotBlank() || filter != ActionFilter.ALL
     Column(modifier.panel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SearchField(query, { query = it }, tr("Search actions, mods or keys", "Aktionen, Mods oder Tasten suchen"), Modifier.weight(1f), leadingIcon = Icons.Search)
+            SearchField(query, { query = it }, S.searchActions, Modifier.weight(1f), leadingIcon = Icons.Search)
         }
         val options = buildList {
             add(ActionFilter.ALL); add(ActionFilter.CONFLICTS); if (compareName != null) add(ActionFilter.DIFFERS)
         }
         Segmented(options, filter, { f -> when (f) {
-            ActionFilter.ALL -> tr("All", "Alle") + " ${actions.size}"
-            ActionFilter.CONFLICTS -> tr("Conflicts", "Konflikte") + " ${actions.filter { it.action in conflicted }.mapNotNull { it.key }.toSet().size}"
+            ActionFilter.ALL -> S.all + " ${actions.size}"
+            ActionFilter.CONFLICTS -> S.conflicts + " ${actions.filter { it.action in conflicted }.mapNotNull { it.key }.toSet().size}"
             ActionFilter.DIFFERS -> "≠ $compareName ${differs.size}"
         } }, { filter = it })
-        if (actions.isEmpty()) Text(tr("options.txt has no keybinds yet. Start the game once.", "options.txt hat noch keine Keybinds. Starte das Spiel einmal."),
+        if (actions.isEmpty()) Text(S.optionsTxtHas,
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        if (actions.isNotEmpty() && groups.isEmpty()) Text(tr("Nothing here.", "Nichts hier."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (actions.isNotEmpty() && groups.isEmpty()) Text(S.nothingHere, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         groups.forEach { (group, list) ->
             val isOpen = forceOpen || group in open
             val groupConflicts = list.count { it.action in conflicted }
@@ -419,7 +408,7 @@ private fun ActionList(actions: List<BoundAction>, picking: String?, modifier: M
                     differs[a.action]?.let { theirs ->
                         Text("$compareName: " + keyValueLabel(theirs), style = MaterialTheme.typography.bodySmall, color = PackOnlyColor, maxLines = 1)
                     }
-                    KeyChip(if (active) tr("press a key …", "Taste drücken …") else a.value?.let(::keyValueLabel) ?: "—", active)
+                    KeyChip(if (active) S.press else a.value?.let(::keyValueLabel) ?: "—", active)
                 }
             }
         }
@@ -448,8 +437,8 @@ private fun KeyPanel(key: String?, bound: List<BoundAction>, all: List<BoundActi
         if (key == null) {
             // nothing picked: what needs attention, the keys that do more than one thing
             val clashes = all.filter { it.key != null }.groupBy { it.key!! }.filterValues { it.size > 1 }.toSortedMap(compareBy { KeyboardLayouts.keyLabel(it) })
-            Text(tr("Conflicts", "Konflikte") + "  ${clashes.size}", fontWeight = FontWeight.SemiBold)
-            if (clashes.isEmpty()) Text(tr("None.", "Keine."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(S.conflicts + "  ${clashes.size}", fontWeight = FontWeight.SemiBold)
+            if (clashes.isEmpty()) Text(S.noneKeine, style = MaterialTheme.typography.bodySmall, color = extra.muted)
             clashes.forEach { (k, list) ->
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).pointerHoverIcon(PointerIcon.Hand).clickable { onSelectKey(k) }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -459,9 +448,9 @@ private fun KeyPanel(key: String?, bound: List<BoundAction>, all: List<BoundActi
             }
             return@Column
         }
-        Text(tr("Key: ", "Taste: ") + KeyboardLayouts.keyLabel(key), fontWeight = FontWeight.SemiBold)
-        if (bound.isEmpty()) Text(tr("Unbound", "Nicht belegt"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        if (bound.size > 1) WarningText(tr("Conflict: ${bound.size} actions", "Konflikt: ${bound.size} Aktionen"))
+        Text(S.key + KeyboardLayouts.keyLabel(key), fontWeight = FontWeight.SemiBold)
+        if (bound.isEmpty()) Text(S.unbound, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        if (bound.size > 1) WarningText(S.conflictActions(bound.size))
         bound.forEach { b ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -471,18 +460,18 @@ private fun KeyPanel(key: String?, bound: List<BoundAction>, all: List<BoundActi
                     differs[b.action]?.let { theirs ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("$compareName: " + keyValueLabel(theirs), style = MaterialTheme.typography.labelSmall, color = PackOnlyColor)
-                            TextLink(tr("Apply", "Übernehmen"), { onSet(b.action, theirs) })
+                            TextLink(S.applyUebernehmen, { onSet(b.action, theirs) })
                         }
                     }
                 }
-                if (b.source == KeySource.PACK) onWriteBack?.let { w -> IconAction(Icons.ArrowLeft, tr("Export to My keybinds", "In Meine Keybinds exportieren")) { w(b) } }
+                if (b.source == KeySource.PACK) onWriteBack?.let { w -> IconAction(Icons.ArrowLeft, S.exportMy) { w(b) } }
                 resetLabel(b)?.let { IconAction(Icons.RotateCcw, it) { onReset(b) } }
-                IconAction(Icons.X, tr("Unbind", "Belegung entfernen")) { onUnbind(b.action) }
+                IconAction(Icons.X, S.unbind) { onUnbind(b.action) }
             }
         }
         val others = remember(all, key) { all.filter { it.key != key } }
         Select<BoundAction>(null, others, { fullName(it.action) + (it.value?.let { v -> "  (" + keyValueLabel(v) + ")" } ?: "") }, { onAdd(it.action) },
-            Modifier.fillMaxWidth(), placeholder = tr("Bind another action …", "Weitere Aktion belegen …"))
+            Modifier.fillMaxWidth(), placeholder = S.bind)
     }
 }
 

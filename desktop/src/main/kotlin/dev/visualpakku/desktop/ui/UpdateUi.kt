@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,9 +49,9 @@ private fun ReleaseNotes(update: AvailableUpdate, onDismiss: () -> Unit, onOpenU
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onOpenUrl(update.pageUrl) }) { IconLabel(Icons.ExternalLink, tr("Open on GitHub", "Auf GitHub öffnen")) }
+            TextLink(S.openGitHubAuf, { onOpenUrl(update.pageUrl) }, icon = Icons.ExternalLink)
             Spacer(Modifier.weight(1f))
-            BlockButton(onClick = onDismiss, variant = BlockVariant.Secondary) { Text(tr("Close", "Schließen")) }
+            BlockButton(onClick = onDismiss, variant = BlockVariant.Secondary) { Text(S.close) }
         }
     }
 }
@@ -89,20 +91,20 @@ fun UpdateChip(
                 is UpdateState.Downloading -> {
                     val p by animateFloatAsState(state.progress ?: 0f, tween(200))
                     CircularProgressIndicator(progress = { p }, modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = accent)
-                    Text(state.progress?.let { tr("Updating ${(it * 100).toInt()} %", "Update ${(it * 100).toInt()} %") } ?: tr("Updating …", "Update …"),
+                    Text(state.progress?.let { S.updatingToInt((it * 100).toInt()) } ?: S.updating,
                         style = MaterialTheme.typography.labelMedium, color = accent)
                 }
                 is UpdateState.Ready -> {
                     AppIcon(Icons.RefreshCw, accent, 13.dp)
-                    Text(if (canInstall) tr("Restart to update", "Neu starten für Update") else tr("Update ready", "Update bereit"), style = MaterialTheme.typography.labelMedium, color = accent)
+                    Text(if (canInstall) S.restart else S.updateReady, style = MaterialTheme.typography.labelMedium, color = accent)
                 }
                 is UpdateState.Failed -> {
                     AppIcon(Icons.TriangleAlert, accent, 13.dp)
-                    Text(tr("Update failed", "Update fehlgeschlagen"), style = MaterialTheme.typography.labelMedium, color = accent)
+                    Text(S.updateFailed, style = MaterialTheme.typography.labelMedium, color = accent)
                 }
                 else -> {
                     AppIcon(Icons.ArrowUp, accent, 13.dp)
-                    Text(tr("Update ${update.version}", "Update ${update.version}"), style = MaterialTheme.typography.labelMedium, color = accent)
+                    Text(S.updateUpdateVersion(update.version), style = MaterialTheme.typography.labelMedium, color = accent)
                 }
             }
         }
@@ -110,26 +112,24 @@ fun UpdateChip(
             modifier = Modifier.width(340.dp)) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(update.title, fontWeight = FontWeight.SemiBold)
-                Text(tr("You have ${AppVersion.current}.", "Du hast ${AppVersion.current}."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(S.have(AppVersion.current), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 (state as? UpdateState.Failed)?.let { WarningText(it.message, color = MaterialTheme.colorScheme.error) }
                 // the first lines of the notes, the rest in "What's new"
                 val lines = update.notes.lines().map { it.trim() }.filter { it.startsWith("- ") || it.startsWith("* ") }.take(4)
                 lines.forEach { l -> Text("•  " + l.drop(2).replace("**", "").substringBefore(": ").take(80), style = MaterialTheme.typography.bodySmall) }
-                if (update.notes.isNotBlank()) TextButton(onClick = { open = false; notesOpen = true }, contentPadding = PaddingValues(0.dp)) {
-                    Text(tr("All release notes", "Alle Release Notes"))
-                }
+                if (update.notes.isNotBlank()) TextLink(S.allRelease, { open = false; notesOpen = true })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        state is UpdateState.Downloading -> TextButton(onClick = { onCancel(); open = false }) { Text(tr("Cancel", "Abbrechen")) }
-                        !canInstall || update.asset == null -> BlockButton(onClick = { onOpenUrl(update.pageUrl); open = false }) { IconLabel(Icons.ExternalLink, tr("Download page", "Download-Seite")) }
+                        state is UpdateState.Downloading -> TextLink(S.cancel, { onCancel(); open = false }, color = AppTheme.extra.muted)
+                        !canInstall || update.asset == null -> BlockButton(onClick = { onOpenUrl(update.pageUrl); open = false }) { IconLabel(Icons.ExternalLink, S.downloadPage) }
                         else -> BlockButton(onClick = { onStart(); open = false }) {
-                            IconLabel(Icons.Download, if (state is UpdateState.Failed) tr("Try again", "Erneut versuchen") else tr("Update", "Aktualisieren"))
+                            IconLabel(Icons.Download, if (state is UpdateState.Failed) S.tryAgain else S.update)
                         }
                     }
-                    if (state is UpdateState.Available) TextButton(onClick = { onSkip(); open = false }) { Text(tr("Skip this version", "Überspringen")) }
+                    if (state is UpdateState.Available) TextLink(S.skipVersion, { onSkip(); open = false }, color = AppTheme.extra.muted)
                 }
                 if (canInstall && state !is UpdateState.Downloading) Text(
-                    tr("Downloads in the background, then restarts.", "Lädt im Hintergrund, dann Neustart."),
+                    S.downloadsBackground,
                     style = MaterialTheme.typography.labelSmall, color = extra.subtle,
                 )
             }

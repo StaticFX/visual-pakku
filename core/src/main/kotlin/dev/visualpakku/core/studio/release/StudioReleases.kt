@@ -1,5 +1,7 @@
 package dev.visualpakku.core.studio.release
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.git.PackGit.Identity
@@ -31,10 +33,10 @@ data class ReleaseChanges(val added: List<String>, val removed: List<String>, va
 
     /** The changelog as Markdown, for the release notes. */
     fun markdown(): String = buildString {
-        if (added.isNotEmpty()) { append(tr("### Added\n", "### Neu\n")); added.forEach { append("- $it\n") }; append("\n") }
-        if (updated.isNotEmpty()) { append(tr("### Updated\n", "### Aktualisiert\n")); updated.forEach { append("- $it\n") }; append("\n") }
-        if (removed.isNotEmpty()) { append(tr("### Removed\n", "### Entfernt\n")); removed.forEach { append("- $it\n") }; append("\n") }
-        if (otherFiles > 0) append(tr("Configs and other files: $otherFiles changed.\n", "Configs und andere Dateien: $otherFiles geändert.\n"))
+        if (added.isNotEmpty()) { append(S.addedHeading); added.forEach { append("- $it\n") }; append("\n") }
+        if (updated.isNotEmpty()) { append(S.updatedHeading); updated.forEach { append("- $it\n") }; append("\n") }
+        if (removed.isNotEmpty()) { append(S.removedHeading); removed.forEach { append("- $it\n") }; append("\n") }
+        if (otherFiles > 0) append(S.configsOtherFiles(otherFiles))
     }.trim()
 }
 
@@ -91,7 +93,7 @@ object StudioReleases {
             val git = if (dir.resolve(".git").exists()) Git.open(dir.toFile()) else Git.init().setDirectory(dir.toFile()).setInitialBranch("main").call()
             git.use { g ->
                 if (g.tagList().call().any { it.name == Constants.R_TAGS + tagName }) return@withContext Outcome.Failure(CoreError.Stale(
-                    tr("Version $version was released already. Pick a new version.", "Version $version wurde schon veröffentlicht. Wähle eine neue Version.")))
+                    S.versionWas(version)))
                 setVersion(dir, version)
                 for ((rel, text) in extraFiles) {
                     // inside the project for real: a cloned project can contain links to anywhere

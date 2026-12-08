@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,7 +89,7 @@ fun WizardActionBar(slot: WizardActionSlot, modifier: Modifier = Modifier) {
     AnimatedContent(entry?.key, modifier.fillMaxWidth().height(40.dp), transitionSpec = { with(Motion) { fadeThrough(1) } }) { key ->
         val e = slot.entries.lastOrNull { it.key == key } ?: return@AnimatedContent
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            e.onBack?.let { BackLink(tr("Back", "Zurück"), it) }
+            e.onBack?.let { BackLink(S.back, it) }
             e.start(this)
             Spacer(Modifier.weight(1f))
             e.actions(this)
@@ -108,7 +110,7 @@ fun WizardActions(
     val slot = LocalWizardActions.current
     if (slot == null) {
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            onBack?.let { BackLink(tr("Back", "Zurück"), it) }
+            onBack?.let { BackLink(S.back, it) }
             start()
             Spacer(Modifier.weight(1f))
             actions()
@@ -136,17 +138,18 @@ fun WizardHeader(
     showSteps: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // the same line as ScreenHeader: one height, everything with text on one baseline
-    // (the pixel title sits lower in its box than the Inter text around it)
+    // the same line as ScreenHeader: one height, everything centred on it. Baselines would line up the
+    // text bottoms, but the big pixel title then looks higher than the small link next to it.
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         // fixed slot, so title and stepper don't move when the back label changes
-        Box(Modifier.widthIn(min = 110.dp).alignByBaseline()) { BackLink(backLabel, onBack) }
+        Box(Modifier.widthIn(min = 110.dp)) { BackLink(backLabel, onBack) }
         Box(Modifier.padding(end = 14.dp).width(2.dp).height(20.dp).background(AppTheme.extra.bevelDark))
-        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, modifier = Modifier.alignByBaseline())
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        if (showSteps) Box(Modifier.alignByBaseline()) { Stepper(steps, step, onStep) }
-        Row(Modifier.padding(start = 12.dp).alignByBaseline(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
-        if (onCancel != null) TextButton(onClick = onCancel, modifier = Modifier.alignByBaseline()) { Text(tr("Cancel", "Abbrechen")) }
+        if (showSteps) Stepper(steps, step, onStep)
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+        // a separate Cancel only when the back link doesn't already leave (it steps back inside the wizard)
+        if (onCancel != null && onCancel !== onBack) TextLink(S.cancel, onCancel, modifier = Modifier.padding(start = 12.dp), color = AppTheme.extra.muted)
     }
 }
 

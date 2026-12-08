@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.ProjectInstaller
@@ -113,6 +115,17 @@ class SearchViewModel(
     fun isInstalled(hit: SearchHit) = hit.slugs.values.any { it.lowercase() in _installed.value }
 
     /** Can this hit be added to the pack's target platform? */
+    /**
+     * [hit] is a mod the pack has, but not from CurseForge, and it's on CurseForge: adding it links
+     * that source (so a CurseForge export can list it instead of packing its file).
+     */
+    fun canLinkCurseForge(hit: SearchHit): Boolean {
+        val cf = hit.slugs[Platform.CURSEFORGE]?.lowercase() ?: return false
+        if (cf in _installed.value) return false
+        val slugs = hit.slugs.values.map { it.lowercase() }.toSet()
+        return details.projects.any { p -> Platform.CURSEFORGE !in p.slugs && p.slugs.values.any { it.lowercase() in slugs } }
+    }
+
     fun isAvailable(hit: SearchHit): Boolean = when (target) {
         PackTarget.MODRINTH -> Platform.MODRINTH in hit.slugs
         PackTarget.CURSEFORGE -> Platform.CURSEFORGE in hit.slugs
@@ -203,7 +216,7 @@ class SearchViewModel(
         if (_addition.value != null) return
         _addition.value = AdditionState.Planning(hit)
         scope.launch {
-            val r = operations.track(tr("Checking ${hit.name} and dependencies", "Prüfe ${hit.name} und Abhängigkeiten")) {
+            val r = operations.track(S.checkingHitName(hit.name)) {
                 installer.planAddition(pack.id, hit, _filters.value.kind)
             }
             when (r) {
@@ -231,12 +244,14 @@ class SearchViewModel(
         val preview = _addition.value as? AdditionState.Preview ?: return
         _addition.value = preview.copy(applying = true)
         scope.launch {
-            val r = operations.track(tr("Adding ${preview.hit.name}", "Füge ${preview.hit.name} hinzu")) { installer.applyAddition(pack.id, preview.plan.token) }
+            val r = operations.track(S.adding(preview.hit.name)) { installer.applyAddition(pack.id, preview.plan.token) }
             _addition.value = null
             when (r) {
                 is Outcome.Ok -> {
                     val deps = preview.plan.dependencies.size
-                    events.toast(tr("${preview.hit.name} added", "${preview.hit.name} hinzugefügt") + if (deps > 0) tr(" (+$deps dependencies).", " (+$deps Abhängigkeiten).") else ".")
+                    val linksTo = preview.plan.linksTo
+                    events.toast(if (linksTo != null) S.nowLinkedTo(preview.plan.root.name, linksTo.displayName)
+                        else S.valueAdded(preview.hit.name) + if (deps > 0) S.deps(deps) else ".")
                     _installed.update { it + preview.hit.slugs.values.map(String::lowercase) }
                     onAdded()
                 }

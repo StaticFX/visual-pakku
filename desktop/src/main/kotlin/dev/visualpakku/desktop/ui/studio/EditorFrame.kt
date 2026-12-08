@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.visualpakku.desktop.theme.AppTheme
-import dev.visualpakku.desktop.theme.PixelSection
 import dev.visualpakku.desktop.ui.*
 
 /**
@@ -74,13 +73,10 @@ fun EditorLayout(
 /** A titled part of a side panel (OUTLINER, PROPERTIES, …), with actions on the right of its header. */
 @Composable
 fun PanelSection(title: String, modifier: Modifier = Modifier, count: Int? = null, actions: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val extra = AppTheme.extra
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(30.dp).background(EditorColors.header).padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title.uppercase(), style = PixelSection, color = extra.muted, maxLines = 1)
-            count?.let { Text("$it", style = PixelSection, color = extra.subtle) }
-            Spacer(Modifier.weight(1f))
+            SectionLabel(title, Modifier.weight(1f), count = count)
             actions?.invoke(this)
         }
         SeamH()

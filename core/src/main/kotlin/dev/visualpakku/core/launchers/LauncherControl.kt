@@ -1,5 +1,7 @@
 package dev.visualpakku.core.launchers
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.i18n.tr
@@ -125,7 +127,7 @@ class LauncherControl(
         }
     }
 
-    private fun notInstalled(kind: LauncherKind) = Outcome.Failure(CoreError.Io(tr("${kind.displayName} isn't installed (or not where it usually is).", "${kind.displayName} ist nicht installiert (oder nicht am üblichen Ort).")))
+    private fun notInstalled(kind: LauncherKind) = Outcome.Failure(CoreError.Io(S.isntInstalled(kind.displayName)))
 
     companion object {
         @Volatile private var cache: Pair<Long, List<ProcessView>>? = null

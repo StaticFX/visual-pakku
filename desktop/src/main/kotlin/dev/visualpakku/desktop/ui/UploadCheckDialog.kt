@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,17 +35,12 @@ fun UploadCheckDialog(request: UploadGuard.Request, onAnswer: (UploadGuard.Answe
     val n = request.files.size
     var confirmed by remember(request) { mutableStateOf(false) }
     Modal({ onAnswer(UploadGuard.Answer.Cancel) }, width = 600.dp) {
-        DialogTitle(if (ask) trn(n, "1 file doesn't allow sharing", "$n files don't allow sharing", "1 Datei erlaubt kein Teilen", "$n Dateien erlauben kein Teilen")
-            else tr("Not uploaded", "Nicht hochgeladen"))
+        DialogTitle(if (ask) S.filesDont(n)
+            else S.notUploaded)
         val body = when {
-            ask -> trn(n, "According to its own information, 1 mod in this pack doesn't allow sharing. Everyone with access to ${request.repoName} can download it.",
-                "According to their own information, $n mods in this pack don't allow sharing. Everyone with access to ${request.repoName} can download them.",
-                "Laut eigenen Angaben erlaubt 1 Mod in diesem Pack kein Teilen. Alle mit Zugriff auf ${request.repoName} können ihn herunterladen.",
-                "Laut eigenen Angaben erlauben $n Mods in diesem Pack kein Teilen. Alle mit Zugriff auf ${request.repoName} können sie herunterladen.")
-            request.visibility.visibility == Visibility.PUBLIC -> tr("${request.repoName} is public. Visual Pakku doesn't upload mods whose own information doesn't allow sharing to public repositories.",
-                "${request.repoName} ist öffentlich. Visual Pakku lädt Mods, die laut eigenen Angaben kein Teilen erlauben, nicht in öffentliche Repositories hoch.")
-            else -> (request.visibility.why?.let { "$it " } ?: "") + tr("Visual Pakku doesn't upload mods whose own information doesn't allow sharing to public repositories.",
-                "Visual Pakku lädt Mods, die laut eigenen Angaben kein Teilen erlauben, nicht in öffentliche Repositories hoch.")
+            ask -> S.accordingTheir(n, request.repoName)
+            request.visibility.visibility == Visibility.PUBLIC -> S.publicVisual(request.repoName)
+            else -> (request.visibility.why?.let { "$it " } ?: "") + S.visualPakkuDoesnt
         }
         Text(body)
         Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -62,24 +59,21 @@ fun UploadCheckDialog(request: UploadGuard.Request, onAnswer: (UploadGuard.Answe
         if (ask) Row(Modifier.fillMaxWidth().clickable { confirmed = !confirmed }, verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Checkbox(confirmed, { confirmed = it })
-            Text(tr("I have the right to share these files with everyone who has access to this repository.",
-                "Ich habe das Recht, diese Dateien mit allen zu teilen, die Zugriff auf dieses Repository haben."))
+            Text(S.iHave)
         }
-        else Text(tr("Keep them on this computer only: the pack still works here, others need to get these files another way.",
-            "Nur auf diesem Computer behalten: Hier funktioniert das Pack weiter, andere müssen sich diese Dateien selbst besorgen."),
+        else Text(S.keepThemComputerOnly,
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        Text(tr("This check is based on what each mod declares and can be wrong. You're responsible for what you upload.",
-            "Diese Prüfung beruht auf den Angaben der Mods und kann falsch sein. Du bist verantwortlich für das, was du hochlädst."),
+        Text(S.checkBased,
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Spacer(Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = { onAnswer(UploadGuard.Answer.Cancel) }) { Text(tr("Cancel", "Abbrechen")) }
-            if (ask) BlockButton(enabled = confirmed, onClick = { onAnswer(UploadGuard.Answer.Confirm) }) { Text(tr("Upload", "Hochladen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = { onAnswer(UploadGuard.Answer.Cancel) }) { Text(S.cancel) }
+            if (ask) BlockButton(enabled = confirmed, onClick = { onAnswer(UploadGuard.Answer.Confirm) }) { Text(S.upload) }
             else {
                 BlockButton(variant = BlockVariant.Secondary, onClick = { onAnswer(UploadGuard.Answer.KeepLocal) }) {
-                    Text(tr("Keep them on this computer only", "Nur auf diesem Computer behalten"))
+                    Text(S.keepThemComputer)
                 }
-                BlockButton(onClick = { onAnswer(UploadGuard.Answer.LinkSources) }) { Text(tr("Link to a source", "Mit Quelle verknüpfen")) }
+                BlockButton(onClick = { onAnswer(UploadGuard.Answer.LinkSources) }) { Text(S.linkSource) }
             }
         }
     }

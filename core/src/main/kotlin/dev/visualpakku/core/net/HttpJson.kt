@@ -1,5 +1,7 @@
 package dev.visualpakku.core.net
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import dev.visualpakku.core.pakku.PakkuBootstrap
@@ -22,7 +24,7 @@ internal object HttpJson {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
-    class HttpError(val status: Int, url: String) : Exception(tr("HTTP $status for $url", "HTTP $status für $url"))
+    class HttpError(val status: Int, url: String) : Exception(S.hTTP(status, url))
 
     /** Streams [url] into [target] (via a temp file, so a failed download leaves nothing behind). */
     suspend fun download(url: String, target: java.nio.file.Path) = withContext(Dispatchers.IO) {

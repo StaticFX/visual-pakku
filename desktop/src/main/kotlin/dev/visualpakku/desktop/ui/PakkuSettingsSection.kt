@@ -1,7 +1,7 @@
 package dev.visualpakku.desktop.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -53,13 +52,11 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
     val extra = AppTheme.extra
     val view = a.view
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("SETTINGS", "EINSTELLUNGEN"), style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.weight(1f))
-            if (a.planned != null || a.plannedSide != null) Pill(tr("planned", "geplant"), extra.pending, filled = true)
-        }
+        SectionLabel(S.settings, Modifier.padding(top = 6.dp),
+            trailing = if (a.planned != null || a.plannedSide != null) { { Pill(S.plannedLower, extra.pending, filled = true) } } else null)
         if (view == null) {
-            Text(if (project.isLocal) tr("For local files, only the side can be set.", "Bei lokalen Dateien lässt sich nur die Seite einstellen.")
-                else tr("Loading …", "Lade …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(if (project.isLocal) S.localFilesOnly
+                else S.loading, style = MaterialTheme.typography.bodySmall, color = extra.muted)
             if (project.isLocal) SideRow(a.plannedSide ?: project.side ?: Side.BOTH, a.onSide)
             return@Column
         }
@@ -67,16 +64,16 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
         val side = a.plannedSide ?: view.settings.side ?: project.side ?: Side.BOTH
         run {
             SideRow(side, a.onSide)
-            Toggle(tr("Pin this version", "Diese Version festhalten"), tr("Updates skip it", "Updates überspringen sie"), s.pinned) { a.onSettings(s.copy(pinned = it)) }
-            Toggle(tr("Include in exports", "In Exporte aufnehmen"), tr(".mrpack, CurseForge zip and server pack", ".mrpack, CurseForge-Zip und Server-Pack"), s.export != false) {
+            Toggle(S.pinVersion, S.updatesSkip, s.pinned) { a.onSettings(s.copy(pinned = it)) }
+            Toggle(S.include, S.mrpackCurseForge, s.export != false) {
                 a.onSettings(s.copy(export = if (it) null else false))
             }
-            if (Platform.CURSEFORGE in project.platforms) Toggle(tr("CurseForge allows downloads", "CurseForge erlaubt Downloads"),
-                tr("Off: always downloaded by hand", "Aus: immer von Hand herunterladen"), s.redistributable != false) {
+            if (Platform.CURSEFORGE in project.platforms) Toggle(S.curseForgeAllows,
+                S.offAlways, s.redistributable != false) {
                 a.onSettings(s.copy(redistributable = if (it) null else false))
             }
-            TextSetting(tr("Subfolder", "Unterordner"), tr("e.g. optional", "z. B. optional"), s.subpath.orEmpty(), project.id) { a.onSettings(s.copy(subpath = it.ifBlank { null })) }
-            TextSetting(tr("Other names", "Andere Namen"), tr("comma-separated", "mit Komma getrennt"), s.aliases.joinToString(", "), project.id) { text ->
+            TextSetting(S.subfolder, S.eG, s.subpath.orEmpty(), project.id) { a.onSettings(s.copy(subpath = it.ifBlank { null })) }
+            TextSetting(S.otherNames, S.comma, s.aliases.joinToString(", "), project.id) { text ->
                 a.onSettings(s.copy(aliases = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()))
             }
         }
@@ -86,7 +83,7 @@ fun PakkuSettingsSection(project: ProjectEntry, a: PakkuSettingsActions) {
 @Composable
 private fun SideRow(side: Side, onSide: (Side) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Side", "Seite"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Text(S.side, Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Segmented(Side.entries, side, ::sideLabel, onSelect = onSide, color = { sideColor(it) }, compact = true)
     }
 }

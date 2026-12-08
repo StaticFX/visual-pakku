@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.git.GitHubRepo
@@ -86,17 +88,17 @@ class GitViewModel(
     private suspend fun pushToMirrors(): Outcome<Unit> {
         if (git.remotes(pack.id.path).none { !it.main }) return Outcome.Ok(Unit)
         val failed = (git.pushMirrors(pack.id.path, ::tokenFor) as? Outcome.Ok)?.value.orEmpty()
-        failed.forEach { (name, msg) -> events.error(tr("Mirror $name: $msg", "Spiegel $name: $msg")) }
+        failed.forEach { (name, msg) -> events.error(S.mirrorName(name, msg)) }
         loadMirrors(check = true)
         return Outcome.Ok(Unit)
     }
 
-    fun removeMirror(name: String) = local(tr("Removing $name", "Entferne $name")) {
-        git.removeRemote(pack.id.path, name).also { if (it is Outcome.Ok) events.toast(tr("$name is no longer a mirror (nothing on the server was deleted).", "$name ist kein Spiegel mehr (auf dem Server wurde nichts gelöscht).")) }
+    fun removeMirror(name: String) = local(S.removing(name)) {
+        git.removeRemote(pack.id.path, name).also { if (it is Outcome.Ok) events.toast(S.noLonger(name)) }
     }
 
     /** The mirror becomes the main remote (pull, status and reset come from there); the old main one becomes a mirror. */
-    fun makeMain(name: String) = local(tr("Switching the main server", "Wechsle den Hauptserver")) {
+    fun makeMain(name: String) = local(S.switchingMain) {
         when (val r = git.makeMain(pack.id.path, name)) {
             is Outcome.Failure -> r
             is Outcome.Ok -> git.status(pack.id.path, fetch = true, token = tokenFor(git.remotes(pack.id.path).first { it.main }.url))
@@ -115,7 +117,7 @@ class GitViewModel(
     val hostName: String get() {
         val remote = currentRemote() ?: return "GitHub"   // not online yet: GitHub is where it goes by default
         val host = GitHubAccount.hostOf(remote)
-        return when { host == "github.com" -> "GitHub"; host != null -> host; else -> tr("the server", "dem Server") }
+        return when { host == "github.com" -> "GitHub"; host != null -> host; else -> S.serverLower }
     }
 
     /**
@@ -159,7 +161,7 @@ class GitViewModel(
      */
     fun useOtherRemote(url: String, token: String?, asMirror: Boolean = false) {
         val u = url.trim()
-        val host = GitHubAccount.hostOf(u) ?: run { _other.value = OtherRemote.Failed(tr("That isn't a valid server address.", "Das ist keine gültige Serveradresse.")); return }
+        val host = GitHubAccount.hostOf(u) ?: run { _other.value = OtherRemote.Failed(S.isnt); return }
         _other.value = OtherRemote.Checking
         scope.launch {
             val ssh = GitCli.isSsh(u)
@@ -175,22 +177,22 @@ class GitViewModel(
                     when {
                         // already online elsewhere: point origin at the new place and fetch what's there
                         // a mirror: added next to the main remote and filled right away
-                        asMirror -> local(tr("Adding $host as a mirror", "Füge $host als Spiegel hinzu")) {
+                        asMirror -> local(S.addingAs(host)) {
                             when (val add = git.addMirror(pack.id.path, u)) {
                                 is Outcome.Failure -> add
-                                is Outcome.Ok -> pushToMirrors().also { events.toast(tr("$host is now a mirror: every upload goes there too.", "$host ist jetzt ein Spiegel: Jedes Hochladen geht auch dorthin.")) }
+                                is Outcome.Ok -> pushToMirrors().also { events.toast(S.nowMirror(host)) }
                             }
                         }
-                        linked -> local(tr("Switching to $host", "Wechsle zu $host")) {
+                        linked -> local(S.switching(host)) {
                             when (val set = git.setRemote(pack.id.path, u)) {
                                 is Outcome.Failure -> set
                                 is Outcome.Ok -> git.status(pack.id.path, fetch = true, token = tokenToUse)
-                                    .also { if (it is Outcome.Ok) events.toast(tr("The pack now uses $name on $host.", "Das Pack nutzt jetzt $name auf $host.")) }
+                                    .also { if (it is Outcome.Ok) events.toast(S.packNowUses(name, host)) }
                             }
                         }
-                        r.value.isEmpty() -> withSession(tr("Putting the pack on $host", "Stelle das Pack auf $host"), session = sessionForRemote(u)) { s ->
+                        r.value.isEmpty() -> withSession(S.puttingPack(host), session = sessionForRemote(u)) { s ->
                             git.initAndPush(pack.id.path, u, s.token, s.identity)
-                                .also { if (it is Outcome.Ok) events.toast(tr("Connected to $name on $host.", "Mit $name auf $host verknüpft.")) }
+                                .also { if (it is Outcome.Ok) events.toast(S.connectedName(name, host)) }
                         }
                         else -> connectExisting(repo)
                     }
@@ -226,11 +228,11 @@ class GitViewModel(
         }
     }
 
-    fun createAndConnect(name: String, private: Boolean) = withSession(tr("Putting the pack on GitHub", "Stelle das Pack auf GitHub")) { s ->
+    fun createAndConnect(name: String, private: Boolean) = withSession(S.putting) { s ->
         when (val repo = account.client.createRepo(s.token, name, private, "Minecraft modpack (Pakku), managed with Visual Pakku")) {
             is Outcome.Failure -> repo
             is Outcome.Ok -> git.initAndPush(pack.id.path, repo.value.cloneUrl, s.token, s.identity)
-                .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.value.fullName}.", "Mit ${repo.value.fullName} verknüpft.")) }
+                .also { if (it is Outcome.Ok) events.toast(S.connected(repo.value.fullName)) }
         }
     }
 
@@ -245,19 +247,19 @@ class GitViewModel(
     fun lookUp(input: String) {
         val s = account.session.value ?: return
         val fullName = GitHubClient.cloneUrlOf(input)?.let(GitHubClient::fullNameOf)
-            ?: run { _lookupError.value = tr("Enter owner/name or a GitHub link.", "owner/name oder einen GitHub-Link eingeben."); return }
+            ?: run { _lookupError.value = S.enterOwner; return }
         _lookupError.value = null
         scope.launch {
             when (val r = account.client.repo(s.token, fullName)) {
                 is Outcome.Ok -> connectExisting(r.value)
-                is Outcome.Failure -> _lookupError.value = tr("$fullName wasn't found, or you have no access to it.", "$fullName wurde nicht gefunden, oder du hast keinen Zugriff.")
+                is Outcome.Failure -> _lookupError.value = S.wasntFound(fullName)
             }
         }
     }
 
     /** Empty repo: push straight away. Repo with commits: ask whose version to use. */
     fun connectExisting(repo: GitHubRepo) {
-        val s = sessionForRemote(repo.cloneUrl) ?: run { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
+        val s = sessionForRemote(repo.cloneUrl) ?: run { events.toast(S.signGitHubSettingsFirst); return }
         if (_link.value is LinkPlan.Checking) return
         _link.value = LinkPlan.Checking(repo)
         scope.launch {
@@ -266,11 +268,10 @@ class GitViewModel(
             when {
                 info is Outcome.Failure -> events.error(info.error.message)
                 info is Outcome.Ok && !info.value.isEmpty -> _link.value = LinkPlan.Choose(repo, info.value)
-                !repo.canPush -> events.toast(tr("${repo.fullName} is empty and you can't upload to it. Ask the owner to invite you.",
-                    "${repo.fullName} ist leer und du darfst nichts hochladen. Bitte den Besitzer um eine Einladung."))
-                else -> withSession(tr("Connecting ${repo.fullName}", "Verknüpfe ${repo.fullName}"), session = s) { s2 ->
+                !repo.canPush -> events.toast(S.emptyCant(repo.fullName))
+                else -> withSession(S.connecting(repo.fullName), session = s) { s2 ->
                     git.initAndPush(pack.id.path, repo.cloneUrl, s2.token, s2.identity)
-                        .also { if (it is Outcome.Ok) events.toast(tr("Connected to ${repo.fullName}.", "Mit ${repo.fullName} verknüpft.")) }
+                        .also { if (it is Outcome.Ok) events.toast(S.connected(repo.fullName)) }
                 }
             }
         }
@@ -285,14 +286,13 @@ class GitViewModel(
     fun dismissProblem() { _problem.value = null }
 
     /** Keeps the local commits on a new branch and puts this one back to GitHub's state. */
-    fun moveLocalCommits() = withSession(tr("Keeping your versions as a separate variant", "Behalte deine Versionen als eigene Variante")) { s ->
+    fun moveLocalCommits() = withSession(S.keepingVersions) { s ->
         val date = LocalDate.now().toString()
         git.moveLocalCommitsToBranch(pack.id.path, "${s.login}/local-$date", s.token).also { r ->
             if (r is Outcome.Ok) {
                 _problem.value = null
                 onFilesChanged()
-                events.toast(tr("Your versions are safe in the variant ${r.value}. You can get new versions again.",
-                    "Deine Versionen liegen sicher in der Variante ${r.value}. Neue Versionen holen geht wieder."))
+                events.toast(S.versionsSafe(r.value))
             }
         }
     }
@@ -301,13 +301,11 @@ class GitViewModel(
     fun linkKeepingMine() {
         val plan = _link.value as? LinkPlan.Choose ?: return
         _link.value = null
-        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
+        withSession(S.linking(plan.repo.fullName), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
             git.linkKeepingMine(pack.id.path, plan.repo.cloneUrl, s.token, s.identity, "${s.login}/local", push = plan.repo.canPush).also { r ->
                 if (r is Outcome.Ok) events.toast(
-                    if (plan.repo.canPush) tr("Linked. Your version is in the variant ${r.value} of ${plan.repo.fullName}. Move it into ${plan.remote.defaultBranch} when you're ready.",
-                        "Verknüpft. Deine Version liegt in der Variante ${r.value} von ${plan.repo.fullName}. Übernimm sie in ${plan.remote.defaultBranch}, wenn du so weit bist.")
-                    else tr("Linked read-only. Your version is in the variant ${r.value}, only on this computer. To upload, ask the owner of ${plan.repo.fullName} to invite you.",
-                        "Nur lesend verknüpft. Deine Version liegt in der Variante ${r.value}, nur auf diesem Computer. Zum Hochladen bitte den Besitzer von ${plan.repo.fullName} um eine Einladung.")
+                    if (plan.repo.canPush) S.linkedVersion(r.value, plan.repo.fullName, plan.remote.defaultBranch)
+                    else S.linkedRead(r.value, plan.repo.fullName)
                 )
             }
         }
@@ -317,15 +315,15 @@ class GitViewModel(
     fun linkTakingTheirs() {
         val plan = _link.value as? LinkPlan.Choose ?: return
         _link.value = null
-        withSession(tr("Linking ${plan.repo.fullName}", "Verknüpfe ${plan.repo.fullName}"), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
+        withSession(S.linking(plan.repo.fullName), session = sessionForRemote(plan.repo.cloneUrl)) { s ->
             val backup = backupRoot.resolve("${pack.id.path.fileName}-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}")
             val copied = runCatching { copyPack(pack.id.path, backup) }
             if (copied.isFailure) return@withSession Outcome.Failure(CoreError.Pakku(
-                tr("Couldn't back up the pack, nothing was changed: ${copied.exceptionOrNull()?.message}", "Backup fehlgeschlagen, nichts wurde geändert: ${copied.exceptionOrNull()?.message}")))
+                S.couldntBack(copied.exceptionOrNull()?.message)))
             git.linkTakingTheirs(pack.id.path, plan.repo.cloneUrl, s.token).also { r ->
                 if (r is Outcome.Ok) {
                     onFilesChanged()
-                    events.toast(tr("Now using ${plan.repo.fullName}. Your previous version is in $backup", "Jetzt mit ${plan.repo.fullName}. Deine vorherige Version liegt in $backup"))
+                    events.toast(S.nowUsing(plan.repo.fullName, backup))
                 }
             }
         }
@@ -344,26 +342,25 @@ class GitViewModel(
         }
     }
 
-    fun commit(message: String, andPush: Boolean) = withSession(if (andPush) tr("Saving and uploading", "Sichere und lade hoch") else tr("Saving", "Sichere")) { s ->
+    fun commit(message: String, andPush: Boolean) = withSession(if (andPush) S.savingUploading else S.saving) { s ->
         when (val c = git.commit(pack.id.path, message, s.identity)) {
             is Outcome.Failure -> c
             is Outcome.Ok -> if (andPush) git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } else c
         }
     }
 
-    fun pull() = withSession(tr("Getting the new versions", "Hole die neuen Versionen")) { s ->
+    fun pull() = withSession(S.getting) { s ->
         git.pull(pack.id.path, s.token, s.identity).also {
             if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
         }
     }
 
     /** Back to exactly what GitHub's main branch has; unpushed commits are kept on a backup branch. */
-    fun resetToRemote(onDone: () -> Unit = {}) = local(tr("Resetting to $hostName", "Setze auf $hostName-Stand zurück")) {
+    fun resetToRemote(onDone: () -> Unit = {}) = local(S.resetting(hostName)) {
         git.resetToRemote(pack.id.path, sessionForRemote(currentRemote())?.token).also { r ->
             if (r is Outcome.Ok) {
-                events.toast(r.value.backupBranch?.let { tr("Reset to ${r.value.branch}. Your versions that weren't uploaded are in the variant $it.",
-                    "Auf ${r.value.branch} zurückgesetzt. Deine nicht hochgeladenen Versionen liegen in der Variante $it.") }
-                    ?: tr("Reset to ${r.value.branch} as on $hostName.", "Auf ${r.value.branch} wie auf $hostName zurückgesetzt."))
+                events.toast(r.value.backupBranch?.let { S.resetVersions(r.value.branch, it) }
+                    ?: S.resetAs(r.value.branch, hostName))
                 onFilesChanged(); onDone()
             }
         }
@@ -377,21 +374,21 @@ class GitViewModel(
         val current = _state.value as? GitState.Ready ?: return
         if (current.working != null) return
         val s = sessionForRemote(currentRemote())
-        if (andUpload && s == null && !worksWithoutLogin) { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
-        val label = tr("Resetting to \"$subject\"", "Setze zurück auf \"$subject\"")
+        if (andUpload && s == null && !worksWithoutLogin) { events.toast(S.signGitHubSettingsFirst); return }
+        val label = S.resettingSubject(subject)
         _state.value = current.copy(working = label)
         scope.launch {
             when (val r = operations.track(label) { git.resetTo(pack.id.path, commitId) }) {
                 is Outcome.Failure -> events.error(r.error.message)
                 is Outcome.Ok -> {
                     onFilesChanged()
-                    val kept = r.value.backupBranch?.let { tr(" The later versions are in the variant $it.", " Die späteren Versionen liegen in der Variante $it.") }.orEmpty()
-                    if (!andUpload) events.toast(tr("Reset to \"$subject\".", "Auf \"$subject\" zurückgesetzt.") + kept)
-                    else when (val p = operations.track(tr("Uploading", "Lade hoch")) { git.push(pack.id.path, s?.token, overwrite = true) }) {
+                    val kept = r.value.backupBranch?.let { S.later(it) }.orEmpty()
+                    if (!andUpload) events.toast(S.resetSubject(subject) + kept)
+                    else when (val p = operations.track(S.uploading) { git.push(pack.id.path, s?.token, overwrite = true) }) {
                         is Outcome.Ok -> { _problem.value = null; pushToMirrors()
-                            events.toast(tr("Reset to \"$subject\" and uploaded.", "Auf \"$subject\" zurückgesetzt und hochgeladen.") + kept) }
+                            events.toast(S.resetUploaded(subject) + kept) }
                         is Outcome.Failure -> {
-                            events.error(tr("Reset here, but the upload failed: ", "Hier zurückgesetzt, aber das Hochladen schlug fehl: ") + p.error.message)
+                            events.error(S.resetHereBut + p.error.message)
                             (p.error as? CoreError.Git)?.let { _problem.value = it.problem to it.message }
                         }
                     }
@@ -401,10 +398,10 @@ class GitViewModel(
         }
     }
 
-    fun push() = withSession(tr("Uploading", "Lade hoch")) { s -> git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } }
+    fun push() = withSession(S.uploading) { s -> git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) pushToMirrors() } }
 
     /** Get what's new online, then upload what's only here (one button instead of pull + push). */
-    fun sync() = withSession(tr("Syncing", "Gleiche ab")) { s ->
+    fun sync() = withSession(S.syncing) { s ->
         val st = (_state.value as? GitState.Ready)?.status
         if (st != null && st.behind > 0) {
             val p = git.pull(pack.id.path, s.token, s.identity)
@@ -423,7 +420,7 @@ class GitViewModel(
         val p = git.pull(pack.id.path, s.token, s.identity)
         if (p is Outcome.Failure) return p
         onFilesChanged()
-        return git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(tr("Got the new versions and uploaded yours.", "Neue Versionen geholt und deine hochgeladen.")) } }
+        return git.push(pack.id.path, s.token).also { if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(S.got) } }
     }
 
     /** After a rejected upload: the new versions from online first, then the local ones go up. */
@@ -472,8 +469,8 @@ class GitViewModel(
     fun saveVersion(message: String, andPush: Boolean) {
         if (_save.value is SaveState.Saving) return
         val s = sessionForRemote(currentRemote())
-        if (andPush && s == null && !worksWithoutLogin) { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
-        val label = if (andPush) tr("Saving and uploading …", "Sichere und lade hoch …") else tr("Saving …", "Sichere …")
+        if (andPush && s == null && !worksWithoutLogin) { events.toast(S.signGitHubSettingsFirst); return }
+        val label = if (andPush) S.savingUploadingDots else S.savingDots
         _save.value = SaveState.Saving(label)
         scope.launch {
             val who = s?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
@@ -481,7 +478,7 @@ class GitViewModel(
             if (c is Outcome.Failure) { events.error(c.error.message); _save.value = SaveState.Idle; refresh(fetch = false); return@launch }
             var pushed = false
             var rejected = false
-            if (andPush) when (val p = operations.track(tr("Uploading", "Lade hoch")) { git.push(pack.id.path, s?.token) }) {
+            if (andPush) when (val p = operations.track(S.uploading) { git.push(pack.id.path, s?.token) }) {
                 is Outcome.Ok -> { pushed = true; pushToMirrors() }
                 is Outcome.Failure -> {
                     val problem = (p.error as? CoreError.Git)?.problem
@@ -494,34 +491,34 @@ class GitViewModel(
         }
     }
 
-    fun getNewThenUpload() = withSession(tr("Getting the new versions", "Hole die neuen Versionen")) { s -> pullThenPush(s) }
+    fun getNewThenUpload() = withSession(S.getting) { s -> pullThenPush(s) }
 
     /**
      * After a rejected upload: what's online is replaced by the local versions. Only over what was
      * last seen online (anything newer makes it fail); the online-only versions are lost there.
      */
-    fun overwriteRemote() = withSession(tr("Overwriting online", "Überschreibe online")) { s ->
+    fun overwriteRemote() = withSession(S.overwriting) { s ->
         git.push(pack.id.path, s.token, overwrite = true).also {
-            if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(tr("Online now has exactly your versions.", "Online liegen jetzt genau deine Versionen.")) }
+            if (it is Outcome.Ok) { _problem.value = null; pushToMirrors(); events.toast(S.online) }
         }
     }
 
     // Branch operations are local; only the remote-only checkout needs a prior fetch, which refresh(fetch) did.
-    fun checkout(name: String) = local(tr("Switching to $name", "Wechsle zu $name")) {
+    fun checkout(name: String) = local(S.switching(name)) {
         git.checkout(pack.id.path, name).also { if (it is Outcome.Ok) { events.toast("Branch $name"); onFilesChanged() } }
     }
 
-    fun createBranch(name: String) = local(tr("Creating variant", "Lege Variante an")) {
-        git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast(tr("Variant ${name.trim()} created.", "Variante ${name.trim()} angelegt.")) }
+    fun createBranch(name: String) = local(S.creatingVariant) {
+        git.createBranch(pack.id.path, name.trim()).also { if (it is Outcome.Ok) events.toast(S.variantCreated(name.trim())) }
     }
 
-    fun merge(from: String) = local(tr("Bringing in $from", "Übernehme $from")) {
+    fun merge(from: String) = local(S.bringing(from)) {
         git.mergeBranch(pack.id.path, from, sessionForRemote(currentRemote())?.identity).also {
             if (it is Outcome.Ok) { events.toast(it.value); onFilesChanged() }
         }
     }
 
-    fun deleteBranch(name: String) = local(tr("Deleting $name", "Lösche $name")) { git.deleteBranch(pack.id.path, name) }
+    fun deleteBranch(name: String) = local(S.deleting(name)) { git.deleteBranch(pack.id.path, name) }
 
     private fun local(label: String, action: suspend () -> Outcome<*>) {
         val current = _state.value as? GitState.Ready ?: return
@@ -535,7 +532,7 @@ class GitViewModel(
 
     /** Runs [action] with the sign-in for the pack's remote (or [session]). */
     private fun withSession(label: String, session: GitHubSession? = sessionForRemote(currentRemote()), action: suspend (GitHubSession) -> Outcome<*>) {
-        val s = session ?: run { events.toast(tr("Sign in with GitHub in Settings first, or save a token for this server.", "Bitte zuerst in den Einstellungen mit GitHub anmelden oder einen Token für diesen Server hinterlegen.")); return }
+        val s = session ?: run { events.toast(S.signGitHubSettingsFirst); return }
         val current = _state.value as? GitState.Ready
         if (current?.working != null) return
         if (current != null) _state.value = current.copy(working = label)

@@ -1,5 +1,7 @@
 package dev.visualpakku.core.git
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -17,10 +19,10 @@ enum class LoginSource {
 
     val displayName: String
         get() = when (this) {
-            GH_CLI -> tr("GitHub CLI", "GitHub CLI")
-            GIT_CREDENTIALS -> tr("Git credentials", "Git-Zugangsdaten")
-            DEVICE_FLOW -> tr("Browser sign-in", "Browser-Anmeldung")
-            TOKEN -> tr("Access token", "Zugriffstoken")
+            GH_CLI -> S.gitHubCLI
+            GIT_CREDENTIALS -> S.git
+            DEVICE_FLOW -> S.browser
+            TOKEN -> S.access
         }
 }
 

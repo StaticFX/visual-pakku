@@ -1,7 +1,8 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -63,44 +64,41 @@ fun AddModsWizard(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (current) {
                     AddPage.SOURCES -> {
-                        Text(tr("Add mods", "Mods hinzufügen"), style = MaterialTheme.typography.titleLarge)
+                        Text(S.addMods, style = MaterialTheme.typography.titleLarge)
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Source(PixelIcons.Modrinth, AppTheme.extra.modrinth, "Modrinth",
-                                tr("Search here. Dependencies are added too.", "Hier suchen. Abhängigkeiten kommen mit."), onModrinth)
+                                S.searchHere, onModrinth)
                             Source(PixelIcons.CurseForge, AppTheme.extra.curseForge, "CurseForge",
-                                tr("Search on curseforge.com in your browser.", "Auf curseforge.com im Browser suchen."), { page = AddPage.CURSEFORGE })
+                                S.searchCurseforgeCom, { page = AddPage.CURSEFORGE })
                             if (gitHub != null) Source(PixelIcons.GitHub, MaterialTheme.colorScheme.onSurface, "GitHub",
-                                tr("A mod published as a GitHub release.", "Ein Mod, der als GitHub-Release erscheint."), { page = AddPage.GITHUB })
+                                S.modPublished, { page = AddPage.GITHUB })
                         }
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onLocalFile).padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             AppIcon(Icons.FilePlus, AppTheme.extra.muted, 16.dp)
-                            Text(tr("Add a file from this computer…", "Datei von diesem Computer hinzufügen…"), Modifier.weight(1f))
+                            Text(S.addFileFrom, Modifier.weight(1f))
                             AppIcon(Icons.ChevronRight, AppTheme.extra.subtle, 14.dp)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
+                        DialogActions {
+                            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(S.cancel) }
                         }
                     }
                     AddPage.CURSEFORGE -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PixelIcon(PixelIcons.CurseForge, 22.dp, color = AppTheme.extra.curseForge)
-                            Text(tr("Adding mods from CurseForge", "Mods von CurseForge hinzufügen"), style = MaterialTheme.typography.titleLarge)
+                            Text(S.addingMods, style = MaterialTheme.typography.titleLarge)
                         }
-                        Text(tr("CurseForge doesn't let other apps download most of its files, so you pick them on curseforge.com:",
-                            "CurseForge lässt andere Apps die meisten Dateien nicht herunterladen. Deshalb wählst du sie auf curseforge.com aus:"),
+                        Text(S.curseForgeDoesnt,
                             color = AppTheme.extra.muted)
-                        Step(1, tr("Visual Pakku opens CurseForge in your browser, already filtered to this pack's Minecraft version and loader.",
-                            "Visual Pakku öffnet CurseForge im Browser, schon gefiltert auf Minecraft-Version und Loader dieses Packs."))
-                        Step(2, tr("Click Download on the mods you want, like you normally would.", "Klicke bei den Mods, die du willst, wie gewohnt auf Download."))
-                        Step(3, tr("Visual Pakku picks up the files from your Downloads folder and adds them to the planned changes.",
-                            "Visual Pakku holt die Dateien aus deinem Download-Ordner und nimmt sie in die geplanten Änderungen auf."))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BlockButton(variant = BlockVariant.Secondary, onClick = { page = AddPage.SOURCES }) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
-                            Spacer(Modifier.weight(1f))
-                            BlockButton(onClick = onCurseForge) { IconLabel(Icons.ExternalLink, tr("Open CurseForge", "CurseForge öffnen")) }
+                        Step(1, S.visualPakkuOpens)
+                        Step(2, S.clickDownload)
+                        Step(3, S.visualPakkuPicks)
+                        DialogActions(leading = {
+                            BlockButton(variant = BlockVariant.Secondary, onClick = { page = AddPage.SOURCES }) { IconLabel(Icons.ArrowLeft, S.back) }
+                        }) {
+                            BlockButton(onClick = onCurseForge) { IconLabel(Icons.ExternalLink, S.openCurseForge) }
                         }
                     }
                     AddPage.GITHUB -> GitHubPage(gitHub!!, mcVersion, loader, gitHubInput.orEmpty(), onBack = { page = AddPage.SOURCES }, onDone = onClose)
@@ -134,7 +132,7 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
                 is Outcome.Ok -> {
                     val (p, tag) = r.value
                     project = p
-                    if (p.releases.isEmpty()) { error = tr("${p.fullName} has no releases with a .jar or .zip file.", "${p.fullName} hat keine Releases mit einer .jar- oder .zip-Datei."); release = null; file = null }
+                    if (p.releases.isEmpty()) { error = S.hasNoReleases(p.fullName); release = null; file = null }
                     else choose(p.releases.firstOrNull { it.tag == tag } ?: p.releases.firstOrNull { !it.preRelease } ?: p.releases.first())
                 }
                 is Outcome.Failure -> { project = null; release = null; file = null; error = r.error.message }
@@ -146,17 +144,16 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
     LaunchedEffect(Unit) { if (initial.isNotBlank()) look() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PixelIcon(PixelIcons.GitHub, 22.dp, color = MaterialTheme.colorScheme.onSurface)
-        Text(tr("Add from GitHub", "Von GitHub hinzufügen"), style = MaterialTheme.typography.titleLarge)
+        Text(S.addFrom, style = MaterialTheme.typography.titleLarge)
     }
-    Text(tr("Paste the link to the mod's GitHub page, or to one of its releases.",
-        "Füge den Link zur GitHub-Seite des Mods ein, oder zu einem seiner Releases."), color = extra.muted)
+    Text(S.pasteLinkMods, color = extra.muted)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f).onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { look(); true } else false
         }) { TextInput(input, { input = it; error = null }, placeholder = "https://github.com/owner/mod", enabled = !busy) }
         BlockButton(variant = BlockVariant.Secondary, onClick = ::look, enabled = input.isNotBlank() && !busy) {
             if (busy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-            else Text(tr("Look up", "Nachsehen"))
+            else Text(S.look)
         }
     }
     error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
@@ -164,9 +161,7 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
     val p = project
     val r = release
     if (p != null && r != null) {
-        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card)
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SurfaceCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ProjectIcon(p.avatarUrl, p.name, 40.dp, 6.dp)
                 Column(Modifier.weight(1f)) {
@@ -176,12 +171,12 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(tr("Release", "Release"))
-                Select(r, p.releases, { x -> x.title + (if (x.title != x.tag) "  ·  ${x.tag}" else "") + (if (x.preRelease) tr("  ·  pre-release", "  ·  Vorabversion") else "") },
+                FieldLabel(S.release)
+                Select(r, p.releases, { x -> x.title + (if (x.title != x.tag) "  ·  ${x.tag}" else "") + (if (x.preRelease) S.pre else "") },
                     { choose(it) }, Modifier.fillMaxWidth())
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                FieldLabel(tr("File", "Datei"))
+                FieldLabel(S.file)
                 val suggested = GitHubReleases.suggest(r, mcVersion, loader)
                 Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                     r.files.forEach { a ->
@@ -190,30 +185,29 @@ private fun ColumnScope.GitHubPage(gitHub: GitHubAdd, mcVersion: String?, loader
                             RadioButton(a == file, onClick = { file = a })
                             Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (a == file) FontWeight.SemiBold else FontWeight.Normal)
-                            if (a == suggested && r.files.size > 1) Pill(tr("fits this pack", "passt zum Pack"), MaterialTheme.colorScheme.primary)
+                            if (a == suggested && r.files.size > 1) Pill(S.fitsPack, MaterialTheme.colorScheme.primary)
                             Text(sizeText(a.size), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                         }
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FieldLabel(tr("Add as", "Hinzufügen als"))
+                FieldLabel(S.addAs)
                 Segmented(listOf(ProjectKind.MOD, ProjectKind.RESOURCE_PACK, ProjectKind.SHADER), kind,
-                    { k -> when (k) { ProjectKind.MOD -> tr("Mod", "Mod"); ProjectKind.SHADER -> "Shader"; else -> tr("Resource pack", "Resource Pack") } },
+                    { k -> when (k) { ProjectKind.MOD -> S.mod; ProjectKind.SHADER -> "Shader"; else -> S.resource } },
                     { kind = it }, compact = true)
             }
         }
-        Text(tr("GitHub releases don't say which Minecraft version a file is for. Check that it fits ${listOfNotNull(mcVersion, loader?.let { dev.visualpakku.core.model.Loader(it, "").displayName }).joinToString(" · ")}.",
-            "GitHub-Releases sagen nicht, für welche Minecraft-Version eine Datei ist. Prüfe, ob sie zu ${listOfNotNull(mcVersion, loader?.let { dev.visualpakku.core.model.Loader(it, "").displayName }).joinToString(" · ")} passt."),
+        Text(S.gitHubReleases(listOfNotNull(mcVersion, loader?.let { dev.visualpakku.core.model.Loader(it, "").displayName }).joinToString(" · ")),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, tr("Back", "Zurück")) }
-        Spacer(Modifier.weight(1f))
+    DialogActions(leading = {
+        BlockButton(variant = BlockVariant.Secondary, onClick = onBack) { IconLabel(Icons.ArrowLeft, S.back) }
+    }) {
         val f = file
         BlockButton(enabled = p != null && r != null && f != null, onClick = {
             if (p != null && r != null && f != null) { gitHub.onAdd(GitHubReleases.hitFor(p, r, f), kind); onDone() }
-        }) { IconLabel(Icons.Plus, tr("Add to planned changes", "Zu den geplanten Änderungen")) }
+        }) { IconLabel(Icons.Plus, S.addPlannedChanges) }
     }
 }
 
@@ -225,11 +219,7 @@ private fun sizeText(bytes: Long): String = when {
 
 @Composable
 private fun RowScope.Source(icon: PixelArt, color: Color, title: String, body: String, onClick: () -> Unit) {
-    Column(
-        Modifier.weight(1f).fillMaxHeight().hoverScale(1.02f).clip(MaterialTheme.shapes.large).background(AppTheme.extra.card)
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).clickable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    SurfaceCard(Modifier.weight(1f).fillMaxHeight(), onClick = onClick, contentPadding = PaddingValues(16.dp), spacing = 10.dp) {
         PixelSlot(44.dp) { PixelIcon(icon, 28.dp, color = color) }
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)

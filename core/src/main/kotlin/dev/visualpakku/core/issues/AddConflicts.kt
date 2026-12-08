@@ -1,5 +1,7 @@
 package dev.visualpakku.core.issues
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import dev.visualpakku.core.model.DependencyGraph
 import dev.visualpakku.core.model.DependencyType
@@ -50,8 +52,8 @@ object AddConflicts {
                 ?.let {
                     val other = names[entryId] ?: return@let
                     out += AddConflict(AddConflict.Kind.INCOMPATIBLE,
-                        tr("$other doesn't work with ${hit.name}", "$other verträgt sich nicht mit ${hit.name}"),
-                        tr("$other, already in the pack, declares ${hit.name} as incompatible.", "$other, schon im Pack, erklärt ${hit.name} als inkompatibel."),
+                        S.hitName(other, hit.name),
+                        S.alreadyPackDeclares(other, hit.name),
                         listOf(entryId))
                 }
         }
@@ -62,11 +64,9 @@ object AddConflicts {
                 p.localFile?.modIds.orEmpty().any { norm(it) in slugs } || norm(p.name) == norm(hit.name)
             }?.let { p ->
                 out += AddConflict(AddConflict.Kind.ALREADY_IN_PACK,
-                    tr("Probably already in the pack as ${p.name}", "Wohl schon im Pack als ${p.name}"),
-                    if (p.isLocal) tr("${p.fileName ?: p.name} is a local file of the same mod. Two copies usually crash the game. Link the file to its source instead.",
-                        "${p.fileName ?: p.name} ist eine lokale Datei desselben Mods. Zwei Kopien führen meist zum Absturz. Verknüpfe die Datei lieber mit ihrer Quelle.")
-                    else tr("${p.name} looks like the same mod from another source. Two copies usually crash the game.",
-                        "${p.name} sieht nach demselben Mod aus einer anderen Quelle aus. Zwei Kopien führen meist zum Absturz."),
+                    S.probably(p.name),
+                    if (p.isLocal) S.localFileSame(p.fileName ?: p.name)
+                    else S.looksLike(p.name),
                     listOf(p.id))
             }
         }
@@ -95,9 +95,8 @@ object AddConflicts {
         val latest = versions.firstOrNull()
         if (latest == null) {
             out += AddConflict(AddConflict.Kind.NO_VERSION,
-                tr("No version for this pack", "Keine Version für dieses Pack"),
-                tr("${hit.name} has no version for Minecraft ${mc.joinToString()}${details.summary.loaders.firstOrNull()?.let { " with ${it.displayName}" } ?: ""}.",
-                    "${hit.name} hat keine Version für Minecraft ${mc.joinToString()}${details.summary.loaders.firstOrNull()?.let { " mit ${it.displayName}" } ?: ""}."))
+                S.noVersionPack,
+                S.hasNoVersion(hit.name, mc.joinToString(), details.summary.loaders.firstOrNull()?.let { " with ${it.displayName}" } ?: "", details.summary.loaders.firstOrNull()?.let { " mit ${it.displayName}" } ?: ""))
             return out
         }
 
@@ -115,8 +114,8 @@ object AddConflicts {
             } ?: continue
             if (entry.id in known) continue
             out += AddConflict(AddConflict.Kind.INCOMPATIBLE,
-                tr("${hit.name} doesn't work with ${entry.name}", "${hit.name} verträgt sich nicht mit ${entry.name}"),
-                tr("${hit.name} declares ${entry.name}, which is in the pack, as incompatible.", "${hit.name} erklärt ${entry.name}, das im Pack ist, als inkompatibel."),
+                S.hitName(hit.name, entry.name),
+                S.declaresWhich(hit.name, entry.name),
                 listOf(entry.id))
         }
         return out

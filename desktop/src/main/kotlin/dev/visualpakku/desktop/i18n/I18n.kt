@@ -10,14 +10,16 @@ enum class Language(val code: String, val label: String) { EN("en", "English"), 
 /** App language. A snapshot state, so every composable using [tr] recomposes when it changes. */
 object I18n {
     private var current by mutableStateOf(Language.EN)
+    // the texts (S) read the language through this, so a switch recomposes what shows them
+    init { CoreLanguage.isGerman = { current == Language.DE } }
     var language: Language
         get() = current
         set(value) { current = value; CoreLanguage.german = value == Language.DE }
 }
 
 /**
- * English-first translation: the English text is the source of truth and sits right in the code,
- * the German text next to it. Works in composables and in ViewModels (toasts) alike.
+ * For texts built at runtime only (tests, previews). The app's texts live in
+ * core/src/main/i18n/strings.*.properties and are used as S.<key>.
  */
 fun tr(en: String, de: String): String = if (I18n.language == Language.DE) de else en
 

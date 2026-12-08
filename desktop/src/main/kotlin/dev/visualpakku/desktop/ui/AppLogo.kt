@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -107,7 +109,7 @@ fun AppLogoIcon(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier.size(size)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = tr("Library", "Bibliothek")) { bursts++; goHome() },
+            .clickable(interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = S.library) { bursts++; goHome() },
     ) {
         LogoPixels(
             Modifier.matchParentSize().graphicsLayer {

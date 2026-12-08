@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -39,10 +41,10 @@ fun AppToast(data: SnackbarData) {
         Text(data.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.width(10.dp))
         if (isError) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { data.performAction() }) { IconLabel(Icons.FileDiff, data.visuals.actionLabel ?: tr("Show log", "Log anzeigen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = { data.performAction() }) { IconLabel(Icons.FileDiff, data.visuals.actionLabel ?: S.showLog) }
             Spacer(Modifier.width(4.dp))
         }
-        IconAction(Icons.X, tr("Close", "Schließen"), onClick = { data.dismiss() })
+        IconAction(Icons.X, S.close, onClick = { data.dismiss() })
         Spacer(Modifier.width(6.dp))
     }
 }

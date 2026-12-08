@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,11 +51,11 @@ fun SearchResultCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(hit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (hit.author.isNotBlank()) Text(tr("by ${hit.author}", "von ${hit.author}"), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
+                if (hit.author.isNotBlank()) Text(S.byLower(hit.author), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1)
             }
             Text(hit.summary, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("${formatDownloads(hit.downloads)} downloads", "${formatDownloads(hit.downloads)} Downloads"), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                Text(S.formatDownloads(formatDownloads(hit.downloads)), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
                 hit.categories.take(4).forEach { Pill(prettyCategory(it), extra.muted) }
             }
         }

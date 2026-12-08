@@ -1,5 +1,7 @@
 package dev.visualpakku.core.export
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.local.SafePaths
 import dev.visualpakku.core.i18n.tr
 
@@ -39,23 +41,14 @@ enum class ExportFormat {
         get() = when (this) {
             MODRINTH -> ".mrpack"
             CURSEFORGE -> "CurseForge .zip"
-            SERVER_PACK -> tr("Server pack", "Server-Pack")
+            SERVER_PACK -> S.serverPack
         }
 
     val description: String
         get() = when (this) {
-            MODRINTH -> tr(
-                "For the Modrinth App, Prism and other launchers.",
-                "Für die Modrinth App, Prism und andere Launcher.",
-            )
-            CURSEFORGE -> tr(
-                "For the CurseForge app. Only for packs that target CurseForge.",
-                "Für die CurseForge-App. Nur für Packs mit CurseForge als Plattform.",
-            )
-            SERVER_PACK -> tr(
-                "Zip with all server mods and server configs. Client-only mods, resource packs and shaders are left out.",
-                "Zip mit allen Server-Mods und Server-Configs. Client-only-Mods, Resource Packs und Shader fehlen.",
-            )
+            MODRINTH -> S.modrinthApp
+            CURSEFORGE -> S.curseForgeApp
+            SERVER_PACK -> S.zip
         }
 }
 
@@ -95,12 +88,10 @@ class PackExporter {
             // Pakku names the file after these (build/<profile>/<name>-<version>.zip): from a shared pack
             // they could hold `../` and put the zip anywhere
             val fileStem = listOf(config.getName(), config.getVersion()).filter { it.isNotBlank() }.joinToString("-")
-            if (fileStem.isNotEmpty() && (!SafePaths.isPlainRelative(fileStem) || '/' in fileStem || '\\' in fileStem)) return@withPack fail(tr(
-                "The pack's name or version contains / or \\, which a file name can't have. Change it in the pack info, then export again.",
-                "Name oder Version des Packs enthalten / oder \\, was ein Dateiname nicht haben kann. Ändere das in den Pack-Infos und exportiere erneut."))
+            if (fileStem.isNotEmpty() && (!SafePaths.isPlainRelative(fileStem) || '/' in fileStem || '\\' in fileStem)) return@withPack fail(S.packsNameVersion)
             // the export is written into build/: a link there would send it somewhere else
             if (listOf("modrinth", "curseforge", "serverpack").any { SafePaths.inside(pack.path, "build/$it/x") == null })
-                return@withPack fail(tr("The pack's build folder is a link. Remove it and export again.", "Der build-Ordner des Packs ist ein Link. Entferne ihn und exportiere erneut."))
+                return@withPack fail(S.packsBuild)
             val (migratedConfig, migratedLock, _) = config.migrateIfNeeded(lock)
             val platforms = migratedLock.getPlatforms().getOrElse { return@withPack fail(it.rawMessage) }
 
@@ -108,7 +99,7 @@ class PackExporter {
                 ExportFormat.MODRINTH -> modrinthProfile().takeIf { Modrinth in platforms }
                 ExportFormat.CURSEFORGE -> curseForgeProfile().takeIf { CurseForge in platforms }
                 ExportFormat.SERVER_PACK -> serverPackProfile()
-            } ?: return@withPack fail(tr("${format.displayName} does not match this pack's platform.", "${format.displayName} passt nicht zur Plattform dieses Packs."))
+            } ?: return@withPack fail(S.does(format.displayName))
 
             // how many files this format has to download: the server pack takes every non-client mod's file,
             // the platform formats only what isn't on that platform (it goes in as an override)
@@ -152,7 +143,7 @@ class PackExporter {
             ).joinAll()
 
             fatal?.let { return@withPack fail(it) }
-            val file = produced ?: return@withPack fail(tr("The export did not produce a file.", "Export hat keine Datei erzeugt."))
+            val file = produced ?: return@withPack fail(S.exportDid)
             onProgress(ExportProgress(ExportProgress.Phase.COPYING, done.get(), total, file.name))
             targetDir.createDirectories()
             val target = targetDir.resolve(file.name)

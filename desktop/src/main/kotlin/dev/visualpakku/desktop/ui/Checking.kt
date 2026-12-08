@@ -74,7 +74,7 @@ fun CheckingState(text: String, modifier: Modifier = Modifier.fillMaxSize(), com
                 Box(Modifier.offset(x = x + glass * 0.22f, y = y + glass * 0.15f).size(glass), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(glass / 2).offset(x = -glass / 10, y = -glass / 10).background(Color.White.copy(alpha = 0.12f)))
                     Box(Modifier.offset(x = glass / 20, y = glass / 20)) { AppIcon(Icons.Search, Color.Black.copy(alpha = 0.7f), glass) }
-                    AppIcon(Icons.Search, Color(0xFFE8E6E1), glass)
+                    AppIcon(Icons.Search, MaterialTheme.colorScheme.onSurface, glass)
                 }
             }
             Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.extra.muted, textAlign = TextAlign.Center)

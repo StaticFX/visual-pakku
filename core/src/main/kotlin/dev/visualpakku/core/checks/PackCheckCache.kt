@@ -65,6 +65,7 @@ class PackCheckCache(private val dir: Path, private val now: () -> Long = System
         @SerialName("by_name") val byName: Boolean = false, val blocked: Boolean = false,
         @SerialName("project_id") val projectId: String? = null, val platform: String? = null,
         @SerialName("found_name") val foundName: String? = null,
+        @SerialName("exact_file") val exactFile: Boolean = false,
     )
     @Serializable private data class StoredProblems(val fingerprint: String, val errors: Int, val warnings: Int)
     @Serializable private data class StoredInstance(val fingerprint: String, val name: String, val pending: Int, @SerialName("only_in_game") val onlyInGame: Int)
@@ -127,14 +128,14 @@ class PackCheckCache(private val dir: Path, private val now: () -> Long = System
     private fun store(f: ResyncFinding) = when (f) {
         is ResyncFinding.LocalFileOnPlatform -> StoredFinding("local", f.key, f.name, localId = f.localId, fileName = f.fileName,
             platforms = f.platforms.map { it.name }, switchesTarget = f.switchesTarget, byName = f.byName, blocked = f.blocked)
-        is ResyncFinding.AlsoOnPlatform -> StoredFinding("also", f.key, f.name, projectId = f.projectId, platform = f.platform.name, foundName = f.foundName)
+        is ResyncFinding.AlsoOnPlatform -> StoredFinding("also", f.key, f.name, projectId = f.projectId, platform = f.platform.name, foundName = f.foundName, exactFile = f.exactFile)
     }
 
     private fun load(s: StoredFinding): ResyncFinding? = runCatching {
         when (s.kind) {
             "local" -> ResyncFinding.LocalFileOnPlatform(s.key, s.name, s.localId!!, s.fileName!!,
                 s.platforms.map { Platform.valueOf(it) }.toSet(), s.switchesTarget, s.byName, s.blocked)
-            "also" -> ResyncFinding.AlsoOnPlatform(s.key, s.name, s.projectId!!, Platform.valueOf(s.platform!!), s.foundName!!)
+            "also" -> ResyncFinding.AlsoOnPlatform(s.key, s.name, s.projectId!!, Platform.valueOf(s.platform!!), s.foundName!!, s.exactFile)
             else -> null
         }
     }.getOrNull()

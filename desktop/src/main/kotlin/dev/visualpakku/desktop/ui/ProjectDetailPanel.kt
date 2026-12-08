@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,7 @@ fun ProjectDetailPanel(
                 Text(meta?.versionNumber ?: project.fileName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+            IconAction(Icons.X, S.close, onClick = onClose)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             OriginBadges(dev.visualpakku.core.model.Origin.of(project))
@@ -64,44 +65,36 @@ fun ProjectDetailPanel(
         pakku?.let { PakkuSettingsSection(project, it) }
 
         if (graph == null && !project.isLocal) {
-            LoadingState(tr("Loading dependencies …", "Lade Abhängigkeiten …"), Modifier.fillMaxWidth().height(96.dp))
+            LoadingState(S.loadingDependencies, Modifier.fillMaxWidth().height(96.dp))
             return@Column
         }
 
         val edges = graph?.of(project.id).orEmpty()
         val sections = listOf(
-            DependencyType.REQUIRED to tr("Requires", "Benötigt"),
-            DependencyType.OPTIONAL to tr("Optional", "Optional"),
-            DependencyType.EMBEDDED to tr("Embedded", "Eingebettet"),
-            DependencyType.INCOMPATIBLE to tr("Incompatible with", "Inkompatibel mit"),
+            DependencyType.REQUIRED to S.requires,
+            DependencyType.OPTIONAL to S.optionalOptional,
+            DependencyType.EMBEDDED to S.embedded,
+            DependencyType.INCOMPATIBLE to S.incompatible,
         )
         if (edges.isEmpty()) {
-            Text(tr("No dependencies.", "Keine Abhängigkeiten."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(S.noDependencies, style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         for ((type, title) in sections) {
             val list = edges.filter { it.type == type }
             if (list.isEmpty()) continue
-            SectionTitle(title, list.size)
+            SectionLabel(title, Modifier.padding(top = 6.dp), count = list.size)
             list.sortedBy { it.name.lowercase() }.forEach { DependencyRow(it, details, onSelect, onAddDependency) }
         }
 
         val dependents = graph?.dependentsOf(project.id).orEmpty()
             .ifEmpty { project.dependentIds.map { it to DependencyType.REQUIRED } }
         if (dependents.isNotEmpty()) {
-            SectionTitle(tr("Needed by", "Gebraucht von"), dependents.size)
+            SectionLabel(S.needed, Modifier.padding(top = 6.dp), count = dependents.size)
             dependents.sortedBy { details.projectById(it.first)?.name?.lowercase() }.forEach { (id, type) ->
                 val p = details.projectById(id) ?: return@forEach
-                LinkRow(p.name, if (type == DependencyType.OPTIONAL) tr("optional", "optional") else null) { onSelect(id) }
+                LinkRow(p.name, if (type == DependencyType.OPTIONAL) S.optionalLower else null) { onSelect(id) }
             }
         }
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String, count: Int) {
-    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title.uppercase(), style = dev.visualpakku.desktop.theme.PixelSection, color = AppTheme.extra.muted)
-        Text("$count", style = MaterialTheme.typography.labelSmall, color = AppTheme.extra.subtle)
     }
 }
 
@@ -110,15 +103,15 @@ private fun DependencyRow(edge: DependencyEdge, details: PackDetails, onSelect: 
     val extra = AppTheme.extra
     val installed = edge.installedEntryId
     val (status, color) = when {
-        edge.type == DependencyType.INCOMPATIBLE && installed != null -> tr("Conflict", "Konflikt") to MaterialTheme.colorScheme.error
-        edge.type == DependencyType.INCOMPATIBLE -> tr("not in pack", "nicht im Pack") to extra.muted
-        edge.type == DependencyType.EMBEDDED -> tr("bundled", "enthalten") to extra.muted
-        installed != null -> tr("In pack", "Im Pack") to MaterialTheme.colorScheme.secondary
-        edge.type == DependencyType.REQUIRED -> tr("Missing", "Fehlt") to extra.warning
-        else -> tr("not in pack", "nicht im Pack") to extra.subtle
+        edge.type == DependencyType.INCOMPATIBLE && installed != null -> S.conflict to MaterialTheme.colorScheme.error
+        edge.type == DependencyType.INCOMPATIBLE -> S.notPack to extra.muted
+        edge.type == DependencyType.EMBEDDED -> S.bundled to extra.muted
+        installed != null -> S.packIm to MaterialTheme.colorScheme.secondary
+        edge.type == DependencyType.REQUIRED -> S.missing to extra.warning
+        else -> S.notPack to extra.subtle
     }
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card)
+        Modifier.fillMaxWidth().card()
             .then(if (installed != null) Modifier.hoverScale(1.01f) else Modifier)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -131,9 +124,9 @@ private fun DependencyRow(edge: DependencyEdge, details: PackDetails, onSelect: 
         )
         when {
             installed != null && edge.type != DependencyType.INCOMPATIBLE ->
-                IconAction(Icons.ChevronRight, tr("Show", "Anzeigen"), extra.muted) { onSelect(installed) }
+                IconAction(Icons.ChevronRight, S.show, extra.muted) { onSelect(installed) }
             installed == null && (edge.type == DependencyType.REQUIRED || edge.type == DependencyType.OPTIONAL) && edge.platform == dev.visualpakku.core.model.Platform.MODRINTH ->
-                IconAction(Icons.Plus, tr("Add to pack", "Zum Pack hinzufügen"), MaterialTheme.colorScheme.primary) { onAdd(edge) }
+                IconAction(Icons.Plus, S.addPackZum, MaterialTheme.colorScheme.primary) { onAdd(edge) }
             else -> Unit
         }
         Pill(status, color, filled = true)
@@ -143,13 +136,13 @@ private fun DependencyRow(edge: DependencyEdge, details: PackDetails, onSelect: 
 @Composable
 private fun LinkRow(name: String, hint: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(AppTheme.extra.card).hoverScale(1.01f)
+        Modifier.fillMaxWidth().card().hoverScale(1.01f)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         hint?.let { Pill(it, AppTheme.extra.subtle) }
-        IconAction(Icons.ChevronRight, tr("Show", "Anzeigen"), AppTheme.extra.muted, onClick = onClick)
+        IconAction(Icons.ChevronRight, S.show, AppTheme.extra.muted, onClick = onClick)
     }
 }
 

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -120,8 +122,8 @@ fun PackKeysTab(k: PackKeysUi) {
         is Partner.Other -> other.orEmpty()
     }
     val partnerName = when (val p = partner) {
-        Partner.Mine -> tr("Global", "Global")
-        Partner.Pack -> tr("Pack defaults", "Pack-Standard")
+        Partner.Mine -> S.global
+        Partner.Pack -> S.packDefaults
         is Partner.Other -> p.pack.name
     }
     fun editPack(f: (PackKeybinds) -> PackKeybinds) = k.update { st ->
@@ -148,20 +150,19 @@ fun PackKeysTab(k: PackKeysUi) {
     val toImport = theirs.count { (a, v) -> current[a] != v }
     val toExport = current.count { (a, v) -> theirs[a] != v }
     val importIt = {
-        copy(tr("Import from $partnerName", "Aus $partnerName importieren"), k.instance?.let { "Current keybinds · options.txt · ${it.name}" } ?: "Current keybinds",
-            tr("Import", "Importieren"), theirs, current,
-            { n -> trn(n, "Imported 1 keybind from $partnerName.", "Imported $n keybinds from $partnerName.", "1 Keybind aus $partnerName importiert.", "$n Keybinds aus $partnerName importiert.") }) { merged ->
+        copy(S.importFrom(partnerName), k.instance?.let { "Current keybinds · options.txt · ${it.name}" } ?: "Current keybinds",
+            S.import, theirs, current,
+            { n -> S.imported(n, partnerName) }) { merged ->
             editPack { p -> p.copy(own = p.own + merged.filter { (a, v) -> current[a] != v }) }
         }
     }
     val exportIt: (() -> Unit)? = when (partner) {
-        Partner.Mine -> ({ copy(tr("Export to Global keybinds", "In globale Keybinds exportieren"), tr("Global keybinds", "Globale Keybinds"),
-            tr("Export", "Exportieren"), current, k.settings.myKeybinds,
-            { n -> trn(n, "Exported 1 keybind to Global.", "Exported $n keybinds to Global.", "1 Keybind nach Global exportiert.", "$n Keybinds nach Global exportiert.") }) { merged -> k.update { it.copy(myKeybinds = merged) } } })
-        Partner.Pack -> ({ copy(tr("Save as pack defaults", "Als Pack-Standard speichern"), "${k.packDefaults.mod} · ${k.packDefaults.where}",
-            tr("Save", "Speichern"), current, k.packDefaults.binds,
-            { n -> trn(n, "1 pack default planned. Apply it in the planned changes.", "$n pack defaults planned. Apply them in the planned changes.",
-                "1 Pack-Standard geplant. Übernimm ihn in den geplanten Änderungen.", "$n Pack-Standards geplant. Übernimm sie in den geplanten Änderungen.") }) { merged -> k.onSaveToPack(merged) } })
+        Partner.Mine -> ({ copy(S.exportGlobal, S.globalKeybinds,
+            S.export, current, k.settings.myKeybinds,
+            { n -> S.exportedKeybinds(n) }) { merged -> k.update { it.copy(myKeybinds = merged) } } })
+        Partner.Pack -> ({ copy(S.saveAsPack, "${k.packDefaults.mod} · ${k.packDefaults.where}",
+            S.save, current, k.packDefaults.binds,
+            { n -> S.packDefaultsPlanned(n) }) { merged -> k.onSaveToPack(merged) } })
         is Partner.Other -> null
     }
 
@@ -172,20 +173,20 @@ fun PackKeysTab(k: PackKeysUi) {
                     PartnerPicker(k, partner, theirs.size, Modifier.weight(1f)) { partner = it }
                     Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BlockButton(variant = BlockVariant.Secondary, onClick = importIt, enabled = toImport > 0, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (toImport > 0) tr("Import $toImport", "$toImport importieren") else tr("Import · identical", "Import · identisch"), Modifier.weight(1f), maxLines = 1)
+                            Text(if (toImport > 0) S.importToImport(toImport) else S.importIdentical, Modifier.weight(1f), maxLines = 1)
                             AppIcon(Icons.ArrowRight, size = 16.dp)
                         }
                         if (exportIt != null) BlockButton(variant = BlockVariant.Secondary, onClick = exportIt, enabled = toExport > 0, modifier = Modifier.fillMaxWidth()) {
                             AppIcon(Icons.ArrowLeft, size = 16.dp)
                             Text(when {
-                                toExport == 0 -> if (partner == Partner.Pack) tr("Save · identical", "Speichern · identisch") else tr("Export · identical", "Export · identisch")
-                                partner == Partner.Pack -> tr("Save $toExport as defaults", "$toExport als Standard speichern")
-                                else -> tr("Export $toExport", "$toExport exportieren")
+                                toExport == 0 -> if (partner == Partner.Pack) S.saveIdentical else S.exportIdentical
+                                partner == Partner.Pack -> S.saveAsDefaults(toExport)
+                                else -> S.exportToExport(toExport)
                             }, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
                         }
                     }
-                    FlowNode(Icons.Keyboard, MaterialTheme.colorScheme.primary, tr("Current keybinds", "Aktuelle Keybinds"),
-                        k.instance?.let { "options.txt · ${it.name}" } ?: tr("No instance linked", "Keine Instanz verknüpft"),
+                    FlowNode(Icons.Keyboard, MaterialTheme.colorScheme.primary, S.currentKeybinds,
+                        k.instance?.let { "options.txt · ${it.name}" } ?: S.noInstance,
                         Modifier.weight(1f), highlighted = true) {
                         Text("${current.size}", style = MaterialTheme.typography.titleMedium, color = extra.muted)
                     }
@@ -194,26 +195,24 @@ fun PackKeysTab(k: PackKeysUi) {
                 val differ = current.count { (a, v) -> theirs[a] != null && theirs[a] != v }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        partner is Partner.Other && other == null -> Text(tr("Reading …", "Lese …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        partner is Partner.Other && other == null -> Text(S.reading, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                         theirs.isEmpty() -> Text(when (partner) {
-                            Partner.Pack -> tr("No pack defaults yet.", "Noch kein Pack-Standard.")
-                            else -> tr("Empty.", "Leer.")
+                            Partner.Pack -> S.noPackDefaults
+                            else -> S.empty
                         }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                         differ == 0 -> { AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
-                            Text(tr("Identical to $partnerName", "Identisch mit $partnerName"), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
+                            Text(S.identicalPartnerName(partnerName), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
                         else -> { Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(PackOnlyColor))
-                            Text(trn(differ, "1 differs from $partnerName", "$differ differ from $partnerName",
-                                "1 weicht von $partnerName ab", "$differ weichen von $partnerName ab"),
+                            Text(S.differ(differ, partnerName),
                                 style = MaterialTheme.typography.bodySmall, color = PackOnlyColor) }
                     }
                 }
                 if (partner == Partner.Pack) k.packDefaults.missingMod?.let { mod ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AppIcon(Icons.TriangleAlert, extra.warning, 14.dp)
-                        Text(tr("Requires $mod. Without it, players' options would be overwritten on every update.",
-                            "Benötigt $mod. Ohne würden die Optionen der Spieler bei jedem Update überschrieben."),
+                        Text(S.requiresWithout(mod),
                             Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.warning)
-                        TextLink(tr("Add $mod …", "$mod hinzufügen …"), { k.onFindMod(mod) }, Icons.Plus)
+                        TextLink(S.addModDots(mod), { k.onFindMod(mod) }, Icons.Plus)
                     }
                 }
             }
@@ -231,8 +230,8 @@ fun PackKeysTab(k: PackKeysUi) {
         Modal({ pending = null }, width = 600.dp) {
             DialogTitle(p.title, "→ ${p.target}")
             Text(listOfNotNull(
-                p.overwrites.takeIf { it > 0 }?.let { trn(it, "1 overwritten", "$it overwritten", "1 überschrieben", "$it überschrieben") },
-                p.adds.takeIf { it > 0 }?.let { trn(it, "1 added", "$it added", "1 hinzugefügt", "$it hinzugefügt") },
+                p.overwrites.takeIf { it > 0 }?.let { S.overwritten(it) },
+                p.adds.takeIf { it > 0 }?.let { S.addedHinzugefuegt(it) },
             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             // exactly what changes: action, before → after
             Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(MaterialTheme.shapes.medium).background(extra.slot)
@@ -248,13 +247,13 @@ fun PackKeysTab(k: PackKeysUi) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = { pending = null }) { Text(tr("Cancel", "Abbrechen")) }
+            DialogActions {
+                BlockButton(variant = BlockVariant.Secondary, onClick = { pending = null }) { Text(S.cancel) }
                 if (p.overwrites > 0 && p.adds > 0) BlockButton(variant = BlockVariant.Secondary, onClick = { p.apply(false); pending = null }) {
-                    Text(tr("Only add ${p.adds}", "Nur ${p.adds} hinzufügen"))
+                    Text(S.onlyAdd(p.adds))
                 }
                 BlockButton(onClick = { p.apply(true); pending = null }) {
-                    Text(p.verb + " " + trn(p.changes.size, "1 keybind", "${p.changes.size} keybinds", "1 Keybind", "${p.changes.size} Keybinds"))
+                    Text(p.verb + " " + S.keybinds3(p.changes.size))
                 }
             }
         }
@@ -267,9 +266,9 @@ private fun PartnerPicker(k: PackKeysUi, partner: Partner, count: Int, modifier:
     val extra = AppTheme.extra
     var open by remember { mutableStateOf(false) }
     val (icon, title, sub) = when (partner) {
-        Partner.Mine -> Triple(Icons.Globe, tr("Global keybinds", "Globale Keybinds"), tr("Managed by Visual Pakku", "Verwaltet von Visual Pakku"))
-        Partner.Pack -> Triple(Icons.Package, tr("Pack defaults", "Pack-Standard"), "${k.packDefaults.mod} · ${k.packDefaults.where}")
-        is Partner.Other -> Triple(Icons.Layers, partner.pack.name, tr("Current keybinds", "Aktuelle Keybinds"))
+        Partner.Mine -> Triple(Icons.Globe, S.globalKeybinds, S.managed)
+        Partner.Pack -> Triple(Icons.Package, S.packDefaults, "${k.packDefaults.mod} · ${k.packDefaults.where}")
+        is Partner.Other -> Triple(Icons.Layers, partner.pack.name, S.currentKeybinds)
     }
     Box(modifier) {
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.slot)
@@ -290,16 +289,16 @@ private fun PartnerPicker(k: PackKeysUi, partner: Partner, count: Int, modifier:
             @Composable fun item(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) = DropdownMenuItem(
                 text = { Column { Text(title); Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted) } },
                 leadingIcon = { AppIcon(icon, PackOnlyColor, 16.dp) }, onClick = { open = false; onClick() })
-            item(Icons.Globe, tr("Global keybinds", "Globale Keybinds"), tr("Managed by Visual Pakku · ${k.settings.myKeybinds.size}", "Verwaltet von Visual Pakku · ${k.settings.myKeybinds.size}")) { onPick(Partner.Mine) }
-            item(Icons.Package, tr("Pack defaults", "Pack-Standard"), "${k.packDefaults.mod} · ${k.packDefaults.binds.size}") { onPick(Partner.Pack) }
+            item(Icons.Globe, S.globalKeybinds, S.managedBy(k.settings.myKeybinds.size)) { onPick(Partner.Mine) }
+            item(Icons.Package, S.packDefaults, "${k.packDefaults.mod} · ${k.packDefaults.binds.size}") { onPick(Partner.Pack) }
             if (k.otherPacks.isNotEmpty()) {
-                Text(tr("OTHER PACKS", "ANDERE PACKS"), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                SectionLabel(S.otherPacks, Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 k.otherPacks.sortedBy { it.name.lowercase() }.forEach { p ->
-                    item(Icons.Layers, p.name, tr("Current keybinds", "Aktuelle Keybinds")) { onPick(Partner.Other(p)) }
+                    item(Icons.Layers, p.name, S.currentKeybinds) { onPick(Partner.Other(p)) }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            DropdownMenuItem(text = { Text(tr("Edit Global keybinds …", "Globale Keybinds bearbeiten …")) }, leadingIcon = { AppIcon(Icons.Settings, size = 16.dp) },
+            DropdownMenuItem(text = { Text(S.editGlobal) }, leadingIcon = { AppIcon(Icons.Settings, size = 16.dp) },
                 onClick = { open = false; k.onOpenMyKeybinds() })
         }
     }
@@ -334,15 +333,15 @@ private fun KeysStatus(k: PackKeysUi) {
             }
         }
     when {
-        inst == null -> line(Icons.Info, extra.subtle, tr("No instance linked", "Keine Instanz verknüpft"),
-            tr("Link one on the Instance page.", "Auf der Instanz-Seite verknüpfen."))
-        p?.skipped != null -> line(Icons.TriangleAlert, extra.warning, tr("options.txt not writable", "options.txt nicht schreibbar"), p.skipped!!)
+        inst == null -> line(Icons.Info, extra.subtle, S.noInstance,
+            S.linkOne)
+        p?.skipped != null -> line(Icons.TriangleAlert, extra.warning, S.optionsTxtNot, p.skipped!!)
         p != null && p.changed.isNotEmpty() -> {
-            line(Icons.TriangleAlert, extra.warning, trn(p.changed.size, "1 not written", "${p.changed.size} not written", "1 nicht geschrieben", "${p.changed.size} nicht geschrieben"),
-                tr("Pending while the game runs (it rewrites options.txt on exit).", "Ausstehend, solange das Spiel läuft (es schreibt options.txt beim Beenden neu)."))
-            BlockButton(onClick = k.onApply, enabled = !k.busy, variant = BlockVariant.Secondary) { Text(tr("Write", "Schreiben")) }
+            line(Icons.TriangleAlert, extra.warning, S.notWritten(p.changed.size),
+                S.pendingWhile)
+            BlockButton(onClick = k.onApply, enabled = !k.busy, variant = BlockVariant.Secondary) { Text(S.write) }
         }
-        else -> line(Icons.CircleCheck, MaterialTheme.colorScheme.primary, tr("Written to options.txt", "In options.txt geschrieben"),
-            tr("Changes are written immediately, except while the game runs.", "Änderungen werden sofort geschrieben, außer während das Spiel läuft."))
+        else -> line(Icons.CircleCheck, MaterialTheme.colorScheme.primary, S.written,
+            S.changesWritten)
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,24 +25,24 @@ import dev.visualpakku.desktop.theme.Icons
 /** "[6.0,6.1)" → "6.0 up to below 6.1"; falls back to the range as written. */
 fun describeRange(range: String): String {
     val r = range.replace(" ", "")
-    Regex("""^\[([^,\]]+)]$""").find(r)?.let { return tr("exactly ${it.groupValues[1]}", "genau ${it.groupValues[1]}") }
+    Regex("""^\[([^,\]]+)]$""").find(r)?.let { return S.exactly(it.groupValues[1]) }
     Regex("""^([\[(])([^,]*),([^\])]*)([\])])$""").find(r)?.let { m ->
         val (lo, low, high, hi) = m.destructured
-        val from = low.takeIf { it.isNotEmpty() }?.let { if (lo == "[") tr("$it or newer", "$it oder neuer") else tr("newer than $it", "neuer als $it") }
-        val to = high.takeIf { it.isNotEmpty() }?.let { if (hi == "]") tr("up to $it", "bis $it") else tr("below $it", "unter $it") }
-        return listOfNotNull(from, to).joinToString(tr(", ", ", ")).ifEmpty { tr("any version", "jede Version") }
+        val from = low.takeIf { it.isNotEmpty() }?.let { if (lo == "[") S.groupValuesNewer(it) else S.newer(it) }
+        val to = high.takeIf { it.isNotEmpty() }?.let { if (hi == "]") S.upValueLower(it) else S.below(it) }
+        return listOfNotNull(from, to).joinToString(S.text2).ifEmpty { S.any }
     }
-    Regex("""^>=(\S+)$""").find(r)?.let { return tr("${it.groupValues[1]} or newer", "${it.groupValues[1]} oder neuer") }
-    Regex("""^~(\d+)\.(\d+)\S*$""").find(r)?.let { return tr("${it.groupValues[1]}.${it.groupValues[2]}.x", "${it.groupValues[1]}.${it.groupValues[2]}.x") }
-    Regex("""^\^(\d+)\S*$""").find(r)?.let { return tr("${it.groupValues[1]}.x", "${it.groupValues[1]}.x") }
-    Regex("""^<(\S+)$""").find(r)?.let { return tr("below ${it.groupValues[1]}", "unter ${it.groupValues[1]}") }
+    Regex("""^>=(\S+)$""").find(r)?.let { return S.groupValuesNewer(it.groupValues[1]) }
+    Regex("""^~(\d+)\.(\d+)\S*$""").find(r)?.let { return S.groupValuesGroupValues2(it.groupValues[1], it.groupValues[2]) }
+    Regex("""^\^(\d+)\S*$""").find(r)?.let { return S.groupValues(it.groupValues[1]) }
+    Regex("""^<(\S+)$""").find(r)?.let { return S.below(it.groupValues[1]) }
     return range
 }
 
 private fun required(i: CompatIssue) = when {
     i.providerName == null -> i.modId
     // the mod sits inside another jar: name the mod, not the jar ("Library (in Some Mod)")
-    i.insideProvider -> tr("${modName(i.modId)} (in ${i.providerName})", "${modName(i.modId)} (in ${i.providerName})")
+    i.insideProvider -> S.modName(modName(i.modId), i.providerName)
     else -> i.providerName
 }
 
@@ -53,12 +55,9 @@ fun describeIssue(i: CompatIssue, updated: Set<String>): String {
     val depIsUpdate = i.dependentProject in updated
     return when (i.kind) {
         CompatIssue.Kind.WRONG_VERSION ->
-            if (depIsUpdate) tr("$dep (the update) needs ${required(i)} ${describeRange(i.range)}. The pack has ${i.foundVersion}.",
-                "$dep (das Update) braucht ${required(i)} ${describeRange(i.range)}. Im Pack ist ${i.foundVersion}.")
-            else tr("$dep needs ${required(i)} ${describeRange(i.range)}. The update brings ${i.foundVersion}.",
-                "$dep braucht ${required(i)} ${describeRange(i.range)}. Das Update bringt ${i.foundVersion}.")
-        CompatIssue.Kind.MISSING -> tr("$dep needs ${i.modId}, which isn't in the pack.", "$dep braucht ${i.modId}, das nicht im Pack ist.")
-        CompatIssue.Kind.INCOMPATIBLE -> tr("$dep doesn't work with ${required(i)} ${describeRange(i.range)}. The pack has ${i.foundVersion}.",
-            "$dep funktioniert nicht mit ${required(i)} ${describeRange(i.range)}. Im Pack ist ${i.foundVersion}.")
+            if (depIsUpdate) S.updateNeeds(dep, required(i), describeRange(i.range), i.foundVersion)
+            else S.needsUpdate(dep, required(i), describeRange(i.range), i.foundVersion)
+        CompatIssue.Kind.MISSING -> S.needsWhichIsntPack(dep, i.modId)
+        CompatIssue.Kind.INCOMPATIBLE -> S.doesntWorkPack(dep, required(i), describeRange(i.range), i.foundVersion)
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.core.git
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import java.io.File
 import java.nio.file.Files
@@ -35,7 +37,7 @@ class GitCli(val executable: String, val version: String) {
         val reader = Thread { p.inputStream.bufferedReader().useLines { lines -> lines.forEach { synchronized(out) { out.appendLine(it) } } } }.apply { isDaemon = true; start() }
         if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             p.destroyForcibly()
-            throw Failure(tr("git took too long and was stopped.", "git hat zu lange gebraucht und wurde abgebrochen."), out.toString())
+            throw Failure(S.gitTook, out.toString())
         }
         reader.join(2000)
         val text = synchronized(out) { out.toString() }
@@ -117,15 +119,12 @@ class GitCli(val executable: String, val version: String) {
             val host = Regex("(?:host key for |for host |to host |@)([\\w.-]+\\.[a-z]{2,})").find(output)?.groupValues?.get(1)
             return when {
                 "host key verification failed" in o || "authenticity of host" in o ->
-                    tr("SSH doesn't know ${host ?: "this server"} yet. Connect once in a terminal (ssh -T git@${host ?: "<server>"}) and accept it, then try again.",
-                        "SSH kennt ${host ?: "diesen Server"} noch nicht. Verbinde dich einmal im Terminal (ssh -T git@${host ?: "<server>"}) und bestätige ihn, dann nochmal versuchen.")
+                    S.sSHDoesnt(host ?: "this server", host ?: "<server>", host ?: "diesen Server")
                 "permission denied (publickey" in o ->
-                    tr("The server didn't accept your SSH key. Check that it's added to your account there and loaded (ssh-add).",
-                        "Der Server hat deinen SSH-Key nicht akzeptiert. Prüfe, ob er dort in deinem Konto hinterlegt und geladen ist (ssh-add).")
+                    S.serverDidntAccept
                 "terminal prompts disabled" in o || "could not read username" in o || "could not read password" in o ->
-                    tr("Your git has no login for this server. Set one up in git (credential helper or SSH), or use HTTPS with a token in Settings.",
-                        "Dein git hat keine Anmeldung für diesen Server. Richte eine in git ein (Credential-Helper oder SSH), oder nutze HTTPS mit Token in den Einstellungen.")
-                "could not resolve host" in o -> tr("The server couldn't be reached (no network, or a wrong address).", "Der Server ist nicht erreichbar (kein Netz oder falsche Adresse).")
+                    S.gitHas
+                "could not resolve host" in o -> S.serverCouldnt
                 else -> output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("hint:") }.lastOrNull { it.startsWith("fatal:") || it.startsWith("error:") || it.startsWith("!") }
                     ?.removePrefix("fatal: ")?.removePrefix("error: ") ?: output.trim().lines().lastOrNull().orEmpty()
             }

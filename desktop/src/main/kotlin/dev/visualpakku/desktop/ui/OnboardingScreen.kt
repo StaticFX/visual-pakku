@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.key.type
@@ -194,12 +196,12 @@ fun OnboardingScreen(
                             modifier = Modifier.alpha(footerIn),
                             onBack = { step = s - 1 },
                             next = when {
-                                s == INSTANCES && running -> tr("Importing…", "Importiere…")
-                                s == INSTANCES && !searchAllowed -> tr("Skip", "Überspringen")
-                                s == INSTANCES && selected.isNotEmpty() -> trn(selected.size, "Import 1 pack", "Import ${selected.size} packs", "1 Pack importieren", "${selected.size} Packs importieren")
-                                s == INSTANCES && progressNow.isEmpty() -> tr("Skip", "Überspringen")
-                                s == ACCOUNTS -> tr("Finish", "Abschließen")
-                                else -> tr("Continue", "Weiter")
+                                s == INSTANCES && running -> S.importing
+                                s == INSTANCES && !searchAllowed -> S.skip
+                                s == INSTANCES && selected.isNotEmpty() -> S.importPacks(selected.size)
+                                s == INSTANCES && progressNow.isEmpty() -> S.skip
+                                s == ACCOUNTS -> S.finish
+                                else -> S.continueWeiter
                             },
                             icon = if (s == INSTANCES && selected.isNotEmpty() && searchAllowed) Icons.FolderInput else Icons.ChevronRight,
                             variant = if (s == INSTANCES && (!searchAllowed || (selected.isEmpty() && progressNow.isEmpty()))) BlockVariant.Secondary else BlockVariant.Primary,
@@ -233,7 +235,7 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // the way out, top left, quiet
-        TextLink(tr("Skip tour", "Tour überspringen"), onSkip, enabled = showRest,
+        TextLink(S.skipTour, onSkip, enabled = showRest,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 24.dp).alpha(if (showRest) 1f else 0f))
         // language right away, before reading anything
         Box(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 28.dp)) {
@@ -258,18 +260,18 @@ private fun Welcome(animate: Boolean, onStart: () -> Unit, onSetup: () -> Unit, 
             Spacer(Modifier.height(10.dp))
             run {
                 Column(Modifier.graphicsLayer { alpha = restIn }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Build, manage and share Minecraft modpacks.", "Minecraft-Modpacks bauen, verwalten und teilen."),
+                    Text(S.build,
                         style = MaterialTheme.typography.titleMedium, color = AppTheme.extra.muted)
                     Spacer(Modifier.height(30.dp))
                     // two equal ways in: watch first, or straight to your own setup
                     // same size, same face: neither way in is the lesser one
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BlockButton(onClick = onStart, enabled = showRest, modifier = Modifier.width(260.dp).height(42.dp)) {
-                            IconLabel(Icons.Play, tr("Show me how it works", "Zeig mir, wie's geht"))
+                            IconLabel(Icons.Play, S.showMe)
                         }
                         BlockButton(onClick = onSetup, enabled = showRest, variant = BlockVariant.Secondary, modifier = Modifier.width(260.dp).height(42.dp)) {
                             ProvideTextStyle(PixelLabel) {
-                                IconLabel(Icons.ChevronRight, tr("Set up right away", "Direkt einrichten"))
+                                IconLabel(Icons.ChevronRight, S.setUpRight)
                             }
                         }
                     }
@@ -329,25 +331,26 @@ private fun Workbench(
             Spacer(Modifier.width(10.dp))
             Text("Visual Pakku", fontFamily = Pixel, fontSize = 18.sp)
             Text("  /  ", color = extra.subtle)
-            Text(tr("Set up", "Einrichten"), fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
+            Text(S.set, fontFamily = Pixel, fontSize = 18.sp, color = extra.muted)
             Spacer(Modifier.width(28.dp))
             WizardActionBar(actionSlot, Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.weight(1f)) {
             // the rail: three steps, each with a chip for where it stands
-            Column(Modifier.width(232.dp).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(start = 12.dp, top = 12.dp, end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RailStep(1, tr("Your instances", "Deine Instanzen"), step == INSTANCES,
-                    chip = if (imported > 0) trn(imported, "1 pack", "$imported packs", "1 Pack", "$imported Packs") else if (step > INSTANCES) tr("skipped", "übersprungen") else tr("optional", "optional"),
-                    done = imported > 0) { onStep(INSTANCES) }
-                RailStep(2, tr("Accounts", "Konten"), step == ACCOUNTS,
-                    chip = listOfNotNull(githubLogin?.let { "GitHub" }, curseForgeSource?.let { "CurseForge" }).joinToString(" · ").ifEmpty { if (step > ACCOUNTS) tr("skipped", "übersprungen") else tr("optional", "optional") },
-                    done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
-                RailStep(3, tr("Ready", "Fertig"), step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
-                Spacer(Modifier.weight(1f))
-                if (step < DONE) Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 6.dp)) {
-                    TextLink(tr("Set up later", "Später einrichten"), onLater)
+            SurfaceCard(Modifier.width(232.dp).fillMaxHeight(), contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RailStep(1, S.instancesDeine, step == INSTANCES,
+                        chip = if (imported > 0) S.packs(imported) else if (step > INSTANCES) S.skipped else S.optionalLower,
+                        done = imported > 0) { onStep(INSTANCES) }
+                    RailStep(2, S.accounts, step == ACCOUNTS,
+                        chip = listOfNotNull(githubLogin?.let { "GitHub" }, curseForgeSource?.let { "CurseForge" }).joinToString(" · ").ifEmpty { if (step > ACCOUNTS) S.skipped else S.optionalLower },
+                        done = githubLogin != null || curseForgeSource != null) { onStep(ACCOUNTS) }
+                    RailStep(3, S.readyFertig, step == DONE, chip = null, done = step == DONE) { onStep(DONE) }
+                    Spacer(Modifier.weight(1f))
+                    if (step < DONE) Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 6.dp)) {
+                        TextLink(S.setUpLater, onLater)
+                    }
                 }
             }
             Spacer(Modifier.width(28.dp))
@@ -444,17 +447,17 @@ private fun Instances(
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(700, easing = FastOutSlowInEasing)); vm.listShown = true }
     Column(Modifier.centered(TourWidth).graphicsLayer { alpha = appear.value; scaleX = 0.96f + 0.04f * appear.value; scaleY = scaleX },
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepTitle(tr("Bring in your instances", "Hol deine Instanzen rein"),
-            tr("Each one becomes a pack. Your launchers aren't changed.",
-                "Jede wird ein Pack. Deine Launcher bleiben unverändert."))
+        StepTitle(S.bringInstances,
+            S.each)
         if (!searchAllowed) { SearchConsent(onAllowSearch); return@Column }
         // where new packs go
-        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
-            Text(tr("New packs go to", "Neue Packs landen in"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            Text(packDir.toString().replaceFirst(System.getProperty("user.home"), "~"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextLink(tr("Change…", "Ändern…"), { FolderPicker.pick(tr("Folder for your packs", "Ordner für deine Packs"), window, packDir)?.let(vm::setPackDir) }, enabled = !running)
+        SurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppIcon(Icons.FolderOpen, extra.muted, 16.dp)
+                Text(S.newPacksGo, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(packDir.toString().replaceFirst(System.getProperty("user.home"), "~"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                TextLink(S.changeDots, { FolderPicker.pick(S.folderPacks, window, packDir)?.let(vm::setPackDir) }, enabled = !running)
+            }
         }
         var query by remember { mutableStateOf("") }
         // rows slide in one after another once the scan is done
@@ -462,8 +465,7 @@ private fun Instances(
         LaunchedEffect(scanning, list) { if (!scanning && list != null) { frameDelay(250); reveal.animateTo(1f, tween(140 * (list.size + 2), easing = LinearEasing)) } }
         when {
             list == null -> Unit
-            list.isEmpty() -> Text(tr("No launcher instances found. You can import or create packs any time from the home page.",
-                "Keine Launcher-Instanzen gefunden. Packs kannst du jederzeit auf der Startseite importieren oder erstellen."), color = extra.muted)
+            list.isEmpty() -> Text(S.noLauncher, color = extra.muted)
             else -> {
                 Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val selectable = list.filter { it.root !in progress }
@@ -474,12 +476,12 @@ private fun Instances(
                         Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = canPick) { vm.selectAll(!all) }.padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Checkbox(all, { vm.selectAll(it) }, enabled = canPick, partial = !all && selectable.any { it.root in selected })
-                            Text(trn(list.size, "1 instance found", "${list.size} instances found", "1 Instanz gefunden", "${list.size} Instanzen gefunden"),
+                            Text(S.instancesFound(list.size),
                                 style = MaterialTheme.typography.bodyMedium, color = extra.muted)
                         }
                     }
                     // importing is the footer's button; up here only finding
-                    if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = tr("Search instances…", "Instanzen suchen…"))
+                    if (list.size > 3) TextInput(query, { query = it }, Modifier.width(280.dp), placeholder = S.searchInstances)
                 }
                 // overall progress while importing
                 if (progress.isNotEmpty()) {
@@ -489,9 +491,8 @@ private fun Instances(
                         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))) {
                             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                         }
-                        Text(if (running) tr("$finished of ${progress.size}", "$finished von ${progress.size}")
-                            else trn(progress.values.count { it is InstanceImport.Done }, "1 pack imported", "${progress.values.count { it is InstanceImport.Done }} packs imported",
-                                "1 Pack importiert", "${progress.values.count { it is InstanceImport.Done }} Packs importiert"),
+                        Text(if (running) S.pP2(finished, progress.size)
+                            else S.packsImported(progress.values.count { it is InstanceImport.Done }),
                             style = MaterialTheme.typography.bodySmall, color = if (running) extra.muted else MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -500,14 +501,14 @@ private fun Instances(
                 val shownList = list.filter { i -> query.isBlank() || listOfNotNull(i.name, i.mcVersion, i.loader).any { it.contains(query.trim(), ignoreCase = true) } }
                     .sortedByDescending { stats[it.root]?.modified ?: 0L }
                 val groups = shownList.groupBy { it.launcher }.toSortedMap(compareBy { it.ordinal })
-                if (groups.isEmpty()) Text(tr("No instance matches “$query”.", "Keine Instanz passt zu „$query“."), color = extra.muted, modifier = Modifier.padding(start = 10.dp))
+                if (groups.isEmpty()) Text(S.noInstanceMatches(query), color = extra.muted, modifier = Modifier.padding(start = 10.dp))
                 val order = groups.values.flatten()
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groups.forEach { (kind, members) ->
                         item(key = "launcher-$kind") {
                             val first = order.indexOf(members.first())
                             val shown = ((reveal.value * (list.size + 2)) - first + 0.5f).coerceIn(0f, 1f)
-                            LauncherGroupHeader(kind, members, selected, progress.keys, running, Modifier.graphicsLayer { alpha = shown }) { on ->
+                            LauncherGroupLabel(kind, members, selected, progress.keys, running, Modifier.graphicsLayer { alpha = shown }) { on ->
                                 members.filter { it.root !in progress && (it.root in selected) != on }.forEach(vm::toggle)
                             }
                         }
@@ -516,29 +517,30 @@ private fun Instances(
                             val st = stats[inst.root]
                             val index = order.indexOf(inst)
                             val shown = ((reveal.value * (list.size + 2)) - index).coerceIn(0f, 1f)
-                            Row(
-                                Modifier.fillMaxWidth().graphicsLayer { alpha = shown; translationY = (1f - shown) * 18.dp.toPx() }
-                                    .clip(MaterialTheme.shapes.medium).background(extra.card)
-                                    .clickable(enabled = state == null && !running) { vm.toggle(inst) }.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            SurfaceCard(
+                                Modifier.graphicsLayer { alpha = shown; translationY = (1f - shown) * 18.dp.toPx() },
+                                onClick = { vm.toggle(inst) }, enabled = state == null && !running, selected = inst.root in selected,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             ) {
-                                Checkbox(inst.root in selected || state is InstanceImport.Done, { vm.toggle(inst) }, enabled = state == null && !running)
-                                LocalImageIcon(inst.iconPath, inst.name, 36.dp, 8.dp)
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        if (state == null && vm.alreadyImported(inst)) WithTooltip(tr("You already have a pack with this name", "Es gibt schon ein Pack mit diesem Namen")) {
-                                            Pill(tr("already a pack", "schon ein Pack"), extra.muted)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Checkbox(inst.root in selected || state is InstanceImport.Done, { vm.toggle(inst) }, enabled = state == null && !running)
+                                    LocalImageIcon(inst.iconPath, inst.name, 36.dp, 8.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(inst.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                            if (state == null && vm.alreadyImported(inst)) WithTooltip(S.alreadyHave) {
+                                                Pill(S.already, extra.muted)
+                                            }
                                         }
+                                        Text(listOfNotNull(
+                                            inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
+                                            st?.let { S.modsMods(it.mods) },
+                                            st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
+                                            st?.takeIf { it.modified > 0 }?.let { S.changedLower + ago(it.modified) },
+                                        ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                                     }
-                                    Text(listOfNotNull(
-                                        inst.mcVersion?.let { "Minecraft $it" }, inst.loader?.let(::loaderName),
-                                        st?.let { trn(it.mods, "1 mod", "${it.mods} mods", "1 Mod", "${it.mods} Mods") },
-                                        st?.takeIf { it.bytes > 0 }?.let { if (it.bytes < 1_048_576) "< 1 MB" else "%.0f MB".format(it.bytes / 1_048_576.0) },
-                                        st?.takeIf { it.modified > 0 }?.let { tr("changed ", "geändert ") + ago(it.modified) },
-                                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                                    if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
                                 }
-                                if (progress.isNotEmpty()) Box(Modifier.width(190.dp), contentAlignment = Alignment.CenterEnd) { ImportStatus(state, onOpenPack) }
                             }
                         }
                     }
@@ -550,7 +552,7 @@ private fun Instances(
 
 /** A launcher's heading over its instances: icon, name, whether it's running, how many, select them all. */
 @Composable
-private fun LauncherGroupHeader(
+private fun LauncherGroupLabel(
     kind: LauncherKind, members: List<GameInstance>,
     selected: Set<Path>, importing: Set<Path>, running: Boolean, modifier: Modifier, onSelect: (Boolean) -> Unit,
 ) {
@@ -563,14 +565,13 @@ private fun LauncherGroupHeader(
     Row(modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp).clip(MaterialTheme.shapes.small)
         .clickable(enabled = canPick) { onSelect(!all) }.padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Checkbox(all, onSelect, enabled = canPick, partial = !all && open.any { it.root in selected })
-        PixelIcons.of(kind)?.let { PixelIcon(it, 18.dp, color = launcherColor(kind)) }
-        Text(kind.displayName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        Text(trn(members.size, "1 instance", "${members.size} instances", "1 Instanz", "${members.size} Instanzen"),
-            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-        if (launcherRunning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
-            Text(tr("running", "läuft"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        SectionLabel(kind.displayName, Modifier.weight(1f), leading = {
+            Checkbox(all, onSelect, enabled = canPick, partial = !all && open.any { it.root in selected })
+            PixelIcons.of(kind)?.let { PixelIcon(it, 18.dp, color = launcherColor(kind)) }
+        }) {
+            if (launcherRunning) Tag(S.runningLower, Tone.GOOD)
+            Text(S.instances(members.size),
+                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
     }
 }
@@ -584,22 +585,22 @@ private fun SearchConsent(onAllow: () -> Unit) {
     val extra = AppTheme.extra
     val kinds = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE,
         LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            kinds.forEach { k ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PixelSlot(56.dp) { PixelIcons.of(k)?.let { PixelIcon(it, 32.dp, color = launcherColor(k)) } }
-                    Text(k.displayName, style = MaterialTheme.typography.labelSmall, color = extra.muted)
+    SurfaceCard(contentPadding = PaddingValues(28.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                kinds.forEach { k ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PixelSlot(56.dp) { PixelIcons.of(k)?.let { PixelIcon(it, 32.dp, color = launcherColor(k)) } }
+                        Text(k.displayName, style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    }
                 }
             }
-        }
-        Text(tr("Search your launchers?", "Deine Launcher durchsuchen?"), fontFamily = Pixel, fontSize = 22.sp)
-        Text(tr("Visual Pakku looks in the usual folders of these launchers. It only reads: nothing is changed and nothing leaves your computer.",
-            "Visual Pakku schaut in die üblichen Ordner dieser Launcher. Es wird nur gelesen: Nichts wird geändert und nichts verlässt deinen Rechner."),
-            color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
-        BlockButton(onClick = onAllow, modifier = Modifier.height(42.dp)) {
-            ProvideTextStyle(PixelLabel) { IconLabel(Icons.Search, tr("Search my launchers", "Launcher durchsuchen")) }
+            Text(S.searchLaunchers, fontFamily = Pixel, fontSize = 22.sp)
+            Text(S.visualPakkuLooks,
+                color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
+            BlockButton(onClick = onAllow, modifier = Modifier.height(42.dp)) {
+                ProvideTextStyle(PixelLabel) { IconLabel(Icons.Search, S.searchMy) }
+            }
         }
     }
 }
@@ -609,20 +610,20 @@ private fun ImportStatus(state: InstanceImport?, onOpenPack: (PackId) -> Unit) {
     val extra = AppTheme.extra
     when (state) {
         null -> Unit
-        InstanceImport.Waiting -> Text(tr("Waiting…", "Wartet…"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        InstanceImport.Waiting -> Text(S.waiting, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         is InstanceImport.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
             Text(state.label, style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         is InstanceImport.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(Icons.CircleCheck, MaterialTheme.colorScheme.primary, 14.dp)
-            Text(tr("${state.recognized} mods", "${state.recognized} Mods"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            TextLink(tr("Open", "Öffnen"), { onOpenPack(state.pack) }, modifier = Modifier.padding(start = 6.dp))
+            Text(S.pMods(state.recognized), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            TextLink(S.open, { onOpenPack(state.pack) }, modifier = Modifier.padding(start = 6.dp))
         }
         is InstanceImport.Failed -> WithTooltip(state.message) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppIcon(Icons.CircleX, MaterialTheme.colorScheme.error, 14.dp)
-                Text(tr("Failed", "Fehlgeschlagen"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(S.failed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -734,22 +735,21 @@ private fun AccountsStep(
     curseForgeSource: String?, onSaveKey: suspend (String) -> Unit, onOpenUrl: (String) -> Unit,
 ) {
     Column(Modifier.centered(TourWidth), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepTitle(tr("Connect your accounts", "Verbinde deine Konten"))
+        StepTitle(S.connectAccounts)
         AccountLinks(githubConnected = login != null, curseForgeConnected = curseForgeSource != null)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AccountCard(PixelIcons.GitHub, "GitHub",
-                tr("Back up your packs online and share them.", "Packs online sichern und teilen."),
-                done = login?.let { tr("Connected as @$it", "Verbunden als @$it") + (source?.let { s -> tr(" via $s", " über $s") } ?: "") }) {
+                S.backUp,
+                done = login?.let { S.connectedAs(it) + (source?.let { s -> S.via(s) } ?: "") }) {
                 when (loginState) {
                     is LoginState.Choosing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ChooseLogin(loginState, onUse, onBrowser, onDetect) }
-                    LoginState.Idle -> BlockButton(onClick = onDetect) { IconLabel(Icons.Search, tr("Look for a login", "Nach Anmeldung suchen")) }
-                    else -> Text(tr("Complete the sign-in in the dialog…", "Anmeldung im Dialog abschließen…"), color = AppTheme.extra.muted)
+                    LoginState.Idle -> BlockButton(onClick = onDetect) { IconLabel(Icons.Search, S.lookLogin) }
+                    else -> Text(S.complete, color = AppTheme.extra.muted)
                 }
             }
             AccountCard(PixelIcons.CurseForge, "CurseForge",
-                tr("Needed to search and add CurseForge mods and modpacks. Without a key, only Modrinth is used.",
-                    "Nötig, um CurseForge-Mods und -Modpacks zu suchen und hinzuzufügen. Ohne Key wird nur Modrinth genutzt."),
-                done = curseForgeSource?.let { tr("Key set ($it)", "Key gesetzt ($it)") }) {
+                S.neededSearch,
+                done = curseForgeSource?.let { S.keySet(it) }) {
                 KeyInput(onSaveKey, onOpenUrl)
             }
         }
@@ -759,7 +759,7 @@ private fun AccountsStep(
 @Composable
 private fun RowScope.AccountCard(icon: PixelArt, title: String, body: String, done: String?, action: @Composable () -> Unit) {
     val extra = AppTheme.extra
-    Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).background(extra.card).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SurfaceCard(Modifier.weight(1f).fillMaxHeight()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PixelSlot(48.dp) { PixelIcon(icon, 32.dp, color = MaterialTheme.colorScheme.onSurface) }
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -778,14 +778,14 @@ private fun KeyInput(onSave: suspend (String) -> Unit, onOpenUrl: (String) -> Un
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextInput(key, { key = it; error = null }, Modifier.weight(1f), placeholder = tr("Paste API key", "API-Key einfügen"), secret = true)
+            TextInput(key, { key = it; error = null }, Modifier.weight(1f), placeholder = S.paste, secret = true)
             BlockButton(enabled = key.isNotBlank() && !checking, onClick = {
                 checking = true
                 scope.launch { val problem = CurseForgeKey.verify(key); if (problem == null) onSave(key.trim()) else error = problem; checking = false }
-            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Checking …", "Prüfe …")) } else Text(tr("Check & save", "Prüfen & speichern")) }
+            }) { if (checking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(S.checkingDots) } else Text(S.checkSave) }
         }
         error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
-        TextLink(tr("Where do I get a key?", "Wo bekomme ich einen Key?"), { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
+        TextLink(S.where, { onOpenUrl(CurseForgeKey.CONSOLE_URL) }, Icons.ExternalLink)
     }
 }
 
@@ -870,12 +870,12 @@ private fun Arrival(
         Celebration(animate, Modifier.matchParentSize())
         Column(Modifier.widthIn(max = 620.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AppLogoIcon(88.dp)
-            Text(if (imported.isNotEmpty()) tr("Ready to play", "Bereit zum Spielen") else tr("You're all set", "Alles bereit"), fontFamily = Pixel, fontSize = 32.sp)
+            Text(if (imported.isNotEmpty()) S.readyPlay else S.youre, fontFamily = Pixel, fontSize = 32.sp)
             val accounts = listOfNotNull(githubLogin?.let { "GitHub @$it" }, curseForgeSource?.let { "CurseForge" })
             Text(listOfNotNull(
-                imported.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 pack ready", "${it.size} packs ready", "1 Pack bereit", "${it.size} Packs bereit") },
+                imported.takeIf { it.isNotEmpty() }?.let { S.packsReady(it.size) },
                 accounts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
-            ).joinToString("  ·  ").ifEmpty { tr("Start with your first pack: create one or import it from the home page.", "Fang mit deinem ersten Pack an: neu erstellen oder auf der Startseite importieren.") },
+            ).joinToString("  ·  ").ifEmpty { S.startFirst },
                 color = extra.muted, textAlign = TextAlign.Center)
             // your packs, as the chest from the film
             if (imported.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -885,28 +885,27 @@ private fun Arrival(
                         Chest(32.dp)
                         Column {
                             Text(p.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(tr("${p.recognized} mods", "${p.recognized} Mods"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                            Text(S.pMods(p.recognized), style = MaterialTheme.typography.labelSmall, color = extra.muted)
                         }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BlockButton(variant = if (imported.isEmpty()) BlockVariant.Primary else BlockVariant.Secondary, onClick = onFinish) {
-                    IconLabel(Icons.House, tr("Go to my packs", "Zu meinen Packs"))
+                    IconLabel(Icons.House, S.go)
                 }
                 imported.firstOrNull()?.let { first ->
                     BlockButton(onClick = { onFinish(); onOpenPack(first.pack) }) {
-                        IconLabel(Icons.ChevronRight, tr("Open ${first.name}", "${first.name} öffnen"))
+                        IconLabel(Icons.ChevronRight, S.openS(first.name))
                     }
                 }
             }
             // what was skipped: a hint, not a failure
             val later = listOfNotNull(
-                tr("GitHub", "GitHub").takeIf { githubLogin == null },
-                tr("a CurseForge key", "ein CurseForge-Key").takeIf { curseForgeSource == null },
+                S.gitHub.takeIf { githubLogin == null },
+                S.curseForge.takeIf { curseForgeSource == null },
             )
-            if (later.isNotEmpty()) Text(tr("${later.joinToString(" and ")} can be added any time in Settings.",
-                "${later.joinToString(" und ")} lässt sich jederzeit in den Einstellungen ergänzen."),
+            if (later.isNotEmpty()) Text(S.canAdded(later.joinToString(" and "), later.joinToString(" und ")),
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
     }

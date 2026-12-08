@@ -242,8 +242,12 @@ data class AdditionPlan(
     val warnings: List<String>,
     /** The exact same version is already in the pack; applying would change nothing. */
     val rootAlreadyInstalled: Boolean,
+    /** The project is already in the pack; applying links it to this platform as well (same file). */
+    val linksTo: Platform? = null,
 ) {
     val newProjectCount: Int get() = (if (rootAlreadyInstalled) 0 else 1) + dependencies.size
+    /** Applying changes the pack: new projects, or a new source for one it has. */
+    val changesPack: Boolean get() = newProjectCount > 0 || linksTo != null
 }
 
 data class ProjectMeta(val iconUrl: String?, val versionNumber: String?)

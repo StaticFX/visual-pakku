@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,7 +32,7 @@ fun ItemPicker(value: String, onChange: (String) -> Unit, index: ItemIndex, modi
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextInput(text, { text = it; open = true; onChange(it.trim()) }, Modifier.weight(1f), placeholder = placeholder)
-            if (unknown) WithTooltip(tr("Not in this pack (or not read yet)", "Nicht in diesem Pack (oder noch nicht gelesen)")) {
+            if (unknown) WithTooltip(S.notPackNot) {
                 AppIcon(Icons.TriangleAlert, AppTheme.extra.warning, 14.dp)
             }
         }

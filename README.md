@@ -40,7 +40,7 @@ imported from Modrinth. They belong to their authors.</sub>
 
 ### One pack, every source
 
-Most tools lock a pack to one platform. In Visual Pakku a single pack mixes them freely:
+A single pack can mix all of these:
 
 | Source | What you get |
 | --- | --- |
@@ -207,7 +207,13 @@ work:
 
 - Files that may be redistributed are downloaded from CurseForge's CDN.
 - For mods whose authors block third-party downloads, Visual Pakku opens the download page in your
-  browser and picks the file up from your Downloads folder. It works like Prism Launcher does.
+  browser and picks the file up from your Downloads folder (or the folder set in **Settings → Storage**).
+  It works like Prism Launcher does.
+- A mod can be linked to its CurseForge page, so a CurseForge export lists it instead of including the
+  file. Visual Pakku checks the link through [cfwidget.com](https://www.cfwidget.com/), a free service
+  that copies CurseForge's public project pages. Only the project's name is sent there; the file itself
+  stays on your computer and is matched by its name and size against the files cfwidget lists. This
+  check is also used when you add a CurseForge mod that the pack already has from Modrinth, even with a key.
 
 With a key you can also search and add CurseForge mods and modpacks. Keys come from
 [console.curseforge.com](https://console.curseforge.com) under **API keys**. Visual Pakku looks for a key
@@ -372,8 +378,9 @@ tools/     Icon generator (tools/icons/make_icons.py builds the app icons from t
   - Each `.mrpack` file entry carries `env.client` / `env.server`.
   - Server packs leave out client-only mods, resource packs and shaders.
   - CurseForge files that may not be redistributed stay local files, so server packs still contain them.
-- **Language**: English first, written as `tr("English", "Deutsch")` right in the code. German can be
-  chosen in Settings and in the first-run guide.
+- **Language**: English first. Every text is in `core/src/main/i18n/strings.en.properties` and
+  `strings.de.properties`; the build turns them into one Kotlin object, `S`, and fails when a German text
+  is missing or its placeholders don't match. German can be chosen in Settings and in the first-run guide.
 - **UI**: a subtle block-game theme.
   - Headings use Monocraft and body text uses Inter.
   - Icons come from Lucide (as ImageVectors in `theme/Icons.kt`).

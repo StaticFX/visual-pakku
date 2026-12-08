@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -43,9 +45,9 @@ fun LauncherStatePill(state: LauncherState?) {
     if (state == null) return
     val extra = AppTheme.extra
     val (color, label) = when (state) {
-        LauncherState.RUNNING -> MaterialTheme.colorScheme.primary to tr("Running", "Läuft")
-        LauncherState.CLOSED -> extra.muted to tr("Closed", "Geschlossen")
-        LauncherState.NOT_INSTALLED -> extra.subtle to tr("Not installed", "Nicht installiert")
+        LauncherState.RUNNING -> MaterialTheme.colorScheme.primary to S.running
+        LauncherState.CLOSED -> extra.muted to S.closed
+        LauncherState.NOT_INSTALLED -> extra.subtle to S.notInstalled
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(if (state == LauncherState.RUNNING) color else Color.Transparent)
@@ -60,7 +62,7 @@ fun LauncherChip(kind: LauncherKind) {
     val running = rememberLauncherState(kind) == LauncherState.RUNNING
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Pill(kind.displayName, launcherColor(kind))
-        if (running) WithTooltip(tr("${kind.displayName} is running", "${kind.displayName} läuft")) {
+        if (running) WithTooltip(S.kindDisplayName(kind.displayName)) {
             Box(Modifier.size(7.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.primary))
         }
     }

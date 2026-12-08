@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.curseforge.ManualDownloads
 import dev.visualpakku.core.instances.GameInstance
@@ -83,7 +85,7 @@ class InstanceCheckViewModel(
     fun removeFromInstance(relPaths: Collection<String>) {
         val done = current() ?: return
         if (gameRunning(done.instance)) {
-            events?.error(tr("Minecraft is running from ${done.instance.name}. Close the game first.", "Minecraft läuft gerade aus ${done.instance.name}. Bitte erst das Spiel schließen."))
+            events?.error(S.minecraftRunning(done.instance.name))
             return
         }
         val paths = relPaths.filter { it in done.report.extra }
@@ -179,7 +181,7 @@ class InstanceCheckViewModel(
                     else dev.visualpakku.core.changes.Change.AddLocalFile(copy, mod.kind, mod.side)
                 ch.add(pack.id, change)
                 AdoptState.Added(useModrinth, mod.modrinth?.name ?: file.fileName.toString())
-            }.getOrElse { AdoptState.Failed(it.message ?: tr("Couldn't read the file", "Datei konnte nicht gelesen werden")) }
+            }.getOrElse { AdoptState.Failed(it.message ?: S.couldnt) }
             _adopted.value = _adopted.value + (relPath to result)
         }
     }
@@ -217,7 +219,7 @@ class InstanceCheckViewModel(
     fun checkFolder(dir: Path) {
         scope.launch {
             val inst = withContext(Dispatchers.IO) { discovery.inspect(dir) }
-            if (inst == null) _step.value = CheckStep.Failed(tr("\"$dir\" is not a folder.", "\"$dir\" ist kein Ordner.")) else check(inst)
+            if (inst == null) _step.value = CheckStep.Failed(S.notFolder(dir)) else check(inst)
         }
     }
 

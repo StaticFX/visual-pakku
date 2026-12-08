@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +26,6 @@ import dev.visualpakku.desktop.state.BaseUpdateState
 import dev.visualpakku.desktop.state.BaseUpdateViewModel
 import dev.visualpakku.desktop.theme.AppTheme
 import dev.visualpakku.desktop.theme.Icons
-import dev.visualpakku.desktop.theme.PixelSection
 
 /**
  * "Update <modpack>": Version → Changes, then the normal review of planned changes. Everything about
@@ -34,10 +35,10 @@ import dev.visualpakku.desktop.theme.PixelSection
 fun BaseUpdateScreen(vm: BaseUpdateViewModel, packName: String, onClose: () -> Unit) {
     val s by vm.state.collectAsState()
     WizardScreen(
-        tr("Update ${vm.base.name}", "${vm.base.name} aktualisieren"),
-        listOf(tr("Version", "Version"), tr("Changes", "Änderungen"), tr("Review", "Prüfen")),
+        S.updateCName(vm.base.name),
+        listOf(S.version, S.changes, S.review),
         s.step,
-        backLabel = if (s.step == 1 && !s.preparing) tr("Back", "Zurück") else packName,
+        backLabel = if (s.step == 1 && !s.preparing) S.back else packName,
         onBack = { if (s.step == 1 && !s.preparing) vm.back() else onClose() },
         onCancel = onClose,
         onStep = { if (it == 0) vm.back() },
@@ -58,8 +59,8 @@ private fun ChooseVersion(vm: BaseUpdateViewModel, s: BaseUpdateState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ProjectIcon(vm.base.iconUrl, vm.base.name, 32.dp, 6.dp)
             Column {
-                Text(tr("Your pack is based on ${vm.base.name} ${vm.base.versionNumber}", "Dein Pack basiert auf ${vm.base.name} ${vm.base.versionNumber}"), style = MaterialTheme.typography.titleMedium)
-                Text(tr("Pick the version to move to. Your own mods and changes stay.", "Wähle die Version, auf die du wechseln willst. Deine eigenen Mods und Änderungen bleiben."),
+                Text(S.packBased(vm.base.name, vm.base.versionNumber), style = MaterialTheme.typography.titleMedium)
+                Text(S.pickVersionMove,
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
         }
@@ -67,7 +68,7 @@ private fun ChooseVersion(vm: BaseUpdateViewModel, s: BaseUpdateState) {
         s.versions.forEachIndexed { i, v -> VersionRow(v, selected = v.id == s.version.id, newest = i == 0) { vm.pick(v) } }
     }
     WizardActions {
-        BlockButton(onClick = vm::prepare) { IconLabel(Icons.ArrowRight, tr("See what changes", "Änderungen ansehen")) }
+        BlockButton(onClick = vm::prepare) { IconLabel(Icons.ArrowRight, S.seeWhat) }
     }
 }
 
@@ -82,7 +83,7 @@ private fun VersionRow(v: ModpackVersion, selected: Boolean, newest: Boolean, on
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(v.versionNumber, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (newest) Pill(tr("Newest", "Neueste"), extra.base)
+        if (newest) Pill(S.newest, extra.base)
         if (v.releaseType != "release") Pill(v.releaseType, extra.warning)
         Spacer(Modifier.weight(1f))
         Text(listOfNotNull(v.gameVersions.firstOrNull()?.let { "Minecraft $it" }, v.published.take(10).ifBlank { null }).joinToString("  ·  "),
@@ -97,14 +98,14 @@ private fun Changes(vm: BaseUpdateViewModel, s: BaseUpdateState) {
     when {
         s.preparing -> Column(Modifier.fillMaxSize()) {
             CheckingState(
-                if (s.progress != null && s.progress < 1f) tr("Downloading ${vm.base.name} ${s.version.versionNumber} …", "Lade ${vm.base.name} ${s.version.versionNumber} …")
-                else tr("Comparing ${vm.base.name} ${s.version.versionNumber} with your pack …", "Vergleiche ${vm.base.name} ${s.version.versionNumber} mit deinem Pack …"),
+                if (s.progress != null && s.progress < 1f) S.downloadingVmDots(vm.base.name, s.version.versionNumber)
+                else S.comparingPack(vm.base.name, s.version.versionNumber),
                 Modifier.weight(1f).fillMaxWidth(),
             ) { ProjectIcon(vm.base.iconUrl, vm.base.name, 72.dp, 10.dp) }
         }
         s.error != null -> {
-            CenteredMessage(tr("That didn't work", "Das hat nicht geklappt"), s.error, Icons.CircleX)
-            WizardActions { BlockButton(onClick = vm::prepare) { IconLabel(Icons.RotateCcw, tr("Try again", "Erneut versuchen")) } }
+            CenteredMessage(S.didnt, s.error, Icons.CircleX)
+            WizardActions { BlockButton(onClick = vm::prepare) { IconLabel(Icons.RotateCcw, S.tryAgain) } }
         }
         u != null -> {
             val items = u.plan.items
@@ -112,50 +113,46 @@ private fun Changes(vm: BaseUpdateViewModel, s: BaseUpdateState) {
             val decide = items.filter { !it.takenByDefault }
             Column(Modifier.centered(860.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    if (items.isEmpty()) tr("${u.plan.to} changes nothing in your pack", "${u.plan.to} ändert nichts an deinem Pack")
+                    if (items.isEmpty()) S.changesNothing(u.plan.to)
                     else listOfNotNull(
-                        trn(fromModpack.size, "1 change from ${vm.base.name}", "${fromModpack.size} changes from ${vm.base.name}", "1 Änderung von ${vm.base.name}", "${fromModpack.size} Änderungen von ${vm.base.name}").takeIf { fromModpack.isNotEmpty() },
-                        trn(decide.size, "1 needs your decision", "${decide.size} need your decision", "1 braucht deine Entscheidung", "${decide.size} brauchen deine Entscheidung").takeIf { decide.isNotEmpty() },
+                        S.changesFrom(fromModpack.size, vm.base.name).takeIf { fromModpack.isNotEmpty() },
+                        S.needDecision(decide.size).takeIf { decide.isNotEmpty() },
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(tr("${u.plan.from} → ${u.plan.to}. What only ${vm.base.name} changed is ticked. Where you changed something too, it stays yours unless you tick it.",
-                    "${u.plan.from} → ${u.plan.to}. Was nur ${vm.base.name} geändert hat, ist angehakt. Wo du auch etwas geändert hast, bleibt es deins, außer du hakst es an."),
+                Text(S.whatOnly(u.plan.from, u.plan.to, vm.base.name),
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 u.warnings.forEach { WarningText(it) }
-                if (items.isEmpty()) CenteredMessage(tr("Nothing to take over", "Nichts zu übernehmen"),
-                    tr("Your pack already has everything ${u.plan.to} changes. Taking it only records the new version as the base.",
-                        "Dein Pack hat schon alles, was ${u.plan.to} ändert. Übernehmen hält nur die neue Version als Basis fest."), Icons.Check)
-                else LazyColumn(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
+                if (items.isEmpty()) CenteredMessage(S.nothingTake,
+                    S.packAlreadyHas(u.plan.to), Icons.Check)
+                else LazyColumn(Modifier.weight(1f).fillMaxWidth().card(), contentPadding = PaddingValues(vertical = 6.dp)) {
                     if (decide.isNotEmpty()) {
-                        item { GroupHeader(tr("Needs your decision", "Braucht deine Entscheidung"), extra.warning, decide, s.accepted, vm, Icons.TriangleAlert) }
+                        item { BaseItemGroupLabel(S.needsDecision, extra.warning, decide, s.accepted, vm, Icons.TriangleAlert) }
                         items(decide, key = { it.key }) { ItemRow(it, it.key in s.accepted) { vm.toggle(it.key) } }
                     }
                     if (fromModpack.isNotEmpty()) {
-                        item { GroupHeader(tr("From ${vm.base.name}", "Von ${vm.base.name}"), extra.base, fromModpack, s.accepted, vm, Icons.Layers) }
+                        item { BaseItemGroupLabel(S.fromNames(vm.base.name), extra.base, fromModpack, s.accepted, vm, Icons.Layers) }
                         items(fromModpack, key = { it.key }) { ItemRow(it, it.key in s.accepted) { vm.toggle(it.key) } }
                     }
                 }
             }
             WizardActions(start = {
-                Text(trn(s.accepted.size, "1 change taken", "${s.accepted.size} changes taken", "1 Änderung übernommen", "${s.accepted.size} Änderungen übernommen"),
+                Text(S.changesTaken(s.accepted.size),
                     style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }) {
-                BlockButton(onClick = vm::stage) { IconLabel(Icons.ListChecks, tr("Add to planned changes", "Zu geplanten Änderungen")) }
+                BlockButton(onClick = vm::stage) { IconLabel(Icons.ListChecks, S.addPlanned) }
             }
         }
     }
 }
 
 @Composable
-private fun GroupHeader(title: String, color: Color, items: List<BaseItem>, accepted: Set<String>, vm: BaseUpdateViewModel, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun BaseItemGroupLabel(title: String, color: Color, items: List<BaseItem>, accepted: Set<String>, vm: BaseUpdateViewModel, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     val on = items.count { it.key in accepted }
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionLabel(title, Modifier.padding(start = 8.dp, end = 14.dp, top = 10.dp, bottom = 4.dp), count = items.size, color = color, leading = {
         Checkbox(on == items.size, { all -> vm.setAll(items.map { it.key }, all) }, Modifier.size(28.dp), partial = on in 1 until items.size)
         AppIcon(icon, color, 14.dp)
-        Text(title.uppercase(), style = PixelSection, color = color)
-        Text("${items.size}", style = PixelSection, color = AppTheme.extra.subtle)
-    }
+    })
 }
 
 @Composable
@@ -184,19 +181,19 @@ private fun ItemRow(item: BaseItem, on: Boolean, onToggle: () -> Unit) {
                 else -> item.to ?: item.from
             }
             if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            item.conflictText?.let { Text(it + if (on) tr(" Taking the modpack's.", " Die Version des Modpacks wird übernommen.") else tr(" Yours stays.", " Deine bleibt."),
+            item.conflictText?.let { Text(it + if (on) S.taking else S.yours,
                 style = MaterialTheme.typography.bodySmall, color = extra.warning, maxLines = 2) }
         }
     }
 }
 
 private fun kindLabel(i: BaseItem) = when (i.kind) {
-    BaseItem.Kind.ADD -> tr("new mod", "neuer Mod")
-    BaseItem.Kind.UPDATE -> tr("updated", "aktualisiert")
-    BaseItem.Kind.REMOVE -> tr("removed", "entfernt")
-    BaseItem.Kind.FILE_ADD -> tr("new file", "neue Datei")
-    BaseItem.Kind.FILE_CHANGE -> tr("changed file", "geänderte Datei")
-    BaseItem.Kind.FILE_REMOVE -> tr("removed file", "entfernte Datei")
-    BaseItem.Kind.LOADER -> tr("loader version", "Loader-Version")
-    BaseItem.Kind.MINECRAFT -> tr("Minecraft version", "Minecraft-Version")
+    BaseItem.Kind.ADD -> S.newMod
+    BaseItem.Kind.UPDATE -> S.updatedLower
+    BaseItem.Kind.REMOVE -> S.removedLower
+    BaseItem.Kind.FILE_ADD -> S.newFile
+    BaseItem.Kind.FILE_CHANGE -> S.changedFile
+    BaseItem.Kind.FILE_REMOVE -> S.removedFile
+    BaseItem.Kind.LOADER -> S.loaderLower
+    BaseItem.Kind.MINECRAFT -> S.minecraftVersion
 }

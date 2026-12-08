@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.changes.Change
 import dev.visualpakku.core.changes.ChangesetRunner
@@ -192,14 +194,28 @@ class ChangesViewModel(
         }
     }
 
+    /**
+     * Stages and applies [list] for [pack] at once, without the review: only for changes that alter
+     * nothing the user would check (linking the very same file on another platform). The same dry run
+     * and file moves as a reviewed changeset. Skipped (false) while a review is open: the next check tries again.
+     */
+    suspend fun applyQuietly(pack: PackId, list: List<Change>): Boolean {
+        if (list.isEmpty() || _review.value !is ReviewState.Closed) return false
+        val staged = (runner.stage(pack, list) as? Outcome.Ok)?.value ?: return false
+        if (_review.value !is ReviewState.Closed) { runner.discard(staged.token); return false }
+        if (runner.apply(staged.token) !is Outcome.Ok) return false
+        onApplied(pack)
+        return true
+    }
+
     fun setCommitMessage(m: String) = _review.update { if (it is ReviewState.Done) it.copy(commitMessage = m) else it }
 
     fun commit(push: Boolean) {
         val done = _review.value as? ReviewState.Done ?: return
         val pack = reviewPack ?: return
         val session = account.session.value
-        if (push && session == null) { events.toast(tr("Sign in with GitHub first (Settings).", "Bitte zuerst mit GitHub anmelden (Einstellungen).")); return }
-        _review.value = done.copy(committing = if (push) tr("Saving and uploading …", "Sichere und lade hoch …") else tr("Saving …", "Sichere …"))
+        if (push && session == null) { events.toast(S.signGitHubFirst); return }
+        _review.value = done.copy(committing = if (push) S.savingUploadingDots else S.savingDots)
         scope.launch {
             val who = session?.identity ?: PackGit.Identity("Visual Pakku", "visual-pakku@localhost")
             val c = git.commit(pack.path, done.commitMessage, who)
@@ -227,11 +243,11 @@ class ChangesViewModel(
         val done = _review.value as? ReviewState.Done ?: return
         val pack = reviewPack ?: return
         val session = account.session.value ?: return
-        _review.value = done.copy(committing = tr("Getting the new versions …", "Hole die neuen Versionen …"))
+        _review.value = done.copy(committing = S.gettingNew)
         scope.launch {
             val token = account.sessionFor(git.remotes(pack.path).firstOrNull { it.main }?.url)?.token
             val r = git.pull(pack.path, token, session.identity).let { p -> if (p is Outcome.Failure) p else git.push(pack.path, token) }
-            if (r is Outcome.Failure) events.error(r.error.message) else { onApplied(pack); events.toast(tr("Got the new versions and uploaded yours.", "Neue Versionen geholt und deine hochgeladen.")) }
+            if (r is Outcome.Failure) events.error(r.error.message) else { onApplied(pack); events.toast(S.got) }
             val status = (git.status(pack.path) as? Outcome.Ok)?.value
             _review.update { (it as? ReviewState.Done)?.copy(committing = null, pushed = r is Outcome.Ok, uploadRejected = r !is Outcome.Ok, git = status) ?: it }
         }

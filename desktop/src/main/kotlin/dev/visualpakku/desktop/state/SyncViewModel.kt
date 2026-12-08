@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.i18n.tr
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.config.SettingsStore
@@ -62,7 +64,7 @@ class SyncViewModel(
     /** New Prism instance for this pack, then the normal export into it. */
     fun newPrismInstance() {
         discardPlan()
-        _step.value = SyncStep.Creating(tr("Creating a Prism instance …", "Lege eine Prism-Instanz an …"))
+        _step.value = SyncStep.Creating(S.creatingPrism)
         scope.launch {
             when (val r = withContext(Dispatchers.IO) { NewInstances.prism(discovery, pack) }) {
                 is Outcome.Ok -> { instances = instances + r.value; select(r.value) }
@@ -77,9 +79,9 @@ class SyncViewModel(
         val dir = exportsDir ?: return
         discardPlan()
         val format = if (kind == LauncherKind.CURSEFORGE) ExportFormat.CURSEFORGE else ExportFormat.MODRINTH
-        _step.value = SyncStep.Creating(tr("Exporting ${format.displayName} for ${kind.displayName} …", "Exportiere ${format.displayName} für ${kind.displayName} …"))
+        _step.value = SyncStep.Creating(S.exportingDisplayNameDots(format.displayName, kind.displayName))
         scope.launch {
-            when (val r = operations.track(tr("Exporting for ${kind.displayName}", "Exportiere für ${kind.displayName}")) { ex.export(pack.id, format, dir) }) {
+            when (val r = operations.track(S.exportingKindDisplayName(kind.displayName)) { ex.export(pack.id, format, dir) }) {
                 is Outcome.Failure -> _step.value = SyncStep.Failed(r.error.message, null)
                 is Outcome.Ok -> {
                     // the launchers don't import a file handed to them; the user imports it in the app
@@ -115,14 +117,14 @@ class SyncViewModel(
     fun pickFolder(dir: Path) {
         scope.launch {
             val inst = withContext(Dispatchers.IO) { discovery.inspect(dir) }
-            if (inst == null) _step.value = SyncStep.Failed(tr("\"$dir\" is not a folder.", "\"$dir\" ist kein Ordner."), null) else select(inst)
+            if (inst == null) _step.value = SyncStep.Failed(S.notFolder(dir), null) else select(inst)
         }
     }
 
     fun select(instance: GameInstance) {
         _step.value = SyncStep.Planning(instance)
         scope.launch {
-            _step.value = when (val r = operations.track(tr("Comparing with ${instance.name}", "Vergleiche mit ${instance.name}")) { syncer.plan(pack, instance, settings.read().instanceOptions[pack.id.value]?.syncConfigs ?: true) }) {
+            _step.value = when (val r = operations.track(S.comparingInstanceName(instance.name)) { syncer.plan(pack, instance, settings.read().instanceOptions[pack.id.value]?.syncConfigs ?: true) }) {
                 is Outcome.Ok -> {
                     settings.write(settings.read().let { it.copy(syncTargets = it.syncTargets + (pack.id.value to instance.root.toString())) })
                     SyncStep.Review(instance, r.value).also { watchDownloads(instance, it) }
@@ -169,7 +171,7 @@ class SyncViewModel(
         val review = _step.value as? SyncStep.Review ?: return
         _step.value = SyncStep.Applying(review.instance, 0, 0)
         scope.launch {
-            val r = operations.track(tr("Updating ${review.instance.name}", "Aktualisiere ${review.instance.name}")) {
+            val r = operations.track(S.updatingReview(review.instance.name)) {
                 syncer.apply(review.plan.token, review.overwrite) { done, total ->
                     _step.value = SyncStep.Applying(review.instance, done, total)
                 }

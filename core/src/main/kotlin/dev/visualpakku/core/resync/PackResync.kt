@@ -1,5 +1,7 @@
 package dev.visualpakku.core.resync
 
+import dev.visualpakku.core.i18n.S
+
 import com.github.michaelbull.result.get
 import com.github.michaelbull.result.getOrElse
 import dev.visualpakku.core.CoreError
@@ -27,6 +29,7 @@ import dev.visualpakku.core.CoreLog
 import dev.visualpakku.core.ProjectSearch
 import dev.visualpakku.core.changes.Change
 import dev.visualpakku.core.curseforge.CurseForgeAppData
+import dev.visualpakku.core.curseforge.CurseForgeJoin
 import dev.visualpakku.core.curseforge.CurseForgeLink
 import dev.visualpakku.core.curseforge.ManualDownloads
 import dev.visualpakku.core.local.ModMetadata
@@ -60,8 +63,16 @@ sealed interface ResyncFinding {
     data class AlsoOnPlatform(
         override val key: String, override val name: String,
         val projectId: String, val platform: Platform, val foundName: String,
+        /**
+         * The platform has the very file the pack uses (same checksum), so linking changes no
+         * version and nothing to review: the app links these by itself.
+         */
+        val exactFile: Boolean = false,
     ) : ResyncFinding
 }
+
+/** Linked by the app without asking: the same file on another platform (see [ResyncFinding.AlsoOnPlatform.exactFile]). */
+val ResyncFinding.linksByItself: Boolean get() = this is ResyncFinding.AlsoOnPlatform && exactFile
 
 data class ResyncResult(val findings: List<ResyncFinding>, val notes: List<String>)
 
@@ -97,16 +108,17 @@ class PackResync(
         val (lock, platforms) = PakkuSession.withPack(pack.path) {
             val lock = LockFile.readToResult().getOrElse { return@withPack null }
             lock to (lock.getPlatforms().get() ?: emptyList())
-        } ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, tr("pakku-lock.json can't be read.", "pakku-lock.json ist nicht lesbar.")))
+        } ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, S.pakkuLock))
         val usable = platforms.filter { it.serialName != "curseforge" || hasCurseForgeKey() }
-        if (usable.size < platforms.size) notes += tr("Without a CurseForge API key (Settings), only local files are checked against CurseForge.",
-            "Ohne CurseForge-API-Key (Einstellungen) werden nur lokale Dateien mit CurseForge abgeglichen.")
+        if (usable.size < platforms.size) notes += S.withoutCurseForgeAPI
 
         val findings = mutableListOf<ResyncFinding>()
         localNotes.clear()
         findings += localFiles(pack, lock, usable)
         notes += localNotes
-        findings += otherPlatforms(lock, usable)
+        val onModrinth = modrinthByChecksum(lock)
+        findings += onModrinth
+        findings += otherPlatforms(lock, usable, skipModrinth = onModrinth.map { it.projectId }.toSet())
         Outcome.Ok(ResyncResult(findings, notes))
     } catch (e: CancellationException) {
         throw e
@@ -246,14 +258,48 @@ class PackResync(
         return meta.id?.let(::norm)?.takeIf { it.length >= 6 }?.let { it in theirs } ?: false
     }
 
+    /**
+     * Projects without a Modrinth source whose exact file Modrinth has too (same sha1): the same mod in
+     * the same version, found without a CurseForge key. Linked, Modrinth gives them an icon, a version
+     * number and updates, and a file CurseForge blocks for other apps can be downloaded from there.
+     * Asked for every pack, whatever its platforms: Modrinth needs no key.
+     */
+    private suspend fun modrinthByChecksum(lock: LockFile): List<ResyncFinding.AlsoOnPlatform> {
+        val all = lock.getAllProjects()
+        val bySha = all.filter { "modrinth" !in it.id && it.pakkuId != null }
+            .mapNotNull { p -> p.files.firstNotNullOfOrNull { it.hashes?.get("sha1") }?.lowercase()?.let { it to p } }
+            .toMap()
+        if (bySha.isEmpty()) return emptyList()
+        val found = bySha.keys.chunked(MODRINTH_HASH_BATCH).flatMap { chunk ->
+            runCatching {
+                PakkuSession.withPack(Path.of(".")) { Modrinth.requestMultipleProjectsWithFilesFromHashes(chunk, "sha1").get() }
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull().orEmpty()
+        }
+        val inPack = all.flatMap { p -> p.id["modrinth"]?.let { listOf(it) }.orEmpty() }.toSet()
+        return found.mapNotNull { mr ->
+            val sha = mr.files.firstNotNullOfOrNull { f -> f.hashes?.get("sha1")?.lowercase()?.takeIf { it in bySha } } ?: return@mapNotNull null
+            val project = bySha.getValue(sha)
+            val pakkuId = project.pakkuId ?: return@mapNotNull null
+            // another entry of the pack is this Modrinth project already: a duplicate, not a source
+            if (mr.type != project.type || mr.id["modrinth"] in inPack) return@mapNotNull null
+            mr.files.retainAll { f -> f.hashes?.get("sha1")?.lowercase() == sha }
+            val key = "resync:$pakkuId:modrinth"
+            this.found[key] = mr
+            ResyncFinding.AlsoOnPlatform(key, PakkuMapper.preferredName(project), pakkuId, Platform.MODRINTH,
+                PakkuMapper.preferredName(mr), exactFile = true)
+        }
+    }
+
     /** Projects missing one of the pack's platforms: look them up there by slug, keep only matching names. */
-    private suspend fun otherPlatforms(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>): List<ResyncFinding> {
+    private suspend fun otherPlatforms(lock: LockFile, platforms: List<teksturepako.pakku.api.platforms.Platform>,
+                                       skipModrinth: Set<String> = emptySet()): List<ResyncFinding> {
         if (platforms.size < 2 && lock.getAllProjects().none { !it.redistributable }) return emptyList()
         val targets = (platforms + listOfNotNull(Modrinth.takeIf { m -> lock.getAllProjects().any { !it.redistributable } && m !in platforms }))
         val out = mutableListOf<ResyncFinding>()
         for (project in lock.getAllProjects()) {
             for (platform in targets) {
                 if (platform.serialName in project.slug) continue
+                if (platform.serialName == "modrinth" && project.pakkuId in skipModrinth) continue
                 // blocked CurseForge projects are worth a Modrinth source even in single-platform packs
                 if (platform !in platforms && project.redistributable) continue
                 val slug = project.slug.values.firstOrNull() ?: continue
@@ -285,15 +331,15 @@ class PackResync(
      * planned like the automatic ones. CurseForge needs the API key.
      */
     suspend fun lookup(pack: PackId, projectId: String, platform: Platform, input: String): Outcome<ResyncFinding> = try {
-        val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(tr("Paste a link to the project page, or its ID.", "Füge einen Link zur Projektseite oder ihre ID ein.")))
+        val wanted = parseInput(input) ?: return Outcome.Failure(CoreError.Network(S.pasteLink))
         val pakkuPlatform = when (platform) {
             Platform.MODRINTH -> Modrinth
             Platform.CURSEFORGE -> if (hasCurseForgeKey()) CurseForge
                 else return lookupCurseForgeWithoutKey(pack, projectId, input)
-            Platform.GITHUB -> return Outcome.Failure(CoreError.Network(tr("GitHub projects can't be linked here.", "GitHub-Projekte lassen sich hier nicht verknüpfen.")))
+            Platform.GITHUB -> return Outcome.Failure(CoreError.Network(S.gitHubProjects))
         }
         val lock = PakkuSession.withPack(pack.path) { LockFile.readToResult().getOrElse { null } }
-            ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, tr("pakku-lock.json can't be read.", "pakku-lock.json ist nicht lesbar.")))
+            ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, S.pakkuLock))
         val existing = lock.getAllProjects().firstOrNull { it.pakkuId == projectId }
         val local = if (existing == null) LocalFiles.scan(pack.path).firstOrNull { it.id == projectId } else null
         if (existing == null && local == null) return Outcome.Failure(CoreError.ProjectNotFound(projectId))
@@ -303,10 +349,9 @@ class PackResync(
             }
         }.getOrNull()
         if (found == null || found.files.isEmpty()) return Outcome.Failure(CoreError.Network(
-            tr("No ${platform.displayName} project \"$wanted\" with a file for this pack's Minecraft version and loader.",
-                "Kein ${platform.displayName}-Projekt „$wanted“ mit einer Datei für Minecraft-Version und Loader dieses Packs.")))
+            S.noProject(platform.displayName, wanted)))
         if (existing != null) {
-            if (platform.name.lowercase() in existing.slug) return Outcome.Failure(CoreError.Network(tr("It's already linked to ${platform.displayName}.", "Es ist schon mit ${platform.displayName} verknüpft.")))
+            if (platform.name.lowercase() in existing.slug) return Outcome.Failure(CoreError.Network(S.alreadyLinked(platform.displayName)))
             val key = "resync:${existing.pakkuId}:${platform.name.lowercase()}"
             this.found[key] = found
             Outcome.Ok(ResyncFinding.AlsoOnPlatform(key, PakkuMapper.preferredName(existing), projectId, platform, PakkuMapper.preferredName(found)))
@@ -328,8 +373,7 @@ class PackResync(
      */
     private suspend fun lookupCurseForgeWithoutKey(pack: PackId, projectId: String, input: String): Outcome<ResyncFinding> {
         val local = LocalFiles.scan(pack.path).firstOrNull { it.id == projectId }
-            ?: return Outcome.Failure(CoreError.Network(tr("Without a CurseForge API key only local files can be linked to CurseForge.",
-                "Ohne CurseForge-API-Key lassen sich nur lokale Dateien mit CurseForge verknüpfen.")))
+            ?: return linkExistingToCurseForge(pack, projectId, input)
         val path = LocalFiles.pathOf(pack.path, projectId) ?: return Outcome.Failure(CoreError.ProjectNotFound(projectId))
         val project = when (val r = CurseForgeLink.projectFor(input, local.kind, path.name, Files.readAllBytes(path))) {
             is Outcome.Ok -> r.value
@@ -340,6 +384,26 @@ class PackResync(
         found[key] = project
         val switches = lock?.getProjectProvider()?.get()?.serialName == "modrinth"
         return Outcome.Ok(ResyncFinding.LocalFileOnPlatform(key, PakkuMapper.preferredName(project), projectId, path.name, setOf(Platform.CURSEFORGE), switches))
+    }
+
+    /**
+     * A project the pack has from another platform (e.g. Modrinth), linked to CurseForge without an
+     * API key: its file is downloaded and must be on the CurseForge page [input] names (see [CurseForgeJoin]).
+     */
+    private suspend fun linkExistingToCurseForge(pack: PackId, projectId: String, input: String): Outcome<ResyncFinding> {
+        val lock = PakkuSession.withPack(pack.path) { LockFile.readToResult().getOrElse { null } }
+            ?: return Outcome.Failure(CoreError.InvalidPack(pack.path, S.pakkuLock))
+        val existing = lock.getAllProjects().firstOrNull { it.pakkuId == projectId }
+            ?: return Outcome.Failure(CoreError.ProjectNotFound(projectId))
+        if ("curseforge" in existing.slug) return Outcome.Failure(CoreError.Network(S.alreadyLinked(Platform.CURSEFORGE.displayName)))
+        val project = when (val r = CurseForgeJoin.curseForgeSide(existing, input)) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failure -> return r
+        }
+        val key = "resync:$projectId:curseforge"
+        found[key] = project
+        return Outcome.Ok(ResyncFinding.AlsoOnPlatform(key, PakkuMapper.preferredName(existing), projectId, Platform.CURSEFORGE,
+            PakkuMapper.preferredName(project), exactFile = false))
     }
 
     /**
@@ -386,23 +450,26 @@ class PackResync(
         }
         return when (platform) {
             Platform.MODRINTH -> project.slug["modrinth"]?.let { "https://modrinth.com/project/$it" }
-            Platform.CURSEFORGE -> project.id["curseforge"]?.let { dev.visualpakku.core.curseforge.CurseForgeWeb.projectPage(it.toLong()) }
-                ?: project.slug["curseforge"]?.let { "https://www.curseforge.com/minecraft/mc-mods/$it" }
+            Platform.CURSEFORGE -> project.slug["curseforge"]?.let {
+                dev.visualpakku.core.curseforge.CurseForgeWeb.projectPage(it, PakkuMapper.kindOf(project.type))
+            }
             else -> null
         }
     }
 
     /** Applies one finding to [pack] (normally the changeset sandbox). */
     suspend fun apply(pack: PackId, key: String): Outcome<String> = try {
-        val project = found[key] ?: return Outcome.Failure(CoreError.Stale(tr("Please link the sources again.", "Bitte die Quellen erneut verknüpfen.")))
+        val project = found[key] ?: return Outcome.Failure(CoreError.Stale(S.please))
         PakkuSession.withPack(pack.path) {
             val lock = LockFile.readToResult().getOrElse { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
             if (key.endsWith(":modrinth") || key.endsWith(":curseforge")) {
                 val pakkuId = key.removePrefix("resync:").substringBeforeLast(':')
                 val existing = lock.getAllProjects().firstOrNull { it.pakkuId == pakkuId }
-                    ?: return@withPack Outcome.Failure(CoreError.Stale(tr("The project is no longer in the pack.", "Das Projekt ist nicht mehr im Pack.")))
+                    ?: return@withPack Outcome.Failure(CoreError.Stale(S.projectNo))
                 val merged = (existing + project).getOrElse { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
                 lock.update(merged)
+                // a CurseForge source in a Modrinth-only pack: the pack has to target both, or exports ignore it
+                if (key.endsWith(":curseforge") && lock.getProjectProvider().get()?.serialName == "modrinth") lock.setTarget("multiplatform")
             } else {
                 val localId = key.removePrefix("resync:")
                 // A CurseForge project in a Modrinth-only pack: the pack has to target both platforms.
@@ -422,11 +489,16 @@ class PackResync(
                 }
             }
             lock.write()?.let { return@withPack Outcome.Failure(CoreError.Pakku(it.rawMessage)) }
-            Outcome.Ok(tr("linked", "verknüpft"))
+            Outcome.Ok(S.linked)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) { CoreLog.caught(e)
         Outcome.Failure(CoreError.Pakku(e.message ?: e.toString()))
+    }
+
+    private companion object {
+        /** Checksums per Modrinth request (its version_files lookup takes a list). */
+        const val MODRINTH_HASH_BATCH = 200
     }
 }

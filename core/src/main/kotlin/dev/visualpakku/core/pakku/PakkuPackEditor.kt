@@ -1,5 +1,7 @@
 package dev.visualpakku.core.pakku
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import com.github.michaelbull.result.getOrElse
@@ -20,6 +22,9 @@ import teksturepako.pakku.api.data.ConfigFile
 import teksturepako.pakku.api.data.LockFile
 import teksturepako.pakku.api.projects.Project
 import teksturepako.pakku.api.projects.ProjectSide
+import teksturepako.pakku.api.projects.UpdateStrategy
+import teksturepako.pakku.api.platforms.Modrinth
+import dev.visualpakku.core.curseforge.CurseForgeKeyless
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.copyTo
@@ -31,7 +36,11 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.moveTo
 import kotlin.io.path.name
 
-class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
+class PakkuPackEditor(
+    private val repository: PackRepository,
+    /** Without one, CurseForge updates come from curseforge.com's public pages ([CurseForgeKeyless]). */
+    private val hasCurseForgeKey: () -> Boolean = { true },
+) : PackEditor {
 
     /** Results of the last update check per pack, applied by [applyUpdates]. */
     private val pendingUpdates = ConcurrentHashMap<PackId, Map<String, Project>>()
@@ -42,7 +51,7 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
         val dir = request.directory.toAbsolutePath().normalize()
         if (dir.resolve(LockFile.FILE_NAME).exists()) return Outcome.Failure(CoreError.AlreadyExists(dir))
         if (dir.exists() && dir.listDirectoryEntries().isNotEmpty()) {
-            return Outcome.Failure(CoreError.Io(tr("The folder \"$dir\" is not empty.", "Der Ordner \"$dir\" ist nicht leer.")))
+            return Outcome.Failure(CoreError.Io(S.folderNot(dir)))
         }
 
         return guarded(dir) {
@@ -146,7 +155,7 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             val pid = project.id[pl.serialName] ?: return@mapNotNull null
             pl.serialName to pl.requestProjectFiles(lock.getMcVersions(), lock.getLoaders(), pid, null, project.type).getOrElse { return@mapNotNull null }.toList()
         }.toMap()
-        if (byPlatform.isEmpty()) return@guarded fail(tr("Couldn't get the versions of this mod.", "Die Versionen dieser Mod ließen sich nicht abrufen."))
+        if (byPlatform.isEmpty()) return@guarded fail(S.couldntGet)
         // one row per file: Modrinth's list first, the same file on CurseForge matched by checksum or name
         val primary = byPlatform["modrinth"] ?: byPlatform.values.first()
         val others = byPlatform.filterValues { it !== primary }
@@ -169,8 +178,8 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             val fid = fileIds[pl.serialName] ?: return@flatMap emptyList()
             pl.requestProjectFiles(lock.getMcVersions(), lock.getLoaders(), pid, fid, project.type).getOrElse { return@guarded fail(it.rawMessage) }.take(1)
         }
-        if (files.isEmpty()) return@guarded fail(tr("That version couldn't be found.", "Diese Version wurde nicht gefunden."))
-        lock.update(project.copy(files = files.toMutableSet())) ?: return@guarded fail(tr("Couldn't change the version.", "Die Version ließ sich nicht ändern."))
+        if (files.isEmpty()) return@guarded fail(S.versionCouldnt)
+        lock.update(project.copy(files = files.toMutableSet())) ?: return@guarded fail(S.couldntChange)
         lock.write()?.let { return@guarded fail(it.rawMessage) }
         pendingUpdates[pack] = pendingUpdates[pack].orEmpty() - projectId
         Outcome.Ok(Unit)
@@ -210,18 +219,29 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
             val platforms = lock.getPlatforms().getOrElse { return@guarded fail(it.rawMessage) }
             val current = lock.getAllProjects()
+            val configFile = ConfigFile.readOrNull()
+            val keyless = !hasCurseForgeKey()
+            // Modrinth needs no key: projects linked there are always checked there too, else their Modrinth
+            // file goes stale in a CurseForge pack. Without a key, CurseForge is read from curseforge.com
+            // below (through Pakku every request would only fail).
+            val asked = (platforms + listOfNotNull(Modrinth.takeIf { current.any { p -> "modrinth" in p.id } }))
+                .distinct().filter { !keyless || it.serialName != "curseforge" }
 
-            val updated = updateMultipleProjectsWithFiles(
+            val updated = if (asked.isEmpty()) emptySet() else updateMultipleProjectsWithFiles(
                 onError = { onWarning(it.rawMessage) },
                 mcVersions = lock.getMcVersions(),
                 loaders = lock.getLoaders(),
                 projects = current.toMutableSet(),
-                configFile = ConfigFile.readOrNull(),
-                platforms = platforms,
+                configFile = configFile,
+                platforms = asked,
                 numberOfFiles = 1,
             )
 
-            val byId = updated.mapNotNull { p -> p.pakkuId?.let { it to p } }.toMap()
+            val byId = updated.mapNotNull { p -> p.pakkuId?.let { it to p } }.toMap().toMutableMap()
+            if (keyless && platforms.any { it.serialName == "curseforge" }) {
+                curseForgeWithoutKey(current, byId, configFile, lock.getMcVersions(), lock.getLoaders(),
+                    exportsToModrinth = platforms.any { it.serialName == "modrinth" })
+            }
             pendingUpdates[pack] = byId
 
             Outcome.Ok(byId.map { (id, newProject) ->
@@ -244,9 +264,40 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
             }.filter { it.currentFile != it.newFile }.sortedBy { it.name })
         }
 
+    /**
+     * The CurseForge side of updates without an API key, into [byId]: a project with a newer Modrinth
+     * file moves its CurseForge file to the same upload there; a project only on CurseForge gets the
+     * newest fitting file from curseforge.com. When CurseForge doesn't have a Modrinth update yet, a
+     * pack that doesn't export to Modrinth waits for it (both sides stay at one version).
+     */
+    private suspend fun curseForgeWithoutKey(
+        current: Collection<Project>, byId: MutableMap<String, Project>, configFile: ConfigFile?,
+        mcVersions: List<String>, loaders: List<String>, exportsToModrinth: Boolean,
+    ) {
+        for (old in current) {
+            val id = old.pakkuId ?: continue
+            if ("curseforge" !in old.id) continue
+            val strategy = old.copy().inheritPropertiesFrom(configFile).updateStrategy
+            if (strategy != UpdateStrategy.LATEST && strategy != UpdateStrategy.FLEXVER) continue
+            val viaModrinth = byId[id]
+            val newFile = when {
+                viaModrinth != null -> viaModrinth.files.firstOrNull { it.type == "modrinth" }?.let { CurseForgeKeyless.counterpart(old, it) }
+                "modrinth" !in old.id -> CurseForgeKeyless.newerFile(old, mcVersions, loaders)
+                else -> null
+            }
+            when {
+                newFile != null -> {
+                    val base = viaModrinth ?: old
+                    byId[id] = base.copy(files = (base.files.filter { it.type != "curseforge" } + newFile).toMutableSet())
+                }
+                viaModrinth != null && !exportsToModrinth -> byId.remove(id)
+            }
+        }
+    }
+
     override suspend fun applyUpdates(pack: PackId, projectIds: Set<String>): Outcome<Int> = guarded(pack.path) {
         val pending = pendingUpdates[pack]
-            ?: return@guarded Outcome.Failure(CoreError.Stale(tr("Please check for updates first.", "Bitte zuerst nach Updates suchen.")))
+            ?: return@guarded Outcome.Failure(CoreError.Stale(S.pleaseCheck))
         val lock = LockFile.readToResult().getOrElse { return@guarded fail(it.rawMessage) }
 
         var count = 0
@@ -263,9 +314,9 @@ class PakkuPackEditor(private val repository: PackRepository) : PackEditor {
 
     override suspend fun addLocalFile(pack: PackId, file: Path, kind: ProjectKind, side: Side): Outcome<Unit> =
         guarded(pack.path) {
-            if (!file.isRegularFile()) return@guarded Outcome.Failure(CoreError.Io(tr("\"$file\" is not a file.", "\"$file\" ist keine Datei.")))
+            if (!file.isRegularFile()) return@guarded Outcome.Failure(CoreError.Io(S.notFile(file)))
             val target = LocalFiles.targetPath(pack.path, kind, side, file.name)
-                ?: return@guarded Outcome.Failure(CoreError.Io(tr("This type can't be added as a local file.", "Dieser Typ kann nicht lokal hinzugefügt werden.")))
+                ?: return@guarded Outcome.Failure(CoreError.Io(S.typeCant))
             // The same file in two side folders would end up twice in client exports.
             Side.entries.map { LocalFiles.targetPath(pack.path, kind, it, file.name)!! }.firstOrNull { it.exists() }
                 ?.let { return@guarded Outcome.Failure(CoreError.AlreadyExists(it)) }

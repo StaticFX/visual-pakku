@@ -1,5 +1,7 @@
 package dev.visualpakku.core
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import dev.visualpakku.core.model.PackDetails
@@ -9,13 +11,13 @@ import java.nio.file.Path
 
 /** Errors surfaced to the UI. Messages are user-facing (German). */
 sealed class CoreError(val message: String) {
-    class NotAPack(val dir: Path) : CoreError(tr("Not a Pakku pack: there is no pakku-lock.json in \"$dir\".", "Kein Pakku-Pack: In \"$dir\" gibt es keine pakku-lock.json."))
-    class InvalidPack(val dir: Path, detail: String) : CoreError(tr("Could not read the pack: $detail", "Pack konnte nicht gelesen werden: $detail"))
-    class Io(detail: String) : CoreError(tr("File error: $detail", "Dateifehler: $detail"))
-    class AlreadyExists(val path: Path) : CoreError(tr("Already exists: $path", "Existiert bereits: $path"))
-    class ProjectNotFound(val id: String) : CoreError(tr("Project not found: $id", "Projekt nicht gefunden: $id"))
+    class NotAPack(val dir: Path) : CoreError(S.notPakku(dir))
+    class InvalidPack(val dir: Path, detail: String) : CoreError(S.couldNotRead(detail))
+    class Io(detail: String) : CoreError(S.fileError(detail))
+    class AlreadyExists(val path: Path) : CoreError(S.alreadyExists(path))
+    class ProjectNotFound(val id: String) : CoreError(S.project(id))
     class Pakku(detail: String) : CoreError(detail)
-    class Network(detail: String) : CoreError(tr("Network error: $detail", "Netzwerkfehler: $detail"))
+    class Network(detail: String) : CoreError(S.network(detail))
     class Stale(detail: String) : CoreError(detail)
     /** A git operation that can't go on as is; the UI offers a way out (see [GitProblem]). */
     class Git(val problem: dev.visualpakku.core.git.GitProblem, detail: String) : CoreError(detail)

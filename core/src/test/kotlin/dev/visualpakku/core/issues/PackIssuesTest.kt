@@ -180,7 +180,7 @@ class PackIssuesTest {
         assertEquals("reeses_sodium_options is missing", i.title)
         assertEquals(listOf("sodiumoptionsapi"), i.entryIds)
         assertEquals("reeses sodium options", (i.fixes.first() as IssueFix.Search).query)
-        assertEquals(IssueFix.Remove("sodiumoptionsapi", "Remove sodiumoptionsapi"), i.fixes[1])
+        assertEquals(IssueFix.Remove("sodiumoptionsapi", "Remove sodiumoptionsapi", "Nothing else in the pack needs it."), i.fixes[1])
         // nothing missing: nothing reported
         assertTrue(PackIssues.fromJars(details, listOf(jar("sodium"), jar("sodiumoptionsapi", "sodium")), null).isEmpty())
         // already reported from the platform's dependency list: not twice
@@ -199,8 +199,11 @@ class PackIssuesTest {
         val issues = PackIssues.fromJars(details, mods, null, updated = mapOf("sodium" to versioned("sodium", "0.8.14")))
         val wrong = issues.single { it.kind == IssueKind.MISSING_DEPENDENCY }
         assertEquals("It needs sodium version 0.8.14 exactly. The pack has 0.8.13. The game won't start like this.", wrong.detail)
+        // the fixes in order; each that changes the pack also says why (checked apart from the wording)
         assertEquals(listOf(IssueFix.Update("sodium", "Update sodium"), IssueFix.ChooseVersion("reeses", "Change reeses version"),
-            IssueFix.ChooseVersion("sodium", "Change sodium version"), IssueFix.Remove("reeses", "Remove reeses")), wrong.fixes)
+            IssueFix.ChooseVersion("sodium", "Change sodium version"), IssueFix.Remove("reeses", "Remove reeses")),
+            wrong.fixes.map { f -> when (f) { is IssueFix.Update -> f.copy(why = null); is IssueFix.Remove -> f.copy(why = null); else -> f } })
+        assertTrue(wrong.fixes.filter { it is IssueFix.Update || it is IssueFix.Remove }.all { it.why != null })
         val clash = issues.single { it.kind == IssueKind.INCOMPATIBLE }
         assertEquals(listOf("Change reeses version", "Change soapi version", "Remove soapi", "Remove reeses"), clash.fixes.map { it.label })
         // an update that doesn't help isn't offered

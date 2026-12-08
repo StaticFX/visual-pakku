@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -81,23 +83,22 @@ fun ModifiedState(b: BaseView, showCustomize: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when {
             b.locked -> {
-                WithTooltip(tr("The pack is exactly ${b.name} ${b.version}. Changing it needs a confirmation first.",
-                    "Das Pack ist genau ${b.name} ${b.version}. Es zu ändern braucht erst eine Bestätigung.")) {
+                WithTooltip(S.packExactly(b.name, b.version)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         AppIcon(Icons.Lock, extra.muted, 13.dp)
-                        Text(tr("Unmodified · locked", "Unverändert · gesperrt"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
+                        Text(S.unmodifiedLocked, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
                     }
                 }
-                if (showCustomize) TextLink(tr("Customize…", "Anpassen…"), b.onCustomize)
+                if (showCustomize) TextLink(S.customize, b.onCustomize)
             }
             d.isEmpty -> {
                 AppIcon(Icons.Check, extra.muted, 13.dp)
-                Text(tr("Unmodified", "Unverändert"), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
+                Text(S.unmodified, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
             }
             else -> WithTooltip(driftDetails(d)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     AppIcon(Icons.Pencil, extra.pending, 13.dp)
-                    Text(tr("Modified", "Angepasst"), style = MaterialTheme.typography.bodySmall, color = extra.pending, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(S.modified, style = MaterialTheme.typography.bodySmall, color = extra.pending, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(driftSummary(d), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -106,22 +107,22 @@ fun ModifiedState(b: BaseView, showCustomize: Boolean = true) {
 }
 
 private fun driftSummary(d: dev.visualpakku.core.base.BaseDrift) = listOfNotNull(
-    d.added.size.takeIf { it > 0 }?.let { tr("$it added", "$it hinzugefügt") },
-    d.removed.size.takeIf { it > 0 }?.let { tr("$it removed", "$it entfernt") },
-    d.changed.size.takeIf { it > 0 }?.let { tr("$it other version", "$it andere Version") },
-    d.files.size.takeIf { it > 0 }?.let { trn(it, "1 file edited", "$it files edited", "1 Datei bearbeitet", "$it Dateien bearbeitet") },
-    d.settings.size.takeIf { it > 0 }?.let { tr("versions changed", "Versionen geändert") },
+    d.added.size.takeIf { it > 0 }?.let { S.valueAdded(it) },
+    d.removed.size.takeIf { it > 0 }?.let { S.valueRemoved(it) },
+    d.changed.size.takeIf { it > 0 }?.let { S.valueOther(it) },
+    d.files.size.takeIf { it > 0 }?.let { S.filesEditedDateien(it) },
+    d.settings.size.takeIf { it > 0 }?.let { S.versionsChanged },
 ).joinToString(" · ")
 
 private fun driftDetails(d: dev.visualpakku.core.base.BaseDrift): String {
     fun block(title: String, names: List<String>) = if (names.isEmpty()) null else
-        "$title\n" + names.take(8).joinToString("\n") { "  $it" } + if (names.size > 8) tr("\n  and ${names.size - 8} more", "\n  und ${names.size - 8} weitere") else ""
+        "$title\n" + names.take(8).joinToString("\n") { "  $it" } + if (names.size > 8) S.namesCount(names.size - 8) else ""
     return listOfNotNull(
-        block(tr("Added by you", "Von dir hinzugefügt"), d.added),
-        block(tr("Removed", "Entfernt"), d.removed),
-        block(tr("In another version", "In anderer Version"), d.changed),
-        block(tr("Files edited", "Dateien bearbeitet"), d.files),
-        block(tr("Versions", "Versionen"), d.settings),
+        block(S.addedBy, d.added),
+        block(S.removed, d.removed),
+        block(S.another, d.changed),
+        block(S.filesEdited, d.files),
+        block(S.versions, d.settings),
     ).joinToString("\n\n")
 }
 
@@ -221,14 +222,12 @@ fun LockCard(b: BaseView, opening: Float = 0f) {
                 }
             }
         }
-        Text(if (open) tr("Unlocked", "Entsperrt") else tr("Locked to ${b.name} ${b.version}", "Gesperrt auf ${b.name} ${b.version}"),
+        Text(if (open) S.unlocked else S.locked(b.name, b.version),
             style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(if (open) tr("Change its mods, configs and loader as you like. ${b.name}'s updates still come in.",
-                "Ändere Mods, Configs und Loader, wie du willst. Die Updates von ${b.name} kommen weiter.")
-            else tr("The pack is exactly the modpack, so its updates come in cleanly. Customize it to change its mods, configs or loader.",
-            "Das Pack ist genau das Modpack, deshalb kommen dessen Updates sauber an. Passe es an, um Mods, Configs oder den Loader zu ändern."),
+        Text(if (open) S.changeMods(b.name)
+            else S.packExactlyModpack,
             style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        BlockButton(onClick = b.onCustomize, enabled = opening == 0f) { IconLabel(Icons.Pencil, tr("Customize…", "Anpassen…")) }
+        BlockButton(onClick = b.onCustomize, enabled = opening == 0f) { IconLabel(Icons.Pencil, S.customize) }
     }
 }
 
@@ -239,23 +238,21 @@ fun CustomizeDialog(base: String, version: String, change: String?, onConfirm: (
     Modal(onDismiss, width = 540.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppIcon(Icons.Lock, extra.base, 20.dp)
-            Text(tr("Customize your copy of $base?", "Deine Kopie von $base anpassen?"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(S.customizeCopy(base), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
-        Text(tr("Right now the pack is exactly $base $version, so its updates come in without any questions.",
-            "Gerade ist das Pack genau $base $version, deshalb kommen dessen Updates ohne Rückfragen."),
+        Text(S.rightNow(base, version),
             style = MaterialTheme.typography.bodyMedium)
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.warning.copy(alpha = 0.08f))
             .border(1.dp, extra.warning.copy(alpha = 0.4f), MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppIcon(Icons.TriangleAlert, extra.warning, 16.dp)
-                Text(tr("Future updates may cause conflicts", "Künftige Updates können Konflikte verursachen"), fontWeight = FontWeight.SemiBold)
+                Text(S.future, fontWeight = FontWeight.SemiBold)
             }
-            Text(tr("You'll still get $base's updates. But where you and $base change the same mod or file, you'll have to decide which one to keep.",
-                "Du bekommst weiter die Updates von $base. Wo du und $base aber denselben Mod oder dieselbe Datei ändern, musst du entscheiden, was bleibt."),
+            Text(S.youll(base),
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
-        change?.let { Text(tr("Waiting: $it", "Wartet: $it"), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
-        DialogButtons(tr("Customize the pack", "Pack anpassen"), onConfirm, onDismiss)
+        change?.let { Text(S.waitingValue(it), style = MaterialTheme.typography.bodySmall, color = extra.subtle) }
+        DialogButtons(S.customizePack, onConfirm, onDismiss)
     }
 }
 
@@ -263,10 +260,9 @@ fun CustomizeDialog(base: String, version: String, change: String?, onConfirm: (
 @Composable
 fun UnlinkDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Modal(onDismiss, width = 480.dp) {
-        DialogTitle(tr("Unlink from $name?", "Von $name lösen?"),
-            tr("The pack stays as it is, with all its mods. It just won't offer $name's updates anymore, and its mods count as your own. You can link it again later.",
-                "Das Pack bleibt, wie es ist, mit allen Mods. Es bietet nur keine Updates von $name mehr an, und dessen Mods zählen als deine eigenen. Du kannst es später wieder verknüpfen."))
-        DialogButtons(tr("Unlink", "Lösen"), onConfirm, onDismiss, destructive = true)
+        DialogTitle(S.unlinkFrom(name),
+            S.packStays(name))
+        DialogButtons(S.unlink, onConfirm, onDismiss, destructive = true)
     }
 }
 
@@ -312,18 +308,17 @@ fun LinkModpackDialog(packName: String, mcVersion: String?, linking: ModpackLink
     Modal(onDismiss, width = 620.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppIcon(Icons.Layers, extra.base, 20.dp)
-            Text(tr("Link to a modpack", "Mit einem Modpack verknüpfen"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(S.linkModpack, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
-        Text(tr("Pick the modpack and the version this pack is based on. Visual Pakku then shows what you changed against it and offers its updates.",
-            "Wähle das Modpack und die Version, auf der dieses Pack basiert. Visual Pakku zeigt dann, was du daran geändert hast, und bietet dessen Updates an."),
+        Text(S.pickModpack,
             style = MaterialTheme.typography.bodySmall, color = extra.muted)
         val p = picked
         if (p == null) {
-            SearchField(query, { query = it }, tr("Search modpacks …", "Modpacks suchen …"), Modifier.fillMaxWidth(), leadingIcon = Icons.Search)
+            SearchField(query, { query = it }, S.searchDots, Modifier.fillMaxWidth(), leadingIcon = Icons.Search)
             Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 when {
-                    hits == null -> CheckingLine(tr("Searching …", "Suche …"), Modifier.padding(8.dp))
-                    hits!!.isEmpty() -> Text(tr("No modpack found.", "Kein Modpack gefunden."), color = extra.muted, modifier = Modifier.padding(8.dp))
+                    hits == null -> CheckingLine(S.searchingDots, Modifier.padding(8.dp))
+                    hits!!.isEmpty() -> Text(S.noModpack, color = extra.muted, modifier = Modifier.padding(8.dp))
                     else -> hits!!.forEach { h ->
                         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { picked = h }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,24 +333,24 @@ fun LinkModpackDialog(packName: String, mcVersion: String?, linking: ModpackLink
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
+                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(S.cancel) }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProjectIcon(p.iconUrl, p.name, 28.dp, 6.dp)
                 Text(p.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextLink(tr("Other modpack", "Anderes Modpack"), { picked = null; error = null })
+                TextLink(S.otherModpack, { picked = null; error = null })
             }
-            FieldLabel(tr("The version your pack is based on", "Die Version, auf der dein Pack basiert"))
+            FieldLabel(S.versionPack)
             when (val vs = versions) {
-                null -> CheckingLine(tr("Loading versions …", "Lade Versionen …"))
-                else -> if (vs.isEmpty()) Text(tr("No downloadable versions.", "Keine ladbaren Versionen."), color = extra.muted)
+                null -> CheckingLine(S.loadingVersionsDots)
+                else -> if (vs.isEmpty()) Text(S.noDownloadable, color = extra.muted)
                     else Select(version, vs, { v -> v.versionNumber + (v.gameVersions.firstOrNull()?.let { "  ·  Minecraft $it" } ?: "") }, { version = it }, Modifier.fillMaxWidth())
             }
             error?.let { WarningText(it, color = MaterialTheme.colorScheme.error) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                if (linking_) CheckingLine(tr("Reading ${p.name} …", "Lese ${p.name} …"))
-                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
+                if (linking_) CheckingLine(S.readingDots(p.name))
+                BlockButton(variant = BlockVariant.Secondary, onClick = onDismiss) { Text(S.cancel) }
                 BlockButton(enabled = version != null && !linking_, onClick = {
                     val v = version ?: return@BlockButton
                     linking_ = true; error = null
@@ -364,7 +359,7 @@ fun LinkModpackDialog(packName: String, mcVersion: String?, linking: ModpackLink
                         linking_ = false
                         if (problem == null) onDone() else error = problem
                     }
-                }) { IconLabel(Icons.Layers, tr("Link", "Verknüpfen")) }
+                }) { IconLabel(Icons.Layers, S.link) }
             }
         }
     }

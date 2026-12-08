@@ -1,5 +1,7 @@
 package dev.visualpakku.core.instances
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 
 import kotlinx.serialization.json.Json
@@ -24,7 +26,7 @@ enum class LauncherKind(private val name_: String) {
     FOLDER("Folder"),
     ;
 
-    val displayName: String get() = if (this == FOLDER) tr("Folder", "Ordner") else name_
+    val displayName: String get() = if (this == FOLDER) S.folder else name_
 }
 
 /** A launcher instance we can sync into. [gameDir] is the folder that contains `mods/`, `config/`, … */

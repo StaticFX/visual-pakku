@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.SpanStyle
@@ -8,6 +10,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.visualpakku.desktop.theme.Radii
+import dev.visualpakku.desktop.theme.BlockMetrics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +100,8 @@ class ModSwitcher(
         private set
     /** A crash happened that the Debug screen hasn't shown yet (the top bar points at it). */
     var crashNotice by mutableStateOf(false)
+    /** The crash report the Problems page was told to stop showing (by name). */
+    var crashDismissed by mutableStateOf<String?>(null)
     /** Opens the Debug screen (set by the app). */
     var openDebug: (() -> Unit)? = null
     private var seen: Set<String>? = null
@@ -122,8 +129,8 @@ class ModSwitcher(
                 crashNotice = true
                 val a = analyze(r)
                 val cause = a.suspects.firstOrNull()?.name
-                notify(if (cause != null) tr("Minecraft crashed. Likely cause: $cause. Open Debug to see why.", "Minecraft ist abgestürzt. Wahrscheinliche Ursache: $cause. Öffne Debug für Details.")
-                    else tr("Minecraft crashed. Open Debug to see why.", "Minecraft ist abgestürzt. Öffne Debug für Details."))
+                notify(if (cause != null) S.minecraftCrashedLikely(cause)
+                    else S.minecraftCrashed)
             }
             // the search's round: started, closed, crashed since its mods were switched
             val b = bisect
@@ -147,7 +154,7 @@ class ModSwitcher(
         step(b)
     }
 
-    fun notifyLauncherOpened() = notify(tr("${instance.launcher.displayName} is open. Start ${instance.name} there.", "${instance.launcher.displayName} ist offen. Starte ${instance.name} dort."))
+    fun notifyLauncherOpened() = notify(S.openStart(instance.launcher.displayName, instance.name))
 
     fun answer(a: ModBisect.Answer) { bisect?.let { step(it.answer(a)) } }
     fun undo() { bisect?.let { step(it.undo()) } }
@@ -155,7 +162,7 @@ class ModSwitcher(
     /** Switches the jars for [b]'s round and saves it. */
     private fun step(b: ModBisect) {
         if (busy) return
-        if (game == Game.RUNNING) { notify(tr("Close the game first. Mods can't be turned on or off while it runs.", "Schließe zuerst das Spiel. Solange es läuft, lassen sich Mods nicht ein- oder ausschalten.")); return }
+        if (game == Game.RUNNING) { notify(S.closeGameFirst); return }
         busy = true
         scope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -181,11 +188,8 @@ class ModSwitcher(
             bisect = null
             busy = false
             if (r.failed.isNotEmpty()) notify(failedMsg(r.failed))
-            else notify(if (keepOff.isEmpty()) tr("All mods are turned back on.", "Alle Mods sind wieder eingeschaltet.")
-                else trn(keepOff.size, "${b.nameOf(keepOff.first())} stays turned off. All other mods are on again.",
-                    "${keepOff.size} mods stay turned off. All other mods are on again.",
-                    "${b.nameOf(keepOff.first())} bleibt aus. Alle anderen Mods sind wieder an.",
-                    "${keepOff.size} Mods bleiben aus. Alle anderen Mods sind wieder an."))
+            else notify(if (keepOff.isEmpty()) S.allModsEnabled
+                else S.modsStay(keepOff.size, b.nameOf(keepOff.first())))
             reloadNow()
         }
     }
@@ -236,6 +240,12 @@ class ModSwitcher(
         }
     }
 
+    /** A debug session is going on: a search, or mods switched off here for testing. */
+    val sessionActive: Boolean get() = bisect != null || offHere > 0
+
+    /** Asking how to end the session (see [EndSessionDialog]). */
+    var ending by mutableStateOf(false)
+
     /** Switches back on everything switched off here (not what was switched off in the launcher). */
     fun allBackOn() {
         val files = mods?.values?.filter { it.offHere }?.map { it.file }.orEmpty()
@@ -251,11 +261,9 @@ class ModSwitcher(
     }
 }
 
-private fun failedMsg(failed: List<String>) = trn(failed.size, "1 mod couldn't be switched (in use?): ${failed.first()}",
-    "${failed.size} mods couldn't be switched (in use?).", "1 Mod konnte nicht geschaltet werden (in Benutzung?): ${failed.first()}",
-    "${failed.size} Mods konnten nicht geschaltet werden (in Benutzung?).")
+private fun failedMsg(failed: List<String>) = S.modsCouldnt(failed.size, failed.first())
 
-private fun switchedOn(n: Int) = trn(n, "Switched 1 mod back on.", "Switched $n mods back on.", "1 Mod wieder eingeschaltet.", "$n Mods wieder eingeschaltet.")
+private fun switchedOn(n: Int) = S.enabledModsAgain(n)
 
 /** The mod list's switches, for the pack whose instance is linked; null: none linked. */
 val LocalModSwitcher = compositionLocalOf<ModSwitcher?> { null }
@@ -281,12 +289,11 @@ fun ModSwitchDialog(s: ModSwitcher) {
     val extra = AppTheme.extra
     Modal({ s.pending = null }, width = 560.dp) {
         DialogTitle(
-            if (p.on) tr("Switch on ${p.mod.name}", "${p.mod.name} einschalten") else tr("Switch off ${p.mod.name}", "${p.mod.name} ausschalten"),
-            if (p.on) trn(p.extra.size, "It needs 1 mod that is off:", "It needs ${p.extra.size} mods that are off:", "Sie braucht 1 Mod, die aus ist:", "Sie braucht ${p.extra.size} Mods, die aus sind:")
-            else trn(p.extra.size, "1 mod needs it and won't start without it:", "${p.extra.size} mods need it and won't start without it:",
-                "1 Mod braucht sie und startet ohne nicht:", "${p.extra.size} Mods brauchen sie und starten ohne nicht:"),
+            if (p.on) S.enable(p.mod.name) else S.disable(p.mod.name),
+            if (p.on) S.needsMods(p.extra.size)
+            else S.modsNeedWont(p.extra.size),
         )
-        Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(MaterialTheme.shapes.medium).background(extra.slot)
+        Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).slot()
             .verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
             p.extra.forEach { m ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -295,20 +302,20 @@ fun ModSwitchDialog(s: ModSwitcher) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = { s.pending = null }) { Text(tr("Cancel", "Abbrechen")) }
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { s.pending = null }) { Text(S.cancel) }
             BlockButton(variant = BlockVariant.Secondary, onClick = {
                 s.pending = null
                 s.set(listOf(p.mod.file), p.on) { null }
-            }) { Text(tr("Only ${p.mod.name}", "Nur ${p.mod.name}"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }) { Text(S.onlyP(p.mod.name), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             val n = p.extra.size + 1
             BlockButton(variant = BlockVariant.Secondary, onClick = {
                 s.pending = null
                 s.set(listOf(p.mod.file) + p.extra.map { it.file }, p.on) { r ->
-                    if (p.on) trn(r.switched.size, "Switched 1 mod on.", "Switched ${r.switched.size} mods on.", "1 Mod eingeschaltet.", "${r.switched.size} Mods eingeschaltet.")
-                    else trn(r.switched.size, "Switched 1 mod off.", "Switched ${r.switched.size} mods off.", "1 Mod ausgeschaltet.", "${r.switched.size} Mods ausgeschaltet.")
+                    if (p.on) S.enabledMods(r.switched.size)
+                    else S.disabledMods(r.switched.size)
                 }
-            }) { Text(if (p.on) tr("Switch on $n", "$n einschalten") else tr("Switch off $n", "$n ausschalten")) }
+            }) { Text(if (p.on) S.enable(n) else S.disable(n)) }
         }
     }
 }
@@ -322,11 +329,11 @@ fun ModRowSwitch(file: String?) {
     if (b != null && file in b.files) {
         // the search decides: no hand switching, a word on where this mod stands instead
         val (tip, tag) = when {
-            b.result != null && file in b.offFiles -> tr("This mod breaks the game. It is turned off now.", "Diese Mod macht das Spiel kaputt. Sie ist jetzt aus.") to tr("Broken", "Kaputt")
-            b.result != null -> tr("This mod is fine.", "Diese Mod ist in Ordnung.") to null
-            file in b.offFiles -> tr("Turned off for this test.", "Für diesen Test ausgeschaltet.") to tr("Off", "Aus")
-            file in b.suspectFiles -> tr("Still being tested. It stays on for this test.", "Wird noch getestet. Bleibt für diesen Test an.") to tr("Testing", "Im Test")
-            else -> tr("This mod is fine. It isn't tested anymore.", "Diese Mod ist in Ordnung. Sie wird nicht mehr getestet.") to tr("OK", "OK")
+            b.result != null && file in b.offFiles -> S.modBreaks to S.broken
+            b.result != null -> S.modFine to null
+            file in b.offFiles -> S.disabledTest to S.disabled
+            file in b.suspectFiles -> S.stillBeing to S.testing
+            else -> S.modFineIsnt to S.oK
         }
         WithTooltip(tip) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,8 +345,8 @@ fun ModRowSwitch(file: String?) {
         Spacer(Modifier.width(10.dp))
         return
     }
-    WithTooltip(if (on) tr("On in ${s.instance.name}. Click to switch off there (the pack stays as it is).", "An in ${s.instance.name}. Klicken zum Ausschalten dort (das Pack bleibt, wie es ist).")
-        else tr("Off in ${s.instance.name}. Click to switch on.", "Aus in ${s.instance.name}. Klicken zum Einschalten.")) {
+    WithTooltip(if (on) S.enabledClick(s.instance.name)
+        else S.disabledClick(s.instance.name)) {
         Switch(on, { s.toggle(file) }, Modifier.testTag("switch:$file"), enabled = !s.busy)
     }
     // during a search the rows carry a word after the switch: keep the others in line
@@ -347,7 +354,7 @@ fun ModRowSwitch(file: String?) {
     Spacer(Modifier.width(10.dp))
 }
 
-private val BisectTagWidth = 64.dp
+private val BisectTagWidth = 76.dp
 
 /** Above the list: what's off, all back on, and what can't start. Nothing while all is on and fine. */
 @Composable
@@ -355,11 +362,13 @@ fun ModSwitchBar(onShowOff: (() -> Unit)?) {
     val s = LocalModSwitcher.current ?: return
     // the search itself lives in Debug: here a line saying it runs, and the way there
     s.bisect?.let { b ->
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium).background(AppTheme.extra.slot).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (b.result == null) tr("Binary search: step ${b.round}. Mods marked \"Off\" are turned off for it.", "Binäre Suche: Schritt ${b.round}. Mods mit \"Aus\" sind dafür ausgeschaltet.")
-                else tr("The binary search is done.", "Die binäre Suche ist fertig."), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            s.openDebug?.let { open -> BlockButton(variant = BlockVariant.Secondary, onClick = open) { IconLabel(dev.visualpakku.desktop.theme.Icons.Bug, tr("Open Debug", "Debug öffnen")) } }
+        SurfaceCard(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (b.result == null) S.binarySearchStepMods(b.round)
+                    else S.binarySearchDone, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                // Open Debug with the same × half as the top bar's Debug button: ends the session from here
+                DebugSessionButton(s, onOpen = s.openDebug ?: {}) { IconLabel(dev.visualpakku.desktop.theme.Icons.Bug, S.openDebugger) }
+            }
         }
         return
     }
@@ -367,26 +376,22 @@ fun ModSwitchBar(onShowOff: (() -> Unit)?) {
     val off = s.mods?.values?.count { !it.on } ?: 0
     val (broken, fix) = s.brokenAndFix()
     if (off == 0 && broken.isEmpty()) return
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium).background(extra.slot).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (off > 0) Text(trn(off, "1 mod off in ${s.instance.name}", "$off mods off in ${s.instance.name}", "1 Mod aus in ${s.instance.name}", "$off Mods aus in ${s.instance.name}"),
-                style = MaterialTheme.typography.bodyMedium)
-            if (off > 0) Text(tr("Only in this instance, for testing. Not part of the pack, nothing to save or upload.",
-                "Nur in dieser Instanz, zum Testen. Nicht Teil des Packs, nichts zu sichern oder hochzuladen."),
-                style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-            if (broken.isNotEmpty()) Text(trn(broken.size,
-                "${broken.first().first.name} is missing ${broken.first().second.joinToString()}. The game won't start.",
-                "${broken.size} mods are missing a dependency. The game won't start.",
-                "${broken.first().first.name} fehlt ${broken.first().second.joinToString()}. Das Spiel startet nicht.",
-                "${broken.size} Mods fehlt eine Abhängigkeit. Das Spiel startet nicht."), style = MaterialTheme.typography.bodySmall, color = extra.warning)
-        }
-        if (fix.isNotEmpty()) TextLink(trn(fix.size, "Switch on ${fix.first().name}", "Switch on ${fix.size} mods", "${fix.first().name} einschalten", "${fix.size} Mods einschalten"), {
-            s.set(fix.map { it.file }, true) { r -> trn(r.switched.size, "Switched 1 mod on.", "Switched ${r.switched.size} mods on.", "1 Mod eingeschaltet.", "${r.switched.size} Mods eingeschaltet.") }
-        })
-        if (off > 0 && onShowOff != null) TextLink(tr("Show", "Zeigen"), onShowOff)
-        if (s.offHere > 0) BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.allBackOn() }) {
-            IconLabel(dev.visualpakku.desktop.theme.Icons.RotateCcw, tr("All back on (${s.offHere})", "Alle wieder an (${s.offHere})"))
+    SurfaceCard(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (off > 0) Text(S.modsDisabledS(off, s.instance.name),
+                    style = MaterialTheme.typography.bodyMedium)
+                if (off > 0) Text(S.onlyInstanceTesting,
+                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                if (broken.isNotEmpty()) Text(S.modsMissing(broken.size, broken.first().first.name, broken.first().second.joinToString()), style = MaterialTheme.typography.bodySmall, color = extra.warning)
+            }
+            if (fix.isNotEmpty()) TextLink(S.enableMods(fix.size, fix.first().name), {
+                s.set(fix.map { it.file }, true) { r -> S.enabledMods(r.switched.size) }
+            })
+            if (off > 0 && onShowOff != null) TextLink(S.showZeigen, onShowOff)
+            if (s.offHere > 0) BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.allBackOn() }) {
+                IconLabel(dev.visualpakku.desktop.theme.Icons.RotateCcw, S.enableAllAgain(s.offHere))
+            }
         }
     }
 }
@@ -399,10 +404,9 @@ fun ModSwitchBar(onShowOff: (() -> Unit)?) {
 fun BisectButton() {
     val s = LocalModSwitcher.current ?: return
     if (s.bisect != null) return
-    WithTooltip(tr("Find out which mod breaks your game by turning mods off and on for you.",
-        "Herausfinden, welche Mod dein Spiel kaputt macht. Mods werden dafür für dich aus- und eingeschaltet.")) {
+    WithTooltip(S.findOut) {
         BlockButton(variant = BlockVariant.Secondary, enabled = s.complete && !s.busy, onClick = { s.bisectSetup = true }, modifier = Modifier.testTag("bisect-start")) {
-            IconLabel(dev.visualpakku.desktop.theme.Icons.Search, tr("Binary search", "Binäre Suche"))
+            IconLabel(dev.visualpakku.desktop.theme.Icons.Search, S.binarySearch)
         }
     }
 }
@@ -430,12 +434,9 @@ fun BisectSetupDialog(s: ModSwitcher) {
         TestWhich.CHOOSE -> chosen
     }
     Modal({ s.bisectSetup = false }, width = 640.dp) {
-        DialogTitle(tr("Binary search", "Binäre Suche"),
-            tr("Visual Pakku turns off half of the mods in ${s.instance.name}. Then you start the game and say whether the problem is still there. " +
-                "This repeats until only one mod is left. Afterwards, your mods are turned back on.",
-                "Visual Pakku schaltet die Hälfte der Mods in ${s.instance.name} aus. Dann startest du das Spiel und sagst, ob der Fehler noch da ist. " +
-                "Das wiederholt sich, bis nur noch eine Mod übrig ist. Danach werden deine Mods wieder eingeschaltet."))
-        Text(tr("Which mods should be tested?", "Welche Mods sollen getestet werden?"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+        DialogTitle(S.binarySearch,
+            S.visualPakkuDisables(s.instance.name))
+        Text(S.which, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
         @Composable fun choice(w: TestWhich, label: String, hint: String) {
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { which = w; if (w == TestWhich.CHOOSE && chosen.isEmpty()) chosen = tested }
                 .testTag("which:${w.name}"), verticalAlignment = Alignment.CenterVertically) {
@@ -447,50 +448,49 @@ fun BisectSetupDialog(s: ModSwitcher) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            choice(TestWhich.ALL, tr("All mods", "Alle Mods"), trn(on.size, "1 mod that is turned on.", "The ${on.size} mods that are turned on.", "1 Mod, die an ist.", "Die ${on.size} Mods, die an sind."))
-            if (canSince) choice(TestWhich.SINCE, tr("Mods added or updated since a saved version", "Mods, die seit einer gespeicherten Version neu oder aktualisiert sind"),
-                tr("Good when the game broke after you added or updated mods.", "Gut, wenn das Spiel kaputt ist, seit du Mods hinzugefügt oder aktualisiert hast."))
-            choice(TestWhich.CHOOSE, tr("Let me choose", "Selbst auswählen"), tr("Pick the mods yourself.", "Wähle die Mods selbst aus."))
+            choice(TestWhich.ALL, S.allMods, S.modsEnabled(on.size))
+            if (canSince) choice(TestWhich.SINCE, S.modsAdded,
+                S.good)
+            choice(TestWhich.CHOOSE, S.let, S.pickMods)
         }
         when (which) {
             TestWhich.ALL -> {}
             TestWhich.SINCE -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Saved version:", "Gespeicherte Version:"), style = MaterialTheme.typography.bodyMedium)
+                    Text(S.savedVersion, style = MaterialTheme.typography.bodyMedium)
                     Select(since, s.versions, { "${it.subject} (${it.shortId})" }, { v ->
                         since = v
                         news = null
                         scope.launch { news = s.newSince(v.id).orEmpty() }
-                    }, Modifier.weight(1f), placeholder = tr("Choose a version", "Version wählen"))
+                    }, Modifier.weight(1f), placeholder = S.chooseVersion)
                 }
                 val n = news
                 when {
                     since == null -> {}
-                    n == null -> Text(tr("Looking for changes …", "Suche Änderungen …"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                    n.isEmpty() -> Text(tr("No mods were added or updated since this version.", "Seit dieser Version wurden keine Mods hinzugefügt oder aktualisiert."),
+                    n == null -> Text(S.lookingChanges, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    n.isEmpty() -> Text(S.noModsWere,
                         style = MaterialTheme.typography.bodySmall, color = extra.warning)
-                    else -> ModNameList(on.filter { it.file in n }, header = trn(n.size, "1 mod was added or updated:", "${n.size} mods were added or updated:",
-                        "1 Mod ist neu oder aktualisiert:", "${n.size} Mods sind neu oder aktualisiert:"))
+                    else -> ModNameList(on.filter { it.file in n }, header = S.modsWere(n.size))
                 }
             }
             TestWhich.CHOOSE -> {
-                SearchField(query, { query = it }, tr("Search mods", "Mods durchsuchen"), Modifier.fillMaxWidth(), leadingIcon = dev.visualpakku.desktop.theme.Icons.Search)
+                SearchField(query, { query = it }, S.searchMods, Modifier.fillMaxWidth(), leadingIcon = dev.visualpakku.desktop.theme.Icons.Search)
                 val shown = on.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.file.contains(query, ignoreCase = true) }
                 val shownPicked = shown.count { it.file in chosen }
-                Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.slot)) {
+                Column(Modifier.fillMaxWidth().slot()) {
                     // the usual header: one checkbox for everything shown, and how many are selected
                     Row(Modifier.fillMaxWidth().clickable {
                         chosen = if (shownPicked == shown.size) chosen - shown.map { it.file }.toSet() else chosen + shown.map { it.file }
                     }.padding(horizontal = 6.dp).testTag("choose-all"), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(shown.isNotEmpty() && shownPicked == shown.size, null, partial = shownPicked in 1 until shown.size)
-                        Text(if (query.isBlank()) tr("Select all", "Alle auswählen") else tr("Select all results", "Alle Treffer auswählen"),
+                        Text(if (query.isBlank()) S.selectAll else S.selectAllResults,
                             Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text(tr("${chosen.size} of ${on.size} selected", "${chosen.size} von ${on.size} ausgewählt"),
+                        Text(S.alsoRemoveCount(chosen.size, on.size),
                             Modifier.padding(end = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     }
                     androidx.compose.material3.HorizontalDivider(color = extra.subtle.copy(alpha = 0.2f))
                     Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(vertical = 2.dp)) {
-                        if (shown.isEmpty()) Text(tr("No mods match.", "Keine Mods gefunden."), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        if (shown.isEmpty()) Text(S.noMods, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                         shown.forEach { m ->
                             Row(Modifier.fillMaxWidth().clickable { chosen = if (m.file in chosen) chosen - m.file else chosen + m.file }
                                 .padding(horizontal = 6.dp).testTag("choose:${m.file}"), verticalAlignment = Alignment.CenterVertically) {
@@ -502,15 +502,14 @@ fun BisectSetupDialog(s: ModSwitcher) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(when {
-                tested.isEmpty() -> tr("No mods selected.", "Keine Mods ausgewählt.")
-                tested.size == 1 -> tr("1 mod will be tested. This takes 1 game start.", "1 Mod wird getestet. Dafür ist 1 Spielstart nötig.")
-                else -> tr("${tested.size} mods will be tested. This takes about ${startsFor(tested.size)} game starts.",
-                    "${tested.size} Mods werden getestet. Dafür sind etwa ${startsFor(tested.size)} Spielstarts nötig.")
-            }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-            BlockButton(variant = BlockVariant.Secondary, onClick = { s.bisectSetup = false }) { Text(tr("Cancel", "Abbrechen")) }
-            BlockButton(enabled = tested.isNotEmpty() && !s.busy, onClick = { s.startBisect(tested) }) { Text(tr("Start", "Starten")) }
+        Text(when {
+            tested.isEmpty() -> S.noModsSelected
+            tested.size == 1 -> S.n1Mod
+            else -> S.modsWill(tested.size, startsFor(tested.size))
+        }, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = { s.bisectSetup = false }) { Text(S.cancel) }
+            BlockButton(enabled = tested.isNotEmpty() && !s.busy, onClick = { s.startBisect(tested) }) { Text(S.start) }
         }
     }
 }
@@ -520,7 +519,7 @@ fun BisectSetupDialog(s: ModSwitcher) {
 private fun ModNameList(mods: List<InstalledMod>, header: String) {
     val extra = AppTheme.extra
     Text(header, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-    Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(MaterialTheme.shapes.medium).background(extra.slot)
+    Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).slot()
         .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         mods.forEach { Text(it.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
@@ -531,104 +530,95 @@ private fun ModNameList(mods: List<InstalledMod>, header: String) {
 internal fun BisectBar(s: ModSwitcher, b: ModBisect) {
     val extra = AppTheme.extra
     val v = b.result
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.slot).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(when (v) {
-                null -> if (b.confirming) tr("Binary search: last step", "Binäre Suche: letzter Schritt")
-                    else tr("Binary search: step ${b.round}", "Binäre Suche: Schritt ${b.round}")
-                is ModBisect.Verdict.Found -> trn(b.blocks[v.block].size, "This mod breaks your game: ${b.blocks[v.block].joinToString { b.nameOf(it) }}",
-                    "These mods break your game: ${b.blocks[v.block].joinToString { b.nameOf(it) }}",
-                    "Diese Mod macht dein Spiel kaputt: ${b.blocks[v.block].joinToString { b.nameOf(it) }}",
-                    "Diese Mods machen dein Spiel kaputt: ${b.blocks[v.block].joinToString { b.nameOf(it) }}")
-                ModBisect.Verdict.NotInSuspects -> tr("None of the tested mods cause the problem", "Keine der getesteten Mods verursacht den Fehler")
-                is ModBisect.Verdict.Unclear -> tr("Couldn't find one single mod", "Keine einzelne Mod gefunden")
-            }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            if (b.previous.isNotEmpty()) TextLink(tr("Revert to last step", "Zum letzten Schritt zurück"), { s.undo() }, icon = dev.visualpakku.desktop.theme.Icons.Undo2, enabled = !s.busy)
-            if (v == null) TextLink(tr("Stop", "Abbrechen"), { s.finishBisect() }, enabled = !s.busy)
-        }
-        when (v) {
-            null -> {
-                // where the search stands: what's off, and the steps so far as a small graph
-                Text(if (b.confirming) tr("Only ${b.offFiles.joinToString { b.nameOf(it) }} is turned off. If the problem is gone, this mod causes it.",
-                        "Nur ${b.offFiles.joinToString { b.nameOf(it) }} ist aus. Ist der Fehler weg, liegt es an dieser Mod.")
-                    else tr("${b.offFiles.size} of ${b.candidates.sumOf { b.blocks[it].size }} mods are turned off. About ${b.startsLeft} game starts left.",
-                        "${b.offFiles.size} von ${b.candidates.sumOf { b.blocks[it].size }} Mods sind aus. Noch etwa ${b.startsLeft} Spielstarts."),
-                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                StepBar(b)
-                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = extra.subtle.copy(alpha = 0.18f))
-                // two steps, one after the other, each with its own action on the right
-                val tested = s.game == ModSwitcher.Game.ENDED
-                val canAnswer = !s.busy && s.game != ModSwitcher.Game.RUNNING
-                val prism = s.instance.launcher == dev.visualpakku.core.instances.LauncherKind.PRISM
-                BisectStep(1, tr("Test it", "Testen"), done = tested, active = !tested,
-                    note = when (s.game) {
-                        ModSwitcher.Game.WAITING -> if (prism) tr("Start the game and check if the problem is still there.", "Starte das Spiel und schau, ob der Fehler noch da ist.")
-                            else tr("Open ${s.instance.launcher.displayName}, start ${s.instance.name} and check if the problem is still there.",
-                                "Öffne ${s.instance.launcher.displayName}, starte ${s.instance.name} und schau, ob der Fehler noch da ist.")
-                        ModSwitcher.Game.RUNNING -> tr("The game is running. Close it when you know.", "Das Spiel läuft. Schließe es, wenn du es weißt.")
-                        ModSwitcher.Game.ENDED -> tr("The game was closed.", "Das Spiel wurde geschlossen.")
-                    }) {
-                    if (s.launch != null && s.game != ModSwitcher.Game.RUNNING) BlockButton(variant = if (tested) BlockVariant.Secondary else BlockVariant.Primary, enabled = !s.busy,
-                        onClick = { if (!s.launch.invoke()) s.notifyLauncherOpened() }) {
-                        IconLabel(dev.visualpakku.desktop.theme.Icons.Play, when {
-                            !prism -> tr("Open ${s.instance.launcher.displayName}", "${s.instance.launcher.displayName} öffnen")
-                            tested -> tr("Start again", "Erneut starten")
-                            else -> tr("Start the game", "Spiel starten")
-                        })
-                    }
-                }
-                if (s.crashes.isNotEmpty()) CrashCallout(s.crashes.first())
-                BisectStep(2, tr("Is the problem still there?", "Ist der Fehler noch da?"), done = false, active = tested,
-                    note = if (s.game == ModSwitcher.Game.RUNNING) tr("Close the game to answer.", "Schließe das Spiel, um zu antworten.") else null,
-                    below = {
-                        WithTooltip(tr("If you can't tell, for example because the game broke for a different reason. Visual Pakku then tests other mods.",
-                            "Wenn du es nicht sagen kannst, zum Beispiel weil das Spiel aus einem anderen Grund kaputt war. Visual Pakku testet dann andere Mods.")) {
-                            TextLink(tr("Can't tell? Skip this step", "Unklar? Schritt überspringen"), { s.answer(ModBisect.Answer.SKIP) }, enabled = canAnswer)
+    SurfaceCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(when (v) {
+                    null -> if (b.confirming) S.binarySearchLast
+                        else S.binarySearchStep(b.round)
+                    is ModBisect.Verdict.Found -> S.these(b.blocks[v.block].size, b.blocks[v.block].joinToString { b.nameOf(it) })
+                    ModBisect.Verdict.NotInSuspects -> S.noneTested
+                    is ModBisect.Verdict.Unclear -> S.couldntFind
+                }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (b.previous.isNotEmpty()) TextLink(S.revert, { s.undo() }, icon = dev.visualpakku.desktop.theme.Icons.Undo2, enabled = !s.busy)
+                if (v == null) TextLink(S.stop, { s.finishBisect() }, enabled = !s.busy)
+            }
+            when (v) {
+                null -> {
+                    // where the search stands: what's off, and the steps so far as a small graph
+                    Text(if (b.confirming) S.onlyDisabled(b.offFiles.joinToString { b.nameOf(it) })
+                        else S.modsDisabledAbout(b.offFiles.size, b.candidates.sumOf { b.blocks[it].size }, b.startsLeft),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    StepBar(b)
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = extra.subtle.copy(alpha = 0.18f))
+                    // two steps, one after the other, each with its own action on the right
+                    val tested = s.game == ModSwitcher.Game.ENDED
+                    val canAnswer = !s.busy && s.game != ModSwitcher.Game.RUNNING
+                    val prism = s.instance.launcher == dev.visualpakku.core.instances.LauncherKind.PRISM
+                    BisectStep(1, S.testTesten, done = tested, active = !tested,
+                        note = when (s.game) {
+                            ModSwitcher.Game.WAITING -> if (prism) S.startGameCheck
+                                else S.openStartCheck(s.instance.launcher.displayName, s.instance.name)
+                            ModSwitcher.Game.RUNNING -> S.gameRunningClose
+                            ModSwitcher.Game.ENDED -> S.gameWas
+                        }) {
+                        if (s.launch != null && s.game != ModSwitcher.Game.RUNNING) BlockButton(variant = if (tested) BlockVariant.Secondary else BlockVariant.Primary, enabled = !s.busy,
+                            onClick = { if (!s.launch.invoke()) s.notifyLauncherOpened() }) {
+                            IconLabel(dev.visualpakku.desktop.theme.Icons.Play, when {
+                                !prism -> S.openS(s.instance.launcher.displayName)
+                                tested -> S.startAgain
+                                else -> S.startGame
+                            })
                         }
-                    }) {
-                    WithTooltip(tr("The problem still happens with these mods off: it's in the mods that are on.", "Der Fehler passiert auch mit diesen Mods aus: Er steckt in den Mods, die an sind.")) {
-                        BlockButton(variant = if (tested && s.crashes.isNotEmpty()) BlockVariant.Primary else BlockVariant.Secondary, enabled = canAnswer,
-                            onClick = { s.answer(ModBisect.Answer.BROKEN) }) { Text(tr("Yes", "Ja")) }
                     }
-                    WithTooltip(tr("The problem is gone with these mods off: it's in one of them.", "Der Fehler ist mit diesen Mods aus weg: Er steckt in einer davon.")) {
-                        BlockButton(variant = BlockVariant.Secondary, enabled = canAnswer, onClick = { s.answer(ModBisect.Answer.WORKS) }) { Text(tr("No", "Nein")) }
+                    if (s.crashes.isNotEmpty()) CrashCallout(s.crashes.first())
+                    BisectStep(2, S.problemStillThere, done = false, active = tested,
+                        note = if (s.game == ModSwitcher.Game.RUNNING) S.closeGame else null,
+                        below = {
+                            WithTooltip(S.ifCant) {
+                                TextLink(S.cantTell, { s.answer(ModBisect.Answer.SKIP) }, enabled = canAnswer)
+                            }
+                        }) {
+                        WithTooltip(S.problemStillHappens) {
+                            BlockButton(variant = if (tested && s.crashes.isNotEmpty()) BlockVariant.Primary else BlockVariant.Secondary, enabled = canAnswer,
+                                onClick = { s.answer(ModBisect.Answer.BROKEN) }) { Text(S.yes) }
+                        }
+                        WithTooltip(S.problemGone) {
+                            BlockButton(variant = BlockVariant.Secondary, enabled = canAnswer, onClick = { s.answer(ModBisect.Answer.WORKS) }) { Text(S.no) }
+                        }
+                    }
+                }
+                is ModBisect.Verdict.Found -> {
+                    val block = b.blocks[v.block]
+                    Text(buildString {
+                        append(S.foundAfter(b.previous.size))
+                        if (block.size > 1) append(S.theseMods)
+                        append(S.they(block.size))
+                    }, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BlockButton(enabled = !s.busy, onClick = { s.finishBisect(keepOff = block) }) {
+                            Text(S.keepThem(block.size))
+                        }
+                        BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.finishBisect() }) { Text(S.enableAllMods) }
+                    }
+                }
+                ModBisect.Verdict.NotInSuspects -> {
+                    Text(S.problemWas,
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    BlockButton(enabled = !s.busy, onClick = { s.finishBisect() }) { Text(S.enableAllMods) }
+                }
+                is ModBisect.Verdict.Unclear -> {
+                    val files = v.blocks.flatMap { b.blocks[it] }
+                    Text(S.too(files.joinToString { b.nameOf(it) }),
+                        style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BlockButton(enabled = !s.busy, onClick = { s.finishBisect(keepOff = files) }) { Text(S.keepThese) }
+                        BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.finishBisect() }) { Text(S.enableAllMods) }
                     }
                 }
             }
-            is ModBisect.Verdict.Found -> {
-                val block = b.blocks[v.block]
-                Text(buildString {
-                    append(trn(b.previous.size, "Found after 1 game start.", "Found after ${b.previous.size} game starts.", "Nach 1 Spielstart gefunden.", "Nach ${b.previous.size} Spielstarts gefunden."))
-                    if (block.size > 1) append(tr(" These mods need each other, so they were tested together.", " Diese Mods brauchen einander, darum wurden sie zusammen getestet."))
-                    append(trn(block.size, " It is turned off now, all other mods are on again.", " They are turned off now, all other mods are on again.",
-                        " Sie ist jetzt aus, alle anderen Mods sind wieder an.", " Sie sind jetzt aus, alle anderen Mods sind wieder an."))
-                }, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BlockButton(enabled = !s.busy, onClick = { s.finishBisect(keepOff = block) }) {
-                        Text(trn(block.size, "Keep it turned off", "Keep them turned off", "Ausgeschaltet lassen", "Ausgeschaltet lassen"))
-                    }
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.finishBisect() }) { Text(tr("Turn all mods back on", "Alle Mods wieder einschalten")) }
-                }
-            }
-            ModBisect.Verdict.NotInSuspects -> {
-                Text(tr("The problem was still there with all of them turned off. It is caused by another mod, a config file, or the world.",
-                    "Der Fehler war auch mit allen ausgeschaltet noch da. Er kommt von einer anderen Mod, einer Config-Datei oder der Welt."),
-                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                BlockButton(enabled = !s.busy, onClick = { s.finishBisect() }) { Text(tr("Turn all mods back on", "Alle Mods wieder einschalten")) }
-            }
-            is ModBisect.Verdict.Unclear -> {
-                val files = v.blocks.flatMap { b.blocks[it] }
-                Text(tr("Too many steps were skipped. It is one of these mods: ${files.joinToString { b.nameOf(it) }}",
-                    "Zu viele Schritte wurden übersprungen. Es ist eine dieser Mods: ${files.joinToString { b.nameOf(it) }}"),
-                    style = MaterialTheme.typography.bodySmall, color = extra.subtle)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BlockButton(enabled = !s.busy, onClick = { s.finishBisect(keepOff = files) }) { Text(tr("Keep these turned off", "Diese ausgeschaltet lassen")) }
-                    BlockButton(variant = BlockVariant.Secondary, enabled = !s.busy, onClick = { s.finishBisect() }) { Text(tr("Turn all mods back on", "Alle Mods wieder einschalten")) }
-                }
-            }
+            if (b.result != null) StepBar(b)
         }
-        if (b.result != null) StepBar(b)
     }
 }
 
@@ -665,8 +655,8 @@ private fun CrashCallout(report: String) {
         androidx.compose.material3.Icon(dev.visualpakku.desktop.theme.Icons.TriangleAlert, null, Modifier.size(18.dp), tint = extra.warning)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(tr("The game crashed.", "Das Spiel ist abgestürzt.")) }
-                append(tr(" The problem is probably still there.", " Der Fehler ist wahrscheinlich noch da."))
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(S.gameCrashedDas) }
+                append(S.problemProbably)
             }, style = MaterialTheme.typography.bodyMedium, color = extra.warning)
             WithTooltip(report) {
                 Text(report, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -715,23 +705,76 @@ private fun StepBar(b: ModBisect) {
             }
             taken.forEachIndexed { i, n ->
                 val o = outcomes[i]
-                bar(n, when (o) { ModBisect.Answer.BROKEN -> extra.warning; ModBisect.Answer.WORKS -> androidx.compose.ui.graphics.Color(0xFF7BC96F); ModBisect.Answer.SKIP -> extra.muted }.copy(alpha = 0.75f), null,
-                    trn(n, "Step ${i + 1}: 1 mod in question, ", "Step ${i + 1}: $n mods in question, ", "Schritt ${i + 1}: 1 Mod in Frage, ", "Schritt ${i + 1}: $n Mods in Frage, ") + when (o) {
-                        ModBisect.Answer.BROKEN -> tr("problem still there", "Fehler noch da")
-                        ModBisect.Answer.WORKS -> tr("problem gone", "Fehler weg")
-                        ModBisect.Answer.SKIP -> tr("skipped", "übersprungen")
+                bar(n, when (o) { ModBisect.Answer.BROKEN -> extra.warning; ModBisect.Answer.WORKS -> primary; ModBisect.Answer.SKIP -> extra.muted }.copy(alpha = 0.75f), null,
+                    S.stepModsQuestion(n, i + 1) + when (o) {
+                        ModBisect.Answer.BROKEN -> S.problemStill
+                        ModBisect.Answer.WORKS -> S.problem
+                        ModBisect.Answer.SKIP -> S.skipped
                     })
             }
-            bar(now, primary, null, if (active) trn(now, "This step: 1 mod in question", "This step: $now mods in question",
-                    "Dieser Schritt: 1 Mod in Frage", "Dieser Schritt: $now Mods in Frage")
-                else trn(now, "Result: 1 mod", "Result: $now mods", "Ergebnis: 1 Mod", "Ergebnis: $now Mods"))
+            bar(now, primary, null, if (active) S.stepMods(now)
+                else S.resultMods(now))
             ahead.forEach { n ->
-                bar(n, null, extra.subtle.copy(alpha = 0.6f), trn(n, "Still to come: about 1 mod left", "Still to come: about $n mods left",
-                    "Kommt noch: etwa 1 Mod übrig", "Kommt noch: etwa $n Mods übrig"))
+                bar(n, null, extra.subtle.copy(alpha = 0.6f), S.stillCome(n))
             }
         }
-        Text(if (active) tr("Step ${b.round} of about ${b.round + ahead.size}", "Schritt ${b.round} von etwa ${b.round + ahead.size}")
-            else trn(taken.size, "Done in 1 step", "Done in ${taken.size} steps", "Fertig in 1 Schritt", "Fertig in ${taken.size} Schritten"),
+        Text(if (active) S.step(b.round, b.round + ahead.size)
+            else S.doneSteps(taken.size),
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+    }
+}
+
+
+/**
+ * The debugger as a split button: [content] opens it, the attached × ends the session (asking what
+ * happens to the disabled mods, [EndSessionDialog], hosted by the top bar's Debug button).
+ */
+@Composable
+fun DebugSessionButton(s: ModSwitcher, onOpen: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    SplitButton(onClick = onOpen, onSecondary = { s.ending = true }, modifier = modifier.testTag("debug-chip"), secondaryEnabled = !s.busy,
+        secondaryTooltip = S.endDots, showSecondary = s.sessionActive,
+        secondary = { Box(Modifier.testTag("debug-end")) { AppIcon(dev.visualpakku.desktop.theme.Icons.X, size = 16.dp) } }, content = content)
+}
+
+/**
+ * Ending a debug session from anywhere: what happens to the mods that are off right now.
+ * All back on, or keep them off (a finished search keeps the broken mod off).
+ */
+@Composable
+fun EndSessionDialog(s: ModSwitcher) {
+    if (!s.ending) return
+    val extra = AppTheme.extra
+    val b = s.bisect
+    val off = b?.offFiles?.toList() ?: s.mods?.values?.filter { it.offHere }?.map { it.file }.orEmpty()
+    val name: (String) -> String = { f -> b?.nameOf(f) ?: s.mods?.get(f)?.name ?: f }
+    val found = b?.result is ModBisect.Verdict.Found
+    val close = { s.ending = false }
+    Modal(close, width = 520.dp) {
+        DialogTitle(S.endDebugging,
+            when {
+                off.isEmpty() -> S.allModsAlle
+                found -> S.searchFound(off.size)
+                else -> S.modsDisabledRight(off.size, s.instance.name)
+            })
+        if (off.isNotEmpty()) Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).slot()
+            .verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+            off.forEach { f -> Text(name(f), Modifier.padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (s.game == ModSwitcher.Game.RUNNING) Text(S.closeGameFirst, style = MaterialTheme.typography.bodySmall, color = extra.warning)
+        Text(S.onlyChanges(s.instance.name),
+            style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        val can = !s.busy && s.game != ModSwitcher.Game.RUNNING
+        DialogActions {
+            BlockButton(variant = BlockVariant.Secondary, onClick = close) { Text(S.cancel) }
+            if (off.isNotEmpty()) BlockButton(variant = if (found) BlockVariant.Primary else BlockVariant.Secondary, enabled = can, onClick = {
+                close()
+                // without a search there's nothing to stop: the switches simply stay as they are
+                if (b != null) s.finishBisect(keepOff = off)
+            }) { Text(S.keepThem(off.size)) }
+            BlockButton(variant = if (found) BlockVariant.Secondary else BlockVariant.Primary, enabled = can || off.isEmpty(), onClick = {
+                close()
+                if (b != null) s.finishBisect() else s.allBackOn()
+            }) { Text(if (off.isEmpty()) S.end else S.enableAll) }
+        }
     }
 }

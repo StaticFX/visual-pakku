@@ -91,18 +91,18 @@ class ModSwitchClickTest {
         waitUntil(timeoutMillis = 5000) { onAllNodesWithText("1 mod needs it and won't start without it:").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(mods.resolve(first).exists(), "asked first, nothing renamed yet")
         shot(this, "mods-switch-dialog.png")
-        onNodeWithText("Switch off 2").performClick()
+        onNodeWithText("Disable 2").performClick()
         waitUntil(timeoutMillis = 5000) { mods.resolve("$first.disabled").exists() && mods.resolve("$second.disabled").exists() }
-        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("All back on (2)").fetchSemanticsNodes().isNotEmpty() }
-        check(onAllNodesWithText("2 mods off in Test Instance").fetchSemanticsNodes().isNotEmpty())
+        waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Enable all again (2)").fetchSemanticsNodes().isNotEmpty() }
+        check(onAllNodesWithText("2 mods disabled in Test Instance").fetchSemanticsNodes().isNotEmpty())
         shot(this, "mods-switched-off.png")
 
         // the quick filter next to "Filter": Off, On, All
-        onNodeWithText("Off 2").performClick()
+        onNodeWithText("Disabled 2").performClick()
         waitForIdle()
         check(onAllNodes(switchTag).fetchSemanticsNodes().size == 2) { "Off: only the 2 switched-off mods" }
         shot(this, "mods-quick-off.png")
-        onNodeWithText("On ${files.size - 2}").performClick()
+        onNodeWithText("Enabled ${files.size - 2}").performClick()
         waitForIdle()
         onAllNodes(switchTag).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }.let {
             check(it.isNotEmpty() && "switch:$first" !in it && "switch:$second" !in it) { "On: only mods that are on" }
@@ -113,25 +113,26 @@ class ModSwitchClickTest {
         // the filter: once only what's off, twice everything but
         onNodeWithText("Filter").performClick()
         waitForIdle()
-        onNodeWithText("Off in the instance").performClick()
+        onNodeWithText("Disabled in the instance").performClick()
         waitForIdle()
         check(onAllNodes(switchTag).fetchSemanticsNodes().size == 2) { "only the 2 switched-off mods" }
         check(onAllNodesWithText("Click twice: all but these").fetchSemanticsNodes().isNotEmpty()) { "the filter menu closed after one click" }
         // the menu entry (the chip under the bar says the same)
-        onAllNodesWithText("Off in the instance").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        onAllNodesWithText("Disabled in the instance").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         waitForIdle()
         shot(this, "mods-filter-menu.png", root = 1)
-        check(onAllNodesWithText("Not: Off in the instance").fetchSemanticsNodes().isNotEmpty())
+        check(onAllNodesWithText("Not: Disabled in the instance").fetchSemanticsNodes().isNotEmpty())
         val shown = onAllNodes(switchTag).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
         check("switch:$first" !in shown && "switch:$second" !in shown) { "inverted filter still shows the switched-off mods" }
         check(shown.isNotEmpty())
 
-        onNodeWithText("2 mods off in Test Instance").performClick() // a click beside the menu closes it
+        onNodeWithText("2 mods disabled in Test Instance").performClick() // a click beside the menu closes it
         waitForIdle()
         check(onAllNodesWithText("Click twice: all but these").fetchSemanticsNodes().isEmpty())
-        onNodeWithText("All back on (2)").performClick()
+        onNodeWithText("Enable all again (2)").performClick()
         waitUntil(timeoutMillis = 5000) { mods.resolve(first).exists() && mods.resolve(second).exists() }
-        waitUntil(timeoutMillis = 5000) { toasts.isNotEmpty() }
-        check(toasts.last() == "Switched 2 mods back on.") { toasts.last() }
+        // the "disabled" message from before is already there: wait for this one, not just any
+        runCatching { waitUntil(timeoutMillis = 5000) { toasts.lastOrNull() == "Enabled 2 mods again." } }
+        check(toasts.last() == "Enabled 2 mods again.") { toasts.toString() }
     }
 }

@@ -1,5 +1,7 @@
 package dev.visualpakku.core.keybinds
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.tr
 import dev.visualpakku.core.local.SafePaths
 import dev.visualpakku.core.studio.options.Keybinds
@@ -71,13 +73,9 @@ object KeybindSync {
     /** Merges [binds] into the options.txt text [current] (null: there's no file yet). */
     fun merge(current: String?, binds: Map<String, String>, loader: String?): Merge {
         if (binds.isEmpty()) return Merge(null, Report())
-        if (current == null) return Merge(null, Report(skipped = tr(
-            "The instance has no options.txt yet. Start the game from it once, then apply again.",
-            "Die Instanz hat noch keine options.txt. Starte das Spiel einmal daraus, dann erneut anwenden.")))
+        if (current == null) return Merge(null, Report(skipped = S.instanceHasNo))
         val options = OptionsTxt.parse(current)
-        if (isLegacy(options)) return Merge(null, Report(skipped = tr(
-            "This instance uses a Minecraft version before 1.13, which stores keys differently. Its keys weren't changed.",
-            "Diese Instanz nutzt eine Minecraft-Version vor 1.13, die Tasten anders speichert. Ihre Tasten wurden nicht geändert.")))
+        if (isLegacy(options)) return Merge(null, Report(skipped = S.instanceUsesMinecraftVersion))
         val had = options.keybinds.keys
         val changed = mutableListOf<Change>()
         val added = mutableListOf<String>()

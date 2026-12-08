@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,14 +64,14 @@ fun GitHistory(
 ) {
     val extra = AppTheme.extra
     when {
-        history == null -> LoadingState(tr("Reading the history …", "Lese den Verlauf …"), modifier.fillMaxWidth().height(160.dp))
-        history.isEmpty() -> Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
-            CenteredMessage(tr("No versions yet", "Noch keine Versionen"), tr("Save a version and it shows up here.", "Sichere eine Version, dann erscheint sie hier."), icon = Icons.Clock)
+        history == null -> LoadingState(S.readingHistory, modifier.fillMaxWidth().height(160.dp))
+        history.isEmpty() -> SurfaceCard(modifier, contentPadding = PaddingValues(0.dp)) {
+            CenteredMessage(S.noVersions, S.saveVersionShows, icon = Icons.Clock)
         }
         else -> {
             val graphWidth = LaneWidth * (history.maxOf { it.graph.width }.coerceAtMost(8)) + 10.dp
             var expanded by remember { mutableStateOf(initiallyExpanded) }
-            LazyColumn(modifier.clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
+            LazyColumn(modifier.card(), contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(history, key = { it.id }) { e ->
                     HistoryRow(e, graphWidth, expanded == e.id, onOpenProject, hostIsGitHub,
                         onResetTo?.takeIf { e.onCurrentBranch && !e.isHead }?.let { r -> { r(e) } }) { expanded = if (expanded == e.id) null else e.id }
@@ -105,8 +107,8 @@ private fun HistoryRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // where the branches are first, then the subject (cut, full text on hover)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        e.branches.forEach { RefPill(it, laneColor(e.graph.lane), current = e.isHead) }
-                        e.remoteBranches.forEach { RefPill(it, extra.muted, remote = true, gitHub = hostIsGitHub) }
+                        e.branches.forEach { RefTag(it, laneColor(e.graph.lane), current = e.isHead) }
+                        e.remoteBranches.forEach { RefTag(it, extra.muted, remote = true, gitHub = hostIsGitHub) }
                         WithTooltip(e.subject) {
                             Text(e.subject, fontWeight = if (e.isHead) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -126,16 +128,16 @@ private fun HistoryRow(
                 }
             }
             if (expanded) Details(e, onOpenProject)
-            if (expanded && onResetTo != null) TextLink(tr("Reset to here …", "Hierhin zurücksetzen …"), onResetTo, Icons.RotateCcw,
+            if (expanded && onResetTo != null) TextLink(S.resetHere, onResetTo, Icons.RotateCcw,
                 Modifier.padding(bottom = 6.dp))
         }
     }
     androidx.compose.material3.DropdownMenu(menu, { menu = false }, offset = androidx.compose.ui.unit.DpOffset(menuX, 0.dp)) {
         androidx.compose.material3.DropdownMenuItem(
             text = { Column {
-                Text(tr("Reset to here …", "Hierhin zurücksetzen …"))
-                if (onResetTo == null) Text(if (e.isHead) tr("This is the current version", "Das ist die aktuelle Version")
-                    else tr("Not on the current variant", "Nicht in der aktuellen Variante"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                Text(S.resetHere)
+                if (onResetTo == null) Text(if (e.isHead) S.currentVersion
+                    else S.notCurrent, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             } },
             leadingIcon = { AppIcon(Icons.RotateCcw, if (onResetTo != null) MaterialTheme.colorScheme.onSurface else extra.subtle, 16.dp) },
             enabled = onResetTo != null, onClick = { menu = false; onResetTo?.invoke() })
@@ -185,34 +187,30 @@ private fun GraphCell(e: HistoryEntry, modifier: Modifier) {
 }
 
 @Composable
-private fun RefPill(name: String, color: Color, current: Boolean = false, remote: Boolean = false, gitHub: Boolean = true) {
-    Row(
-        Modifier.clip(MaterialTheme.shapes.small).background(color.copy(alpha = if (current) 0.25f else 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
+private fun RefTag(name: String, color: Color, current: Boolean = false, remote: Boolean = false, gitHub: Boolean = true) =
+    // a branch: the kit's tag in the lane's colour, with the GitHub mark (pixel art), a server or a branch icon
+    Tag(name, color = color, filled = current, leading = {
         if (remote) { if (gitHub) PixelIcon(PixelIcons.GitHub, 10.dp, color = color) else AppIcon(Icons.Server, color, 10.dp) } else AppIcon(Icons.GitBranch, color, 10.dp)
-        Text(name, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-    }
-}
+    })
 
 @Composable
 private fun ChangeChips(e: HistoryEntry) {
     val extra = AppTheme.extra
     val c = e.changes
     c.createdWith?.let { n ->
-        Chip(Icons.Sparkles, trn(n, "Pack created with 1 project", "Pack created with $n projects", "Pack mit 1 Projekt angelegt", "Pack mit $n Projekten angelegt"), MaterialTheme.colorScheme.primary)
+        Chip(Icons.Sparkles, S.packCreatedProjects(n), MaterialTheme.colorScheme.primary)
         return
     }
     val added = c.count(ProjectChangeKind.ADDED)
     val removed = c.count(ProjectChangeKind.REMOVED)
     val updated = c.count(ProjectChangeKind.UPDATED)
     val sides = c.count(ProjectChangeKind.SIDE_CHANGED)
-    if (added > 0) Chip(Icons.Plus, trn(added, "1 added", "$added added", "1 neu", "$added neu"), MaterialTheme.colorScheme.primary)
-    if (removed > 0) Chip(Icons.Trash2, trn(removed, "1 removed", "$removed removed", "1 entfernt", "$removed entfernt"), MaterialTheme.colorScheme.error)
-    if (updated > 0) Chip(Icons.RefreshCw, trn(updated, "1 updated", "$updated updated", "1 aktualisiert", "$updated aktualisiert"), MaterialTheme.colorScheme.secondary)
-    if (sides > 0) Chip(Icons.Monitor, trn(sides, "1 side", "$sides sides", "1 Seite", "$sides Seiten"), extra.sideClient)
-    if (c.otherFiles.isNotEmpty()) Chip(Icons.FileDiff, trn(c.otherFiles.size, "1 file", "${c.otherFiles.size} files", "1 Datei", "${c.otherFiles.size} Dateien"), extra.muted)
-    if (added + removed + updated + sides == 0 && c.otherFiles.isEmpty()) Text(tr("no changes", "keine Änderungen"), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+    if (added > 0) Chip(Icons.Plus, S.addedNeu(added), MaterialTheme.colorScheme.primary)
+    if (removed > 0) Chip(Icons.Trash2, S.removedEntfernt(removed), MaterialTheme.colorScheme.error)
+    if (updated > 0) Chip(Icons.RefreshCw, S.updatedAktualisiert(updated), MaterialTheme.colorScheme.secondary)
+    if (sides > 0) Chip(Icons.Monitor, S.sides(sides), extra.sideClient)
+    if (c.otherFiles.isNotEmpty()) Chip(Icons.FileDiff, S.filesDateien(c.otherFiles.size), extra.muted)
+    if (added + removed + updated + sides == 0 && c.otherFiles.isEmpty()) Text(S.noChanges, style = MaterialTheme.typography.labelSmall, color = extra.subtle)
 }
 
 @Composable
@@ -229,13 +227,13 @@ private fun Details(e: HistoryEntry, onOpenProject: (ProjectChange) -> Unit) {
     Column(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (e.body.isNotBlank()) Text(e.body, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 4.dp))
         e.changes.projects.take(40).forEach { ChangeLine(it, onOpenProject) }
-        if (e.changes.projects.size > 40) Text(tr("and ${e.changes.projects.size - 40} more", "und ${e.changes.projects.size - 40} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        if (e.changes.projects.size > 40) Text(S.moreLower(e.changes.projects.size - 40), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         if (e.changes.otherFiles.isNotEmpty()) {
-            Text(tr("Files", "Dateien"), style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
+            SectionLabel(S.files, Modifier.padding(top = 4.dp))
             e.changes.otherFiles.take(15).forEach { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (e.changes.otherFiles.size > 15) Text(tr("and ${e.changes.otherFiles.size - 15} more", "und ${e.changes.otherFiles.size - 15} weitere"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            if (e.changes.otherFiles.size > 15) Text(S.moreLower(e.changes.otherFiles.size - 15), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         }
-        Text(tr("Version ${e.id}", "Version ${e.id}"), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
+        Text(S.versionAppVersion(e.id), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -273,9 +271,9 @@ private fun ChangeLine(c: ProjectChange, onOpen: (ProjectChange) -> Unit) {
 }
 
 private fun sideWord(side: String?) = when (side?.uppercase()) {
-    "CLIENT" -> tr("client", "Client")
-    "SERVER" -> tr("server", "Server")
-    "BOTH" -> tr("both", "beide")
+    "CLIENT" -> S.client
+    "SERVER" -> S.server
+    "BOTH" -> S.both
     else -> side ?: "?"
 }
 

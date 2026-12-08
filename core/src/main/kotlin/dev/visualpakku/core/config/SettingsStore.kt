@@ -21,6 +21,11 @@ data class Settings(
     /** Pack id -> instance root the user last synced it to. */
     @SerialName("sync_targets") val syncTargets: Map<String, String> = emptyMap(),
     @SerialName("last_export_dir") val lastExportDir: String? = null,
+    /**
+     * Where the browser saves downloads, if not ~/Downloads: looked in for mods downloaded by hand
+     * from curseforge.com. Null: the default folder.
+     */
+    @SerialName("downloads_dir") val downloadsDir: String? = null,
     /** Only read to move an old token into the password store; new tokens are never written here. */
     @SerialName("github_token") val githubToken: String? = null,
     @SerialName("github_login") val githubLogin: String? = null,

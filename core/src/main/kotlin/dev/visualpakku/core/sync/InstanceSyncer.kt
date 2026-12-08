@@ -1,5 +1,7 @@
 package dev.visualpakku.core.sync
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.i18n.trn
 
 import dev.visualpakku.core.i18n.tr
@@ -103,26 +105,22 @@ class InstanceSyncer(
         val warnings = buildList {
             val packMc = pack.mcVersions.firstOrNull()
             if (instance.mcVersion != null && packMc != null && instance.mcVersion != packMc)
-                add(tr("The instance uses Minecraft ${instance.mcVersion}, the pack $packMc.", "Die Instanz nutzt Minecraft ${instance.mcVersion}, das Pack $packMc."))
+                add(S.instanceUsesMinecraft(instance.mcVersion, packMc))
             val packLoader = pack.loaders.firstOrNull()?.name
             if (instance.loader != null && packLoader != null && instance.loader != packLoader)
                 add(Loader(instance.loader, "").displayName.let { inst ->
                     val pk = pack.loaders.first().displayName
-                    tr("The instance uses $inst, the pack $pk.", "Die Instanz nutzt $inst, das Pack $pk.")
+                    S.instanceUses(inst, pk)
                 })
             if (manifest.packId != null && manifest.packId != pack.id.value)
-                add(tr("This instance was last updated from a different pack (${manifest.packId}).", "Diese Instanz wurde zuletzt aus einem anderen Pack aktualisiert (${manifest.packId})."))
+                add(S.instanceWas(manifest.packId))
             if (unmanaged.isNotEmpty())
-                add(trn(unmanaged.size,
-                    "1 file in the instance isn't part of the pack. It won't be touched.",
-                    "${unmanaged.size} files in the instance aren't part of the pack. They won't be touched.",
-                    "1 Datei in der Instanz gehört nicht zum Pack. Sie wird nicht angefasst.",
-                    "${unmanaged.size} Dateien in der Instanz gehören nicht zum Pack. Sie werden nicht angefasst."))
+                add(S.filesInstance(unmanaged.size))
         }
 
         val token = UUID.randomUUID().toString()
         val blocked = if (launchers?.gameRunning(instance) == true)
-            tr("Minecraft is running from this instance. Close the game first, then compare again.", "Minecraft läuft gerade aus dieser Instanz. Erst das Spiel schließen, dann erneut vergleichen.")
+            S.minecraftRunningFromInstance
         else null
         // These apps manage their own files: only a problem while they're open, which the UI checks live.
         val closeFirst = instance.launcher.takeIf { it in setOf(LauncherKind.MODRINTH_APP, LauncherKind.CURSEFORGE, LauncherKind.GDLAUNCHER) }
@@ -147,7 +145,7 @@ class InstanceSyncer(
         overwriteConflicts: Set<String> = emptySet(),
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Outcome<SyncResult> = withContext(Dispatchers.IO) {
-        val p = pending.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(tr("This preview is outdated. Please compare again.", "Vorschau ist veraltet. Bitte neu vergleichen.")))
+        val p = pending.remove(token) ?: return@withContext Outcome.Failure(CoreError.Stale(S.previewOutdatedPleaseCompare))
         val gameDir = p.instance.gameDir
         val backupDir = gameDir.resolve(".visualpakku/backup/" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")))
         val manifest = readManifest(gameDir).files.toMutableMap()
@@ -223,7 +221,7 @@ class InstanceSyncer(
         // pack's version, so the next comparison sees nothing new from the pack, not a conflict
         val keys = runCatching { keybinds(p.pack.id.value) }.getOrDefault(emptyMap()).takeIf { it.isNotEmpty() }?.let { binds ->
             runCatching { KeybindSync.apply(gameDir, binds, p.instance.loader, backupDir) }
-                .onFailure { CoreLog.caught(it); errors += tr("Keybinds: ", "Tasten: ") + (it.message ?: it.toString()) }
+                .onFailure { CoreLog.caught(it); errors += S.keybinds2 + (it.message ?: it.toString()) }
                 .getOrNull()?.also { if (it.wrote) backedUp = true }
         }
         // the launcher installs the loader version on its next start
@@ -258,7 +256,7 @@ class InstanceSyncer(
         val gotSha512 = sha512.digest().hex()
         if ((source.sha1 != null && source.sha1 != gotSha1) || (source.sha512 != null && source.sha512 != gotSha512)) {
             target.deleteIfExists()
-            throw IllegalStateException(tr("Checksum mismatch (download corrupted)", "Prüfsumme stimmt nicht (Download beschädigt)"))
+            throw IllegalStateException(S.checksum)
         }
         return gotSha1
     }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.desktop.ui.studio.PackOutliner
 import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -99,22 +101,45 @@ private fun tabIcon(tab: PackTab, @Suppress("UNUSED_PARAMETER") loader: String?)
 private enum class SwitchFacet { ALL, ON, OFF }
 
 private enum class PackTab {
-    MODS, RESOURCES, GRAPH, CONFIGS, KEYS, LOADER, GIT, EXPORT, INSTANCE;
+    MODS, RESOURCES, GRAPH, CONFIGS, KEYS, LOADER, GIT, EXPORT, INSTANCE, PROBLEMS, PLAY;
 
     val label: String get() = when (this) {
-        MODS -> tr("Mods", "Mods")
-        RESOURCES -> tr("Resources", "Ressourcen")
-        GRAPH -> tr("Dependencies", "Abhängigkeiten")
-        CONFIGS -> tr("Configs", "Configs")
-        KEYS -> tr("Keybinds", "Keybinds")
-        LOADER -> tr("Loader", "Loader")
-        GIT -> tr("History", "Verlauf")
-        EXPORT -> tr("Export", "Export")
-        INSTANCE -> tr("Instance settings", "Instanz-Einstellungen")
+        MODS -> S.mods
+        RESOURCES -> S.resources
+        GRAPH -> S.dependencies
+        CONFIGS -> S.configs
+        KEYS -> S.keybindsKeybinds
+        LOADER -> S.loader
+        GIT -> S.history
+        EXPORT -> S.exportExport
+        INSTANCE -> S.instanceSettings
+        PROBLEMS -> S.problems
+        PLAY -> S.playSpielen
     }
 
-    /** Pages opened from the header, not tabs. */
-    val hidden: Boolean get() = this == EXPORT || this == INSTANCE
+    /** Pages opened from the header or a slot's page, not one of a slot's own views. */
+    val hidden: Boolean get() = this == EXPORT || this == INSTANCE || this == LOADER
+
+    /** The slot this page belongs to (a hidden page: the one it was opened from decides). */
+    val pillar: Pillar get() = when (this) {
+        MODS, RESOURCES, CONFIGS, KEYS, GRAPH, LOADER -> Pillar.MODS
+        PROBLEMS -> Pillar.PROBLEMS
+        PLAY, INSTANCE -> Pillar.PLAY
+        GIT, EXPORT -> Pillar.SHARE
+    }
+
+    companion object {
+        /** The pages a slot switches between, the first one opening by default. */
+        fun of(p: Pillar): List<PackTab> = when (p) {
+            // Dependencies answers "why is this mod here?": it belongs with the content, not the problems
+            Pillar.MODS -> listOf(MODS, RESOURCES, CONFIGS, KEYS, GRAPH)
+            Pillar.PROBLEMS -> listOf(PROBLEMS)
+            Pillar.PLAY -> listOf(PLAY)
+            Pillar.SHARE -> listOf(GIT)
+        }
+        /** The Studio's dashboard shows the pack's own pages, not the player's slots. */
+        val studioPages get() = listOf(MODS, RESOURCES, GRAPH, CONFIGS, KEYS, LOADER, GIT)
+    }
 }
 
 /** Dependency data and selection for the pack screen. */
@@ -202,6 +227,9 @@ data class LauncherLink(
 )
 
 /** Pack-level callbacks wired to the PackViewModel. */
+/** Asks the open pack page to show [tab] (a PackTab name). */
+class TabRequest(val tab: String)
+
 class PackScreenActions(
     val onRetry: () -> Unit,
     val onOpenFolder: () -> Unit,
@@ -227,6 +255,11 @@ class PackScreenActions(
     /** Modrinth search in the app for [query]. */
     val onSearchFor: (String) -> Unit = {},
     val gitTab: @Composable () -> Unit = {},
+    /** The Problems slot's list (the conflict helper), without a header of its own. */
+    /** The Problems page; gets the slot's other cards (a better source, the loader) to show in its list, null: none. */
+    val problemsTab: @Composable (extraCards: (@Composable () -> Unit)?) -> Unit = {},
+    /** Switch the open pack to this tab (a new request each time, so the same tab can be asked for again). */
+    val tabRequest: TabRequest? = null,
     /** The linked instance's settings page. */
     val instanceTab: @Composable () -> Unit = {},
     /** The pack's Keys tab (the user's keybinds in its instance). */
@@ -265,8 +298,8 @@ fun PackScreen(
 
             is PackState.Loading -> PackLoading(state.id, loadingName)
 
-            is PackState.Error -> CenteredMessage(tr("Pack could not be loaded", "Pack konnte nicht geladen werden"), state.message, icon = Icons.TriangleAlert) {
-                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, tr("Try again", "Erneut versuchen")) }
+            is PackState.Error -> CenteredMessage(S.packCould, state.message, icon = Icons.TriangleAlert) {
+                BlockButton(variant = BlockVariant.Secondary, onClick = actions.onRetry) { IconLabel(Icons.RefreshCw, S.tryAgain) }
             }
 
             is PackState.Success -> AnimatedContent(
@@ -362,6 +395,10 @@ private fun PackContentMain(
     rows: ProjectActions = actions.project,
 ) {
     var tab by remember(details.summary.id) { mutableStateOf(initialTab?.takeUnless { it.startsWith("studio:") }?.let(PackTab::valueOf) ?: PackTab.MODS) }
+    // each slot reopens where it was left (Mods on Configs, say)
+    val lastIn = remember(details.summary.id) { mutableStateMapOf<Pillar, PackTab>() }
+    LaunchedEffect(actions.tabRequest) { actions.tabRequest?.let { r -> runCatching { PackTab.valueOf(r.tab) }.getOrNull()?.let { tab = it } } }
+    SideEffect { if (!tab.hidden) lastIn[tab.pillar] = tab }
     // a Studio tool's page (building only), e.g. "identity"
     var studioPage by remember(details.summary.id) { mutableStateOf(initialTab?.takeIf { it.startsWith("studio:") }?.removePrefix("studio:")) }
     var listFilter by remember(details.summary.id) { mutableStateOf(initialFilter ?: ProjectFilter()) }
@@ -403,21 +440,21 @@ private fun PackContentMain(
         else if (key.startsWith("studio:")) studioPage = key.removePrefix("studio:") else { studioPage = null; tab = PackTab.valueOf(key) }
     }
     val loaderName = details.summary.loaders.firstOrNull()?.name
-    val dashPages = if (selection.studio == null) emptyList() else PackTab.entries.filter { !it.hidden }.map { t ->
+    val dashPages = if (selection.studio == null) emptyList() else PackTab.studioPages.map { t ->
         val (status, attention) = when (t) {
-            PackTab.MODS -> (trn(mods.size, "1 mod", "${mods.size} mods", "1 Mod", "${mods.size} Mods") +
-                if (available.isNotEmpty()) " · " + trn(available.size, "1 update", "${available.size} updates", "1 Update", "${available.size} Updates") else "") to available.isNotEmpty()
-            PackTab.RESOURCES -> trn(resources.size, "1 pack or shader", "${resources.size} packs and shaders", "1 Pack oder Shader", "${resources.size} Packs und Shader") to false
-            PackTab.GRAPH -> tr("What needs what", "Was was braucht") to false
-            PackTab.CONFIGS -> tr("Every mod's settings", "Die Einstellungen jeder Mod") to false
-            PackTab.KEYS -> tr("Current, global, pack defaults", "Aktuell, global, Pack-Standard") to false
+            PackTab.MODS -> (S.modsMods(mods.size) +
+                if (available.isNotEmpty()) " · " + S.updatesUpdates(available.size) else "") to available.isNotEmpty()
+            PackTab.RESOURCES -> S.packsShaders(resources.size) to false
+            PackTab.GRAPH -> S.whatNeeds to false
+            PackTab.CONFIGS -> S.everyMods to false
+            PackTab.KEYS -> S.currentGlobal to false
             PackTab.LOADER -> (details.summary.mcVersions.map { "Minecraft $it" } + details.summary.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString(" · ") to false
-            PackTab.GIT -> tr("Saved versions, sharing", "Gesicherte Versionen, Teilen") to false
+            PackTab.GIT -> S.savedVersions to false
             else -> "" to false
         }
         dev.visualpakku.desktop.ui.studio.DashPage(t.name, tabIcon(t, loaderName), t.label, status, attention)
-    } + dev.visualpakku.desktop.ui.studio.DashPage("studio:${dev.visualpakku.desktop.ui.studio.RELEASES_PAGE}", Icons.Upload, tr("Releases", "Veröffentlichungen"),
-        selection.studio.releases?.releases?.firstOrNull()?.let { tr("${it.tag} in the library", "${it.tag} in der Bibliothek") } ?: tr("Not released yet", "Noch nicht veröffentlicht"))
+    } + dev.visualpakku.desktop.ui.studio.DashPage("studio:${dev.visualpakku.desktop.ui.studio.RELEASES_PAGE}", Icons.Upload, S.releases,
+        selection.studio.releases?.releases?.firstOrNull()?.let { S.tagLibrary(it.tag) } ?: S.notReleased)
 
     // the two sides of the link (see PackStatus.kt); the pack-tab actions are resolved here
     val flow = selection.flow
@@ -426,7 +463,8 @@ private fun PackContentMain(
         PackFlowActions(
             onLinkInstance = a.onLinkInstance, onCheckInstance = a.onCheckInstance, onTakeIntoPack = a.onTakeIntoPack,
             onExport = a.onExport, onReviewPlanned = a.onReviewPlanned, onShare = a.onShare, onGetNew = a.onGetNew,
-            onOpenProblems = a.onOpenProblems,
+            // problems have their own slot now
+            onOpenProblems = { tab = PackTab.PROBLEMS }, onDebug = a.onDebug, onUpdateLoader = a.onUpdateLoader,
             // updates are handled in the list: show the mods that have one
             onOpenUpdates = {
                 tab = PackTab.MODS
@@ -442,7 +480,7 @@ private fun PackContentMain(
     }
     // Studio: the tabs (the pack, then each module) and where the Pack tab was last
     val studioModes = selection.studio?.let { st ->
-        listOf(dev.visualpakku.desktop.ui.studio.StudioMode("pack", Icons.Box, tr("Pack", "Pack"))) + st.entries.filter { it.enabled }.map { e ->
+        listOf(dev.visualpakku.desktop.ui.studio.StudioMode("pack", Icons.Box, S.pack)) + st.entries.filter { it.enabled }.map { e ->
             dev.visualpakku.desktop.ui.studio.StudioMode("studio:${e.id}", e.module.icon ?: Icons.Box, e.module.descriptor.name, locked = !e.ready)
         }
     }.orEmpty()
@@ -472,12 +510,17 @@ private fun PackContentMain(
         // in Studio: the project's own header; in the library: the pack and its launcher
         if (selection.studio != null) dev.visualpakku.desktop.ui.studio.StudioTitleBar(details, selection.studio, studioModes, studioModeKey, onStudioMode,
             onBack = selection.studio.onClose, onEditInfo = { editInfo = true }, onChangeIcon = actions.onChangeIcon)
-        else LinkedHeader(details, flow ?: PackFlowState(), flowActions, PackCardActions(
+        else PackHeader(details, PackCardActions(
             onEditInfo = { editInfo = true }, onChangeIcon = actions.onChangeIcon,
             onExportFile = { tab = PackTab.EXPORT }, onOpenFolder = actions.onRevealFolder,
             onRemoveIcon = actions.onRemoveIcon.takeIf { hasIcon },
             onRemoveFromList = actions.onRemoveFromList, onDelete = { confirmDelete = true },
-            modpack = LocalBase.current?.name, onModpack = { modpackDialog = true }.takeIf { LocalModpackLinking.current != null }))
+            modpack = LocalBase.current?.name, onModpack = { modpackDialog = true }.takeIf { LocalModpackLinking.current != null }),
+            statuses = slotStatuses(details, flow ?: PackFlowState(), checking = selection.issues == null),
+            selected = tab.pillar,
+            // another slot: where it was left; the open slot again: back to its first view
+            onSelect = { p -> tab = if (p == tab.pillar) PackTab.of(p).first() else lastIn[p] ?: PackTab.of(p).first() },
+            onLoader = { tab = PackTab.LOADER })
         if (modpackDialog) LocalBase.current?.let { b ->
             UnlinkDialog(b.name, onConfirm = { modpackDialog = false; b.onUnlink() }, onDismiss = { modpackDialog = false })
         } ?: LocalModpackLinking.current?.let { linking ->
@@ -486,37 +529,38 @@ private fun PackContentMain(
         }
         if (editInfo) EditInfoDialog(details, onSave = { n, v, a -> actions.onSaveInfo(n, v, a); editInfo = false }) { editInfo = false }
         if (confirmDelete) Modal({ confirmDelete = false }, width = 460.dp) {
-            DialogTitle(tr("Delete this pack?", "Dieses Pack löschen?"),
-                tr("The pack folder is moved to the trash. Copies on GitHub and in launchers are not touched.",
-                    "Der Pack-Ordner wird in den Papierkorb verschoben. Kopien auf GitHub und in Launchern bleiben unberührt."))
-            DialogButtons(tr("Move to trash", "In den Papierkorb"), { confirmDelete = false; actions.onDeletePack() }, { confirmDelete = false }, destructive = true)
+            DialogTitle(S.deletePackQuestion,
+                S.packFolder)
+            DialogButtons(S.move, { confirmDelete = false; actions.onDeletePack() }, { confirmDelete = false }, destructive = true)
         }
-        if (selection.studio == null) {
-            Spacer(Modifier.height(Spacing.lg))
-            flow?.let { AttentionBanner(details, it, flowActions, Modifier.padding(bottom = Spacing.md)) }
-        }
+        if (selection.studio == null) Spacer(Modifier.height(Spacing.lg))
         } }
         // the tab bar (playing), or the way back from a page opened from the header
         val navPart: @Composable () -> Unit = { Column {
         if (tab.hidden) {
+            val back = lastIn[tab.pillar] ?: PackTab.of(tab.pillar).first()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BackLink(tr("Mods", "Mods")) { tab = PackTab.MODS }
-                Spacer(Modifier.width(8.dp))
+                BackLink(back.label) { tab = back }
+                Spacer(Modifier.width(Spacing.sm))
                 Text(when (tab) {
-                    PackTab.EXPORT -> tr("Export file", "Als Datei exportieren")
-                    else -> tr("Instance settings", "Instanz-Einstellungen")
+                    PackTab.EXPORT -> S.exportFile
+                    PackTab.LOADER -> S.loader
+                    else -> S.instanceSettings
                 }, style = MaterialTheme.typography.titleLarge)
             }
-        } else TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 },
-            loaderName = details.summary.loaders.firstOrNull()?.name) { tab = it }
-        Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Spacing.md))
+        } else if (selection.studio != null) {
+            TabBar(tab, counts = mapOf(PackTab.RESOURCES to resources.size).filterValues { it > 0 },
+                loaderName = details.summary.loaders.firstOrNull()?.name) { tab = it }
+            Spacer(Modifier.height(14.dp))
+        } else SlotViews(tab, details, resources.size, onDebug = flowActions.onDebug, onExportFile = { tab = PackTab.EXPORT }) { tab = it }
         } }
         // search, filters and "Add mods" above the lists
         val toolbarPart: @Composable () -> Unit = { Column {
         if (tab == PackTab.MODS || tab == PackTab.RESOURCES) {
             val current = if (tab == PackTab.MODS) mods else resources
             val search = @Composable { m: Modifier ->
-                SearchField(filter, { lastTyped = System.currentTimeMillis(); listFilter = listFilter.copy(text = it) }, tr("Filter mods", "Mods filtern"),
+                SearchField(filter, { lastTyped = System.currentTimeMillis(); listFilter = listFilter.copy(text = it) }, S.filterMods,
                     m.focusRequester(searchFocus), leadingIcon = Icons.Search)
                 // created anew while typing (the list rebuilt its header): take the focus back
                 LaunchedEffect(Unit) { if (System.currentTimeMillis() - lastTyped < 2000) runCatching { searchFocus.requestFocus() } }
@@ -541,9 +585,9 @@ private fun PackContentMain(
                         else -> SwitchFacet.ALL
                     }
                     Segmented(SwitchFacet.entries, shown, { f -> when (f) {
-                        SwitchFacet.ALL -> tr("All", "Alle")
-                        SwitchFacet.ON -> tr("On ${states.size - off}", "An ${states.size - off}")
-                        SwitchFacet.OFF -> tr("Off $off", "Aus $off")
+                        SwitchFacet.ALL -> S.all
+                        SwitchFacet.ON -> S.enabledStatesCount(states.size - off)
+                        SwitchFacet.OFF -> S.disabledOff(off)
                     } }, { f ->
                         val rest = listFilter.copy(states = listFilter.states - ProjectState.SWITCHED_OFF, notStates = listFilter.notStates - ProjectState.SWITCHED_OFF)
                         listFilter = when (f) {
@@ -563,7 +607,7 @@ private fun PackContentMain(
                             else listFilter.states - ProjectState.UPDATE_AVAILABLE)
                     }, showChecked = showChecked)
                 BlockButton(onClick = { addOpen = true }) {
-                    IconLabel(Icons.Plus, if (tab == PackTab.MODS) tr("Add mods", "Mods hinzufügen") else tr("Add resources", "Ressourcen hinzufügen"))
+                    IconLabel(Icons.Plus, if (tab == PackTab.MODS) S.addMods else S.addResources)
                 }
             }
             // locked to its modpack: the toolbar is part of the locked section, like the list below it
@@ -607,7 +651,10 @@ private fun PackContentMain(
         val tabContent: @Composable (Modifier) -> Unit = { m ->
         AnimatedContent(
             targetState = tab, modifier = m,
-            transitionSpec = { with(Motion) { fadeThrough(if (targetState.ordinal > initialState.ordinal) 1 else -1) } },
+            transitionSpec = { with(Motion) {
+                val a = initialState.pillar.ordinal; val b = targetState.pillar.ordinal
+                fadeThrough(when { b > a -> 1; b < a -> -1; targetState.ordinal > initialState.ordinal -> 1; else -> -1 })
+            } },
         ) { currentTab ->
         // the tabs that change the pack are locked while it's exactly its modpack
         val lockable = currentTab in setOf(PackTab.MODS, PackTab.RESOURCES, PackTab.CONFIGS, PackTab.LOADER)
@@ -615,7 +662,7 @@ private fun PackContentMain(
         when (currentTab) {
             PackTab.MODS -> ProjectList(
                 details, mods.filtered(),
-                if (!filtering) tr("This pack has no mods yet.", "Dieses Pack enthält noch keine Mods.") else tr("No matches.", "Keine Treffer."),
+                if (!filtering) S.packHasNo else S.noMatchesKeine,
                 available, busy, listRows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
@@ -623,7 +670,7 @@ private fun PackContentMain(
             )
             PackTab.RESOURCES -> ProjectList(
                 details, resources.filtered(),
-                if (!filtering) tr("No resource packs, shaders or data packs.", "Keine Resource Packs, Shader oder Data Packs.") else tr("No matches.", "Keine Treffer."),
+                if (!filtering) S.noResource else S.noMatchesKeine,
                 available, busy, listRows, meta, selection.selected, selection.pending, header = null,
                 addedDates = selection.addedDates.takeIf { showDates },
                 sources = sourceMap,
@@ -637,6 +684,12 @@ private fun PackContentMain(
             PackTab.LOADER -> Column { LoaderTab(details, selection) }
             PackTab.INSTANCE -> Column { actions.instanceTab() }
             PackTab.KEYS -> Column { actions.keysTab() }
+            // the slot's other cards go into the problem list itself (below the notes/ignored links, part of "anything to fix?")
+            PackTab.PROBLEMS -> actions.problemsTab(flow?.takeIf { hasAttention(details, it, flowActions, Pillar.PROBLEMS) }?.let { f ->
+                { AttentionBanner(details, f, flowActions, pillar = Pillar.PROBLEMS) }
+            })
+            PackTab.PLAY -> PlayPage(details, flow ?: PackFlowState(), flowActions,
+                onInstanceSettings = flowActions.onInstanceSettings, onExportFile = { tab = PackTab.EXPORT })
         }
         }
         }
@@ -680,6 +733,32 @@ private fun PackContentMain(
         gitHub = actions.gitHub, mcVersion = details.summary.mcVersions.firstOrNull(), loader = details.summary.loaders.firstOrNull()?.name)
 }
 
+/**
+ * Under the slots: the views of the open slot (Mods · Resources · Configs · Keybinds; Problems ·
+ * Dependencies) and, on the right, the slot's way out to a related tool.
+ */
+@Composable
+private fun SlotViews(tab: PackTab, details: PackDetails, resources: Int, onDebug: (() -> Unit)?, onExportFile: () -> Unit, onSelect: (PackTab) -> Unit) {
+    val views = PackTab.of(tab.pillar)
+    val mods = details.projects.count { it.kind == ProjectKind.MOD }
+    val extra: @Composable () -> Unit = when (tab.pillar) {
+        Pillar.SHARE -> { { TextLink(S.send, onExportFile, Icons.Upload) } }
+        else -> { {} }
+    }
+    // a slot with one view and nothing beside it needs no row (Problems, Play)
+    if (views.size < 2 && tab.pillar != Pillar.SHARE) return
+    Row(Modifier.fillMaxWidth().padding(bottom = Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        if (views.size > 1) Segmented(views, tab, { t -> when (t) {
+            PackTab.MODS -> S.mods3(mods)
+            PackTab.RESOURCES -> if (resources > 0) S.resourcesResources(resources) else S.resources
+            PackTab.KEYS -> S.keybinds
+            else -> t.label
+        } }, onSelect)
+        Spacer(Modifier.weight(1f))
+        extra()
+    }
+}
+
 /** The launcher column of the list, for the mods tab ([kind] MOD) or the resources tab (null). */
 private fun instanceColumn(selection: PackSelection, kind: ProjectKind?): InstanceColumn? {
     val link = selection.launcherLink ?: return null
@@ -706,27 +785,27 @@ private fun UpdatesControl(
 ) {
     when {
         state == UpdatesState.Checking -> BlockButton(variant = BlockVariant.Secondary, enabled = false, onClick = {}) {
-            CheckingIndicator(14.dp); Spacer(Modifier.width(8.dp)); Text(tr("Checking …", "Prüfe …"), maxLines = 1)
+            CheckingIndicator(14.dp); Spacer(Modifier.width(8.dp)); Text(S.checkingDots, maxLines = 1)
         }
-        state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, tr("Check for updates", "Nach Updates suchen")) }
+        state is UpdatesState.NotChecked -> BlockButton(variant = BlockVariant.Secondary, onClick = onCheck) { IconLabel(Icons.RefreshCw, S.checkUpdates) }
         else -> {
             // "38 updates" opens the update manager; the attached ▾ has the rest
             val n = available.size
             val at = (state as? UpdatesState.Checked)?.checkedAt
-            SplitButton(
+            SplitMenuButton(
                 main = {
                     AppIcon(if (n > 0) Icons.ArrowUp else Icons.Check, MaterialTheme.colorScheme.primary, 15.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (n > 0) trn(n, "1 update", "$n updates", "1 Update", "$n Updates") else tr("Up to date", "Aktuell"), maxLines = 1)
+                    Text(if (n > 0) S.updatesUpdates(n) else S.upDate, maxLines = 1)
                 },
                 onMain = { if (n > 0) onUpdateAll(available.keys) else onCheck() },
                 menu = buildList {
-                    if (n > 0) add(MenuEntry(Icons.Search, if (showingOnly) tr("Show all mods", "Alle Mods zeigen") else tr("Show only these", "Nur diese zeigen")) { onShowOnly(!showingOnly) })
-                    add(MenuEntry(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onCheck))
+                    if (n > 0) add(MenuEntry(Icons.Search, if (showingOnly) S.showAll else S.showOnly) { onShowOnly(!showingOnly) })
+                    add(MenuEntry(Icons.RefreshCw, S.checkAgainErneut, onCheck))
                 },
                 variant = BlockVariant.Secondary,
-                mainTooltip = if (n > 0) tr("Open the update manager", "Update-Manager öffnen") else tr("Check again", "Erneut suchen"),
-                header = at?.let { tr("Checked ", "Gesucht ") + ago(it) },
+                mainTooltip = if (n > 0) S.openUpdate else S.checkAgainErneut,
+                header = at?.let { S.checked + ago(it) },
             )
         }
     }
@@ -736,15 +815,15 @@ private fun UpdatesControl(
 @Composable
 private fun CheckedAgo(state: UpdatesState, onCheck: () -> Unit, showText: Boolean = true) {
     val at = (state as? UpdatesState.Checked)?.checkedAt
-    if (at != null && showText) Text(tr("checked ", "gesucht ") + ago(at), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
-    IconAction(Icons.RefreshCw, tr("Check again", "Erneut suchen"), onClick = onCheck)
+    if (at != null && showText) Text(S.checkedLower + ago(at), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle)
+    IconAction(Icons.RefreshCw, S.checkAgainErneut, onClick = onCheck)
 }
 
 private data class MenuEntry(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
-/** A block button with an attached ▾ that opens more options. */
+/** A block button with an attached ▾ that opens more options (the kit's [SplitButton] with a menu). */
 @Composable
-private fun SplitButton(
+private fun SplitMenuButton(
     main: @Composable RowScope.() -> Unit, onMain: () -> Unit, menu: List<MenuEntry>,
     variant: BlockVariant = BlockVariant.Primary, mainTooltip: String? = null,
     /** Pending count shown on the button (amber), e.g. changes to push. */
@@ -753,30 +832,24 @@ private fun SplitButton(
     header: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    val content: @Composable RowScope.() -> Unit = {
-        main()
-        if (badge != null && badge > 0) { Spacer(Modifier.width(8.dp)); Pill("$badge", AppTheme.extra.pending, filled = true) }
-    }
-    // flush: chevron joined to the main part so it reads as one control
-    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-        if (mainTooltip != null) WithTooltip(mainTooltip) { BlockButton(variant = variant, onClick = onMain, content = content) }
-        else BlockButton(variant = variant, onClick = onMain, content = content)
-        Box {
-            BlockButton(variant = variant, onClick = { open = true }, horizontalPadding = 7.dp) { AppIcon(Icons.ChevronDown, size = 14.dp) }
+    val button = @Composable {
+        SplitButton(onClick = onMain, onSecondary = { open = true }, variant = variant, secondary = {
+            AppIcon(Icons.ChevronDown, size = 14.dp)
             DropdownMenu(open, { open = false }) {
                 header?.let {
                     Text(it, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.muted)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
                 menu.forEach { e ->
-                    DropdownMenuItem(
-                        text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) },
-                        onClick = { open = false; e.onClick() },
-                    )
+                    DropdownMenuItem(text = { Text(e.label) }, leadingIcon = { AppIcon(e.icon, size = 16.dp) }, onClick = { open = false; e.onClick() })
                 }
             }
+        }) {
+            main()
+            if (badge != null && badge > 0) { Spacer(Modifier.width(8.dp)); Tag("$badge", Tone.PENDING, filled = true) }
         }
     }
+    if (mainTooltip != null) WithTooltip(mainTooltip) { button() } else button()
 }
 
 
@@ -793,18 +866,18 @@ private fun EditInfoDialog(details: PackDetails, onSave: (String, String, String
     var author by remember(s) { mutableStateOf(s.author) }
     val changed = name != s.name || version != s.version || author != s.author
     Modal(onClose, width = 480.dp) {
-        DialogTitle(tr("Name and version", "Name und Version"))
-        FieldLabel(tr("Name", "Name"))
+        DialogTitle(S.nameVersion)
+        FieldLabel(S.name)
         TextInput(name, { name = it })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(tr("Version", "Version")); TextInput(version, { version = it }, placeholder = "1.0.0")
+                FieldLabel(S.version); TextInput(version, { version = it }, placeholder = "1.0.0")
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(tr("Author", "Autor")); TextInput(author, { author = it })
+                FieldLabel(S.author); TextInput(author, { author = it })
             }
         }
-        DialogButtons(tr("Save", "Speichern"), { onSave(name.trim(), version.trim(), author.trim()) }, onClose, enabled = changed && name.isNotBlank())
+        DialogButtons(S.save, { onSave(name.trim(), version.trim(), author.trim()) }, onClose, enabled = changed && name.isNotBlank())
     }
 }
 
@@ -814,7 +887,7 @@ private fun LoaderTab(details: PackDetails, selection: PackSelection) {
     val s = details.summary
     val extra = AppTheme.extra
     Column(Modifier.centered(560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SurfaceCard(contentPadding = PaddingValues(16.dp), spacing = 10.dp) {
             // every row has its mark in one column, so the labels line up
             @Composable fun fact(label: String, value: String, mark: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.width(170.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -829,7 +902,7 @@ private fun LoaderTab(details: PackDetails, selection: PackSelection) {
             s.loaders.forEach { l ->
                 fact(l.displayName, l.version) { if (PixelIcons.hasLoaderMark(l.name)) LoaderIcon(l.name, 18.dp) else AppIcon(Icons.Box, extra.muted, 16.dp) }
             }
-            fact(tr("Platform", "Plattform"), s.target?.displayName ?: "?") {
+            fact(S.platform, s.target?.displayName ?: "?") {
                 when (s.target) {
                     PackTarget.MODRINTH -> PixelIcon(PixelIcons.Modrinth, 16.dp, color = extra.modrinth)
                     PackTarget.CURSEFORGE -> PixelIcon(PixelIcons.CurseForge, 16.dp, color = extra.curseForge)
@@ -851,42 +924,41 @@ private fun LoaderVersionPicker(info: LoaderInfo, planned: String?, onSet: (Stri
     val current = planned ?: info.version
     var choice by remember(current) { mutableStateOf(current) }
     val versions = info.versions
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(extra.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SurfaceCard(contentPadding = PaddingValues(12.dp), spacing = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (PixelIcons.hasLoaderMark(info.displayName)) LoaderIcon(info.displayName, 18.dp)
-            Text(tr("${info.displayName} version", "${info.displayName}-Version"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            if (planned != null) Pill(tr("$planned planned", "$planned geplant"), MaterialTheme.colorScheme.secondary)
+            Text(S.infoDisplayName(info.displayName), Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            if (planned != null) Pill(S.plannedPlanned(planned), MaterialTheme.colorScheme.secondary)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (versions == null) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                Text(tr("Loading the ${info.displayName} versions …", "Lade die ${info.displayName}-Versionen …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(S.loadingInfoDisplayNameDots(info.displayName), style = MaterialTheme.typography.bodySmall, color = extra.muted)
             } else {
                 Select(choice, (listOf(info.version) + versions).distinct(), { v ->
                     v + when {
-                        v == info.version -> tr("  ·  Current", "  ·  Aktuell")
-                        v == versions.firstOrNull() -> tr("  ·  Latest", "  ·  Neueste")
+                        v == info.version -> S.current
+                        v == versions.firstOrNull() -> S.latest
                         else -> ""
-                    } + info.unmetBy(v).size.takeIf { it > 0 }?.let { n -> trn(n, "  ·  1 conflict", "  ·  $n conflicts", "  ·  1 Konflikt", "  ·  $n Konflikte") }.orEmpty()
+                    } + info.unmetBy(v).size.takeIf { it > 0 }?.let { n -> S.conflictsKonflikte(n) }.orEmpty()
                 }, { choice = it }, Modifier.weight(1f))
-                BlockButton(enabled = choice != current, onClick = { onSet(choice) }) { Text(tr("Plan", "Einplanen")) }
+                BlockButton(enabled = choice != current, onClick = { onSet(choice) }) { Text(S.plan) }
             }
         }
         val unmet = info.unmetBy(choice)
         if (unmet.isNotEmpty()) {
             val names = unmet.map { it.name }.distinct()
-            val who = names.take(3).joinToString() + if (names.size > 3) tr(" and ${names.size - 3} more", " und ${names.size - 3} weitere") else ""
-            WarningText(if (names.size == 1) tr("$who needs ${info.displayName} ${unmet[0].range}.", "$who braucht ${info.displayName} ${unmet[0].range}.")
-                else tr("$who need another ${info.displayName} version.", "$who brauchen eine andere ${info.displayName}-Version."))
+            val who = names.take(3).joinToString() + if (names.size > 3) S.dependentsCount(names.size - 3) else ""
+            WarningText(if (names.size == 1) S.whoNeeds(who, info.displayName, unmet[0].range)
+                else S.needAnotherVersion(who, info.displayName))
         }
         info.fitting?.takeIf { it != choice && unmet.isNotEmpty() }?.let { fit ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("$fit has no conflicts.", "$fit hat keine Konflikte."), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                TextLink(tr("Choose $fit", "$fit wählen"), { choice = fit })
+                Text(S.hasNo(fit), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                TextLink(S.chooseFit(fit), { choice = fit })
             }
         }
-        if (info.needs.isEmpty()) Text(tr("No mod checked so far asks for a particular version. Check for updates once to check all mods.",
-                "Bisher verlangt kein geprüfter Mod eine bestimmte Version. Suche einmal nach Updates, damit alle Mods geprüft werden."),
+        if (info.needs.isEmpty()) Text(S.noModChecked,
             style = MaterialTheme.typography.bodySmall, color = extra.subtle)
     }
 }
@@ -986,27 +1058,19 @@ private fun PackLoading(id: PackId, name: String?) {
     val extra = AppTheme.extra
     val title = name ?: id.path.fileName?.toString().orEmpty()
     Column(Modifier.fillMaxSize().padding(horizontal = Spacing.pageH, vertical = Spacing.sm)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // the same width the header gives its pack card
-            val cardW = if (maxWidth < 940.dp) maxWidth else {
-                val gap = (maxWidth - 1080.dp).coerceIn(150.dp, 200.dp)
-                minOf(540.dp, (maxWidth - gap) / 2)
-            }
-            Box(Modifier.width(cardW).height(176.dp)
-                .sharedContainer(MorphKeys.packCard(id.value), MaterialTheme.shapes.large)
-                .panel(extra.card)) {
-                Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp)) {
-                    Box(Modifier.height(24.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MorphPackAvatar(id, title, 48.dp, Radii.sm, true)
-                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.sharedPiece(MorphKeys.packName(id.value), text = true))
-                    }
-                }
-            }
+        // where the header's icon and name will stand, so the card from the home page has somewhere to morph to
+        Row(Modifier.fillMaxWidth().sharedContainer(MorphKeys.packCard(id.value), MaterialTheme.shapes.large),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            MorphPackAvatar(id, title, 44.dp, Radii.sm, true)
+            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.sharedPiece(MorphKeys.packName(id.value), text = true))
         }
-        LoadingState(tr("Loading the pack …", "Lade das Pack …"))
+        Spacer(Modifier.height(Spacing.lg))
+        // the four slots' places, empty while the pack loads
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            repeat(4) { Box(Modifier.weight(1f).height(44.dp).panel(extra.card, Radii.md)) }
+        }
+        LoadingState(S.loadingPack)
     }
 }
 
@@ -1019,12 +1083,12 @@ private fun Welcome(actions: PackScreenActions) {
                 Modifier.size(64.dp).slot(corner = Radii.lg),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.Box, MaterialTheme.colorScheme.primary, 32.dp) }
-            Text(tr("Welcome", "Willkommen"), style = MaterialTheme.typography.headlineSmall)
+            Text(S.welcome, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WelcomeCard(Icons.Plus, tr("New pack", "Neues Pack"), tr("Create an empty pack for a Minecraft version", "Leeres Pack für eine Minecraft-Version anlegen"), Modifier.weight(1f), actions.onNewPack)
-                WelcomeCard(Icons.FolderInput, tr("Import", "Importieren"), tr("From a launcher instance or .mrpack", "Aus Launcher-Instanz oder .mrpack"), Modifier.weight(1f), actions.onImport)
-                WelcomeCard(Icons.FolderOpen, tr("Pakku folder", "Pakku-Ordner"), tr("Open an existing Pakku pack", "Bestehendes Pakku-Pack öffnen"), Modifier.weight(1f), actions.onOpenFolder)
+                WelcomeCard(Icons.Plus, S.newPack, S.createEmpty, Modifier.weight(1f), actions.onNewPack)
+                WelcomeCard(Icons.FolderInput, S.import, S.fromLauncher, Modifier.weight(1f), actions.onImport)
+                WelcomeCard(Icons.FolderOpen, S.pakku, S.openExisting, Modifier.weight(1f), actions.onOpenFolder)
             }
         }
     }
@@ -1055,11 +1119,11 @@ private fun FacetSelect(projects: List<ProjectEntry>, selected: ProjectFacet, on
     fun label(f: ProjectFacet): String {
         val n = options.firstOrNull { it.first == f }?.second ?: 0
         return when (f) {
-            ProjectFacet.ALL -> tr("All $n", "Alle $n")
+            ProjectFacet.ALL -> S.allN2(n)
             ProjectFacet.CLIENT -> "Client $n"
             ProjectFacet.SERVER -> "Server $n"
-            ProjectFacet.NO_SIDE -> tr("Side unknown $n", "Seite unbekannt $n")
-            ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
+            ProjectFacet.NO_SIDE -> S.sideUnknownN2(n)
+            ProjectFacet.LOCAL -> S.localN2(n)
         }
     }
     Select(selected, options.map { it.first }, ::label, onSelect, Modifier.width(150.dp))
@@ -1074,11 +1138,11 @@ private fun Facets(projects: List<ProjectEntry>, selected: ProjectFacet, onSelec
     Segmented(options.map { it.first }, selected, color = { MaterialTheme.colorScheme.onSurface }, label = { f ->
         val n = options.first { it.first == f }.second
         when (f) {
-            ProjectFacet.ALL -> tr("All $n", "Alle $n")
-            ProjectFacet.CLIENT -> tr("Client $n", "Client $n")
-            ProjectFacet.SERVER -> tr("Server $n", "Server $n")
-            ProjectFacet.NO_SIDE -> tr("Side unknown $n", "Seite unbekannt $n")
-            ProjectFacet.LOCAL -> tr("Local $n", "Lokal $n")
+            ProjectFacet.ALL -> S.allN2(n)
+            ProjectFacet.CLIENT -> S.clientN2(n)
+            ProjectFacet.SERVER -> S.serverN2(n)
+            ProjectFacet.NO_SIDE -> S.sideUnknownN2(n)
+            ProjectFacet.LOCAL -> S.localN2(n)
         }
     }, onSelect = onSelect)
 }

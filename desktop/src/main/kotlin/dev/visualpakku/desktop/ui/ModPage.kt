@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -44,16 +46,16 @@ fun ModrinthPageModal(
             null -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(fallbackName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+                    IconAction(Icons.X, S.close, onClick = onClose)
                 }
-                LoadingState(tr("Loading the page from Modrinth …", "Lade die Seite von Modrinth …"), Modifier.fillMaxWidth().height(480.dp))
+                LoadingState(S.loadingPage, Modifier.fillMaxWidth().height(480.dp))
             }
             is Outcome.Failure -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(fallbackName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+                    IconAction(Icons.X, S.close, onClick = onClose)
                 }
-                WarningText(tr("Couldn't load the page: ", "Seite konnte nicht geladen werden: ") + p.error.message)
+                WarningText(S.couldntLoad + p.error.message)
             }
             is Outcome.Ok -> PageContent(p.value, openUrl, action, onClose)
         }
@@ -69,24 +71,24 @@ private fun PageContent(page: ModrinthPage, openUrl: (String) -> Unit, action: (
             Text(page.title, style = MaterialTheme.typography.headlineSmall)
             Text(page.description, color = extra.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Fact(Icons.Download, compact(page.downloads) + tr(" downloads", " Downloads"))
-                Fact(Icons.Sparkles, compact(page.followers) + tr(" followers", " Follower"))
-                page.updated?.take(10)?.let { Fact(Icons.Clock, tr("updated $it", "aktualisiert $it")) }
+                Fact(Icons.Download, compact(page.downloads) + S.downloads)
+                Fact(Icons.Sparkles, compact(page.followers) + S.followers)
+                page.updated?.take(10)?.let { Fact(Icons.Clock, S.updatedValueLower(it)) }
                 page.license?.id?.takeIf { it.isNotBlank() }?.let { Fact(Icons.FileDiff, it) }
             }
         }
         action?.let { it() }
-        IconAction(Icons.X, tr("Close", "Schließen"), onClick = onClose)
+        IconAction(Icons.X, S.close, onClick = onClose)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         page.categories.forEach { Pill(it, extra.muted) }
         Spacer(Modifier.weight(1f))
-        page.sourceUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(tr("Source", "Quellcode")) } }
-        page.issuesUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(tr("Issues", "Fehler melden")) } }
+        page.sourceUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(S.source) } }
+        page.issuesUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text(S.issues) } }
         page.wikiUrl?.let { u -> BlockButton(variant = BlockVariant.Secondary, onClick = { openUrl(u) }) { Text("Wiki") } }
         // with an action (e.g. Add) that one is the main button
         BlockButton(variant = if (action != null) BlockVariant.Secondary else BlockVariant.Primary, onClick = { openUrl(page.pageUrl) }) {
-            IconLabel(Icons.ExternalLink, tr("Open on Modrinth", "Auf Modrinth öffnen"))
+            IconLabel(Icons.ExternalLink, S.openModrinth)
         }
     }
     Column(
@@ -226,13 +228,13 @@ fun CurseForgeOpenConfirm(name: String, url: String, onClose: () -> Unit) {
     Modal(onClose, width = 460.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PixelIcon(PixelIcons.CurseForge, 20.dp, color = AppTheme.extra.curseForge)
-            Text(tr("Open on curseforge.com?", "Auf curseforge.com öffnen?"), style = MaterialTheme.typography.titleLarge)
+            Text(S.openCurseforge, style = MaterialTheme.typography.titleLarge)
         }
-        Text(tr("$name is a CurseForge project. Its page opens in your browser.", "$name ist ein CurseForge-Projekt. Seine Seite öffnet sich in deinem Browser."),
+        Text(S.curseForgeProject(name),
             color = AppTheme.extra.muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(tr("Cancel", "Abbrechen")) }
-            BlockButton(onClick = { openUrl(url); onClose() }) { IconLabel(Icons.ExternalLink, tr("Open in browser", "Im Browser öffnen")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = onClose) { Text(S.cancel) }
+            BlockButton(onClick = { openUrl(url); onClose() }) { IconLabel(Icons.ExternalLink, S.openBrowser) }
         }
     }
 }

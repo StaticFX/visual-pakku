@@ -1,5 +1,7 @@
 package dev.visualpakku.core.importing
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.CoreError
 import dev.visualpakku.core.Outcome
 import dev.visualpakku.core.i18n.tr
@@ -85,7 +87,7 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
 
     private suspend fun curseForgeVersions(modId: String): Outcome<List<ModpackVersion>> = net {
         val key = curseForgeKey()?.takeIf { it.isNotBlank() }
-            ?: return@net Outcome.Failure(CoreError.Network(tr("CurseForge needs an API key (Settings).", "CurseForge braucht einen API-Key (Einstellungen).")))
+            ?: return@net Outcome.Failure(CoreError.Network(S.curseForgeNeedsAPI))
         val files = HttpJson.getJson<CfFiles>("https://api.curseforge.com/v1/mods/${enc(modId)}/files?pageSize=50", mapOf("x-api-key" to key)).data
         Outcome.Ok(files.filter { !it.isServerPack }.sortedByDescending { it.fileDate }.map { f ->
             ModpackVersion(
@@ -110,12 +112,9 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
 
     /** Downloads the modpack file into a temp folder (or [into], where a finished download is reused), verifying its checksum. */
     suspend fun download(version: ModpackVersion, into: Path? = null, onProgress: suspend (Long, Long) -> Unit = { _, _ -> }): Outcome<Path> = net {
-        if (version.url.isBlank()) return@net Outcome.Failure(CoreError.Network(tr(
-            "The author doesn't allow downloads through other apps. Download it on curseforge.com and import the file.",
-            "Der Autor erlaubt keine Downloads über andere Apps. Lade es auf curseforge.com herunter und importiere die Datei.")))
+        if (version.url.isBlank()) return@net Outcome.Failure(CoreError.Network(S.authorDoesntAllowDownloadsThrough))
         // the name comes from the platform: one plain file name, or it could point anywhere
-        if (!dev.visualpakku.core.local.SafePaths.isSingleName(version.fileName)) return@net Outcome.Failure(CoreError.Network(tr(
-            "The modpack file has an invalid name: ${version.fileName}", "Die Modpack-Datei hat einen ungültigen Namen: ${version.fileName}")))
+        if (!dev.visualpakku.core.local.SafePaths.isSingleName(version.fileName)) return@net Outcome.Failure(CoreError.Network(S.modpackFileHas(version.fileName)))
         withContext(Dispatchers.IO) {
             val target = (into?.also { Files.createDirectories(it) } ?: Files.createTempDirectory("visual-pakku-modpack")).resolve(version.fileName)
             val expectedHash = version.sha512 ?: version.sha1
@@ -144,7 +143,7 @@ class ModpackBrowser(private val curseForgeKey: () -> String? = { null }) {
             val expected = version.sha512 ?: version.sha1
             if (expected != null && !expected.equals(md.digest().hex(), ignoreCase = true)) {
                 partial.deleteIfExists()
-                return@withContext Outcome.Failure(CoreError.Network(tr("The download is corrupted (checksum mismatch).", "Der Download ist beschädigt (Prüfsumme stimmt nicht).")))
+                return@withContext Outcome.Failure(CoreError.Network(S.downloadCorrupted))
             }
             Files.move(partial, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             Outcome.Ok(target)

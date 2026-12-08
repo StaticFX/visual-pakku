@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,9 +55,8 @@ fun StudioOverview(host: StudioHost, onOpen: (String) -> Unit) {
         }
         val modules = host.entries.filter { it.enabled }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("MODULES", "MODULE"), style = PixelSection, color = extra.base, modifier = Modifier.weight(1f))
-                TextLink(tr("Manage modules", "Module verwalten"), { onOpen("studio:$MODULES_PAGE") }, Icons.Settings, color = extra.muted)
+            SectionLabel(S.modules, color = extra.base) {
+                TextLink(S.manage, { onOpen("studio:$MODULES_PAGE") }, Icons.Settings, color = extra.muted)
             }
             TileGrid(240.dp, modules.size) { i, m -> ModuleTile(modules[i], host, m) { onOpen("studio:${modules[i].id}") } }
         }
@@ -66,18 +67,17 @@ fun StudioOverview(host: StudioHost, onOpen: (String) -> Unit) {
 private fun TestCard(t: StudioTest, modifier: Modifier) {
     val extra = AppTheme.extra
     Column(modifier.panel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tr("TEST", "TEST"), style = PixelSection, color = extra.muted)
+        SectionLabel(S.testTest)
         if (t.instance == null) {
-            Text(tr("Choose a launcher instance to test in. Test copies your changes into it and starts the game.",
-                "Wähle eine Launcher-Instanz zum Testen. Testen kopiert deine Änderungen hinein und startet das Spiel."),
+            Text(S.chooseLauncher,
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
             Spacer(Modifier.weight(1f))
-            BlockButton(variant = BlockVariant.Secondary, onClick = t.setUp) { IconLabel(Icons.Plus, tr("Choose instance…", "Instanz wählen…")) }
+            BlockButton(variant = BlockVariant.Secondary, onClick = t.setUp) { IconLabel(Icons.Plus, S.chooseDots) }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppIcon(Icons.Play, extra.muted, 14.dp)
                 Text(t.instance, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                TextLink(tr("Change", "Ändern"), t.setUp, color = extra.subtle)
+                TextLink(S.change, t.setUp, color = extra.subtle)
             }
             TestStateLine(t.state)
             Spacer(Modifier.weight(1f))
@@ -90,7 +90,7 @@ private fun TestCard(t: StudioTest, modifier: Modifier) {
 fun TestStateLine(state: TestState) {
     val extra = AppTheme.extra
     when (state) {
-        TestState.Idle -> Text(tr("Not tested yet", "Noch nicht getestet"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        TestState.Idle -> Text(S.notTested, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         is TestState.Working -> CheckingLine(state.text)
         is TestState.Done -> Text("✓ " + state.text + " · " + clock(state.at), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         is TestState.Failed -> Text(state.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -101,12 +101,12 @@ fun TestStateLine(state: TestState) {
 @Composable
 fun TestButton(t: StudioTest, compact: Boolean = false) {
     val busy = t.state is TestState.Working
-    WithTooltip(t.instance?.let { tr("Copy changes to $it and start", "Änderungen nach $it kopieren und starten") }
-        ?: tr("Choose an instance to test in", "Instanz zum Testen wählen")) {
+    WithTooltip(t.instance?.let { S.copyChanges(it) }
+        ?: S.chooseInstanceTest) {
         BlockButton(variant = if (compact) BlockVariant.Secondary else BlockVariant.Primary, enabled = !busy, onClick = { if (t.instance == null) t.setUp() else t.run() }) {
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(tr("Testing …", "Teste …"))
-            } else IconLabel(Icons.Play, tr("Test", "Testen"))
+                CheckingIndicator(14.dp, androidx.compose.material3.LocalContentColor.current); Text(S.testingDots)
+            } else IconLabel(Icons.Play, S.test)
         }
     }
 }
@@ -115,12 +115,10 @@ fun TestButton(t: StudioTest, compact: Boolean = false) {
 private fun EditsCard(host: StudioHost, modifier: Modifier) {
     val extra = AppTheme.extra
     Column(modifier.panel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("RECENT EDITS", "LETZTE ÄNDERUNGEN"), style = PixelSection, color = extra.muted, modifier = Modifier.weight(1f))
-            if (host.edits.isNotEmpty()) TextLink(tr("Undo", "Rückgängig"), host.onUndo, Icons.Undo2, color = extra.muted)
-        }
-        if (host.edits.isEmpty()) Text(tr("No changes yet. Changes are saved right away. Undo with ⌘Z / Ctrl+Z.",
-            "Noch keine Änderungen. Sie werden sofort gespeichert. Rückgängig mit ⌘Z / Strg+Z."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+        SectionLabel(S.recent, trailing = if (host.edits.isEmpty()) null else ({
+            TextLink(S.undo, host.onUndo, Icons.Undo2, color = extra.muted)
+        }))
+        if (host.edits.isEmpty()) Text(S.noChangesYet, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
         host.edits.asReversed().take(6).forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(clock(e.at), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
@@ -151,17 +149,17 @@ private fun ModuleTile(e: ModuleEntry, host: StudioHost, modifier: Modifier, onC
                 when (lock) {
                     is ModuleLock.MissingMod -> lock.options.firstOrNull()?.let { r -> AddModButton(ModuleRules.core(r), host.onAddMod, primary = true) }
                     is ModuleLock.NeedsModule -> if (host.entries.any { it.id == lock.id })
-                        BlockButton(variant = BlockVariant.Secondary, onClick = { host.onToggle(lock.id, true) }) { IconLabel(Icons.Check, tr("Turn on ${lock.name}", "${lock.name} einschalten")) }
+                        BlockButton(variant = BlockVariant.Secondary, onClick = { host.onToggle(lock.id, true) }) { IconLabel(Icons.Check, S.enable(lock.name)) }
                     else -> Unit
                 }
             }
             host.staged(e.id) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppIcon(Icons.Clock, extra.pending, 12.dp)
-                Text(tr("Not applied", "Nicht übernommen"), style = MaterialTheme.typography.bodySmall, color = extra.pending)
+                Text(S.notApplied, style = MaterialTheme.typography.bodySmall, color = extra.pending)
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary))
-                Text(tr("Ready", "Bereit"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                Text(S.ready, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             }
         }
     }
@@ -180,7 +178,7 @@ private fun NextVersionStrip(r: ReleaseActions, host: StudioHost) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column {
-            Text(if (last == null) tr("FIRST RELEASE", "ERSTE VERSION") else tr("NEXT VERSION", "NÄCHSTE VERSION"), style = PixelSection, color = extra.base)
+            Text(if (last == null) S.first else S.nextVersion, style = PixelSection, color = extra.base)
             Text("v$next", style = MaterialTheme.typography.titleLarge)
         }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -191,19 +189,18 @@ private fun NextVersionStrip(r: ReleaseActions, host: StudioHost) {
                 }
             }
             when {
-                last == null -> Text(tr("Everything in the pack", "Alles im Pack"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                c.isEmpty -> Text(tr("No changes since ${last.tag}", "Keine Änderungen seit ${last.tag}"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                last == null -> Text(S.everythingPack, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                c.isEmpty -> Text(S.noChangesSince(last.tag), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 else -> {
-                    part(c.added.size, "+", MaterialTheme.colorScheme.secondary, tr("added", "neu"))
-                    part(c.updated.size, "↑", MaterialTheme.colorScheme.primary, tr("updated", "aktualisiert"))
-                    part(c.removed.size, "−", MaterialTheme.colorScheme.error, tr("removed", "entfernt"))
-                    part(c.otherFiles, "", extra.muted, trn(c.otherFiles, "file changed", "files changed", "Datei geändert", "Dateien geändert"))
+                    part(c.added.size, "+", MaterialTheme.colorScheme.secondary, S.addedLowerNeu)
+                    part(c.updated.size, "↑", MaterialTheme.colorScheme.primary, S.updatedLower)
+                    part(c.removed.size, "−", MaterialTheme.colorScheme.error, S.removedLower)
+                    part(c.otherFiles, "", extra.muted, S.filesChanged(c.otherFiles))
                 }
             }
-            if (r.plannedPending > 0) Text(trn(r.plannedPending, "1 not applied", "${r.plannedPending} not applied",
-                "1 nicht übernommen", "${r.plannedPending} nicht übernommen"), style = MaterialTheme.typography.bodySmall, color = extra.pending)
+            if (r.plannedPending > 0) Text(S.notAppliedNicht(r.plannedPending), style = MaterialTheme.typography.bodySmall, color = extra.pending)
         }
-        if (r.plannedPending > 0) BlockButton(variant = BlockVariant.Secondary, onClick = host.showChanges) { IconLabel(Icons.Clock, tr("Apply…", "Übernehmen…")) }
+        if (r.plannedPending > 0) BlockButton(variant = BlockVariant.Secondary, onClick = host.showChanges) { IconLabel(Icons.Clock, S.applyDots) }
     }
 }
 
@@ -259,7 +256,7 @@ fun StudioTitleBar(
     var confirmLeave by remember { mutableStateOf(false) }
     var releasing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(46.dp).background(EditorColors.header).padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconAction(Icons.ArrowLeft, tr("All projects", "Alle Projekte"), extra.muted, onClick = onBack)
+        IconAction(Icons.ArrowLeft, S.allProjects, extra.muted, onClick = onBack)
         Box {
             Row(Modifier.clip(MaterialTheme.shapes.small).clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,39 +265,39 @@ fun StudioTitleBar(
                 AppIcon(Icons.ChevronDown, extra.subtle, 11.dp)
             }
             DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text(tr("Name and version…", "Name und Version…")) }, leadingIcon = { AppIcon(Icons.FileDiff, extra.muted, 15.dp) }, onClick = { menu = false; onEditInfo() })
-                DropdownMenuItem(text = { Text(tr("Change icon…", "Icon ändern…")) }, leadingIcon = { AppIcon(Icons.Image, extra.muted, 15.dp) }, onClick = { menu = false; onChangeIcon() })
+                DropdownMenuItem(text = { Text(S.nameDots) }, leadingIcon = { AppIcon(Icons.FileDiff, extra.muted, 15.dp) }, onClick = { menu = false; onEditInfo() })
+                DropdownMenuItem(text = { Text(S.changeIconDots) }, leadingIcon = { AppIcon(Icons.Image, extra.muted, 15.dp) }, onClick = { menu = false; onChangeIcon() })
                 host.releases?.openInLibrary?.let { open ->
-                    DropdownMenuItem(text = { Text(tr("Open in library", "In der Bibliothek öffnen")) }, leadingIcon = { AppIcon(Icons.House, extra.muted, 15.dp) }, onClick = { menu = false; open() })
+                    DropdownMenuItem(text = { Text(S.openLibrary) }, leadingIcon = { AppIcon(Icons.House, extra.muted, 15.dp) }, onClick = { menu = false; open() })
                 }
-                DropdownMenuItem(text = { Text(tr("Remove from Studio…", "Aus dem Studio entfernen…")) }, leadingIcon = { AppIcon(Icons.X, extra.muted, 15.dp) }, onClick = { menu = false; confirmLeave = true })
+                DropdownMenuItem(text = { Text(S.removeFromStudio) }, leadingIcon = { AppIcon(Icons.X, extra.muted, 15.dp) }, onClick = { menu = false; confirmLeave = true })
             }
         }
         Spacer(Modifier.width(14.dp))
         // the tool tabs
         Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             modes.forEach { m -> ModeTab(m, m.key == current) { onMode(m.key) } }
-            IconAction(Icons.Plus, tr("Modules", "Module"), extra.subtle) { onMode("studio:$MODULES_PAGE") }
+            IconAction(Icons.Plus, S.modules, extra.subtle) { onMode("studio:$MODULES_PAGE") }
         }
-        WithTooltip(host.edits.lastOrNull()?.let { tr("Undo: ${it.label}", "Rückgängig: ${it.label}") } ?: tr("Nothing to undo", "Nichts rückgängig zu machen")) {
-            IconAction(Icons.Undo2, tr("Undo", "Rückgängig"), if (host.edits.isEmpty()) extra.subtle.copy(alpha = 0.5f) else extra.muted) { if (host.edits.isNotEmpty()) host.onUndo() }
+        WithTooltip(host.edits.lastOrNull()?.let { S.undoLabel(it.label) } ?: S.nothingUndo) {
+            IconAction(Icons.Undo2, S.undo, if (host.edits.isEmpty()) extra.subtle.copy(alpha = 0.5f) else extra.muted) { if (host.edits.isNotEmpty()) host.onUndo() }
         }
         Spacer(Modifier.width(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (host.planned > 0) BlockButton(variant = BlockVariant.Warning, onClick = host.showChanges) { IconLabel(Icons.Clock, tr("Apply ${host.planned}", "${host.planned} übernehmen")) }
+            if (host.planned > 0) BlockButton(variant = BlockVariant.Warning, onClick = host.showChanges) { IconLabel(Icons.Clock, S.applyHost(host.planned)) }
             TestButton(host.test, compact = true)
             host.releases?.let { r ->
                 val next = dev.visualpakku.core.studio.release.StudioReleases.suggestions(r.releases.firstOrNull()?.version).first()
-                BlockButton(onClick = { releasing = true }) { IconLabel(Icons.Upload, tr("Release v$next", "v$next veröffentlichen")) }
+                BlockButton(onClick = { releasing = true }) { IconLabel(Icons.Upload, S.releaseV(next)) }
                 if (releasing) ReleaseDialog(r) { releasing = false }
             }
         }
     }
     SeamH()
     if (confirmLeave) Modal({ confirmLeave = false }, width = 460.dp) {
-        DialogTitle(tr("Remove ${sum.name} from Studio?", "${sum.name} aus dem Studio entfernen?"),
-            tr("Nothing is deleted. The pack stays in your library.", "Nichts wird gelöscht. Das Pack bleibt in deiner Bibliothek."))
-        DialogButtons(tr("Remove", "Entfernen"), { confirmLeave = false; host.onLeave() }, { confirmLeave = false }, destructive = true)
+        DialogTitle(S.removeFromQuestion(sum.name),
+            S.nothingDeleted)
+        DialogButtons(S.remove, { confirmLeave = false; host.onLeave() }, { confirmLeave = false }, destructive = true)
     }
 }
 
@@ -325,9 +322,9 @@ private fun ModeTab(m: StudioMode, active: Boolean, onClick: () -> Unit) {
 /** The Pack tab's outliner: the overview and the pack's own pages. */
 @Composable
 fun ColumnScope.PackOutliner(pages: List<DashPage>, current: String, onSelect: (String) -> Unit) {
-    PanelSection(tr("Pack", "Pack"), Modifier.weight(1f)) {
+    PanelSection(S.pack, Modifier.weight(1f)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-            OutlinerRow(Icons.Sparkles, tr("Overview", "Übersicht"), current == "studio:$OVERVIEW_PAGE") { onSelect("studio:$OVERVIEW_PAGE") }
+            OutlinerRow(Icons.Sparkles, S.overview, current == "studio:$OVERVIEW_PAGE") { onSelect("studio:$OVERVIEW_PAGE") }
             pages.forEach { p ->
                 // only what needs a look (e.g. updates) shows next to a page
                 OutlinerRow(p.icon, p.label, p.key == current, trailing = if (!p.attention) null else ({
@@ -349,10 +346,10 @@ fun StudioStatusBar(details: dev.visualpakku.core.model.PackDetails, host: Studi
             Text(text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1,
                 modifier = if (onClick != null) Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick) else Modifier)
         item((sum.mcVersions.map { "Minecraft $it" } + sum.loaders.map { "${it.displayName} ${it.version}".trim() }).joinToString(" · "))
-        item(host.test.instance?.let { tr("Test: $it", "Test: $it") } ?: tr("Test: not set up", "Test: nicht eingerichtet"), onClick = host.test.setUp)
+        item(host.test.instance?.let { S.testValue(it) } ?: S.testNot, onClick = host.test.setUp)
         when (val st = host.test.state) {
-            is TestState.Done -> item(tr("Last test ", "Letzter Test ") + clock(st.at), MaterialTheme.colorScheme.primary)
-            is TestState.Failed -> item(tr("Last test failed", "Letzter Test fehlgeschlagen"), MaterialTheme.colorScheme.error)
+            is TestState.Done -> item(S.last + clock(st.at), MaterialTheme.colorScheme.primary)
+            is TestState.Failed -> item(S.lastTest, MaterialTheme.colorScheme.error)
             else -> Unit
         }
         Spacer(Modifier.weight(1f))
@@ -360,12 +357,12 @@ fun StudioStatusBar(details: dev.visualpakku.core.model.PackDetails, host: Studi
             val last = r.releases.firstOrNull()
             val n = r.changes.let { it.added.size + it.removed.size + it.updated.size + it.otherFiles }
             item(when {
-                last == null -> tr("Not released yet", "Noch nicht veröffentlicht")
-                n == 0 -> tr("No changes since ${last.tag}", "Keine Änderungen seit ${last.tag}")
-                else -> trn(n, "1 change since ${last.tag}", "$n changes since ${last.tag}", "1 Änderung seit ${last.tag}", "$n Änderungen seit ${last.tag}")
+                last == null -> S.notReleased
+                n == 0 -> S.noChangesSince(last.tag)
+                else -> S.changesSince(n, last.tag)
             }, if (last != null && n > 0) extra.pending else extra.subtle)
         }
-        if (host.problems > 0) item(trn(host.problems, "1 problem", "${host.problems} problems", "1 Problem", "${host.problems} Probleme"), extra.warning, host.onProblems)
+        if (host.problems > 0) item(S.problemsProbleme(host.problems), extra.warning, host.onProblems)
     }
 }
 

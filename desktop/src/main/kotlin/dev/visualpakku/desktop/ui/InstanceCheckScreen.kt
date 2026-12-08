@@ -1,7 +1,8 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,11 +58,11 @@ private fun rows(r: InstanceCheckReport): Map<Group, List<Row>> = buildMap {
     put(Group.MISSING, r.of(CheckState.MISSING).map { Row(it.relPath, it.label, it.relPath.substringAfterLast('/'), Group.MISSING, needsBrowser = it.needsBrowser) })
     put(Group.CHANGED, (r.of(CheckState.OTHER_VERSION) + r.of(CheckState.DIFFERENT)).map {
         Row(it.relPath, it.label, it.relPath.substringAfterLast('/'), Group.CHANGED,
-            hint = it.otherFile?.let { o -> tr("has $o", "hat $o") } ?: tr("different content", "anderer Inhalt"))
+            hint = it.otherFile?.let { o -> S.has(o) } ?: S.differentContent)
     })
     put(Group.UNTRACKED, r.extra.map { p ->
         Row(p, p.substringAfterLast('/').removeSuffix(".disabled"), p.substringAfterLast('/'), Group.UNTRACKED,
-            hint = if (p.endsWith(".disabled")) tr("turned off", "ausgeschaltet") else null)
+            hint = if (p.endsWith(".disabled")) S.disabledLower else null)
     })
     put(Group.DISABLED, r.of(CheckState.DISABLED).map { Row(it.relPath, it.label, it.relPath.substringAfterLast('/') + ".disabled", Group.DISABLED) })
 }
@@ -84,29 +84,29 @@ fun InstanceCheckScreen(
     @Suppress("UNUSED_VARIABLE") val linkVersion by vm.linkVersion.collectAsState()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 24.dp)) {
         val done = step as? CheckStep.Done
-        ScreenHeader(vm.pack.name, onClose, tr("Instance check", "Instanz prüfen"),
+        ScreenHeader(vm.pack.name, onClose, S.instanceCheck,
             context = {
                 done?.instance?.let { inst ->
                     // the instance often has the pack's name: then the launcher chip says enough
                     if (!inst.name.equals(vm.pack.name, ignoreCase = true))
                         Text(inst.name, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             // a cap, not a weight: a weight would split the free width with the header's spacer and pull the buttons off the edge
-                            modifier = Modifier.alignByBaseline().widthIn(max = 360.dp))
-                    Box(Modifier.alignByBaseline()) { LauncherChip(inst.launcher) }
+                            modifier = Modifier.widthIn(max = 360.dp))
+                    Box { LauncherChip(inst.launcher) }
                 }
             },
             actions = {
                 done?.instance?.let { inst ->
-                    if (vm.isLinked(inst)) Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
+                    if (vm.isLinked(inst)) Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(Icons.Link2, extra.muted, 14.dp); Spacer(Modifier.width(6.dp))
-                        Text(tr("Linked to this pack", "Mit diesem Pack verknüpft"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                        Text(S.linkedPack, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     }
-                    Box(Modifier.alignByBaseline()) {
-                        BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, tr("Check again", "Neu prüfen")) }
+                    Box {
+                        BlockButton(variant = BlockVariant.Secondary, onClick = vm::recheck) { IconLabel(Icons.RefreshCw, S.checkAgainNeu) }
                     }
                     // linking is what this screen is usually for: the main button, on the right
-                    if (!vm.isLinked(inst)) Box(Modifier.alignByBaseline()) {
-                        BlockButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, tr("Link to this pack", "Mit diesem Pack verknüpfen")) }
+                    if (!vm.isLinked(inst)) Box {
+                        BlockButton(onClick = { vm.markLinked(inst); onLink(inst) }) { IconLabel(Icons.Link2, S.linkPack) }
                     }
                 }
             },
@@ -115,11 +115,11 @@ fun InstanceCheckScreen(
         when (val s = step) {
             is CheckStep.Choose -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Which instance should be compared with ${vm.pack.name}?", "Welche Instanz soll mit ${vm.pack.name} verglichen werden?"), color = extra.muted)
+                    Text(S.whichInstance(vm.pack.name), color = extra.muted)
                     InstanceChooser(vm, s.instances, window)
                 }
             }
-            is CheckStep.Checking -> CheckingAnimation(s.instance, tr("Checking every file in ${s.instance.name} …", "Prüfe jede Datei in ${s.instance.name} …"))
+            is CheckStep.Checking -> CheckingAnimation(s.instance, S.checkingEvery(s.instance.name))
             is CheckStep.Failed -> WarningText(s.message, color = MaterialTheme.colorScheme.error)
             is CheckStep.Done -> Workspace(vm, s.instance, s.report, onFix, onReveal, onReview)
         }
@@ -146,24 +146,21 @@ private fun Workspace(
             Summary(instance, report, onReveal, vm.pack.loaders.firstOrNull())
             // the same mod twice in the mods folder: name both files, so it's clear which to remove
             report.duplicates.forEach { d ->
-                WarningText(tr("Installed twice: ${d.files.joinToString(" and ") { it.substringAfterLast('/') }} (both contain \"${d.modId}\"). Remove one, or the game usually won't start.",
-                    "Doppelt installiert: ${d.files.joinToString(" und ") { it.substringAfterLast('/') }} (beide enthalten „${d.modId}“). Entferne eine, sonst startet das Spiel meist nicht."),
+                WarningText(S.installedTwiceBoth(d.files.joinToString(" and ") { it.substringAfterLast('/') }, d.modId, d.files.joinToString(" und ") { it.substringAfterLast('/') }),
                     color = MaterialTheme.colorScheme.error)
             }
-            if (all.isEmpty() && report.files.isEmpty()) CenteredMessage(tr("Nothing to compare yet", "Noch nichts zu vergleichen"),
-                tr("The pack has no mods or files yet, and the instance has none of its own. Add mods to the pack, then update the instance.",
-                    "Das Pack hat noch keine Mods oder Dateien, und die Instanz hat keine eigenen. Füge dem Pack Mods hinzu, dann aktualisiere die Instanz."), icon = Icons.Package)
-            else if (all.isEmpty()) CenteredMessage(tr("Everything matches", "Alles stimmt überein"),
-                trn(report.files.size, "The pack's 1 file is there, nothing extra.", "All ${report.files.size} files of the pack are there, nothing extra.",
-                    "Die 1 Datei des Packs ist da, nichts Zusätzliches.", "Alle ${report.files.size} Dateien des Packs sind da, nichts Zusätzliches."), icon = Icons.CircleCheck)
+            if (all.isEmpty() && report.files.isEmpty()) CenteredMessage(S.nothingCompare,
+                S.packHasNoMods, icon = Icons.Package)
+            else if (all.isEmpty()) CenteredMessage(S.everythingMatches,
+                S.allFiles(report.files.size), icon = Icons.CircleCheck)
             else LazyColumn(
-                Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card),
+                Modifier.fillMaxSize().card(),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
-                group(Group.MISSING, tr("Not installed yet", "Noch nicht installiert"), "", groups, colors, selected, focused, adopted, vm)
-                group(Group.CHANGED, tr("Different version", "Andere Version"), "", groups, colors, selected, focused, adopted, vm)
-                group(Group.UNTRACKED, tr("Not in the pack", "Nicht im Pack"), tr("installed in the launcher only", "nur im Launcher installiert"), groups, colors, selected, focused, adopted, vm)
-                group(Group.DISABLED, tr("Turned off", "Ausgeschaltet"), tr("in the launcher", "im Launcher"), groups, colors, selected, focused, adopted, vm)
+                group(Group.MISSING, S.notInstalledYet, "", groups, colors, selected, focused, adopted, vm)
+                group(Group.CHANGED, S.different, "", groups, colors, selected, focused, adopted, vm)
+                group(Group.UNTRACKED, S.notPackNicht, S.installedLauncher, groups, colors, selected, focused, adopted, vm)
+                group(Group.DISABLED, S.turned, S.launcherLowerIm, groups, colors, selected, focused, adopted, vm)
             }
         }
         // nothing to select: no panel for acting on a selection
@@ -175,17 +172,16 @@ private fun Workspace(
 private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (Path) -> Unit, packLoader: Loader? = null) {
     val extra = AppTheme.extra
     val bad = r.problems.size
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(horizontal = 16.dp, vertical = 12.dp),
+    SurfaceCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 listOfNotNull(
-                    if (r.files.isEmpty()) tr("The pack has no files yet", "Das Pack hat noch keine Dateien")
-                    else if (bad == 0) tr("${r.ok} of ${r.files.size} pack files are there", "${r.ok} von ${r.files.size} Pack-Dateien sind da")
-                    else tr("$bad of ${r.files.size} pack files differ", "$bad von ${r.files.size} Pack-Dateien weichen ab"),
-                    r.extra.takeIf { it.isNotEmpty() }?.let { trn(it.size, "1 file not in the pack", "${it.size} files not in the pack", "1 Datei nicht im Pack", "${it.size} Dateien nicht im Pack") },
+                    if (r.files.isEmpty()) S.packHas
+                    else if (bad == 0) S.packFilesThere(r.ok, r.files.size)
+                    else S.packFiles(bad, r.files.size),
+                    r.extra.takeIf { it.isNotEmpty() }?.let { S.filesNot(it.size) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
@@ -195,19 +191,17 @@ private fun Summary(instance: GameInstance, r: InstanceCheckReport, onReveal: (P
             }?.let { l ->
                 val newer = instance.loaderVersion != null && VersionRanges.compare(instance.loaderVersion!!, l.version) > 0
                 Text(
-                    if (newer) tr("Loader: ${l.displayName} ${instance.loaderVersion} here, newer than the pack's ${l.version}",
-                        "Loader: hier ${l.displayName} ${instance.loaderVersion}, neuer als ${l.version} im Pack")
-                    else tr("Loader: ${l.displayName} ${instance.loaderVersion ?: "?"} here, the pack has ${l.version}",
-                        "Loader: hier ${l.displayName} ${instance.loaderVersion ?: "?"}, das Pack hat ${l.version}"),
+                    if (newer) S.loaderHereNewer(l.displayName, instance.loaderVersion, l.version)
+                    else S.loaderHere(l.displayName, instance.loaderVersion ?: "?", l.version),
                     style = MaterialTheme.typography.bodySmall, color = extra.warning,
                 )
             }
             Text(instance.gameDir.toString(), style = MaterialTheme.typography.labelSmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconAction(Icons.FolderOpen, tr("Open the mods folder", "Mods-Ordner öffnen")) {
+        IconAction(Icons.FolderOpen, S.openMods) {
             onReveal(instance.gameDir.resolve("mods").takeIf { Files.isDirectory(it) } ?: instance.gameDir)
         }
-    }
+    } }
 }
 
 private fun LazyListScope.group(
@@ -224,11 +218,9 @@ private fun LazyListScope.group(
             Checkbox(all, { vm.setSelected(keys, it) })
             Box(Modifier.size(8.dp).clip(MaterialTheme.shapes.extraSmall).background(color))
             Spacer(Modifier.width(8.dp))
-            Text(title, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(6.dp))
-            Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = AppTheme.extra.subtle)
-            Spacer(Modifier.width(10.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SectionLabel(title, Modifier.weight(1f), count = list.size, color = color, trailing = subtitle.takeIf { it.isNotEmpty() }?.let { text -> {
+                Text(text, style = MaterialTheme.typography.bodySmall, color = AppTheme.extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } })
         }
     }
     items(list, key = { "${g}:${it.key}" }) { row -> FileRow(row, color, row.key in selected, row.key == focused, adopted[row.key], vm) }
@@ -251,9 +243,9 @@ private fun FileRow(row: Row, color: Color, checked: Boolean, focused: Boolean, 
             Text(row.file, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         row.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp)) }
-        if (row.needsBrowser) Pill(tr("download in browser", "im Browser laden"), extra.curseForge)
+        if (row.needsBrowser) Pill(S.downloadBrowser, extra.curseForge)
         when (adopted) {
-            is AdoptState.Added -> Pill(tr("planned", "geplant"), MaterialTheme.colorScheme.primary)
+            is AdoptState.Added -> Pill(S.plannedLower, MaterialTheme.colorScheme.primary)
             AdoptState.Working -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
             else -> Unit
         }
@@ -281,29 +273,23 @@ private fun SidePanel(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // what to do with the selection
-        Column(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        SurfaceCard(
+            title = if (selected.isEmpty()) S.selectFiles else S.selected(selected.size),
+            trailing = { if (selected.isNotEmpty()) TextLink(S.clear, vm::clearSelection, color = extra.muted) },
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (selected.isEmpty()) tr("Select files", "Dateien auswählen") else trn(selected.size, "1 selected", "${selected.size} selected", "1 ausgewählt", "${selected.size} ausgewählt"),
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (selected.isNotEmpty()) TextButton(onClick = vm::clearSelection) { Text(tr("Clear", "Leeren")) }
-            }
             if (toInstall.isNotEmpty()) BlockButton(onClick = { onFix(instance) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Download, tr("Install from the pack", "Aus dem Pack installieren"))
+                IconLabel(Icons.Download, S.installFrom)
             }
             if (untrackedActive.isNotEmpty() && vm.canAdopt) BlockButton(onClick = { untrackedActive.forEach(vm::adopt) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Plus, tr("Add to pack", "Ins Pack übernehmen"))
+                IconLabel(Icons.Plus, S.addPack)
             }
             if (untracked.isNotEmpty()) BlockButton(variant = BlockVariant.Danger, enabled = !busy, onClick = { vm.removeFromInstance(untracked) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Trash2, tr("Remove from instance", "Aus der Instanz entfernen"))
+                IconLabel(Icons.Trash2, S.removeFromInstance)
             }
             if (disabled.isNotEmpty()) BlockButton(variant = BlockVariant.Secondary, onClick = { vm.enable(disabled) }, modifier = Modifier.fillMaxWidth()) {
-                IconLabel(Icons.Check, tr("Turn on", "Einschalten"))
+                IconLabel(Icons.Check, S.turn)
             }
-            if (untracked.isNotEmpty()) Text(tr("Removed files go to a backup. You can undo.",
-                "Entfernte Dateien landen im Backup. Rückgängig möglich."),
+            if (untracked.isNotEmpty()) Text(S.removedFiles,
                 style = MaterialTheme.typography.labelSmall, color = extra.subtle)
         }
 
@@ -312,48 +298,43 @@ private fun SidePanel(
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(trn(r.relPaths.size, "1 file removed", "${r.relPaths.size} files removed", "1 Datei entfernt", "${r.relPaths.size} Dateien entfernt"),
+                Text(S.filesRemoved(r.relPaths.size),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = vm::undoRemoval) { IconLabel(Icons.Undo2, tr("Undo", "Rückgängig")) }
+                TextLink(S.undo, vm::undoRemoval, Icons.Undo2)
             }
         }
 
         if (taken > 0) BlockButton(variant = BlockVariant.Secondary, onClick = onReview, modifier = Modifier.fillMaxWidth()) {
-            IconLabel(Icons.ShoppingBasket, trn(taken, "Review 1 change", "Review $taken changes", "1 Änderung prüfen", "$taken Änderungen prüfen"))
+            IconLabel(Icons.ShoppingBasket, S.reviewChangesAenderungen(taken))
         }
 
         // the file you clicked
         focused?.let { key ->
             val row = groups.values.flatten().firstOrNull { it.key == key } ?: return@let
-            Column(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(row.title, fontWeight = FontWeight.SemiBold)
+            SurfaceCard(title = row.title) {
                 Text(key, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = extra.subtle)
                 Text(when (row.group) {
-                    Group.MISSING -> tr("The pack has this file, the instance doesn't.", "Das Pack hat diese Datei, die Instanz nicht.")
+                    Group.MISSING -> S.packHasFile
                     Group.CHANGED -> row.hint ?: ""
-                    Group.UNTRACKED -> tr("Installed in the launcher, but not part of the pack. Players who install the pack won't get it. If a server has it, it won't let those players join.",
-                        "Im Launcher installiert, aber nicht Teil des Packs. Wer das Pack installiert, bekommt sie nicht. Hat ein Server sie, lässt er diese Spieler nicht rein.")
-                    Group.DISABLED -> tr("Part of the pack, but switched off in the launcher.", "Teil des Packs, aber im Launcher ausgeschaltet.")
+                    Group.UNTRACKED -> S.installedLauncherBut
+                    Group.DISABLED -> S.part
                 }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 if (row.group == Group.UNTRACKED) {
                     when {
                         key !in identified -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CheckingIndicator(12.dp)
-                            Text(tr("Looking it up on Modrinth …", "Suche auf Modrinth …"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                            Text(S.lookingUp, style = MaterialTheme.typography.bodySmall, color = extra.muted)
                         }
                         identified[key]?.modrinth != null -> identified[key]!!.modrinth!!.let { hit ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ProjectIcon(hit.iconUrl, hit.name, 28.dp, 6.dp)
                                 Column {
                                     Text(hit.name, fontWeight = FontWeight.Medium)
-                                    Text(tr("Found on Modrinth: added from there", "Auf Modrinth gefunden: wird von dort hinzugefügt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(S.foundModrinth, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
-                        else -> Text(tr("Not on Modrinth: would be added as a local file.", "Nicht auf Modrinth: käme als lokale Datei hinzu."), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+                        else -> Text(S.notModrinth, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                     }
                 }
             }

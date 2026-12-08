@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -117,9 +119,9 @@ fun ConfigsTab(
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         // -- the files --
         Column(Modifier.width(320.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SearchField(query, { query = it }, tr("Search configs and options", "Configs und Optionen suchen"), Modifier.fillMaxWidth(), leadingIcon = Icons.Search)
+            SearchField(query, { query = it }, S.searchConfigs, Modifier.fillMaxWidth(), leadingIcon = Icons.Search)
             val list = files
-            if (list == null) Text(tr("Reading configs…", "Lese Configs…"), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
+            if (list == null) Text(S.readingConfigs, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             else {
                 val q = query.trim().lowercase()
                 fun matches(f: ConfigFile) = q.isEmpty() || q in f.relPath.lowercase() || (f.projectId?.let { byId[it]?.name?.lowercase()?.contains(q) } == true) ||
@@ -128,14 +130,14 @@ fun ConfigsTab(
                 val groups = shown.groupBy { it.projectId }.entries
                     .sortedWith(compareBy({ it.key == null }, { byId[it.key]?.name?.lowercase() ?: "" }))
                 val state = rememberLazyListState()
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large).background(extra.card), state = state,
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().card(), state = state,
                     contentPadding = PaddingValues(vertical = 6.dp)) {
                     groups.forEach { (pid, fs) ->
                         item(key = "g:$pid") {
                             // the mod's icon and name, so mods stand apart in a long list
                             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                val name = pid?.let { byId[it]?.name } ?: tr("Other", "Andere")
+                                val name = pid?.let { byId[it]?.name } ?: S.other
                                 if (pid != null) ProjectIcon(meta[pid]?.iconUrl, name, size = 22.dp, corner = 5.dp)
                                 else Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { AppIcon(Icons.Settings, extra.subtle, 14.dp) }
                                 Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -148,12 +150,12 @@ fun ConfigsTab(
                     val onlyThere = instanceOnly.filter { q.isEmpty() || q in it.relPath.lowercase() }
                     if (onlyThere.isNotEmpty()) {
                         item(key = "g:instance") {
-                            Text(tr("Only in the instance", "Nur in der Instanz").uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.warning,
-                                modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 2.dp))
+                            SectionLabel(S.onlyInstanceNur, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 2.dp),
+                                color = extra.warning)
                         }
                         items(onlyThere, key = { "i:" + it.relPath }) { f -> FileRow(f.relPath.substringAfter('/'), "i:" + f.relPath == selected, false, faded = true) { selected = "i:" + f.relPath } }
                     }
-                    if (shown.isEmpty() && onlyThere.isEmpty()) item { Text(tr("Nothing found.", "Nichts gefunden."), style = MaterialTheme.typography.bodySmall,
+                    if (shown.isEmpty() && onlyThere.isEmpty()) item { Text(S.nothingFound, style = MaterialTheme.typography.bodySmall,
                         color = extra.subtle, modifier = Modifier.padding(14.dp)) }
                 }
                 // keep the chosen file in view (e.g. after "Edit config")
@@ -161,8 +163,8 @@ fun ConfigsTab(
                     var row = 0
                     for ((_, fs) in groups) { row++; val i = fs.indexOfFirst { it.relPath == selected }; if (i >= 0) { state.animateScrollToItem((row + i - 1).coerceAtLeast(0)); break }; row += fs.size }
                 }
-                Text(trn(list.size, "1 config file", "${list.size} config files", "1 Config-Datei", "${list.size} Config-Dateien") +
-                    if (staged.isNotEmpty()) tr(" · ${staged.size} planned", " · ${staged.size} geplant") else "",
+                Text(S.configFiles(list.size) +
+                    if (staged.isNotEmpty()) S.stagedCount(staged.size) else "",
                     style = MaterialTheme.typography.bodySmall, color = if (staged.isNotEmpty()) extra.warning else extra.subtle)
             }
         }
@@ -186,10 +188,9 @@ fun ConfigsTab(
                         }
                     }
                 }
-                files?.isEmpty() == true && instanceOnly.isEmpty() -> CenteredMessage(tr("No config files in this pack", "Keine Config-Dateien in diesem Pack"),
-                    tr("Mods write their configs at the first game start. Start the game once, then take them from the instance here.",
-                        "Mods schreiben ihre Configs beim ersten Spielstart. Starte das Spiel einmal und übernimm sie dann hier aus der Instanz."), icon = Icons.Settings)
-                else -> CenteredMessage(tr("Pick a config file", "Wähle eine Config-Datei"), icon = Icons.Settings)
+                files?.isEmpty() == true && instanceOnly.isEmpty() -> CenteredMessage(S.noConfigFiles,
+                    S.modsWrite, icon = Icons.Settings)
+                else -> CenteredMessage(S.pickConfig, icon = Icons.Settings)
             }
         }
     }
@@ -221,15 +222,14 @@ private fun InstanceOnlyView(relPath: String, path: Path, onTake: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(relPath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(tr("Only in the instance. Take it into the pack to edit it.",
-                    "Nur in der Instanz. Übernimm sie ins Pack, um sie zu bearbeiten."),
+                Text(S.onlyInstanceTake,
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             Spacer(Modifier.width(12.dp))
-            BlockButton(onClick = onTake) { IconLabel(Icons.FolderInput, tr("Take into pack", "Ins Pack übernehmen")) }
+            BlockButton(onClick = onTake) { IconLabel(Icons.FolderInput, S.takeInto) }
         }
         Text(text, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp), color = extra.muted,
-            modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card).verticalScroll(rememberScrollState()).padding(14.dp))
+            modifier = Modifier.fillMaxSize().card().verticalScroll(rememberScrollState()).padding(14.dp))
     }
 }
 
@@ -259,16 +259,16 @@ private fun ConfigFileEditor(file: ConfigFile, modName: String?, stagedText: Str
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(file.relPath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(modName, if (canForm && entries.isNotEmpty()) trn(entries.size, "1 option", "${entries.size} options", "1 Option", "${entries.size} Optionen") else null)
-                    .joinToString("  ·  ").ifEmpty { tr("Plain text", "Reiner Text") }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(listOfNotNull(modName, if (canForm && entries.isNotEmpty()) S.options(entries.size) else null)
+                    .joinToString("  ·  ").ifEmpty { S.plain }, style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
-            if (canForm && entries.isNotEmpty()) Segmented(listOf(false, true), asText, { if (it) tr("Text", "Text") else tr("Form", "Formular") }, { asText = it })
+            if (canForm && entries.isNotEmpty()) Segmented(listOf(false, true), asText, { if (it) S.text else S.form }, { asText = it })
             // edits go straight into the change list; reviewed and applied with the pack's other changes
             if (dirty) {
-                Pill(tr("planned", "geplant"), extra.warning)
-                TextLink(tr("Discard", "Verwerfen"), { onStage(null, 0) }, color = extra.muted)
+                Pill(S.plannedLower, extra.warning)
+                TextLink(S.discard, { onStage(null, 0) }, color = extra.muted)
             }
-            BlockButton(enabled = dirty, onClick = onReview) { IconLabel(Icons.ListChecks, tr("Review changes", "Änderungen prüfen")) }
+            BlockButton(enabled = dirty, onClick = onReview) { IconLabel(Icons.ListChecks, S.reviewChanges) }
         }
         if (asText) TextEditor(text, ::update, Modifier.weight(1f).fillMaxWidth())
         else OptionsForm(file.format, text, entries, ::update, Modifier.weight(1f).fillMaxWidth())
@@ -278,7 +278,7 @@ private fun ConfigFileEditor(file: ConfigFile, modName: String?, stagedText: Str
 @Composable
 private fun TextEditor(text: String, onChange: (String) -> Unit, modifier: Modifier) {
     val extra = AppTheme.extra
-    Box(modifier.clip(MaterialTheme.shapes.large).background(extra.card)) {
+    Box(modifier.card()) {
         BasicTextField(text, onChange, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
             textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary))
@@ -293,16 +293,15 @@ private fun OptionsForm(format: ConfigFormat, text: String, entries: List<Config
     val q = filter.trim().lowercase()
     val shown = entries.filter { q.isEmpty() || q in it.key.lowercase() || q in humanize(it.key).lowercase() || it.comment?.lowercase()?.contains(q) == true }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (entries.size > 8) SearchField(filter, { filter = it }, tr("Filter options", "Optionen filtern"), Modifier.width(320.dp), leadingIcon = Icons.Search)
-        LazyColumn(Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(extra.card), contentPadding = PaddingValues(vertical = 6.dp)) {
+        if (entries.size > 8) SearchField(filter, { filter = it }, S.filterOptions, Modifier.width(320.dp), leadingIcon = Icons.Search)
+        LazyColumn(Modifier.fillMaxSize().card(), contentPadding = PaddingValues(vertical = 6.dp)) {
             var lastSection: List<String>? = null
             var row = 0
             shown.forEach { e ->
                 if (e.section != lastSection && e.section.isNotEmpty()) {
                     val s = e.section
                     item(key = "s:" + s.joinToString("/") + ":" + e.id) {
-                        Text(s.joinToString(" › ") { humanize(it) }.uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.muted,
-                            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+                        SectionLabel(s.joinToString(" › ") { humanize(it) }, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
                     }
                 }
                 if (e.section != lastSection) row = 0
@@ -315,7 +314,7 @@ private fun OptionsForm(format: ConfigFormat, text: String, entries: List<Config
                     }
                 }
             }
-            if (shown.isEmpty()) item { Text(tr("No option matches.", "Keine Option passt."), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(16.dp)) }
+            if (shown.isEmpty()) item { Text(S.noOption, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(16.dp)) }
         }
     }
 }
@@ -332,11 +331,11 @@ private fun OptionRow(e: ConfigEntry, onChange: (String) -> Unit) {
             e.comment?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted) }
             val hints = listOfNotNull(
                 (e.min to e.max).let { (lo, hi) -> when { lo != null && hi != null -> "${fmt(lo)} – ${fmt(hi)}"; lo != null -> "≥ ${fmt(lo)}"; hi != null -> "≤ ${fmt(hi)}"; else -> null } },
-                e.default?.let { tr("default $it", "Standard $it") },
+                e.default?.let { S.default(it) },
             )
             if (hints.isNotEmpty()) Text(hints.joinToString("  ·  "), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
         }
-        if (e.changedFromDefault && e.type != ValueType.LIST) TextLink(tr("Reset", "Zurücksetzen"), { onChange(e.default!!.trim().trim('"')) }, color = extra.muted)
+        if (e.changedFromDefault && e.type != ValueType.LIST) TextLink(S.reset, { onChange(e.default!!.trim().trim('"')) }, color = extra.muted)
         Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.CenterEnd) { OptionControl(e, onChange) }
     }
 }

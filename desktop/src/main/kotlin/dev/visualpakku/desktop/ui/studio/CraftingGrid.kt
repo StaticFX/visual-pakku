@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui.studio
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.foundation.background
 import dev.visualpakku.desktop.ui.FocusRing
 import androidx.compose.foundation.border
@@ -17,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,7 +61,7 @@ fun ItemSlot(id: String?, index: ItemIndex, recent: List<String>, onChange: (Str
     val hovered by interaction.collectIsHoveredAsState()
     val unknown = id != null && index != ItemIndex.EMPTY && !index.contains(id)
     Box {
-        WithTooltip(id?.let { it + if (unknown) tr("\nNot in this pack", "\nNicht in diesem Pack") else "" } ?: tr("Click to put an item here", "Klicken, um ein Item hineinzulegen")) {
+        WithTooltip(id?.let { it + if (unknown) S.notPackNichtDiesem else "" } ?: S.click) {
             Box(
                 Modifier.size(size).slot(focused = hovered || picking, border = if (unknown) extra.warning else null)
                     .hoverable(interaction).clickable(interactionSource = interaction, indication = FocusRing, role = androidx.compose.ui.semantics.Role.Button) { picking = true }
@@ -92,7 +93,7 @@ fun ItemSearchPopup(index: ItemIndex, recent: List<String>, current: String?, on
     val typed = query.trim().takeIf { ':' in it && it !in hits }
     Popup(onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(Modifier.width(340.dp).panel(extra.elevated, corner = 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SearchField(query, { query = it }, tr("Search items or #tags …", "Items oder #Tags suchen …"),
+            SearchField(query, { query = it }, S.searchItemsTags,
                 Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
                     when {
                         e.type == KeyEventType.KeyDown && e.key == Key.Enter -> { (hits.firstOrNull() ?: typed)?.let(onPick); true }
@@ -101,13 +102,13 @@ fun ItemSearchPopup(index: ItemIndex, recent: List<String>, current: String?, on
                     }
                 }, leadingIcon = Icons.Search)
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            if (query.isBlank() && hits.isNotEmpty()) Text(tr("Used in this recipe", "In diesem Rezept verwendet"), style = MaterialTheme.typography.labelSmall, color = extra.subtle, modifier = Modifier.padding(start = 6.dp, top = 2.dp))
+            if (query.isBlank() && hits.isNotEmpty()) SectionLabel(S.used, Modifier.padding(start = 6.dp, top = 2.dp))
             hits.forEach { id -> PickRow(id) { onPick(id) } }
-            typed?.let { PickRow(it, note = tr("not in this pack", "nicht in diesem Pack")) { onPick(it) } }
+            typed?.let { PickRow(it, note = S.notLower) { onPick(it) } }
             if (query.isNotBlank() && hits.isEmpty() && typed == null) Text(
-                if (index == ItemIndex.EMPTY) tr("Still reading the pack's items …", "Lese noch die Items des Packs …") else tr("Nothing found. Type a full id like mod:item.", "Nichts gefunden. Gib eine volle ID wie mod:item ein."),
+                if (index == ItemIndex.EMPTY) S.still else S.nothingFoundType,
                 style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(6.dp))
-            if (current != null) TextLink(tr("Empty the slot", "Feld leeren"), { onPick(null) }, Icons.X, Modifier.padding(start = 6.dp, top = 2.dp), color = extra.muted)
+            if (current != null) TextLink(S.emptySlot, { onPick(null) }, Icons.X, Modifier.padding(start = 6.dp, top = 2.dp), color = extra.muted)
         }
     }
 }
@@ -138,9 +139,9 @@ fun CraftingGrid(slots: List<String?>, onSlot: (Int, String?) -> Unit, result: S
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ItemSlot(result, index, recent, onResult, size = 84.dp, count = count)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconAction(Icons.Minus, tr("Fewer", "Weniger"), enabled = count > 1) { onCount(count - 1) }
+                IconAction(Icons.Minus, S.fewer, enabled = count > 1) { onCount(count - 1) }
                 Text("× $count", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp), textAlign = TextAlign.Center)
-                IconAction(Icons.Plus, tr("More", "Mehr"), enabled = count < 64) { onCount(count + 1) }
+                IconAction(Icons.Plus, S.more, enabled = count < 64) { onCount(count + 1) }
             }
         }
     }

@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.ui
 
+import dev.visualpakku.core.i18n.S
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,8 +114,8 @@ internal class Phase(val at: Float, val label: String)
 /** The film's chapters, for the scrubber and the arrow keys. */
 @Composable
 internal fun filmChapters() = listOf(
-    Phase(0f, tr("Sources", "Quellen")), Phase(PACK, tr("One pack", "Ein Pack")),
-    Phase(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher")), Phase(TO_UPDATES, tr("Safe updates", "Sichere Updates")),
+    Phase(0f, S.sources), Phase(PACK, S.one),
+    Phase(LAUNCHERS_IN, S.every), Phase(TO_UPDATES, S.safe),
 )
 
 /** Jumps to the chapter [delta] away from the current one (arrow keys). */
@@ -188,15 +190,15 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
     val chapters = filmChapters()
     val chapter = chapters.indexOfLast { t >= it.at }.coerceAtLeast(0)
     val caption = when {
-        t < PULL -> tr("All your mods, from anywhere, in one pack.", "Alle deine Mods, von überall, in einem Pack.")
-        t < PACK -> tr("Mods from Modrinth, CurseForge, GitHub and your files…", "Mods von Modrinth, CurseForge, GitHub und deinen Dateien…")
-        t < LAUNCHERS_IN -> tr("… and become one pack.", "… und werden ein Pack.")
-        t < TO_UPDATES -> tr("The pack goes into every launcher and stays up to date there.", "Das Pack kommt in jeden Launcher und bleibt dort aktuell.")
-        t < UPDATES -> tr("Before an update goes in…", "Bevor ein Update reinkommt…")
-        g < 0.25f -> tr("… every mod file is read: who needs whom.", "… wird jede Mod-Datei gelesen: wer braucht wen.")
-        g < 0.5f -> tr("An update breaks a rule: High Skies needs Aeronautics 1.3.2.", "Ein Update bricht eine Regel: High Skies braucht Aeronautics 1.3.2.")
-        g < 0.75f -> tr("Updating High Skies too fixes it.", "Das Update von High Skies behebt es.")
-        else -> tr("No fix yet: the update stays out. You decide.", "Noch keine Lösung: Das Update bleibt weg. Du entscheidest.")
+        t < PULL -> S.allModsFrom
+        t < PACK -> S.modsFrom
+        t < LAUNCHERS_IN -> S.become
+        t < TO_UPDATES -> S.packGoes
+        t < UPDATES -> S.before
+        g < 0.25f -> S.everyMod
+        g < 0.5f -> S.updateBreaks
+        g < 0.75f -> S.updatingHigh
+        else -> S.noFix
     }
 
     // the light covers the whole window: the film has no box around it
@@ -213,10 +215,10 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
             }
             Spacer(Modifier.weight(1f))
             if (!clock.finished) {
-                TextLink(if (clock.paused) tr("Play", "Abspielen") else tr("Pause", "Pause"), { clock.paused = !clock.paused },
+                TextLink(if (clock.paused) S.play else S.pause, { clock.paused = !clock.paused },
                     if (clock.paused) Icons.Play else Icons.Pause)
                 Spacer(Modifier.width(12.dp))
-                TextLink(tr("Skip to setup", "Zur Einrichtung"), onSetup)
+                TextLink(S.skipSetup, onSetup)
             } else Spacer(Modifier.height(36.dp))
         }
         // the stage: no box, the window itself, lit by the current chapter
@@ -266,12 +268,13 @@ internal fun TourFilm(clock: TourClock, animate: Boolean, onSetup: () -> Unit, o
  */
 @Composable
 private fun Backdrop(chapter: Int, graph: Float, animate: Boolean) {
+    val green = MaterialTheme.colorScheme.primary
     val tint = when (chapter) {
-        0 -> Color(0xFF7BC74D)
+        0 -> green
         1 -> Color(0xFFD99A4E)
-        2 -> Color(0xFF7BC74D)
+        2 -> green
         3 -> if (graph in 0.27f..0.5f || graph > 0.77f) MaterialTheme.colorScheme.error else Color(0xFF5FD8DA)
-        else -> Color(0xFF7BC74D)
+        else -> green
     }
     val glow by animateColorAsState(tint, tween(1200))
     val breathe = if (animate) {
@@ -349,21 +352,21 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
     val green = MaterialTheme.colorScheme.primary
     class Tile(val at: Float, val title: String, val body: String, val art: @Composable () -> Unit)
     val tiles = listOf(
-        Tile(0f, tr("From anywhere", "Von überall"), tr("Modrinth, CurseForge, GitHub and your own files.", "Modrinth, CurseForge, GitHub und deine Dateien.")) {
+        Tile(0f, S.fromAnywhere, S.modrinthCurseForgeGitHub) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelIcon(PixelIcons.Modrinth, 26.dp, color = extra.modrinth); PixelIcon(PixelIcons.CurseForge, 26.dp, color = extra.curseForge)
                 PixelIcon(PixelIcons.GitHub, 26.dp, color = extra.github); AppIcon(Icons.FilePlus, extra.muted, 26.dp)
             }
         },
-        Tile(PACK, tr("One pack", "Ein Pack"), tr("Everything in one place, with its history.", "Alles an einem Ort, mit Verlauf.")) { Chest(56.dp) },
-        Tile(LAUNCHERS_IN, tr("Every launcher", "Jeder Launcher"), "Prism Launcher, CurseForge, Modrinth App, GDLauncher.") {
+        Tile(PACK, S.one, S.everythingOne) { Chest(56.dp) },
+        Tile(LAUNCHERS_IN, S.every, "Prism Launcher, CurseForge, Modrinth App, GDLauncher.") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER).forEach { k ->
                     PixelIcons.of(k)?.let { PixelIcon(it, 26.dp, color = launcherColor(k)) }
                 }
             }
         },
-        Tile(TO_UPDATES, tr("Safe updates", "Sichere Updates"), tr("Checked before they go in. You decide.", "Geprüft, bevor sie reinkommen. Du entscheidest.")) {
+        Tile(TO_UPDATES, S.safe, S.checkedBefore) {
             // a tiny graph: two mods, one fine arrow, one clash
             val red = MaterialTheme.colorScheme.error
             Canvas(Modifier.size(96.dp, 56.dp)) {
@@ -399,13 +402,12 @@ private fun Recap(end: Float, onChapter: (Float) -> Unit, modifier: Modifier) {
 @Composable
 private fun EndCard(modifier: Modifier, onSetup: () -> Unit, onReplay: () -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr("That's Visual Pakku.", "Das ist Visual Pakku."), fontFamily = Pixel, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
-        Text(tr("Next: your instances and accounts. Takes a minute.",
-            "Als Nächstes: deine Instanzen und Konten. Dauert eine Minute."), color = AppTheme.extra.muted)
+        Text(S.thats, fontFamily = Pixel, fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
+        Text(S.nextInstances, color = AppTheme.extra.muted)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlockButton(onClick = onReplay, variant = BlockVariant.Secondary) { IconLabel(Icons.RotateCcw, tr("Watch again", "Nochmal ansehen")) }
-            BlockButton(onClick = onSetup) { IconLabel(Icons.ChevronRight, tr("Set it up", "Einrichten")) }
+            BlockButton(onClick = onReplay, variant = BlockVariant.Secondary) { IconLabel(Icons.RotateCcw, S.watch) }
+            BlockButton(onClick = onSetup) { IconLabel(Icons.ChevronRight, S.setUp) }
         }
     }
 }
@@ -418,7 +420,7 @@ private fun PackScene(t: Float, animate: Boolean) {
         Src("Modrinth", extra.modrinth) { c, d -> PixelIcon(PixelIcons.Modrinth, d, color = c) },
         Src("CurseForge", extra.curseForge) { c, d -> PixelIcon(PixelIcons.CurseForge, d, color = c) },
         Src("GitHub", extra.github) { c, d -> PixelIcon(PixelIcons.GitHub, d, color = c) },
-        Src(tr("Your files", "Deine Dateien"), extra.muted) { c, d -> AppIcon(Icons.FilePlus, c, d) },
+        Src(S.filesDeine, extra.muted) { c, d -> AppIcon(Icons.FilePlus, c, d) },
     )
     val launchers = listOf(LauncherKind.PRISM, LauncherKind.CURSEFORGE, LauncherKind.MODRINTH_APP, LauncherKind.GDLAUNCHER)
     // the mods being pulled in: which source each comes from
@@ -516,8 +518,8 @@ private fun PackScene(t: Float, animate: Boolean) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chest(36.dp)
                 Column {
-                    Text(tr("Your pack", "Dein Pack"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Text(tr("$inPack mods · 4 sources", "$inPack Mods · 4 Quellen"), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                    Text(S.packDein, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(S.mods4(inPack), style = MaterialTheme.typography.labelSmall, color = extra.muted)
                 }
             }
         }
@@ -538,7 +540,7 @@ private fun PackScene(t: Float, animate: Boolean) {
                     Text(kind.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.alpha(0.5f + 0.5f * glow)) {
                         AppIcon(if (done) Icons.Check else Icons.RefreshCw, if (done) green else extra.subtle, 10.dp)
-                        Text(if (done) tr("up to date", "aktuell") else tr("waiting…", "wartet…"), style = MaterialTheme.typography.labelSmall,
+                        Text(if (done) S.upLower else S.waitingDotsLower, style = MaterialTheme.typography.labelSmall,
                             color = if (done) green else extra.subtle)
                     }
                 }
@@ -670,7 +672,7 @@ private fun CompatGraph(t: Float, modifier: Modifier, glass: Boolean = true) {
             val g = glass.toPx(); IntOffset((focus.x - g * 0.46f).roundToInt(), (focus.y - g * 0.46f + bob).roundToInt())
         }.size(glass)) {
             Box(Modifier.offset(3.dp, 3.dp)) { AppIcon(Icons.Search, Color.Black.copy(alpha = 0.6f), glass) }
-            AppIcon(Icons.Search, Color(0xFFE8E6E1), glass)
+            AppIcon(Icons.Search, MaterialTheme.colorScheme.onSurface, glass)
         }
     }
 }

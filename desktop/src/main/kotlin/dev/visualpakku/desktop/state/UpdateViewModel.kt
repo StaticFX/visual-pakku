@@ -1,5 +1,7 @@
 package dev.visualpakku.desktop.state
 
+import dev.visualpakku.core.i18n.S
+
 import dev.visualpakku.core.config.SettingsStore
 import dev.visualpakku.core.i18n.tr
 import dev.visualpakku.core.update.AvailableUpdate
@@ -71,7 +73,7 @@ class UpdateViewModel(
                 throw e
             } catch (e: Exception) {
                 // a failed background check stays silent; a manual one says why
-                if (manual) UpdateState.Failed(e.message ?: tr("Update check failed", "Update-Prüfung fehlgeschlagen"), null) else UpdateState.Idle
+                if (manual) UpdateState.Failed(e.message ?: S.updateCheck, null) else UpdateState.Idle
             }
         }
     }
@@ -93,7 +95,7 @@ class UpdateViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UpdateState.Failed(e.message ?: tr("Download failed", "Download fehlgeschlagen"), update)
+                UpdateState.Failed(e.message ?: S.downloadFailed, update)
             }
         }
     }
@@ -121,7 +123,7 @@ class UpdateViewModel(
                 Updater.InstallResult.OPENED -> Unit
             }
         } catch (e: Exception) {
-            _state.value = UpdateState.Failed(e.message ?: tr("Couldn't install the update", "Update konnte nicht installiert werden"), s.update)
+            _state.value = UpdateState.Failed(e.message ?: S.couldntInstall, s.update)
         }
     }
 
