@@ -100,7 +100,7 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (studio) Crumb(S.studio, current = packName == null, icon = Icons.Sparkles, onClick = onHome)
-        else Crumb(S.library, current = packName == null, icon = Icons.House, onClick = onHome)
+        else Crumb(S.library, current = packName == null, onClick = onHome)
         AnimatedVisibility(packName != null,
             enter = fadeIn(tween(Motion.MEDIUM)) + expandHorizontally(tween(Motion.LONG, easing = Motion.Emphasized)),
             exit = fadeOut(tween(Motion.SHORT)) + shrinkHorizontally(tween(Motion.EXIT, easing = Motion.EmphasizedAccelerate))) {
@@ -195,12 +195,9 @@ fun NavRail(
             .padding(vertical = Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // the logo leads home by itself (LocalGoHome)
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { AppLogoIcon(30.dp) }
-        Spacer(Modifier.height(Spacing.md))
-        RailItem(S.library, active = selected == null && !studio, onClick = onHome) { tint ->
-            AppIcon(Icons.House, tint, 20.dp)
-        }
+        // the logo is the library's place: marked like the others when it's open, and it still hops
+        // and leads home by itself when clicked (LocalGoHome)
+        RailItem(S.library, active = selected == null && !studio, onClick = onHome) { _ -> AppLogoIcon(34.dp) }
         onStudio?.let { open ->
             // the maker's side: its own area
             RailItem(S.studio, active = studio && selected == null, onClick = open) { tint ->
@@ -235,9 +232,8 @@ fun NavRail(
         Spacer(Modifier.height(Spacing.sm))
         account?.let { login ->
             RailItem(S.signed(login), active = false, onClick = onSettings) { _ ->
-                Box(Modifier.size(26.dp).panel(extra.accentSoft, corner = Radii.sm), contentAlignment = Alignment.Center) {
-                    Text(login.take(1).uppercase(), style = pixelCount(12.sp), color = MaterialTheme.colorScheme.primary)
-                }
+                // the GitHub profile picture (initials while it loads or without network)
+                ProjectIcon("https://github.com/$login.png?size=64", login, size = 26.dp, corner = Radii.sm)
             }
         }
         RailItem(S.settings, active = false, onClick = onSettings) { tint -> AppIcon(Icons.Settings, tint, 19.dp) }

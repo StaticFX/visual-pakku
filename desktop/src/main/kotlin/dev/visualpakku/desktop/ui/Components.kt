@@ -309,10 +309,14 @@ fun AppIcon(icon: ImageVector, tint: Color = LocalContentColor.current, size: Dp
 private const val PIXEL_GRID = 16
 private val pixelMasks = ConcurrentHashMap<String, BooleanArray>()
 
-/** [icon] drawn at 4x supersampling, then each 4x4 block becomes one pixel when enough of it is covered. */
+/**
+ * The icon's hand-drawn glyph ([dev.visualpakku.desktop.theme.PixelGlyphs]) if it has one; else [icon]
+ * drawn at 4x supersampling, each 4x4 block becoming one pixel when enough of it is covered.
+ */
 @Composable
 private fun pixelMask(icon: ImageVector): BooleanArray {
     pixelMasks[icon.name]?.let { return it }
+    dev.visualpakku.desktop.theme.PixelGlyphs.mask(icon.name)?.let { pixelMasks[icon.name] = it; return it }
     val painter = rememberVectorPainter(icon)
     return remember(icon.name) {
         val ss = 4
