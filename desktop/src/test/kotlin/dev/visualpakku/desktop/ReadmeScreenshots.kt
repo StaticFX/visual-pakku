@@ -111,6 +111,22 @@ class ReadmeScreenshots {
                     dev.visualpakku.core.share.SharedFile(".pakku/overrides/mods/exampleassets-2.3.jar", "b", dev.visualpakku.core.share.Sharing.NotShareable(null)),
                 ))) {}
         }
+        // Debug: an instance whose game crashed (a real NeoForge crash report, example mod jars), the likely cause named
+        run {
+            val game = Files.createTempDirectory("instance")
+            val mods = Files.createDirectories(game.resolve("mods"))
+            jar(mods, "reeses.jar", "reeses_sodium_options", "Reese's Sodium Options")
+            jar(mods, "soapi.jar", "sodiumoptionsapi", "Sodium Options API")
+            jar(mods, "sodium.jar", "sodium", "Sodium")
+            Files.createDirectories(game.resolve("crash-reports")).resolve("crash-2026-12-05_13.37.22-fml.txt").toFile()
+                .writeText(javaClass.getResource("/neoforge-loading.txt")!!.readText())
+            Files.createDirectories(game.resolve("logs")).resolve("latest.log").toFile().writeText("[14:05:20] [main/INFO]: Loading Minecraft\n")
+            val inst = dev.visualpakku.core.instances.GameInstance(dev.visualpakku.core.instances.LauncherKind.PRISM, main.summary.name, game, game)
+            shot("debug.png", main.summary.name, settleMs = 5000) {
+                val switcher = rememberModSwitcher(inst, 0) {}
+                CompositionLocalProvider(LocalModSwitcher provides switcher) { switcher?.let { DebugScreen(it, main, {}, {}, {}, {}) } }
+            }
+        }
         // the change list's review step: a mod added, one made client-only, one removed, a config edited
         run {
             val emf = main.projects.first { it.name.contains("Entity Model Features") }
@@ -131,6 +147,15 @@ class ReadmeScreenshots {
         }
     }
 
+    /** A mod jar with just enough metadata for its id and name. */
+    private fun jar(dir: Path, file: String, id: String, name: String) {
+        java.util.zip.ZipOutputStream(Files.newOutputStream(dir.resolve(file))).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("META-INF/neoforge.mods.toml"))
+            z.write("modLoader=\"javafml\"\nloaderVersion=\"[1,)\"\nlicense=\"MIT\"\n[[mods]]\nmodId=\"$id\"\nversion=\"1.0\"\ndisplayName=\"$name\"\n".toByteArray())
+            z.closeEntry()
+        }
+    }
+
     /** The packs in the rail, and which one is open. */
     private var rail: PackListState = PackListState.Success(emptyList())
     private var selected: PackId? = null
@@ -143,7 +168,7 @@ class ReadmeScreenshots {
                     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         NavRail(rail, if (packName == null) null else selected, {}, {}, {})
                         Column(Modifier.weight(1f).fillMaxSize()) {
-                            TopBar(packName, 0, {}, {}, {}, {}, "steve", showSettings = false)
+                            TopBar(packName, 0, {}, {}, {}, {}, null, showSettings = false)
                             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                             Footer(onOpenUrl = {})
                         }
