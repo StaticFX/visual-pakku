@@ -349,8 +349,10 @@ fun IconAction(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    // a light overlay rather than cardHover: on a row that's already hovered (cardHover) the button
+    // still gets one step brighter
     val bg by animateColorAsState(
-        if (hovered && enabled) AppTheme.extra.cardHover else Color.Transparent, tween(Motion.SHORT))
+        if (hovered && enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent, tween(Motion.SHORT))
     WithTooltip(tooltip) {
         Box(
             // a dialog it opens grows out of it

@@ -1396,7 +1396,9 @@ class ScreenshotTest {
     @Test
     fun `add mods wizard`() {
         val details = load(Path.of(System.getProperty("samplesDir"), "demo-pack"))
-        render("add-mods.png", details) { AddModsWizard({}, {}, {}, {}) }
+        // with GitHub, as in the app
+        val gitHub = GitHubAdd({ error("not looked up in this shot") }, { _, _ -> })
+        render("add-mods.png", details) { AddModsWizard({}, {}, {}, {}, gitHub = gitHub) }
         render("add-mods-curseforge.png", details) { AddModsWizard({}, {}, {}, {}, startOnCurseForge = true) }
     }
 
